@@ -1,0 +1,19 @@
+# The Caverns of Tob engine
+
+These files are one engine, cut up by subject. Everything outside this folder imports from `src/utils/tobEngine.ts`, the one door; files in here import each other directly.
+
+- **Find things by name:** `grep -rn "function performStairs" src/utils/tob/engine`.
+- **A new public name** needs a line in `tobEngine.ts`. A name only the engine uses stays out of it.
+- **Rules that need no game state** belong one folder up, in the pure `tob*.ts` helpers.
+- **Files import each other in circles, and that is fine for functions.** It is not fine for a top-level `const` that is worked out from another file's `const` or function while loading: only `model`, `core`, `defs`, `itemTemplates` and `enemyTemplates` are safe to read that way, and they import nothing that leads back to them.
+- **`MAP_W` and `MAP_H`** are live bindings. Only `core.ts` may set them (`bindMapDims`).
+
+## The data: types, definitions and templates
+
+| File | What it holds |
+| --- | --- |
+| `model.ts` | The types: tiles, items, actors, quests and the whole game state. No code. |
+| `core.ts` | The ground floor: map size bindings, seeded RNG, tile tests, the log, cloneForMutation. It imports no other engine code. |
+| `defs.ts` | Definition tables: skills, mutations, cybernetics, recipes, ammunition. |
+| `itemTemplates.ts` | Every item template. |
+| `enemyTemplates.ts` | Every creature template, and the biome table. |

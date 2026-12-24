@@ -1,3 +1,192 @@
+/**
+ * Caverns of Tob engine: the one door in. The rules live in ./tob/engine/ (see its README.md for which file
+ * holds what); everything outside that folder imports from here.
+ */
+import {
+  type AnimateMaterial,
+  type AnimateWake,
+  EDGE_REFUSAL,
+  OCCUPIED_REFUSAL,
+  getAnimateRule,
+  getAnimatedBody,
+  getRisenBody,
+} from './tob/tobAnimate';
+import {
+  BLUEPRINT_MIN_INT,
+  type BitTier,
+  POWER_CELL_DEFS,
+  type PowerCellKind,
+  WEAPON_MOD_DEFS,
+  type WeaponModKind,
+  computeDisassembleYield,
+  fitWeaponMod,
+  getBlueprintCost,
+  getCyberneticLicenseCost,
+  getItemMods,
+  getModClash,
+  getUnmoddedName,
+  getUsedLicensePoints,
+  hasItemMod,
+  hydrateBitLocker,
+  paySalvage,
+  rollArtifactExamine,
+  settleModdedItem,
+} from './tob/tobArtifacts';
+import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } from './tob/tobArts';
+import {
+  buildAnatomyParts,
+  buildSeveredFaceMeta,
+  computeEffectiveEgo,
+  computeRecursivePsychicGlimmer,
+  computeUncappedMentalRank,
+  physicalizeEnemyLoadout,
+  seatFloatingGear,
+  syncActorDynamicAnatomy,
+} from './tob/tobBuilds';
+import { type CatalogGrenadeKind, PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from './tob/tobCatalog';
+import {
+  buildCloningDraughtActor,
+  buildTemporalCloneActor,
+  cloneItemDeep,
+  isActorUnderNormality,
+  pickPolygelTarget,
+  stepSpaceTimeVortices,
+  suppressAstralEffects,
+} from './tob/tobChrono';
+import {
+  ACID_WALL_DAMAGE,
+  CALMED_BY_WATER,
+  KIN_TRADE_REP,
+  STEAM_TURNS,
+  WATER_CALM_TURNS,
+  WATER_INDIFFERENT,
+  WATER_INSULT_REP,
+  getFencePrice,
+  isFenceNever,
+  isKnownStolen,
+  pickTownFence,
+  survivesAcid,
+} from './tob/tobCollisions';
+import {
+  COMBAT_VERB_DEFS,
+  LIMB_GUARD_TURNS,
+  type ThreatRating,
+  chebyshevDist,
+  computeEffectiveMoveSpeed,
+  computeEffectiveQuickness,
+  computeMoveEnergyCost,
+  cycleLockedTargetId,
+  expectedQudPenetrations,
+  findChargeLandingTile,
+  getSeverChance,
+  getValidLockedTarget,
+  getVisibleHostiles,
+  isManufacturedWeaponName,
+  pickApproachStep,
+  rateThreat,
+  rollQudPenetrations,
+} from './tob/tobCombat';
+import {
+  AMMO_HANDFUL,
+  COMPANION_DRINK_AT,
+  COMPANION_MEND_TURNS,
+  COMPANION_REACH,
+  COMPANION_SHOT_RANGE,
+  type RefitResult,
+  getCompanionMend,
+  getDraughtHeal,
+  hasHands,
+  pickDraught,
+  refitCompanion,
+} from './tob/tobCompanions';
+import { type CookingIngredientChoice, type CookingTriggerId, compileCombinatorialMeal } from './tob/tobCooking';
+import {
+  BUTCHER_TURNS,
+  CARRION_SCENT,
+  CORPSE_GONE_AT,
+  CORPSE_STATE_LABEL,
+  type CorpseInfo,
+  type CorpseSource,
+  FEED_TURNS,
+  getButcherYield,
+  getCorpseBase,
+  getCorpseState,
+  getCorpseWeight,
+  getRawMeal,
+  getRisenLifespan,
+  isCarrionFeeder,
+  leavesCorpse,
+} from './tob/tobCorpses';
+import {
+  type CrimeKind,
+  type CrimeRecord,
+  HAZARD_TIER_LABELS,
+  OATHBREAKER_TRADE_PENALTY,
+  type OverworldEncounter,
+  PATROL_HATRED_THRESHOLD,
+  ROAD_CALM_AFTER_SIGHTING,
+  ROAD_CALM_AFTER_TROUBLE,
+  type RoadPressure,
+  type RoadSighting,
+  SAND_EDGE_LOST_MULT,
+  WITNESS_RADIUS,
+  computeOverworldLostChance,
+  describeAccusation,
+  easeEncounterForLevel,
+  emptyCrimeRecord,
+  getCrimeHeat,
+  getCrimeRepPenalty,
+  getKillRepCost,
+  getOverworldHazardTier,
+  isWardenLike,
+  rollOverworldEncounter,
+  rollRoadSighting,
+  selectCrimeWitnesses,
+} from './tob/tobCrime';
+import {
+  DEEDS_VERSION,
+  drawLaterDeeds,
+  getCounterSignatory,
+  getKnownLeaseFragments,
+  getLaterDeeds,
+} from './tob/tobDeeds';
+import type { ShotStyle } from './tob/tobEffects';
+import { canPierceForceBubble, isChromePyramid } from './tob/tobEndgame';
+import {
+  type EpitaphInput,
+  FLOOD_SPAWN_FACTOR,
+  type FourthNamePath,
+  buildAscensionEpitaph,
+  floodZoneSeed,
+  getFloodBasins,
+} from './tob/tobEndings';
+import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
+import {
+  ALL_NON_PLAYER_FACTIONS,
+  FACTION_LABELS,
+  FACTION_RITUAL_PROTOCOLS,
+  type FactionId,
+  GRUDGE_FADE_PER_DAY,
+  type NonPlayerFactionId,
+  areActorsHostile,
+  buildInitialFactionRep,
+  fadeFactionGrudges,
+  getFactionDisplayName,
+  hasTileLineOfSight,
+  hydrateFactionRep,
+  isKinOfHost,
+  selectNpcTarget,
+} from './tob/tobFactions';
+import {
+  FEUD_WAKE_RANGE,
+  type FeudDef,
+  feudRoll,
+  getFeudAid,
+  getFeudBandSize,
+  getFeudLine,
+  pickFeud,
+} from './tob/tobFeuds';
+import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
 import {
   BAILIFF_NAME,
   BAILIFF_QUOTE,
@@ -26,110 +215,202 @@ import {
   ZEALOT_SIGNATORY_LINE,
   getFugitiveVerdictRep,
   getPurgePatrol,
-  type LedgerMark,
 } from './tob/tobFugitive';
-import {
-  FactionId,
-  NonPlayerFactionId,
-  ALL_NON_PLAYER_FACTIONS,
-  FACTION_LABELS,
-  RitualProtocol,
-  FACTION_RITUAL_PROTOCOLS,
-  buildInitialFactionRep,
-  hydrateFactionRep,
-  fadeFactionGrudges,
-  GRUDGE_FADE_PER_DAY,
-  getFactionDisplayName,
-  getFactionStanding,
-  areActorsHostile,
-  isKinOfHost,
-  hasTileLineOfSight,
-  selectNpcTarget,
-} from './tob/tobFactions';
-import {
-  CrimeKind,
-  CrimeRecord,
-  emptyCrimeRecord,
-  getCrimeRepPenalty,
-  selectCrimeWitnesses,
-  describeAccusation,
-  isWardenLike,
-  OATHBREAKER_TRADE_PENALTY,
-  getOverworldHazardTier,
-  computeOverworldLostChance,
-  SAND_EDGE_LOST_MULT,
-  HAZARD_TIER_LABELS,
-  rollOverworldEncounter,
-  easeEncounterForLevel,
-  OverworldEncounter,
-  RoadPressure,
-  RoadSighting,
-  rollRoadSighting,
-  getKillRepCost,
-  getCrimeHeat,
-  PATROL_HATRED_THRESHOLD,
-  ROAD_CALM_AFTER_TROUBLE,
-  ROAD_CALM_AFTER_SIGHTING,
-  WITNESS_RADIUS,
-} from './tob/tobCrime';
+import { buildHologramDecoyActor } from './tob/tobGadgets';
 import { getHabitatWeight, isRoadNative } from './tob/tobHabitats';
-export type { CrimeRecord, CrimeKind };
-
-export type { FactionId, NonPlayerFactionId, RitualProtocol };
-export {
-  ALL_NON_PLAYER_FACTIONS,
-  FACTION_LABELS,
-  FACTION_RITUAL_PROTOCOLS,
-  getFactionDisplayName,
-  getFactionStanding,
-  areActorsHostile,
-};
-
 import {
-  BitTier,
-  BitLocker,
-  PowerCellKind,
-  WeaponModKind,
-  WEAPON_MOD_DEFS,
-  UI_MOD_ORDER,
-  POWER_CELL_DEFS,
-  createEmptyBitLocker,
-  hydrateBitLocker,
-  getItemMods,
-  hasItemMod,
-  computeDisassembleYield,
-  paySalvage,
-  fitWeaponMod,
-  getModClash,
-  getUnmoddedName,
-  settleModdedItem,
-  getBlueprintCost,
-  BLUEPRINT_MIN_INT,
-  rollArtifactExamine,
-  getCyberneticLicenseCost,
-  getUsedLicensePoints,
-} from './tob/tobArtifacts';
-
-export type { BitTier, BitLocker, PowerCellKind, WeaponModKind };
-export {
-  WEAPON_MOD_DEFS,
-  UI_MOD_ORDER,
-  POWER_CELL_DEFS,
-  getItemMods,
-  hasItemMod,
-  computeDisassembleYield,
-  getCyberneticLicenseCost,
-  getUsedLicensePoints,
-};
-
-import {
-  SultanDomain,
-  enrichSultanRecords,
-  stampHistoricSitesOnOverworld,
-  getDomainHazardLiquid,
+  type SultanDomain,
   buildEffectiveFactionRep,
+  enrichSultanRecords,
+  getDomainHazardLiquid,
+  stampHistoricSitesOnOverworld,
 } from './tob/tobHistory';
-import { DEEDS_VERSION, drawLaterDeeds, getCounterSignatory, getKnownLeaseFragments, getLaterDeeds, type LeaseRecord, type SultanDeed } from './tob/tobDeeds';
+import { traceShot } from './tob/tobLineOfFire';
+import {
+  ALL_LIQUID_KINDS,
+  HARMFUL_LIQUIDS,
+  LIQUID_DEFS,
+  type LiquidKind,
+  VESSEL_DEFS,
+  type VesselKind,
+  addLiquidToPool,
+  describeVesselContents,
+  drainVessel,
+  fillVessel,
+  getBoiledYield,
+  getLegacyVesselFor,
+  getMixtureSummary,
+  getVesselDrams,
+  getVesselFreeSpace,
+  getVesselRefusal,
+  isConductiveLiquid,
+  isPotableLiquid,
+  isVesselItem,
+  isVolatileLiquid,
+  isWaterLike,
+  normalizeMixture,
+  relabelVessel,
+  repairVesselValue,
+  takeLiquidFromPool,
+} from './tob/tobLiquids';
+import {
+  DUNGEON_CONTAINER_META,
+  type DungeonContainerKind,
+  FLOOR_LOOT_BUDGETS,
+  type FloorLootProfile,
+  type LootSpawnMode,
+  type LootTag,
+  computeLootWeight,
+  getFloorLootProfile,
+  pickDungeonContainerKind,
+  rollContainerSpillCount,
+  weightedPick,
+} from './tob/tobLoot';
+import { generateProceduralCodex } from './tob/tobLore';
+import { buildAnimatedActor, getGlimmerHunterChance, swapActorBodies } from './tob/tobMind';
+import {
+  findPhaseExit,
+  getBeguilingCooldown,
+  getBeguilingProfile,
+  getBorrowedYearsCooldown,
+  getBorrowedYearsHealFraction,
+  getClairvoyanceCooldownFloor,
+  getClairvoyanceProfile,
+  getCorrosiveGasCooldownFloor,
+  getCorrosiveGasProfile,
+  getCryoGlandsCooldownFloor,
+  getCryoGlandsProfile,
+  getDischargeStunChance,
+  getDominationCooldown,
+  getDominationDuration,
+  getDowsingCooldown,
+  getElectricalProfile,
+  getForceBubbleCooldownFloor,
+  getForceBubbleProfile,
+  getForceWallCooldownFloor,
+  getForceWallProfile,
+  getFugueCooldownFloor,
+  getFugueProfile,
+  getHornsProfile,
+  getMentalMirrorCooldownFloor,
+  getMentalMirrorProfile,
+  getMultipleLegsProfile,
+  getPhasingProfile,
+  getPhotosyntheticProfile,
+  getRecallXpMultiplier,
+  getSunderMindCooldown,
+  getSunderMindProfile,
+  getTetherPainThreshold,
+} from './tob/tobMutations';
+import { BALANCED_OFFHAND_SWING_CHANCE, OFFHAND_HIT_PENALTY, OFFHAND_SWING_CHANCE } from './tob/tobOutfit';
+import { hashTile, isSiteCharted } from './tob/tobOverworldArt';
+import { type GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
+import {
+  ACT2_QUEST_ID,
+  ACT2_QUEST_TITLE,
+  ACT2_STEP,
+  ACT2_WORDS,
+  CONTRACT_ABANDON_REP,
+  CONTRACT_OFFER_TURNS,
+  CONTRACT_REP,
+  type ContractDraft,
+  type ContractPlace,
+  FOURTH_NAME_PRICE,
+  MAIN_NAMES_DRAMS,
+  MAIN_NAMES_XP,
+  MAIN_QUEST_ID,
+  MAIN_QUEST_TITLE,
+  MAIN_REWARD_DRAMS,
+  MAIN_REWARD_XP,
+  MAIN_STEP,
+  MAIN_WORDS,
+  MAX_OPEN_CONTRACTS,
+  NAMES_NEEDED,
+  NAME_AV_LOSS,
+  NAME_HP_LOSS,
+  PARCEL_CONTENTS,
+  PARCEL_OPENED_SUFFIX,
+  type PylonEnding,
+  describeAct2Step,
+  describeMainStep,
+  describeTownGrudge,
+  describeWay,
+  draftContract,
+  getContractReach,
+  getContractTier,
+} from './tob/tobQuests';
+import {
+  type BodyLike,
+  type BodyMark,
+  MIND_TRADE_NUDGE,
+  SLATE_DECODE_INT,
+  SLATE_NOTE_INT,
+  canDecodeSlateAnywhere,
+  getBodyRemark,
+  getBodyStanding,
+  getMindPullChance,
+  getTalkDownChance,
+  getVisibleMarks,
+  readsMinds,
+} from './tob/tobReactions';
+import {
+  type KitOffer,
+  ROAD_KIT_MAX_LEVEL,
+  type RoadKitId,
+  type RoadKitStep,
+  TOWN_ESSENTIALS,
+  getMissingEssentials,
+  getRoadAdvice,
+  getRoadKitSteps,
+  pickEssentialSeller,
+} from './tob/tobRoadKit';
+import {
+  RUST_CHANCE,
+  RUST_REPAIR_COST,
+  canScourRust,
+  describeRustPenalty,
+  getRustPenalty,
+  getRustServiceCost,
+  getRustTouchChance,
+  hasRustableGear,
+  isRustProne,
+  pickRustTarget,
+} from './tob/tobRust';
+import { type SultanSecret, getNextSecret, getSecretSalt, getSultanSecrets } from './tob/tobSecrets';
+import {
+  BOND_BREAK_REP,
+  CONDUIT_REAP_FACTOR,
+  EYELESS,
+  FIGHT_NOISE,
+  LID_NOISE,
+  LIFT_NOISE,
+  OOZE_REACH_BURN,
+  OOZE_REACH_RUST,
+  POCKETLESS,
+  type Routine,
+  SHOT_NOISE,
+  SPOT_RANGE,
+  dealArchiveRubbings,
+  dealSleepSpots,
+  getLiftChance,
+  getPurseTake,
+  getRoutine,
+  getSpotRange,
+  hashText as hashStealth,
+  isDarkAt,
+  isQuietMissile,
+  spreadNoise,
+} from './tob/tobStealth';
+import {
+  TOB_META_KEY,
+  type TobCloudSyncResult,
+  idbDeleteSave,
+  idbReadSave,
+  idbWriteSave,
+  pullTobSaveFromSupabase,
+  pushTobSaveKeepalive,
+  pushTobSaveToSupabase,
+} from './tob/tobStorage';
 import {
   ACT3_QUEST_ID,
   ACT3_QUEST_TITLE,
@@ -138,53 +419,39 @@ import {
   ANATHEMA_WORDS,
   ANATHEMA_ZEALOT_REP,
   AUDIT_ENGINEER_NAME,
+  CISTERN_MIND_NAME,
+  CLEARANCE_DRAMS,
+  CLEARANCE_EGO,
+  CLEARANCE_GUILD_REP,
+  CONSOLE_LAPSE,
+  CONSOLE_SETBACK,
+  CONSOLE_WORK,
+  CORDON_BROKEN,
+  CORDON_WARNING,
   FLOOD_ACT3_WORDS,
   FLOOD_ENGINEER_NAME,
   FLOOD_LAYOUT,
   FLOOD_LEAD_NAME,
   FLOOD_LEASE_FOLIO,
   FLOOD_SPILLWAY_FEUD,
+  FRAGMENTS_NEEDED,
+  FRAGMENTS_WITH_INSIGHT,
+  GATE_TINKER_BITS,
+  GATE_TINKER_INT,
+  GOVERNOR_ACID_DAMAGE,
+  GOVERNOR_HP,
+  GOVERNOR_SCALD_HEAT,
   HOLD_REACH,
   INTAKE_BROOD,
   INTAKE_BROOD_NAME,
   INTAKE_MOTHER,
   INTAKE_MOTHER_NAME,
-  KILN_BAND_PV,
-  SHUN_GUILD_REP,
-  SHUN_LINE,
-  getAnathemaGuildRep,
-  getVerdictOutcome,
-  type VerdictOutcome,
-  CLEARANCE_DRAMS,
-  CLEARANCE_EGO,
-  CLEARANCE_GUILD_REP,
-  CORDON_BROKEN,
-  CORDON_WARNING,
-  FRAGMENTS_NEEDED,
-  FRAGMENTS_WITH_INSIGHT,
-  GATE_TINKER_BITS,
-  GATE_TINKER_INT,
   KEY_ROD,
   KEY_ROD_ID,
+  KILN_BAND_PV,
   LEAD_AUDITOR_NAME,
   LEASE_FOLIO,
   LEASE_FOLIO_ID,
-  PLUG_HP,
-  PLUG_SPORE_DAMAGE,
-  PLUG_SPORE_POISON,
-  SUMP_CHIME_TURNS,
-  SUMP_LAYOUT,
-  describeAct3Step,
-  getClearanceRefusal,
-  isInCordon,
-  type SumpSeals,
-  CISTERN_MIND_NAME,
-  CONSOLE_LAPSE,
-  CONSOLE_SETBACK,
-  CONSOLE_WORK,
-  GOVERNOR_ACID_DAMAGE,
-  GOVERNOR_HP,
-  GOVERNOR_SCALD_HEAT,
   MIND_BLAST_COOLDOWN,
   MIND_BLAST_DAMAGE,
   MIND_BLAST_RANGE,
@@ -198,452 +465,92 @@ import {
   MIND_WINDUP_TURNS,
   MIST_RADIUS,
   MIST_TURNS,
+  PLUG_HP,
+  PLUG_SPORE_DAMAGE,
+  PLUG_SPORE_POISON,
+  SHUN_GUILD_REP,
+  SHUN_LINE,
   SPILLWAY_FEUD,
-  SUMP_DEPTH_OFFSET,
+  SUMP_CHIME_TURNS,
   SUMP_CROWD_FACTOR,
+  SUMP_DEPTH_OFFSET,
+  SUMP_LAYOUT,
   SUMP_PLAN_H,
   SUMP_PLAN_W,
   SUMP_STRATA,
   SUMP_STRATUM_NAMES,
+  type SumpLedger,
+  type SumpSeals,
+  type SumpStratum,
+  type SumpVerdict,
   VENT_HEAT,
   VENT_PERIOD,
-  findInPlan,
-  getBlastTiles,
-  getConsoleRefusal,
-  getSluicePhase,
-  getSumpPlan,
-  getSweepTiles,
-  isMistTurn,
-  isVentTurn,
-  type SumpStratum,
   VERDICT_PROMPT,
   VERDICT_STANDING,
   VERDICT_SUMMARY,
   VERDICT_XP,
+  type VerdictOutcome,
+  describeAct3Step,
+  findInPlan,
+  getAnathemaGuildRep,
+  getBlastTiles,
+  getClearanceRefusal,
+  getConsoleRefusal,
   getLedgerHolder,
-  type SumpLedger,
-  type SumpVerdict,
+  getSluicePhase,
+  getSumpPlan,
+  getSweepTiles,
+  getVerdictOutcome,
+  isInCordon,
+  isMistTurn,
+  isVentTurn,
 } from './tob/tobSump';
-import type { FeudDef } from './tob/tobFeuds';
+import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine } from './tob/tobTeaching';
 import {
-  SettlementId,
-  SettlementNpcSpec,
-  FrontierOriginBiome,
-  MerchantSpecialty,
-  NpcServiceKind,
-  MERCHANT_SPECIALTY_TAG_BOOSTS,
-  generateFrontierVillageName,
-  resolveSettlementId,
-  getSettlementBlueprint,
-  buildSettlementLayout,
-  getSatelliteVillageProfile,
-} from './tob/tobVillages';
-export type { SettlementId, FrontierOriginBiome, MerchantSpecialty, NpcServiceKind };
-import { PHASE7_ARSENAL } from './tob/tobArsenal';
-import { CreatureBolt, PHASE7_BESTIARY } from './tob/tobBestiary';
-import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
-import {
-  AMMO_HANDFUL,
-  COMPANION_DRINK_AT,
-  COMPANION_MEND_TURNS,
-  COMPANION_REACH,
-  COMPANION_SHOT_RANGE,
-  RefitResult,
-  getCompanionMend,
-  getDraughtHeal,
-  hasHands,
-  pickDraught,
-  refitCompanion,
-} from './tob/tobCompanions';
-import {
-  PHASE11_TRADE_GOODS,
-  PHASE11_ARMOR_PARITY,
-  PHASE11_DATA_DISKS,
-  LootRarity,
-  LootTag,
-  LootSpawnMode,
-  computeLootWeight,
-  weightedPick,
-  FLOOR_LOOT_BUDGETS,
-  getFloorLootProfile,
-  rollContainerSpillCount,
-  pickDungeonContainerKind,
-  DUNGEON_CONTAINER_META,
-  DungeonContainerKind,
-  FloorLootProfile,
-} from './tob/tobLoot';
-import {
-  ClockPhase,
-  getClockPhase,
+  type ClockPhase,
+  NEUTRAL_TEMP,
   TURNS_PER_DAY,
-  getTobTime,
-  formatClockReadout,
-  turnsUntilPhase,
+  type ThermalProtection,
+  describePhaseArrival,
   didClockPhaseChange,
-  getOverworldStepTurns,
-  getSurfaceAmbientTemp,
+  formatClockReadout,
+  getClockPhase,
+  getEdgeCrossingTurns,
   getExposedBodyTarget,
   getHeatThirstMultiplier,
+  getNightTravelLostMultiplier,
+  getOverworldStepTurns,
+  getSurfaceAmbientTemp,
+  getSurfaceVisionModifier,
+  getTobTime,
   isAridBiome,
   isChilledAmbient,
-  getSurfaceVisionModifier,
-  getNightTravelLostMultiplier,
-  describePhaseArrival,
-  ThermalProtection,
-  NEUTRAL_TEMP,
-  getEdgeCrossingTurns,
+  turnsUntilPhase,
 } from './tob/tobTime';
 import {
-  CatalogConsumableEffect,
-  CatalogGrenadeKind,
-  Phase12TinkerRecipeId,
-  PHASE12_TINKER_RECIPES,
-  PHASE12_RECIPE_TEMPLATE_NAMES,
-  PHASE12_CATALOG_ITEMS,
-  PHASE13_VESSEL_ITEMS,
-} from './tob/tobCatalog';
-
-export type { SultanDomain };
-
-import {
-  buildAnatomyParts,
-  syncActorDynamicAnatomy,
-  seatFloatingGear,
-  computeEffectiveEgo,
-  computeUncappedMentalRank,
-  computeRecursivePsychicGlimmer,
-  buildSeveredFaceMeta,
-  physicalizeEnemyLoadout,
-} from './tob/tobBuilds';
-import {
-  SpaceTimeVortex,
-  PHASE8_CHRONO_ITEMS,
-  isActorUnderNormality,
-  suppressAstralEffects,
-  cloneItemDeep,
-  pickPolygelTarget,
-  buildTemporalCloneActor,
-  buildCloningDraughtActor,
-  stepSpaceTimeVortices,
-} from './tob/tobChrono';
-export type { SpaceTimeVortex };
-import { generateProceduralCodex } from './tob/tobLore';
-import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
-import { getArt, getArtStandingBar, getArtsTaughtBy, type ArtDef, type ArtId } from './tob/tobArts';
-import {
-  ACID_WALL_DAMAGE,
-  CALMED_BY_WATER,
-  KIN_TRADE_REP,
-  STEAM_TURNS,
-  WATER_CALM_TURNS,
-  WATER_INDIFFERENT,
-  WATER_INSULT_REP,
-  getFencePrice,
-  isFenceNever,
-  isKnownStolen,
-  pickTownFence,
-  survivesAcid,
-} from './tob/tobCollisions';
-import {
-  BOND_BREAK_REP,
-  CONDUIT_REAP_FACTOR,
-  EYELESS,
-  FIGHT_NOISE,
-  LIFT_NOISE,
-  LID_NOISE,
-  OOZE_REACH_BURN,
-  OOZE_REACH_RUST,
-  POCKETLESS,
-  SHOT_NOISE,
-  SPOT_RANGE,
-  dealArchiveRubbings,
-  dealSleepSpots,
-  getLiftChance,
-  getPurseTake,
-  getRoutine,
-  getSpotRange,
-  hashText as hashStealth,
-  isDarkAt,
-  isQuietMissile,
-  spreadNoise,
-  type Routine,
-} from './tob/tobStealth';
-import {
-  type BodyLike,
-  type BodyMark,
-  MIND_TRADE_NUDGE,
-  SLATE_NOTE_INT,
-  SLATE_DECODE_INT,
-  canDecodeSlateAnywhere,
-  getBodyRemark,
-  getBodyStanding,
-  getMindPullChance,
-  getTalkDownChance,
-  getVisibleMarks,
-  readsMinds,
-} from './tob/tobReactions';
-import {
-  BUTCHER_TURNS,
-  CARRION_SCENT,
-  CORPSE_GONE_AT,
-  CORPSE_STATE_LABEL,
-  FEED_TURNS,
-  getButcherYield,
-  getCorpseBase,
-  getCorpseState,
-  getCorpseWeight,
-  getRawMeal,
-  getRisenLifespan,
-  isCarrionFeeder,
-  leavesCorpse,
-  type CorpseInfo,
-  type CorpseSource,
-} from './tob/tobCorpses';
-import {
-  EDGE_REFUSAL,
-  OCCUPIED_REFUSAL,
-  getAnimateRule,
-  getAnimatedBody,
-  getRisenBody,
-  type AnimateMaterial,
-  type AnimateWake,
-} from './tob/tobAnimate';
-
-/** Quirk batch 8: what the canister says it does (saved copies catch up through retuneSavedItem). */
-export const SPRAY_A_BRAIN_TEXT =
-  'Aerosolized neuro-slurry. Use it, then pick a direction: a wall, door, fence, chest, hedge, torch or corpse there wakes with a mind of its own. It is not yours: it answers to your standing with the Newly Sentient, and is won over with water or a stronger mind.';
-import { getCurriculum, getTeachLine, type Lesson, type TeachSchematic, type Teacher } from './tob/tobTeaching';
-import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
-import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
-import {
-  CONTRACT_ABANDON_REP,
-  CONTRACT_OFFER_TURNS,
-  CONTRACT_REP,
-  ContractDraft,
-  ContractPlace,
-  MAIN_NAMES_DRAMS,
-  MAIN_NAMES_XP,
-  MAIN_QUEST_ID,
-  MAIN_QUEST_TITLE,
-  MAIN_REWARD_DRAMS,
-  MAIN_REWARD_XP,
-  MAIN_STEP,
-  MAIN_WORDS,
-  ACT2_QUEST_ID,
-  ACT2_QUEST_TITLE,
-  ACT2_STEP,
-  ACT2_WORDS,
-  FOURTH_NAME_PRICE,
-  PylonEnding,
-  describeAct2Step,
-  MAX_OPEN_CONTRACTS,
-  NAMES_NEEDED,
-  NAME_AV_LOSS,
-  NAME_HP_LOSS,
-  describeMainStep,
-  describeTownGrudge,
-  describeWay,
-  draftContract,
-  getContractReach,
-  getContractTier,
-  PARCEL_CONTENTS,
-  PARCEL_OPENED_SUFFIX,
-  RecoveryVariant,
-} from './tob/tobQuests';
-import {
-  buildAscensionEpitaph,
-  EpitaphInput,
-  FLOOD_SPAWN_FACTOR,
-  floodZoneSeed,
-  FourthNamePath,
-  getFloodBasins,
-} from './tob/tobEndings';
-import { hashTile, isSiteCharted } from './tob/tobOverworldArt';
-import { getNextSecret, getSecretSalt, getSultanSecrets, SultanSecret } from './tob/tobSecrets';
-import {
-  BALANCED_OFFHAND_SWING_CHANCE,
-  OFFHAND_HIT_PENALTY,
-  OFFHAND_SWING_CHANCE,
-  PHASE21_ITEMS,
-} from './tob/tobOutfit';
-import {
-  getMissingEssentials,
-  getRoadAdvice,
-  getRoadKitSteps,
-  pickEssentialSeller,
-  ROAD_KIT_MAX_LEVEL,
-  TOWN_ESSENTIALS,
-  type KitOffer,
-  type RoadKitId,
-  type RoadKitStep,
-} from './tob/tobRoadKit';
-import {
-  BarterQuote,
-  BarterStatus,
+  type BarterQuote,
   MERCHANT_RESTOCK_TURNS,
-  TradeTerms,
+  type TradeTerms,
   computeBarterQuote,
   computeTradeTerms,
   getTradeBuyPrice,
-  getTradeSellPrice,
   getTradeStock,
 } from './tob/tobTrade';
-
-export type { BarterQuote, BarterStatus, TradeTerms };
-export { MERCHANT_RESTOCK_TURNS, getTradeBuyPrice, getTradeSellPrice, getTradeStock };
 import {
-  PHASE8_ENDGAME_ITEMS,
-  isChromePyramid,
-  canPierceForceBubble,
-} from './tob/tobEndgame';
-
+  type FrontierOriginBiome,
+  MERCHANT_SPECIALTY_TAG_BOOSTS,
+  type MerchantSpecialty,
+  type NpcServiceKind,
+  type SettlementId,
+  type SettlementNpcSpec,
+  buildSettlementLayout,
+  generateFrontierVillageName,
+  getSatelliteVillageProfile,
+  getSettlementBlueprint,
+  resolveSettlementId,
+} from './tob/tobVillages';
 import {
-  CombatVerbId,
-  CombatCooldowns,
-  COMBAT_VERB_DEFS,
-  chebyshevDist,
-  getVisibleHostiles,
-  getValidLockedTarget,
-  cycleLockedTargetId,
-  findChargeLandingTile,
-  isManufacturedWeaponName,
-  pickApproachStep,
-  rollQudPenetrations,
-  expectedQudPenetrations,
-  rateThreat,
-  ThreatRating,
-  computeEffectiveQuickness,
-  computeEffectiveMoveSpeed,
-  computeMoveEnergyCost,
-  getSeverChance,
-  LIMB_GUARD_TURNS,
-} from './tob/tobCombat';
-
-export type { CombatVerbId, CombatCooldowns };
-export { COMBAT_VERB_DEFS };
-
-import {
-  DominationLink,
-  buildAnimatedActor,
-  getGlimmerHunterChance,
-  swapActorBodies,
-} from './tob/tobMind';
-
-export type { DominationLink };
-
-import {
-  findPhaseExit,
-  getBeguilingCooldown,
-  getBeguilingProfile,
-  getBorrowedYearsCooldown,
-  getBorrowedYearsHealFraction,
-  getDischargeStunChance,
-  getDominationCooldown,
-  getDominationDuration,
-  getDowsingCooldown,
-  getElectricalProfile,
-  getFugueCooldownFloor,
-  getFugueProfile,
-  getHornsProfile,
-  getPhasingProfile,
-  getRecallXpMultiplier,
-  getTetherPainThreshold,
-  getForceBubbleProfile,
-  getForceBubbleCooldownFloor,
-  getMultipleLegsProfile,
-  getPhotosyntheticProfile,
-  getCryoGlandsProfile,
-  getCryoGlandsCooldownFloor,
-  getCorrosiveGasProfile,
-  getCorrosiveGasCooldownFloor,
-  getSunderMindProfile,
-  getSunderMindCooldown,
-  getClairvoyanceProfile,
-  getClairvoyanceCooldownFloor,
-  getMentalMirrorProfile,
-  getMentalMirrorCooldownFloor,
-  getForceWallProfile,
-  getForceWallCooldownFloor,
-} from './tob/tobMutations';
-
-import {
-  COOKING_INGREDIENT_OPTIONS,
-  CookingIngredientChoice,
-  CookingTriggerId,
-  CustomMealBuff,
-  compileCombinatorialMeal,
-} from './tob/tobCooking';
-import { GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
-import { traceShot } from './tob/tobLineOfFire';
-import {
-  RUST_CHANCE,
-  RUST_REPAIR_COST,
-  canScourRust,
-  describeRustPenalty,
-  getRustPenalty,
-  getRustServiceCost,
-  getRustTouchChance,
-  hasRustableGear,
-  isRustProne,
-  pickRustTarget,
-} from './tob/tobRust';
-import type { ShotStyle, TobShot } from './tob/tobEffects';
-
-export {
-  COOKING_INGREDIENT_OPTIONS,
-  compileCombinatorialMeal,
-};
-export type { CookingIngredientChoice, CustomMealBuff, GridPoint };
-
-import {
-  ALL_LIQUID_KINDS,
-  LIQUID_DEFS,
-  LiquidKind,
-  LiquidMixture,
-  TileLiquid,
-  addLiquidToPool,
-  getLiquidColor,
-  getMixtureSummary,
-  normalizeMixture,
-  isConductiveLiquid,
-  VesselKind,
-  VESSEL_DEFS,
-  HARMFUL_LIQUIDS,
-  isVesselItem,
-  isVolatileLiquid,
-  getVesselDrams,
-  getVesselCapacity,
-  getVesselFreeSpace,
-  getVesselRefusal,
-  fillVessel,
-  drainVessel,
-  relabelVessel,
-  repairVesselValue,
-  takeLiquidFromPool,
-  getLegacyVesselFor,
-  describeVesselContents,
-  isWaterLike,
-  isPotableLiquid,
-  getBoiledYield,
-} from './tob/tobLiquids';
-
-export {
-  ALL_LIQUID_KINDS,
-  LIQUID_DEFS,
-  addLiquidToPool,
-  getLiquidColor,
-  getMixtureSummary,
-  VESSEL_DEFS,
-  isVesselItem,
-  isVolatileLiquid,
-  getVesselDrams,
-  getVesselCapacity,
-  describeVesselContents,
-};
-export type { LiquidKind, LiquidMixture, TileLiquid, VesselKind };
-
-import {
-  CompressedZoneRecord,
+  type CompressedZoneRecord,
   compressZoneRecord,
   decompressZoneRecord,
   getSubScreenBiome,
@@ -652,1679 +559,246 @@ import {
   packBitArray,
   parseZoneCacheKey,
   placeRetinueNearPlayer,
-  resolveScreenEdgeStep,
   rescaleEdgeEntry,
   unpackBitArray,
 } from './tob/tobZones';
+import type {
+  ActiveAbilityState,
+  AmmoKind,
+  Attributes,
+  BodyPart,
+  BodyPartSlot,
+  BossId,
+  CachedZone,
+  CallingId,
+  CasteId,
+  CharacterBuildConfig,
+  ContainerOwner,
+  CyberneticId,
+  DefectId,
+  Genotype,
+  IngredientKind,
+  LandmarkId,
+  LiquidPool,
+  LogTone,
+  LongBladeStance,
+  MealBuffId,
+  Morphotype,
+  MutationDef,
+  MutationId,
+  OverworldBiome,
+  OverworldTile,
+  PlayMode,
+  RoadOffer,
+  SkillId,
+  StartingVillageId,
+  SultanRecord,
+  SumpState,
+  TileCell,
+  TileFeature,
+  TileKind,
+  TinkerRecipe,
+  TinkerRecipeId,
+  TobActor,
+  TobGameState,
+  TobItem,
+  TobQuest,
+  WallMaterial,
+  WeaponClass,
+} from './tob/engine/model';
 import {
-  TOB_META_KEY,
-  TobCloudSyncResult,
-  getStoredCloudHandle,
-  idbDeleteSave,
-  idbReadSave,
-  idbWriteSave,
-  isCloudSyncAvailable,
-  pullTobSaveFromSupabase,
-  pushTobSaveToSupabase,
-  setStoredCloudHandle,
-  pushTobSaveKeepalive,
-} from './tob/tobStorage';
-
+  LEGACY_MAP_H,
+  LEGACY_MAP_W,
+  MAP_H,
+  MAP_W,
+  type MapDims,
+  OW_H,
+  OW_W,
+  STRATUM_MAP_H,
+  STRATUM_MAP_W,
+  SURFACE_MAP_H,
+  SURFACE_MAP_W,
+  attrMod,
+  bindMapDims,
+  bindStateMap,
+  cloneForMutation,
+  getActorAt,
+  getMapDims,
+  getZoneDims,
+  hashSeed,
+  idxOf,
+  inBounds,
+  installZoneMap,
+  isHostileToPlayer,
+  isOpaqueTile,
+  isSightBlocked,
+  isWalkableTile,
+  nextRand,
+  owIdxOf,
+  pickOne,
+  pushLog,
+  randInt,
+  withMapDims,
+} from './tob/engine/core';
+import {
+  AMMO_LABELS,
+  COOKING_RECIPES,
+  CYBERNETIC_DEFS,
+  MUTATION_DEFS,
+  SKILL_DEFS,
+  TINKER_RECIPES,
+  grantSkill,
+  hasArt,
+  hasSkill,
+  isBelowHpFraction,
+} from './tob/engine/defs';
+import { ITEM_TEMPLATES, type ItemTemplate, SPRAY_A_BRAIN_TEXT } from './tob/engine/itemTemplates';
+import { ENEMY_TEMPLATES, type EnemyTemplate } from './tob/engine/enemyTemplates';
+export type { CrimeKind, CrimeRecord } from './tob/tobCrime';
+export type { FactionId, NonPlayerFactionId, RitualProtocol } from './tob/tobFactions';
 export {
-  getStoredCloudHandle,
-  isCloudSyncAvailable,
-  setStoredCloudHandle,
-};
-export type { TobCloudSyncResult };
-
-// Caverns of Tob — Core Roguelike Engine (Phase 3: Overworld, Strata, Factions, Water Economy & Trading)
-
-/**
- * Phase 24A: the live local map's size. Zones differ in size (saves from before Phase 24A hold 40x25 zones,
- * new surface zones are 64x40 and strata 56x36), so these are rebound to whichever map the engine is working
- * on (bindStateMap, installZoneMap, withMapDims, generateStratumMap) and everything reads them through
- * idxOf / inBounds. Never assign them directly; outside the engine ask getMapDims(state).
- */
-export let MAP_W = 40;
-export let MAP_H = 25;
-export const LEGACY_MAP_W = 40;
-export const LEGACY_MAP_H = 25;
-export const SURFACE_MAP_W = 64;
-export const SURFACE_MAP_H = 40;
-export const STRATUM_MAP_W = 56;
-export const STRATUM_MAP_H = 36;
-export const OW_W = 40;
-export const OW_H = 25;
-
-export type TileKind =
-  | 'wall'
-  | 'floor'
-  | 'rubble'
-  | 'pillar'
-  | 'door'
-  | 'vault_door'
-  | 'stairs_down'
-  | 'stairs_up'
-  | 'shrine'
-  | 'furniture';
-
-/** Optional set-dressing tag: drives the Look label, lore and how the tile is drawn. */
-export type TileFeature =
-  | 'hedge'
-  | 'hut_wall'
-  | 'hut_floor'
-  | 'hut_door'
-  | 'fence'
-  | 'path'
-  | 'crop'
-  | 'furrow'
-  | 'bed'
-  | 'table'
-  | 'shelf'
-  | 'hearth'
-  | 'workbench'
-  | 'stall'
-  | 'torch'
-  | 'standing_stone'
-  // Wild growth underfoot: G harvests it (HARVEST_DEFS)
-  | 'witchwood_tree'
-  | 'glowcap_patch'
-  | 'brine_crust'
-  | 'old_cistern'
-  // Phase 13.1: searchable dungeon containers (furniture; bump to open)
-  | 'chest'
-  | 'locker'
-  | 'scav_pack'
-  | 'urn'
-  // Quirk batch 6: the conduit behind a chrome bulkhead on the Cherub's stratum
-  | 'conduit'
-  // Act III: the Deep Sump's collar (tobSump). Flotsam is walkable; the other three are furniture.
-  | 'flotsam'
-  | 'bio_plug'
-  | 'lease_stone'
-  | 'pressure_gate'
-  | 'heat_vent'
-  | 'rust_vent'
-  | 'manifold_governor'
-  | 'verdict_console';
-
-export type OverworldBiome =
-  | 'salt_dunes'
-  | 'bone_jungle'
-  | 'banana_grove'
-  | 'kiln_ruins'
-  | 'fungal_marshes'
-  | 'mountains'
-  | 'river'
-  | 'settlement'
-  | 'brine_reef'
-  | 'glass_steppe'
-  | 'salt_canyons';
-
-/** `deep_sump` (Act III) is never on the map at worldgen: `chartDeepSump` places it when Act III opens. */
-export type LandmarkId = 'rust_wells' | 'golgotha_pit' | 'spindle_spire' | 'deep_sump';
-
-export interface OverworldTile {
-  x: number;
-  y: number;
-  biome: OverworldBiome;
-  settlementId?: SettlementId;
-  originBiome?: OverworldBiome;
-  landmarkId?: LandmarkId;
-  historicSiteSultanIdx?: number;
-  historicSiteRevealed?: boolean;
-  name: string;
-  glyph: string;
-  color: string;
-  visited: boolean;
-}
-
-
-// FactionId re-exported from ./tob/tobFactions (15-faction N×N matrix)
-
-export type LogTone =
-  | 'info'
-  | 'combat'
-  | 'crit'
-  | 'damage'
-  | 'loot'
-  | 'system'
-  | 'mutation'
-  | 'water';
-
-// WeaponModKind re-exported from ./tob/tobArtifacts (Phase 6.2 3-mod chassis)
-
-export type WeaponClass = 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
-export type LongBladeStance = 'defensive' | 'dueling' | 'aggressive';
-export type AmmoKind = 'arrow' | 'slug' | 'cell';
-export type SkillId =
-  | 'long_blade_stance'
-  | 'lb_discipline'
-  | 'lb_parry'
-  | 'lb_master'
-  | 'axe_cleave'
-  | 'axe_hew'
-  | 'axe_berserk'
-  | 'axe_headsman'
-  | 'short_blade_flurry'
-  | 'sb_quick_hands'
-  | 'sb_backstab'
-  | 'sb_rapid_jab'
-  | 'cudgel_slam'
-  | 'cg_bonecrusher'
-  | 'cg_concussive'
-  | 'cg_shatterer'
-  | 'ar_steady_aim'
-  | 'ar_deep_draw'
-  | 'ar_sharpshooter'
-  | 'ar_kill_shot'
-  | 'tac_footwork'
-  | 'tac_steel_skin'
-  | 'tac_fleet'
-  | 'tac_veteran'
-  | 'sv_hardy'
-  | 'sv_salt_tough'
-  | 'sv_last_stand';
-
-export type SkillTree = 'long_blade' | 'axe' | 'short_blade' | 'cudgel' | 'archery' | 'tactics' | 'survival';
-
-export const SKILL_TREE_LABELS: Record<SkillTree, string> = {
-  long_blade: 'Long Blade',
-  axe: 'Axe',
-  short_blade: 'Short Blade',
-  cudgel: 'Cudgel',
-  archery: 'Archery & Firearms',
-  tactics: 'Tactics',
-  survival: 'Survival',
-};
-
-export const SKILL_TREE_ORDER: SkillTree[] = ['long_blade', 'axe', 'short_blade', 'cudgel', 'archery', 'tactics', 'survival'];
-
-export interface SkillDef {
-  id: SkillId;
-  name: string;
-  tree: SkillTree;
-  /** The weapon the skill works through, if any. */
-  weaponClass?: WeaponClass;
-  cost: number;
-  /** Skill that must be known first. */
-  requires?: SkillId;
-  summary: string;
-}
-
-const skill = (d: SkillDef): SkillDef => d;
-
-export const SKILL_DEFS: Record<SkillId, SkillDef> = {
-  // Long Blade
-  long_blade_stance: skill({ id: 'long_blade_stance', name: 'Long Blade Stances', tree: 'long_blade', weaponClass: 'long_blade', cost: 1,
-    summary: 'Cycle Defensive (+1 AV/+2 DV), Dueling (+2 Hit/+1 PV), or Aggressive (+2 PV/+2 DMG/-2 DV) via [V].' }),
-  lb_discipline: skill({ id: 'lb_discipline', name: 'Blade Discipline', tree: 'long_blade', weaponClass: 'long_blade', cost: 1, requires: 'long_blade_stance',
-    summary: '+1 Hit and +1 PV with long blades in every stance.' }),
-  lb_parry: skill({ id: 'lb_parry', name: 'Parry', tree: 'long_blade', weaponClass: 'long_blade', cost: 2, requires: 'long_blade_stance',
-    summary: 'With a long blade in hand, turn aside 15% of melee blows (25% in Defensive stance).' }),
-  lb_master: skill({ id: 'lb_master', name: 'Swordmaster', tree: 'long_blade', weaponClass: 'long_blade', cost: 3, requires: 'lb_discipline',
-    summary: 'Long blades crit on a natural 19-20 and gain +2 damage.' }),
-  // Axe
-  axe_cleave: skill({ id: 'axe_cleave', name: 'Axe Cleave', tree: 'axe', weaponClass: 'axe', cost: 1,
-    summary: 'Axe penetrations have a 55% chance to cleave -1 AV (stacks to -5) and boost dismemberment.' }),
-  axe_hew: skill({ id: 'axe_hew', name: 'Hew', tree: 'axe', weaponClass: 'axe', cost: 1, requires: 'axe_cleave',
-    summary: '+2 damage with axes.' }),
-  axe_berserk: skill({ id: 'axe_berserk', name: 'Berserk', tree: 'axe', weaponClass: 'axe', cost: 2, requires: 'axe_cleave',
-    summary: 'Below half HP, axes gain +2 PV and +2 damage.' }),
-  axe_headsman: skill({ id: 'axe_headsman', name: 'Headsman', tree: 'axe', weaponClass: 'axe', cost: 3, requires: 'axe_hew',
-    summary: 'Cleave triggers 80% of the time and stacks to -8 AV.' }),
-  // Short Blade
-  short_blade_flurry: skill({ id: 'short_blade_flurry', name: 'Short Blade Flurry', tree: 'short_blade', weaponClass: 'short_blade', cost: 1,
-    summary: 'Offhand short blades strike 90% of the time and inflict 3-turn bleeding on 45% of hits.' }),
-  sb_quick_hands: skill({ id: 'sb_quick_hands', name: 'Quick Hands', tree: 'short_blade', weaponClass: 'short_blade', cost: 1, requires: 'short_blade_flurry',
-    summary: '+2 Hit with short blades.' }),
-  sb_backstab: skill({ id: 'sb_backstab', name: 'Find the Gap', tree: 'short_blade', weaponClass: 'short_blade', cost: 2, requires: 'short_blade_flurry',
-    summary: 'Short blades deal +3 damage to bleeding, stunned or frozen foes.' }),
-  sb_rapid_jab: skill({ id: 'sb_rapid_jab', name: 'Rapid Jab', tree: 'short_blade', weaponClass: 'short_blade', cost: 3, requires: 'sb_quick_hands',
-    summary: 'Short blades crit on a natural 19-20, and Flurry bleeds on 70% of hits.' }),
-  // Cudgel
-  cudgel_slam: skill({ id: 'cudgel_slam', name: 'Cudgel Slam', tree: 'cudgel', weaponClass: 'cudgel', cost: 1,
-    summary: 'Cudgels, warhammers, and mauls have a 40% chance on penetration to stun foes for 2 turns.' }),
-  cg_bonecrusher: skill({ id: 'cg_bonecrusher', name: 'Bonecrusher', tree: 'cudgel', weaponClass: 'cudgel', cost: 1, requires: 'cudgel_slam',
-    summary: '+1 PV with cudgels.' }),
-  cg_concussive: skill({ id: 'cg_concussive', name: 'Concussive Blows', tree: 'cudgel', weaponClass: 'cudgel', cost: 2, requires: 'cudgel_slam',
-    summary: 'Slam stuns 60% of the time, for 3 turns.' }),
-  cg_shatterer: skill({ id: 'cg_shatterer', name: 'Shatterer', tree: 'cudgel', weaponClass: 'cudgel', cost: 3, requires: 'cg_bonecrusher',
-    summary: 'Cudgels deal +3 damage to stunned foes and crit on a natural 19-20.' }),
-  // Archery & Firearms
-  ar_steady_aim: skill({ id: 'ar_steady_aim', name: 'Steady Aim', tree: 'archery', cost: 1,
-    summary: '+2 Hit with bows and guns.' }),
-  ar_deep_draw: skill({ id: 'ar_deep_draw', name: 'Deep Draw', tree: 'archery', cost: 1, requires: 'ar_steady_aim',
-    summary: '+1 PV with bows and guns.' }),
-  ar_sharpshooter: skill({ id: 'ar_sharpshooter', name: 'Sharpshooter', tree: 'archery', cost: 2, requires: 'ar_steady_aim',
-    summary: 'Bows and guns crit on a natural 19-20.' }),
-  ar_kill_shot: skill({ id: 'ar_kill_shot', name: 'Kill Shot', tree: 'archery', cost: 3, requires: 'ar_deep_draw',
-    summary: 'Shots deal +3 damage to foes below half HP.' }),
-  // Tactics
-  tac_footwork: skill({ id: 'tac_footwork', name: 'Footwork', tree: 'tactics', cost: 1,
-    summary: '+1 DV.' }),
-  tac_steel_skin: skill({ id: 'tac_steel_skin', name: 'Brace', tree: 'tactics', cost: 1,
-    summary: '+1 AV.' }),
-  tac_fleet: skill({ id: 'tac_fleet', name: 'Fleet-Footed', tree: 'tactics', cost: 2, requires: 'tac_footwork',
-    summary: '+10 Move Speed.' }),
-  tac_veteran: skill({ id: 'tac_veteran', name: 'Battle-Hardened', tree: 'tactics', cost: 3, requires: 'tac_steel_skin',
-    summary: '+1 AV and +1 DV.' }),
-  // Survival
-  sv_hardy: skill({ id: 'sv_hardy', name: 'Hardy', tree: 'survival', cost: 1,
-    summary: '+8 Max HP.' }),
-  sv_salt_tough: skill({ id: 'sv_salt_tough', name: 'Salt-Tough', tree: 'survival', cost: 2, requires: 'sv_hardy',
-    summary: '+12 Max HP.' }),
-  sv_last_stand: skill({ id: 'sv_last_stand', name: 'Last Stand', tree: 'survival', cost: 3, requires: 'sv_hardy',
-    summary: 'Below a quarter HP, gain +3 DV and +2 AV.' }),
-};
-
-/** Max HP a skill grants the moment it is learned. */
-const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
-
-/** Player-only: an art (tobArts) the pilgrim has been taught. Every rule in ARTS is applied where this is asked. */
-export function hasArt(actor: TobActor, id: ArtId): boolean {
-  return Boolean(actor.isPlayer && actor.arts?.includes(id));
-}
-
-/** Player-only: NPCs never hold skills, so every hook can ask this. */
-export function hasSkill(actor: TobActor, id: SkillId): boolean {
-  return Boolean(actor.isPlayer && actor.skills?.includes(id));
-}
-
-/** Whether this skill could be learned now (prerequisite known, not already owned). Points are checked separately. */
-export function isSkillUnlockable(actor: TobActor, id: SkillId): boolean {
-  const def = SKILL_DEFS[id];
-  if (!def || actor.skills?.includes(id)) return false;
-  return !def.requires || Boolean(actor.skills?.includes(def.requires));
-}
-
-/** Adds a skill and applies its one-off effects. The caller pays for it. */
-function grantSkill(actor: TobActor, id: SkillId): void {
-  actor.skills = [...(actor.skills ?? []), id];
-  const hp = SKILL_MAX_HP[id] ?? 0;
-  if (hp) {
-    actor.maxHp += hp;
-    actor.hp = Math.min(actor.maxHp, actor.hp + hp);
-  }
-  if (id === 'long_blade_stance' && !actor.stance) actor.stance = 'dueling';
-}
-
-const isBelowHpFraction = (a: TobActor, f: number): boolean => a.maxHp > 0 && a.hp < a.maxHp * f;
-
-export const AMMO_LABELS: Record<AmmoKind, string> = {
-  arrow: 'Arrows',
-  slug: 'Lead Slugs',
-  cell: 'Energy Cells',
-};
-
-export type IngredientKind = 'glowcap' | 'brine_salt' | 'jerky' | 'witchwood';
-export type MealBuffId =
-  | 'hearth_warmed'
-  | 'hydration_surge'
-  | 'thermal_carapace'
-  | 'sand_strider'
-  | 'vitality_brew';
-
-export interface MealBuff {
-  id: MealBuffId;
-  name: string;
-  turns: number;
-  summary: string;
-}
-
-export interface CookingRecipe {
-  id: MealBuffId;
-  name: string;
-  ingredient?: IngredientKind;
-  ingredientLabel: string;
-  waterCost?: number;
-  turns: number;
-  summary: string;
-}
-
-export type TinkerRecipeId =
-  | 'thermal_grenade'
-  | 'freeze_grenade'
-  | 'acid_grenade'
-  | 'energy_cells'
-  | 'lead_slugs'
-  | 'oakhaven_recoiler'
-  | 'mining_pickaxe'
-  | 'spray_a_brain'
-  | Phase12TinkerRecipeId;
-
-export interface TinkerRecipe {
-  id: TinkerRecipeId;
-  name: string;
-  bitsCost: number;
-  tinkerTier: 1 | 2 | 3;
-  minInt: number;
-  summary: string;
-}
-
-export const TINKER_RECIPES: TinkerRecipe[] = [
-  { id: 'thermal_grenade', name: 'Thermal Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 incendiary blast (+fire).' },
-  { id: 'freeze_grenade', name: 'Freeze Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 cryogenic flash-freeze.' },
-  { id: 'acid_grenade', name: 'Acid Grenade', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: '3x3 caustic splash + pools.' },
-  { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: 'Refill energy weapon & Recoiler cells.' },
-  { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Press fresh rifle ammunition.' },
-  { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Reusable town transponder.' },
-  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig straight through stone walls & vault doors.' },
-  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Wake an adjacent wall, door, chest, hedge, torch or corpse into a creature of its own: not a follower.' },
-  ...PHASE12_TINKER_RECIPES,
-];
-
-export const COOKING_RECIPES: CookingRecipe[] = [
-  {
-    id: 'hearth_warmed',
-    name: 'Hearth-Warmed Broth',
-    ingredientLabel: '1 dram water',
-    waterCost: 1,
-    turns: 80,
-    summary: 'Instant +10 HP, normalizes body temp, and grants +1 DV for 80 turns.',
-  },
-  {
-    id: 'hydration_surge',
-    name: 'Spiced Brine Stew',
-    ingredient: 'brine_salt',
-    ingredientLabel: 'Cured Brine Salt',
-    turns: 120,
-    summary: 'Whenever you sip water, surge for +6 HP. Lasts 120 turns.',
-  },
-  {
-    id: 'thermal_carapace',
-    name: 'Phosphor Cap Skewer',
-    ingredient: 'glowcap',
-    ingredientLabel: 'Glow-Cap Fungus',
-    turns: 120,
-    summary: '+2 AV, immune to Burn & Freeze, and standing in fire heals +2 HP.',
-  },
-  {
-    id: 'sand_strider',
-    name: 'Jerky & Ash Broth',
-    ingredient: 'jerky',
-    ingredientLabel: 'Sun-Dried Jerky',
-    turns: 120,
-    summary: '+2 Hit, +1 melee PV, and +1 HP regen every 4 turns.',
-  },
-  {
-    id: 'vitality_brew',
-    name: 'Witchwood Decoction',
-    ingredient: 'witchwood',
-    ingredientLabel: 'Witchwood Bark',
-    turns: 100,
-    summary: 'Instant +18 HP, cures Bleed/Poison, and +2 AV / +2 DV for 100 turns.',
-  },
-];
-
-export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile' | 'floating';
-
-export type Genotype = 'mutant' | 'truekin';
-
-export type MutationId =
-  | 'multiple_arms'
-  | 'two_headed'
-  | 'carapace'
-  | 'regeneration'
-  | 'horns'
-  | 'wings'
-  | 'light_manipulation'
-  | 'teleportation'
-  | 'beguiling'
-  | 'electrical_generation'
-  | 'force_bubble'
-  | 'phasing'
-  | 'domination'
-  | 'temporal_fugue'
-  | 'brine_gills'
-  | 'prehensile_tail'
-  | 'ember_blood'
-  | 'mule_spine'
-  | 'lantern_eyes'
-  | 'spore_bellows'
-  | 'dowsing'
-  | 'kinetic_lash'
-  | 'dread_hymn'
-  | 'borrowed_years'
-  | 'afterimage'
-  | 'ancestral_recall'
-  | 'multiple_legs'
-  | 'photosynthetic_skin'
-  | 'cryo_glands'
-  | 'corrosive_gas'
-  | 'sunder_mind'
-  | 'clairvoyance'
-  | 'mental_mirror'
-  | 'force_wall';
-
-export type CyberneticId =
-  | 'night_vision'
-  | 'carbide_hand_bones'
-  | 'biodynamic_power_plant'
-  | 'dermal_insulation'
-  | 'optical_bioscanner'
-  | 'filter_lung'
-  | 'spring_tendons'
-  | 'cranial_faraday_lattice'
-  | 'neural_coprocessor'
-  | 'nocturnal_thermograph'
-  | 'stabilizer_arm_locks'
-  | 'hydraulic_treads'
-  | 'intravenous_med_port'
-  | 'equipment_rack'
-  | 'subdermal_aegis_weave';
-
-export interface MutationDef {
-  id: MutationId;
-  name: string;
-  category: 'physical' | 'mental';
-  active: boolean;
-  targetKind?: 'enemy' | 'tile' | 'self';
-  cooldown: number;
-  maxCharges?: number;
-  summary: string;
-}
-
-export interface CyberneticDef {
-  id: CyberneticId;
-  name: string;
-  slot: string;
-  summary: string;
-}
-
-export const MUTATION_DEFS: Record<MutationId, MutationDef> = {
-  multiple_arms: {
-    id: 'multiple_arms',
-    name: 'Multiple Arms',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Grows an extra pair of arms and hands. Extra melee weapons can strike in tandem.',
-  },
-  two_headed: {
-    id: 'two_headed',
-    name: 'Two-Headed',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Grows a second Head and Face slot for extra helms or wearable severed faces, and cuts ability cooldowns by 20%.',
-  },
-  carapace: {
-    id: 'carapace',
-    name: 'Carapace',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Hardened chitin shell granting +3 AV and acid resistance.',
-  },
-  regeneration: {
-    id: 'regeneration',
-    name: 'Regeneration',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Rapidly mends wounds every 4 turns and regrows severed limbs.',
-  },
-  horns: {
-    id: 'horns',
-    name: 'Horns',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Jagged cranial horns: a bonus gore in melee that can open a bleed. On a Charge they always swing, pierce deeper and bleed. Dice, PV and bleed grow with rank.',
-  },
-  light_manipulation: {
-    id: 'light_manipulation',
-    name: 'Light Manipulation',
-    category: 'mental',
-    active: true,
-    targetKind: 'enemy',
-    cooldown: 1,
-    maxCharges: 4,
-    summary: 'Fire a focused lase beam at any visible foe (2d6+EGO, bypasses AV). 4 charges, recharges over time.',
-  },
-  teleportation: {
-    id: 'teleportation',
-    name: 'Teleportation',
-    category: 'mental',
-    active: true,
-    targetKind: 'tile',
-    cooldown: 16,
-    summary: 'Instantly fold space to any visible walkable tile.',
-  },
-  beguiling: {
-    id: 'beguiling',
-    name: 'Beguiling',
-    category: 'mental',
-    active: true,
-    targetKind: 'enemy',
-    cooldown: 22,
-    summary: 'Enthrall a visible creature (Ego vs Mental Armor) into fighting for you, toughened by your will. Holds 1 thrall, 2 at effective rank 4, 3 at 8; the oldest slips free.',
-  },
-wings: {
-    id: 'wings',
-    name: 'Wings',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Membranous salt-wings: +2 DV and hover safely over floor acid and flames.',
-  },
-  electrical_generation: {
-    id: 'electrical_generation',
-    name: 'Electrical Generation',
-    category: 'physical',
-    active: true,
-    targetKind: 'self',
-    cooldown: 3,
-    maxCharges: 4,
-    summary: 'Your body is a capacitor: charge builds by itself. Discharge all of it into every hostile within 3 tiles (1d4+ per charge, bypasses AV, can stun). Resists shock; a full capacitor slowly refills drained power cells.',
-  },
-  force_bubble: {
-    id: 'force_bubble',
-    name: 'Force Bubble',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 18,
-    summary: 'Project a 6-turn stasis shield that blocks all attacks and shoves adjacent foes back.',
-  },
-  phasing: {
-    id: 'phasing',
-    name: 'Phasing',
-    category: 'physical',
-    active: true,
-    targetKind: 'self',
-    cooldown: 28,
-    summary: 'Shift out of phase for 4+rank turns: drift through solid matter, untouched by weapons, bolts and burning ground. Striking a foe pulls you back into phase; ending inside rock shunts you out for damage.',
-  },
-  domination: {
-    id: 'domination',
-    name: 'Domination',
-    category: 'mental',
-    active: true,
-    targetKind: 'enemy',
-    cooldown: 35,
-    summary: 'Pilot a creature (Ego vs Mental Armor) while your own body lies dormant. Returning [R], host death, leaving the zone, or pain in your body snaps you back. If your body dies, you are trapped in the host.',
-  },
-  temporal_fugue: {
-    id: 'temporal_fugue',
-    name: 'Temporal Fugue',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 28,
-    summary: 'Pulls 1–4 armed temporal clones of yourself from adjacent timelines. They fight with your gear and combat powers, then dissolve before you can call the next set.',
-  },
-  brine_gills: {
-    id: 'brine_gills',
-    name: 'Brine Gills',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Feathery gill-slits along the neck. Thirst builds 35% slower, brackish water from a vessel drinks as clean as fresh, and standing in water mends 1 HP every other turn.',
-  },
-  prehensile_tail: {
-    id: 'prehensile_tail',
-    name: 'Prehensile Tail',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'A muscular balancing tail: +1 DV and a bonus tail-lash in melee (1d4, PV 5).',
-  },
-  ember_blood: {
-    id: 'ember_blood',
-    name: 'Ember Blood',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Your blood smoulders on contact with air. Melee attackers who wound you take 1d4+rank fire damage and heat up.',
-  },
-  mule_spine: {
-    id: 'mule_spine',
-    name: 'Mule Spine',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'A thickened, double-braced spine: +75 lbs carrying capacity and +4 Max HP.',
-  },
-  lantern_eyes: {
-    id: 'lantern_eyes',
-    name: 'Lantern Eyes',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Wide reflective eyes that glow faintly in the dark: +3 sight radius and +1 to hit with missile weapons.',
-  },
-  spore_bellows: {
-    id: 'spore_bellows',
-    name: 'Spore Bellows',
-    category: 'physical',
-    active: true,
-    targetKind: 'self',
-    cooldown: 14,
-    summary: 'Exhale a choking cloud from a second lung: poisons every hostile within 2 tiles for 4+rank turns.',
-  },
-  dowsing: {
-    id: 'dowsing',
-    name: 'Dowsing',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 40,
-    summary: 'Listen to where the water wants to go. Reveals every stairway, liquid pool and hidden cache in the zone. Rank shortens the cooldown.',
-  },
-  kinetic_lash: {
-    id: 'kinetic_lash',
-    name: 'Kinetic Lash',
-    category: 'mental',
-    active: true,
-    targetKind: 'enemy',
-    cooldown: 9,
-    summary: 'Hurl a visible creature up to 3 tiles straight away from you. Slamming into a wall deals 2d4+rank and stuns it.',
-  },
-  dread_hymn: {
-    id: 'dread_hymn',
-    name: 'Dread Hymn',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 24,
-    summary: 'Hum a note that should not exist. Hostiles within 5 tiles must resist with Willpower or be stunned for 2 turns.',
-  },
-  borrowed_years: {
-    id: 'borrowed_years',
-    name: 'Borrowed Years',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 30,
-    summary: 'Spend your future to survive the present: restore 40% Max HP (+5% per rank) and stop bleeding, but permanently lose 1 Max HP.',
-  },
-  afterimage: {
-    id: 'afterimage',
-    name: 'Afterimage',
-    category: 'mental',
-    active: false,
-    cooldown: 0,
-    summary: 'You leave a lagging copy of yourself a heartbeat behind. 12% (+2% per rank) of melee attacks strike it instead.',
-  },
-  ancestral_recall: {
-    id: 'ancestral_recall',
-    name: 'Ancestral Recall',
-    category: 'mental',
-    active: false,
-    cooldown: 0,
-    summary: 'Your forebears\' lessons surface when you need them: +25% experience from every kill (+5% per rank).',
-  },
-  multiple_legs: {
-    id: 'multiple_legs',
-    name: 'Multiple Legs',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Grows an extra Feet slot, +20 Move Speed (+5/rank), +40 lbs carry cap (+15/rank), longer Sprints, and surer footing over floor hazards.',
-  },
-  photosynthetic_skin: {
-    id: 'photosynthetic_skin',
-    name: 'Photosynthetic Skin',
-    category: 'physical',
-    active: false,
-    cooldown: 0,
-    summary: 'Under open daylight, gain +QN, slower thirst, and solar HP regen—peaking during High Sun. Dormant underground or at night.',
-  },
-  cryo_glands: {
-    id: 'cryo_glands',
-    name: 'Cryo Glands',
-    category: 'physical',
-    active: true,
-    targetKind: 'tile',
-    cooldown: 15,
-    summary: 'Wards off ambient chill and blasts a 3x3 cryo-burst (range 6) that extinguishes flames, freezes pools, and chills/freezes creatures.',
-  },
-  corrosive_gas: {
-    id: 'corrosive_gas',
-    name: 'Corrosive Gas',
-    category: 'physical',
-    active: true,
-    targetKind: 'self',
-    cooldown: 19,
-    summary: 'Vent a lingering caustic cloud around you (radius 1, radius 2 at Rank 4+). You are immune; respirators halve damage and Filter Lungs scrub it.',
-  },
-  sunder_mind: {
-    id: 'sunder_mind',
-    name: 'Sunder Mind',
-    category: 'mental',
-    active: true,
-    targetKind: 'enemy',
-    cooldown: 12,
-    summary: 'Psychic lance (Ego vs Mental Armor): deals 2d6+2*rank AV-bypassing damage and shreds the target\'s Mental Armor for 4 turns.',
-  },
-  clairvoyance: {
-    id: 'clairvoyance',
-    name: 'Clairvoyance',
-    category: 'mental',
-    active: true,
-    targetKind: 'tile',
-    cooldown: 21,
-    summary: 'Scry any tile in the zone through solid rock, revealing tiles and creatures inside a growing radius for several turns.',
-  },
-  mental_mirror: {
-    id: 'mental_mirror',
-    name: 'Mental Mirror',
-    category: 'mental',
-    active: true,
-    targetKind: 'self',
-    cooldown: 18,
-    summary: 'Passive +MA and half Brain Brine backlash. Activate for +4 bonus MA and reflect hostile psychic attacks back at their caster.',
-  },
-  force_wall: {
-    id: 'force_wall',
-    name: 'Force Wall',
-    category: 'mental',
-    active: true,
-    targetKind: 'tile',
-    cooldown: 17,
-    summary: 'Project a translucent 3-tile force barrier (5 tiles at Rank 4+) that blocks movement, missiles and throws while preserving sightlines. Light passes through. Collapses under Normality.',
-  },
-};
-
-export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
-  night_vision: {
-    id: 'night_vision',
-    name: 'Night Vision',
-    slot: 'Face',
-    summary: 'Expands sight radius from 9 to 13 tiles in subterranean dark.',
-  },
-  carbide_hand_bones: {
-    id: 'carbide_hand_bones',
-    name: 'Carbide Hand Bones',
-    slot: 'Hands',
-    summary: 'Unarmed strikes hit with 1d8 damage and PV 7 (+2 bonus PV on all melee).',
-  },
-  biodynamic_power_plant: {
-    id: 'biodynamic_power_plant',
-    name: 'Biodynamic Power Plant',
-    slot: 'Body',
-    summary: '+15 Quickness, +6 Max HP, slower thirst drain, and current for Jacked weapons.',
-  },
-  dermal_insulation: {
-    id: 'dermal_insulation',
-    name: 'Dermal Insulation',
-    slot: 'Body',
-    summary: 'Subdermal ceramic mesh: +1 AV and full immunity to burning and freezing.',
-  },
-  optical_bioscanner: {
-    id: 'optical_bioscanner',
-    name: 'Optical Bioscanner',
-    slot: 'Face',
-    summary: 'Target telemetry overlay: +2 Hit on melee & missile attacks and +1 DV.',
-  },
-  filter_lung: {
-    id: 'filter_lung',
-    name: 'Filter Lung',
-    slot: 'Body',
-    summary: 'A ceramic membrane lung that scrubs toxins: immune to poison and to spore infections.',
-  },
-  spring_tendons: {
-    id: 'spring_tendons',
-    name: 'Spring Tendons',
-    slot: 'Feet',
-    summary: 'Coiled alloy tendons in both legs: +20 Move Speed.',
-  },
-  cranial_faraday_lattice: {
-    id: 'cranial_faraday_lattice',
-    name: 'Cranial Faraday Lattice',
-    slot: 'Head',
-    summary: 'Copper-silver skull mesh: +4 Mental Armor, half Brain Brine backlash, and shocks hostile psionics back.',
-  },
-  neural_coprocessor: {
-    id: 'neural_coprocessor',
-    name: 'Neural Co-Processor',
-    slot: 'Head',
-    summary: 'Cortex logic co-rail: +3 effective INT (Tinker tiers, SP, secret detection), +2 artifact examine, and +1 Bit on disassemble.',
-  },
-  nocturnal_thermograph: {
-    id: 'nocturnal_thermograph',
-    name: 'Nocturnal Thermograph',
-    slot: 'Face',
-    summary: 'Infrared optics: +2 sight radius, erases night vision & lost penalties, and tracks warm creatures through walls within 8 tiles.',
-  },
-  stabilizer_arm_locks: {
-    id: 'stabilizer_arm_locks',
-    name: 'Stabilizer Arm Locks',
-    slot: 'Arm',
-    summary: 'Gyro-locked wrist braces: +2 missile Hit, +2 missile PV, expanded 19-20 ranged crits, and immune to disarm.',
-  },
-  hydraulic_treads: {
-    id: 'hydraulic_treads',
-    name: 'Hydraulic Treads',
-    slot: 'Feet',
-    summary: 'Piston-driven greave mounts: +15 Move Speed, +2 PV & +1d6 impact on Charge, and heavy knockback resistance.',
-  },
-  intravenous_med_port: {
-    id: 'intravenous_med_port',
-    name: 'Intravenous Med-Port',
-    slot: 'Body',
-    summary: 'Subclavian injector manifold: +50% instant heal and +2 turns duration on tonics, salves, shade oil, and medical vials.',
-  },
-  equipment_rack: {
-    id: 'equipment_rack',
-    name: 'Equipment Rack',
-    slot: 'Back',
-    summary: 'Articulated dorsal frame: adds an extra Back slot and Utility Arm slot, plus +40 lbs carrying capacity.',
-  },
-  subdermal_aegis_weave: {
-    id: 'subdermal_aegis_weave',
-    name: 'Subdermal Aegis Weave',
-    slot: 'Body',
-    summary: 'Ballistic filament mesh: +2 AV, +1 DV, halves bleed duration, and wards limbs against severing.',
-  },
-};
-
-// FACTION_LABELS, RitualProtocol, and FACTION_RITUAL_PROTOCOLS re-exported from ./tob/tobFactions
-
-export type PlayMode = 'classic' | 'roleplay' | 'wander' | 'daily';
-export type Morphotype = 'standard' | 'chimera' | 'esper';
-export type CallingId = 'marauder' | 'gunslinger' | 'warden' | 'pilgrim' | 'tinker' | 'nomad' | 'apothecary';
-export type CasteId = 'praetorian' | 'artifex' | 'syzygyrior' | 'consul' | 'hydrarch';
-export type DefectId = 'amphibious' | 'brittle_bones' | 'blinking_tic' | 'sun_blind' | 'palsied_hands' | 'thin_blood';
-export type StartingVillageId = 'oakhaven' | 'salt_well' | 'spindle_bazaar' | 'random_frontier';
-
-export interface CharacterBuildConfig {
-  name: string;
-  playMode?: PlayMode;
-  genotype: Genotype;
-  morphotype?: Morphotype;
-  calling?: CallingId;
-  caste?: CasteId;
-  attrs?: Attributes;
-  mutations: MutationId[];
-  defects?: DefectId[];
-  unstableGenome?: number;
-  cybernetic: CyberneticId | null;
-  startingVillage?: StartingVillageId;
-  customSeed?: string;
-  /**
-   * Act III step 6: the Ontological Fugitive, over any build. The screen offers it only once tobUnlocks says so;
-   * the engine does not ask, so scripts start one with `{ ...DEFAULT_BUILD, fugitive: true }`.
-   */
-  fugitive?: boolean;
-}
-
-export interface LiquidPool {
-  kind: LiquidKind;
-  drams: number;
-}
-
-export type WallMaterial = 'salt' | 'stone' | 'chrome';
-
-/** Whose stores these are. Opening them is theft, unless that villager has shared water with you. */
-export interface ContainerOwner {
-  faction: FactionId;
-  label: string;
-  npcId?: string;
-}
-
-export interface TileCell {
-  kind: TileKind;
-  material?: WallMaterial;
-  wallHp?: number;
-  maxWallHp?: number;
-  iceTurns?: number;
-  isHiddenCache?: boolean;
-  isBecomingNook?: boolean;
-  isAscensionPylon?: boolean;
-  liquid: LiquidPool | null;
-  fireTurns?: number;
-  /** Post-audit: the creature (never the pilgrim's side) that lit this fire, carried as it spreads. Absent: the
-   *  pilgrim's fire, or nobody's. Read only while `fireTurns` is up. */
-  fireBy?: string;
-  normalityTurns?: number;
-  /** Phase 13.3: translucent solid barrier projected by Force Wall. */
-  forceWallTurns?: number;
-  /** Phase 13.3: lingering caustic cloud emitted by Corrosive Gas. */
-  gasTurns?: number;
-  gasDmg?: number;
-  /** Quirk batch 5: steam from water meeting fire or lava. Blocks sight (isSightBlocked), never steps or shots. */
-  steamTurns?: number;
-  /** Act III: rust mist from a vent under the Sump. Hides nothing; eats unkept steel. */
-  mistTurns?: number;
-  /** Act III: a sanctum floor tile the Cistern-Mind floods and drains on its cycle. */
-  sluice?: boolean;
-  glyphVariant: number;
-  shrineSultanIdx?: number;
-  shrineInspected?: boolean;
-  feature?: TileFeature;
-  /** Phase 12.3: settlement cistern/pool water; scooping it under watch is theft. */
-  civicWater?: boolean;
-  /** Phase 13.1: searchable container contents (pre-rolled 'floor'-mode loot); emptied once opened. */
-  container?: { loot: TobItem[]; opened?: boolean; owner?: ContainerOwner; forced?: boolean };
-  /** True while a door stands open (kind 'floor') and can be shut again; false once it is smashed. */
-  openDoor?: boolean;
-  /** Burned out (tobFire): ash that will not catch again. */
-  scorched?: boolean;
-}
-
-export interface Attributes {
-  str: number;
-  agi: number;
-  tou: number;
-  int: number;
-  wil: number;
-  ego: number;
-}
-
-export interface TobItem {
-  id: string;
-  name: string;
-  kind: 'weapon' | 'armor' | 'consumable' | 'waterskin' | 'relic' | 'limb' | 'ammo';
-  slot?: BodyPartSlot;
-  sultanIdx?: number;
-  loreText?: string;
-  isBook?: boolean;
-  bookRead?: boolean;
-  bookTitle?: string;
-  bookExcerpt?: string;
-  bookEra?: string;
-  bookAuthor?: string;
-  glyph: string;
-  color: string;
-  spriteSlug?: string;
-  diceCount?: number;
-  diceSides?: number;
-  dmgBonus?: number;
-  basePV?: number;
-  maxPV?: number;
-  hitBonus?: number;
-  canDismember?: boolean;
-  isPickaxe?: boolean;
-  weight?: number;
-  isTradeGood?: boolean;
-  exoticPhial?: LiquidKind;
-  isSprayABrain?: boolean;
-  av?: number;
-  dv?: number;
-  healHp?: number;
-  waterDrams?: number;
-  /** Phase 13.2: utility vessel (kind 'waterskin'). One liquid at a time; see tobLiquids VESSEL_DEFS. */
-  vesselKind?: VesselKind;
-  liquidKind?: LiquidKind | null;
-  liquidDrams?: number;
-  liquidCapacity?: number;
-  isRanged?: boolean;
-  weaponClass?: WeaponClass;
-  ammoKind?: AmmoKind;
-  ammoCount?: number;
-  ingredientKind?: IngredientKind;
-  recoilerKind?: 'oakhaven';
-  cyberneticId?: CyberneticId;
-  tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp' | CatalogGrenadeKind;
-  isEatersNectar?: boolean;
-  isBrainBrine?: boolean;
-  isOntologicalAnchor?: boolean;
-  isCloningDraught?: boolean;
-  isMetamorphicPolygel?: boolean;
-  unidentified?: boolean;
-  unidentifiedName?: string;
-  mod?: WeaponModKind;
-  mods?: WeaponModKind[];
-  powerCell?: PowerCellKind;
-  cellCharge?: number;
-  bricked?: boolean;
-  isCreditWedge?: boolean;
-  valueDrams: number;
-  description: string;
-  x?: number;
-  y?: number;
-  isVibro?: boolean;
-  /** Phase 21 item rules, one per family; see tobOutfit. */
-  volley?: number;
-  offhand?: boolean;
-  aimBonus?: number;
-  wayfinding?: number;
-  quicknessBonus?: number;
-  moveSpeedBonus?: number;
-  egoBonus?: number;
-  maBonus?: number;
-  intBonus?: number;
-  wilBonus?: number;
-  touBonus?: number;
-  agiBonus?: number;
-  strBonus?: number;
-  fovBonus?: number;
-  respirator?: boolean;
-  thermalResist?: boolean;
-  consumableEffect?: CatalogConsumableEffect;
-  grantsExtraHands?: boolean;
-  gadgetKind?: GadgetKind;
-  disguiseFaction?: FactionId;
-  dataDiskRecipeId?: TinkerRecipeId;
-  /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
-  ownerFaction?: FactionId;
-  ownerLabel?: string;
-  /**
-   * Quirk batch 5: taken from this faction's stores. It stays through the pack, a drop, a companion's hands and
-   * being worn; only a fence, or putting it back in that faction's own store, clears it.
-   */
-  stolenFrom?: FactionId;
-  /** Quirk batch 6: an archive rubbing of this Sultan's epitaph. Carried, it gives the name (never the relic's pull). */
-  rubbingOf?: number;
-  /** Set when the pilgrim drops this item so auto-explore leaves it where it lies. */
-  droppedByPlayer?: boolean;
-  /** Set when fitted mods are fully counted in this item's own stats. */
-  modRules?: number;
-  /** Worn, it counts as a burning light (see isPlayerLit). */
-  lightSource?: boolean;
-  /** Id of the errand this belongs to. It cannot be sold or broken down. */
-  questId?: string;
-  /** Phase 23: corroded metal. Penalties come from getRustPenalty where stats are read, never baked in. */
-  rusted?: boolean;
-  /** Quirk batch 8: a body. How fresh it is comes from `corpse.diedTurn` (tobCorpses), never stored. */
-  corpse?: CorpseInfo;
-  /** The Fugitive's shard, and what it becomes: it cannot be taken off, dropped or copied (tobFugitive). */
-  bound?: LedgerMark;
-}
-
-export interface BodyPart {
-  id: string;
-  label: string;
-  slot: BodyPartSlot;
-  severable: boolean;
-  severed: boolean;
-  regrowTurns: number;
-  equipped: TobItem | null;
-  grantedByItemId?: string;
-  grantedByCyberneticId?: string;
-}
-
-export interface ActiveAbilityState {
-  id: MutationId;
-  cooldownLeft: number;
-  charges: number;
-  maxCharges: number;
-  rechargeCounter: number;
-}
-
-export interface TobActor {
-  id: string;
-  name: string;
-  isPlayer: boolean;
-  isFollower?: boolean;
-  /** Companion told to hold. Names the zone, so the order lapses as soon as they leave it. */
-  holdZone?: string;
-  /** Companion order: strike only what the pilgrim marks (target lock), wherever they go. */
-  standDown?: boolean;
-  /** Attribute points the pilgrim has earned and not yet spent. */
-  attributePoints?: number;
-  isMerchant?: boolean;
-  waterRitualDone?: boolean;
-  shopStock?: TobItem[];
-  /** Turn this merchant last took on stock; undefined means never (or a pre-11.2 save). */
-  lastRestockTurn?: number;
-  merchantSpecialty?: MerchantSpecialty;
-  npcService?: NpcServiceKind;
-  npcQuote?: string;
-  /** Phase 20: what they say when no quest puts other words in their mouth. Set the first time you talk. */
-  homeQuote?: string;
-  /** Phase 20: names already spoken in the Cherub's hearing, so each costs it a plate only once. */
-  namesSpoken?: number;
-  faction: FactionId;
-  genotype?: Genotype;
-  mutations: MutationId[];
-  cybernetic: CyberneticId | null;
-  abilities: ActiveAbilityState[];
-  bodyParts: BodyPart[];
-  x: number;
-  y: number;
-  hp: number;
-  maxHp: number;
-  attrs: Attributes;
-  baseAV: number;
-  baseDV: number;
-  quickness: number;
-  moveSpeed?: number;
-  energy: number;
-  level: number;
-  xp: number;
-  xpReward: number;
-  glyph: string;
-  color: string;
-  spriteSlug?: string;
-  naturalWeapon: {
-    name: string;
-    diceCount: number;
-    diceSides: number;
-    basePV: number;
-    maxPV: number;
-  };
-  inventory: TobItem[];
-  waterDrams: number;
-  thirst: number;
-  /** Phase 13.1: turns of carried flare-light left; lifts the surface night vision penalty. */
-  lightTurns?: number;
-  bleedTurns: number;
-  ammo: number;
-  ammoPool?: Record<AmmoKind, number>;
-  skillPoints?: number;
-  spRemainder?: number;
-  skills?: SkillId[];
-  knownTinkerRecipes?: TinkerRecipeId[];
-  stance?: LongBladeStance;
-  cleavePenalty?: number;
-  stunTurns?: number;
-  flasks?: Partial<Record<LiquidKind, number>>;
-  mealBuff?: MealBuff | null;
-  installedCybernetics?: CyberneticId[];
-  mutationPoints?: number;
-  mutationRanks?: Partial<Record<MutationId, number>>;
-  morphotype?: Morphotype;
-  calling?: CallingId;
-  caste?: CasteId;
-  defects?: DefectId[];
-  unstableGenome?: number;
-  forceBubbleTurns?: number;
-  phaseTurns?: number;
-  /** Phase 13.3: active Mental Mirror turns (+MA and reflects hostile psionics). */
-  mentalMirrorTurns?: number;
-  /** Phase 13.3: temporary Mental Armor shred inflicted by Sunder Mind. */
-  maPenalty?: number;
-  maPenaltyTurns?: number;
-  isLegendary?: boolean;
-  lovedBy?: FactionId[];
-  hatedBy?: FactionId[];
-  waterBonded?: boolean;
-  ritualLoreTraded?: boolean;
-  oathbreaker?: boolean;
-  /** Speaks for this town since its elder died (see seatNewElder). */
-  tookElderSeat?: boolean;
-  /** A 'decoy' is made of light: it stands where it was cast and never strikes. */
-  aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss' | 'decoy';
-  /** Phase 17: what a skirmisher looses, if not the zealots' sun-bolt. */
-  bolt?: CreatureBolt;
-  isBoss?: boolean;
-  /** Which boss this is (Act III groundwork). Missing on a boss means the Cherub (saves before it). */
-  bossId?: BossId;
-  rangedRange?: number;
-  specialCooldown?: number;
-  sprintTurns: number;
-  sprintCooldown: number;
-  salveTurns: number;
-  shadeTurns: number;
-  temp: number;
-  burnTurns: number;
-  /** Post-audit: who set this creature alight, when it was not the pilgrim's side (see `TileCell.fireBy`). */
-  burnBy?: string;
-  freezeTurns: number;
-  poisonTurns: number;
-  glotrot: boolean;
-  glowcrust: boolean;
-  bits: number;
-  bitLocker?: BitLocker;
-  licenseTier?: number;
-  learnedBlueprints?: string[];
-  /** Arts (tobArts): taught only by their masters, after a trial. */
-  arts?: ArtId[];
-  hitFlash: number;
-  aiState: 'idle' | 'hunting';
-  lastSeenPlayer: { x: number; y: number } | null;
-  naturalAV?: number;
-  customMeal?: CustomMealBuff | null;
-  isDormantBody?: boolean;
-  combatCooldowns?: CombatCooldowns;
-  bossPhase?: number;
-  /** Carries an Act II part: always hostile to the pilgrim, whatever their standing, but not a boss. */
-  isGuardian?: boolean;
-  /** Act III: a Templar auditor under the audit's truce, at peace with the pilgrim's side until provoked. */
-  auditTruce?: boolean;
-  /** Usurp: an Eater machine under the pilgrim's orders (areActorsHostile). Set by keepLedgerTerms. */
-  ledgerSworn?: boolean;
-  /** Sent for the Fugitive: `new` until the pilgrim has been told. */
-  purge?: 'new' | 'heard';
-  /**
-   * Act III, the Flood: holds a place (tile index) and leaves it only for a foe within HOLD_REACH, or once hurt.
-   * `brood` crabs gather where one of them feeds and go to `wallow` while calmed; a `watch` leaves its place
-   * for the pilgrim's side on sight.
-   */
-  holds?: { post: number; wallow?: number; brood?: boolean; watch?: boolean };
-  /** Quirk batch 8: woken by Spray-a-Brain. `material` for fire, `crumblesAt` for a risen corpse's last turn. */
-  animated?: { material: AnimateMaterial; rooted?: boolean; crumblesAt?: number };
-  /**
-   * Quirk batch 8: a carrion feeder at a corpse: turns left, its health when it began (a wound stops it), and
-   * what it set down to eat (picked back up after a full meal, if it is still lying there).
-   */
-  feeding?: { turnsLeft: number; hpAtStart: number; corpseId: string; setDown?: { x: number; y: number; ids: string[] } };
-  /** Fights in a stratum's feud (tobFeuds): the rival side, and the feud's key in `state.feudAid`. */
-  feud?: { rival: FactionId; key: string; waiting?: boolean; heard?: string };
-  /** Quirk batch 5: turns left at peace with the player side after drinking fresh water poured for it. */
-  calmTurns?: number;
-  /** Quirk batch 6: asleep at their sleeping spot (town routine, see followRoutine). */
-  asleep?: boolean;
-  /** Awake whatever the hour until this turn (woken by a bump or a noise). */
-  wokeUntil?: number;
-  /** Where this townsperson works (tile index), set the first time their routine runs. */
-  post?: number;
-  /** This purse has been lifted once already. */
-  purseLifted?: boolean;
-  /** A water-bond broken by a caught hand: they will never pour for the pilgrim again. */
-  bondBroken?: boolean;
-  /** Quirk batch 7: the pilgrim has tried once to talk this provoked person down. */
-  talkDownTried?: boolean;
-  /** Quirk batch 7: the standoff card has opened once for them; after that a bump strikes. */
-  talkDownOffered?: boolean;
-  /** Quirk batch 7: the pilgrim has reached into this mind once for the Fourth Name. */
-  mindPulled?: boolean;
-  /** A score to settle with this actor id, stronger than any standing (areActorsHostile). */
-  grudgeId?: string;
-  /** Quirk batch 5: provoked by a crime done in this host's body; forgiven when the pilgrim goes home. */
-  blamesHost?: string;
-  /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
-  /** A telegraphed blow: raised on `turn`, lands on `firesAt` (read `getStrikeTurn`; missing means turn + 1). */
-  windup?: { turn: number; tiles: number[]; firesAt?: number; kind?: 'blast' | 'sweep' } | null;
-  /** Until this turn, no second limb is taken from one of the pilgrim's side (`getSeverChance`). */
-  limbGuardUntil?: number;
-  /** A Chrome Pyramid's forcefield: the turn it last went down, while it is down. */
-  shieldDownAt?: number;
-  /** Cherub turns until it can raise the Gilded Reaping again. */
-  reapCooldown?: number;
-  isTemporalClone?: boolean;
-  temporalTurnsLeft?: number;
-  /** Set while held by Beguiling (as opposed to hired, recruited or summoned followers). */
-  beguiled?: { fromFaction: FactionId; sinceTurn: number; bonusHp: number };
-  /** Phase 12.3: personally wronged by the player; hostile to the player side whatever its faction thinks. */
-  provoked?: boolean;
-  /** Phase 12.3: crime tally, kept on the pilot body (see getPilotBody). Deep-copied in cloneForMutation. */
-  crimes?: CrimeRecord;
-}
-
-export interface LogEntry {
-  id: number;
-  turn: number;
-  text: string;
-  tone: LogTone;
-}
-
-export type TobAudioCue =
-  | 'step'
-  | 'hit'
-  | 'crit'
-  | 'miss'
-  | 'clang'
-  | 'hurt'
-  | 'kill'
-  | 'pickup'
-  | 'drink'
-  | 'stairs'
-  | 'death'
-  | 'mutation'
-  | 'sever'
-  | 'fire';
-
-export interface SultanRecord {
-  index: number;
-  name: string;
-  epithet: string;
-  era: string;
-  faction: FactionId;
-  relicName: string;
-  deeds: string[];
-  domains?: SultanDomain[];
-  hatedFaction?: FactionId;
-  historicSiteName?: string;
-  historicSiteCoords?: { x: number; y: number };
-  /** Act III groundwork (tobDeeds): favours with strings attached, and the lease lines. */
-  laterDeeds?: SultanDeed[];
-}
-
-/** Act III: where the Weir's reckoning stands. Every flag only ever goes from unset to true. */
-export interface SumpState {
-  /** The turn the chime sounds and the Deep Sump is charted. */
-  chimeAt: number;
-  charted?: boolean;
-  /** The Flood: the Zealots' anathema has been read, once (tobSump). */
-  anathema?: boolean;
-  /** The audit band and the plug's keeper are placed (on first arrival). */
-  bandPlaced?: boolean;
-  /** Inspection clearance bought: the cordon lets the pilgrim through. */
-  cleared?: boolean;
-  /** The cordon's one warning has been given. */
-  warned?: boolean;
-  /** What is left of the Bio-Plug, once it has been cut at. */
-  plugHp?: number;
-  plugOpen?: boolean;
-  nameKnown?: boolean;
-  namePath?: 'deeds' | 'insight' | 'folio' | 'pulled';
-  /** The lease-stone heard the name: the shaft is drained. */
-  drained?: boolean;
-  gateOpen?: boolean;
-  // Step 3: the strata under the Sump.
-  /** The side of the Spillway's feud the pilgrim last fought for, and whether its survivors now hold the stairs. */
-  spillwaySide?: FactionId;
-  spillwayHeld?: boolean;
-  governorHp?: number;
-  /** The Manifold Governor is broken: the vents go cold and the sanctum's mist and sluices slow. */
-  governorBroken?: boolean;
-  /** The Null Name was spoken in the Cistern-Mind's sight: its ward is gone. */
-  nameSpoken?: boolean;
-  /** Turns of work at the console, and the turn of the last. */
-  consoleWork?: number;
-  consoleWorkTurn?: number;
-  /** How the Cistern-Mind was silenced. */
-  mindSilenced?: 'broken' | 'override';
-  // Step 4: the verdict on the lease.
-  verdict?: SumpVerdict;
-  /** Who holds a ratified lease's ledger. */
-  ledger?: SumpLedger;
-  /** The Act III card has been closed. */
-  verdictCardClosed?: boolean;
-}
-
-export interface TobQuest {
-  id: string;
-  title: string;
-  giver: string;
-  description: string;
-  /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial';
-  /** Trials (tobArts): the art a master teaches once the trial's deeds are done. */
-  artId?: ArtId;
-  /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
-  contract?: boolean;
-  /** Phase 20: overworld tile and stratum the work is at, until it is done and the way leads home. */
-  placeX?: number;
-  placeY?: number;
-  placeDepth?: number;
-  /** Hunts: the creature's plain name. */
-  quarry?: string;
-  /** Recoveries and deliveries: the thing, and who signs for it. */
-  itemName?: string;
-  itemDescription?: string;
-  toName?: string;
-  /** Said when the work is paid for. */
-  thanks?: string;
-  /** Rubbings: shrines already read when the work was taken. */
-  baseline?: number;
-  /** The lost thing or the pack has been put in its stratum. */
-  placed?: boolean;
-  /** Times a hunt's den has been restocked after wildlife killed the quarry (at most HUNT_DEN_REFILLS). */
-  refills?: number;
-  /** Hunts: quarry beguiled or recruited rather than killed (they count as progress too). */
-  spared?: number;
-  /** Runaway hunts: extra drams for each one spared. */
-  sparedBonus?: number;
-  /** Recoveries: on the stratum's floor, carried by something there, or on a stall in a town (see tobQuests). */
-  whereLost?: RecoveryVariant;
-  stallPrice?: number;
-  /** Carried recoveries: what picked the thing up (set when it is placed). */
-  carrierName?: string;
-  /** Deliveries: someone in a third town who buys parcels that never arrive. */
-  fence?: { name: string; x: number; y: number; town: string; drams: number };
-  /** Deliveries: the parcel was opened on the way. */
-  parcelOpened?: boolean;
-  /** Standing with the Water Guild on completion (50 unless set). */
-  rewardRep?: number;
-  /** Left off the map by the pilgrim. */
-  unmarked?: boolean;
-  /** Errands: what the journal says at each step, and the overworld tile they belong to. */
-  steps?: string[];
-  homeX?: number;
-  homeY?: number;
-  settlementId?: SettlementId;
-  targetCount: number;
-  progress: number;
-  rewardDrams: number;
-  rewardXp: number;
-  completed: boolean;
-  targetSultanIdx?: number;
-}
-
-export interface CachedZone {
-  zoneName: string;
-  biomeTint: string;
-  /** Phase 24A: this zone's map size; missing in older saves (40x25). */
-  mapW?: number;
-  mapH?: number;
-  biome?: OverworldBiome;
-  owX?: number;
-  owY?: number;
-  subX?: number;
-  subY?: number;
-  depth?: number;
-  tiles: TileCell[];
-  explored: Uint8Array;
-  enemies: TobActor[];
-  groundItems: TobItem[];
-  playerX: number;
-  playerY: number;
-}
-
-export interface TobGameState {
-  seed: string;
-  /** Phase 24A: the live local map's size (see getMapDims; missing in older saves, which were 40x25). */
-  mapW?: number;
-  mapH?: number;
-  rngState: number;
-  turn: number;
-  viewMode: 'overworld' | 'local';
-  overworld: OverworldTile[];
-  zoneCache: Record<string, CachedZone>;
-  sultans: SultanRecord[];
-  /** Act III groundwork: the water-lease the Fourth Sultan signed, and with whom (tobDeeds). */
-  lease?: LeaseRecord | null;
-  quests: TobQuest[];
-  discoveredLoreIds: string[];
-  /** Count of Sultan Shrines the player has inspected (quest progress). */
-  shrinesInspected?: number;
-  /** Codices read for the first time (they count toward rubbings contracts). */
-  codicesRead?: number;
-  /** Standing each feud (by key) has paid the pilgrim for taking its side (tobFeuds). */
-  feudAid?: Record<string, number>;
-  /** Phase 20: Sultans (by index) whose relic has been held and whose name is therefore known for good. */
-  sultanNames?: number[];
-  /** Phase 20: the Chrome Cherub is dead, and with it every Sanctum in Tob stands open. */
-  cherubBroken?: boolean;
-  /** Sultans (by index) whose named relic has been made this run. Each exists once (see `isFloorRelicFree`). */
-  relicsMinted?: number[];
-  /** Act II: the Fourth Sultan's override name has been uncovered. */
-  fourthNameKnown?: boolean;
-  /** How the Fourth Name was learned (water-bonds, the slate at a shrine, or bought). */
-  fourthNamePath?: FourthNamePath | null;
-  /** How many souls the pilgrim has shared water with, ever. Two give the Fourth Name in Act II. */
-  waterBondCount?: number;
-  /** Quirk batch 6: the zone whose townsfolk were last settled into their routine (cleared by installZoneMap). */
-  routineZoneKey?: string;
-  /** The chrome conduit on the Cherub's stratum: placed once; broken, the Reaping comes half as often. */
-  conduitPlaced?: boolean;
-  conduitBroken?: boolean;
-  /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
-  pylonPromptOpen?: boolean;
-  /** Act III: the Verdict Console's choice is on screen. */
-  verdictPromptOpen?: boolean;
-  /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
-  pylonEnding?: PylonEnding | null;
-  /** Act III step 6: this pilgrim is an Ontological Fugitive (tobFugitive). */
-  fugitive?: boolean;
-  /** Act III (tobSump): the Deep Sump's chime, audit and seals. Copy-on-write: replace, never mutate. */
-  sump?: SumpState;
-  /** When true, auto-explore skips heavy mundane gear (>= 8#) on the floor. */
-  autoLootSkipHeavy?: boolean;
-  /** Phase 22: the one-time "Ctrl + direction digs" hint has been shown. */
-  digHintShown?: boolean;
-  owX: number;
-  owY: number;
-  subX?: number;
-  subY?: number;
-  retinue?: TobActor[];
-  isLost: boolean;
-  lostTurns: number;
-  /** Phase 17: something noticed off the trail on this overworld tile, waiting for the pilgrim to look or walk on. */
-  roadOffer?: RoadOffer | null;
-  /** Phase 17: overworld legs left that nothing may interrupt. */
-  roadCalm?: number;
-  /** The turn the pilgrim last walked off one surface map onto the next; cleared by any step on the world map. */
-  hikeSince?: number;
-  /** Phase 17: which standing rules this save was last played under. */
-  repRules?: number;
-  /** Phase 12.3: "turn:x:y:what" of the last theft warning; a second identical attempt goes through. */
-  theftWarnKey?: string | null;
-  depth: number; // 0 = Surface, 1+ = Subterranean Strata
-  zoneName: string;
-  biomeTint: string;
-  factionRep: Record<FactionId, number>;
-  activeTradeNpcId: string | null;
-  /** Phase 23: the person whose dialogue card is open. Trade opens from it (performOpenTrade). */
-  activeTalkNpcId?: string | null;
-  /** Phase 23: the container whose window is open, keyed to the zone it stands in. Never saved. */
-  openContainer?: { x: number; y: number; zoneKey: string } | null;
-  tiles: TileCell[];
-  visible: Uint8Array;
-  explored: Uint8Array;
-  player: TobActor;
-  enemies: TobActor[];
-  groundItems: TobItem[];
-  logs: LogEntry[];
-  nextId: number;
-  gameOver: boolean;
-  deathCause: string | null;
-  victory?: boolean;
-  victoryDismissed?: boolean;
-  victorySummary?: string | null;
-  playMode?: PlayMode;
-  startingVillage?: StartingVillageId;
-  visitedZoneKeys?: string[];
-  pendingAudio: TobAudioCue[];
-  recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
-  /** Phase 16: shots loosed by the last action, for the effects layer only. Transient, like recentPopups. */
-  recentShots?: TobShot[];
-  domination?: DominationLink | null;
-  lockedTargetId?: string | null;
-  vortices?: SpaceTimeVortex[];
-  /** Phase 13.3: active Clairvoyance remote scrying window. */
-  clairvoyance?: { x: number; y: number; radius: number; turnsLeft: number } | null;
-}
-
-// ============================================================================
-// Seeded PRNG
-// ============================================================================
-export function hashSeed(str: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) || 0x9e3779b9;
-}
-
-export function nextRand(state: { rngState: number }): number {
-  let t = (state.rngState = (state.rngState + 0x6d2b79f5) >>> 0);
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-
-export function randInt(state: { rngState: number }, min: number, max: number): number {
-  return min + Math.floor(nextRand(state) * (max - min + 1));
-}
-
-export function pickOne<T>(state: { rngState: number }, list: readonly T[]): T {
-  return list[Math.floor(nextRand(state) * list.length)];
-}
-
-export function idxOf(x: number, y: number): number {
-  return y * MAP_W + x;
-}
-
-export function owIdxOf(x: number, y: number): number {
-  return y * OW_W + x;
-}
-
-export function inBounds(x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
-}
-
-export interface MapDims {
-  w: number;
-  h: number;
-}
-
-/** Points the engine at a map of this size. */
-export function bindMapDims(w: number, h: number): void {
-  MAP_W = w;
-  MAP_H = h;
-}
-
-/** The size a newly generated zone gets: surface (towns and landmarks included) 64x40, every stratum 56x36. */
-export function getZoneDims(depth: number): MapDims {
-  return depth > 0 ? { w: STRATUM_MAP_W, h: STRATUM_MAP_H } : { w: SURFACE_MAP_W, h: SURFACE_MAP_H };
-}
-
-/** A map's size from its cell count, for saves that never recorded one (all 40x25 before Phase 24A). */
-export function inferMapDims(cells: number | undefined): MapDims {
-  for (const d of [
-    { w: SURFACE_MAP_W, h: SURFACE_MAP_H },
-    { w: STRATUM_MAP_W, h: STRATUM_MAP_H },
-  ]) {
-    if (cells === d.w * d.h) return d;
-  }
-  return { w: LEGACY_MAP_W, h: LEGACY_MAP_H };
-}
-
-/** The live map's size for this state. */
-export function getMapDims(state: { mapW?: number; mapH?: number; tiles?: readonly unknown[] }): MapDims {
-  if (state.mapW && state.mapH && (!state.tiles || state.tiles.length === state.mapW * state.mapH)) {
-    return { w: state.mapW, h: state.mapH };
-  }
-  return inferMapDims(state.tiles?.length);
-}
-
-/** Binds the engine to this state's map. The UI calls it once per render; every action does it on cloning. */
-export function bindStateMap(state: { mapW?: number; mapH?: number; tiles?: readonly unknown[] }): MapDims {
-  const d = getMapDims(state);
-  bindMapDims(d.w, d.h);
-  return d;
-}
-
-/** Runs `fn` against a map of another size and rebinds the previous one afterwards. */
-export function withMapDims<T>(w: number, h: number, fn: () => T): T {
-  const prevW = MAP_W;
-  const prevH = MAP_H;
-  bindMapDims(w, h);
-  try {
-    return fn();
-  } finally {
-    bindMapDims(prevW, prevH);
-  }
-}
-
-export function isWalkableTile(kind: TileKind): boolean {
-  return (
-    kind !== 'wall' &&
-    kind !== 'pillar' &&
-    kind !== 'shrine' &&
-    kind !== 'door' &&
-    kind !== 'vault_door' &&
-    kind !== 'furniture'
-  );
-}
-
-export function isOpaqueTile(kind: TileKind): boolean {
-  return kind === 'wall' || kind === 'pillar' || kind === 'door' || kind === 'vault_door';
-}
-
-/** Quirk batch 5: what stops an eye: anything opaque, or a cloud of steam. */
-export function isSightBlocked(tile: TileCell): boolean {
-  return isOpaqueTile(tile.kind) || (tile.steamTurns ?? 0) > 0;
-}
-
-export function attrMod(score: number): number {
-  return Math.floor((score - 16) / 2);
-}
-
-export function isHostileToPlayer(state: TobGameState, actor: TobActor): boolean {
-  if (actor.isPlayer || actor.isFollower || actor.isDormantBody) return false;
-  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
-  return areActorsHostile(state.player, actor, effRep);
-}
+  ALL_NON_PLAYER_FACTIONS,
+  FACTION_LABELS,
+  FACTION_RITUAL_PROTOCOLS,
+  areActorsHostile,
+  getFactionDisplayName,
+  getFactionStanding,
+} from './tob/tobFactions';
+export type { BitLocker, BitTier, PowerCellKind, WeaponModKind } from './tob/tobArtifacts';
+export {
+  POWER_CELL_DEFS,
+  UI_MOD_ORDER,
+  WEAPON_MOD_DEFS,
+  computeDisassembleYield,
+  getCyberneticLicenseCost,
+  getItemMods,
+  getUsedLicensePoints,
+  hasItemMod,
+} from './tob/tobArtifacts';
+export type { FrontierOriginBiome, MerchantSpecialty, NpcServiceKind, SettlementId } from './tob/tobVillages';
+export type { SultanDomain } from './tob/tobHistory';
+export type { SpaceTimeVortex } from './tob/tobChrono';
+export type { BarterQuote, BarterStatus, TradeTerms } from './tob/tobTrade';
+export { MERCHANT_RESTOCK_TURNS, getTradeBuyPrice, getTradeSellPrice, getTradeStock } from './tob/tobTrade';
+export type { CombatCooldowns, CombatVerbId } from './tob/tobCombat';
+export { COMBAT_VERB_DEFS } from './tob/tobCombat';
+export type { DominationLink } from './tob/tobMind';
+export { COOKING_INGREDIENT_OPTIONS, compileCombinatorialMeal } from './tob/tobCooking';
+export type { CookingIngredientChoice, CustomMealBuff } from './tob/tobCooking';
+export type { GridPoint } from './tob/tobPathfinding';
+export {
+  ALL_LIQUID_KINDS,
+  LIQUID_DEFS,
+  VESSEL_DEFS,
+  addLiquidToPool,
+  describeVesselContents,
+  getLiquidColor,
+  getMixtureSummary,
+  getVesselCapacity,
+  getVesselDrams,
+  isVesselItem,
+  isVolatileLiquid,
+} from './tob/tobLiquids';
+export type { LiquidKind, LiquidMixture, TileLiquid, VesselKind } from './tob/tobLiquids';
+export { getStoredCloudHandle, isCloudSyncAvailable, setStoredCloudHandle } from './tob/tobStorage';
+export type { TobCloudSyncResult } from './tob/tobStorage';
+export type {
+  ActiveAbilityState,
+  AmmoKind,
+  Attributes,
+  BodyPart,
+  BodyPartSlot,
+  BossId,
+  CachedZone,
+  CallingId,
+  CasteId,
+  CharacterBuildConfig,
+  ContainerOwner,
+  CookingRecipe,
+  CyberneticDef,
+  CyberneticId,
+  DefectId,
+  Genotype,
+  IngredientKind,
+  LandmarkId,
+  LiquidPool,
+  LogEntry,
+  LogTone,
+  LongBladeStance,
+  MealBuff,
+  MealBuffId,
+  Morphotype,
+  MutationDef,
+  MutationId,
+  OverworldBiome,
+  OverworldTile,
+  PlayMode,
+  RoadOffer,
+  SkillDef,
+  SkillId,
+  SkillTree,
+  StartingVillageId,
+  SultanRecord,
+  SumpState,
+  TileCell,
+  TileFeature,
+  TileKind,
+  TinkerRecipe,
+  TinkerRecipeId,
+  TobActor,
+  TobAudioCue,
+  TobGameState,
+  TobItem,
+  TobQuest,
+  WallMaterial,
+  WeaponClass,
+} from './tob/engine/model';
+export {
+  LEGACY_MAP_H,
+  LEGACY_MAP_W,
+  MAP_H,
+  MAP_W,
+  OW_H,
+  OW_W,
+  STRATUM_MAP_H,
+  STRATUM_MAP_W,
+  SURFACE_MAP_H,
+  SURFACE_MAP_W,
+  attrMod,
+  bindMapDims,
+  bindStateMap,
+  getMapDims,
+  getZoneDims,
+  hashSeed,
+  idxOf,
+  inBounds,
+  inferMapDims,
+  isHostileToPlayer,
+  isOpaqueTile,
+  isSightBlocked,
+  isWalkableTile,
+  nextRand,
+  owIdxOf,
+  pickOne,
+  pushLog,
+  randInt,
+  withMapDims,
+} from './tob/engine/core';
+export type { MapDims } from './tob/engine/core';
+export {
+  AMMO_LABELS,
+  COOKING_RECIPES,
+  CYBERNETIC_DEFS,
+  MUTATION_DEFS,
+  SKILL_DEFS,
+  SKILL_TREE_LABELS,
+  SKILL_TREE_ORDER,
+  TINKER_RECIPES,
+  hasArt,
+  hasSkill,
+  isSkillUnlockable,
+} from './tob/engine/defs';
+export { ITEM_TEMPLATES, SPRAY_A_BRAIN_TEXT } from './tob/engine/itemTemplates';
 
 // ============================================================================
 // Body Parts Builder
@@ -2340,1649 +814,6 @@ export function buildBodyParts(
       : [];
   return buildAnatomyParts(muts, cybernetics) as BodyPart[];
 }
-
-// ============================================================================
-// Item & Enemy Templates
-// ============================================================================
-interface ItemTemplate {
-  name: string;
-  kind: TobItem['kind'];
-  slot?: BodyPartSlot;
-  glyph: string;
-  color: string;
-  spriteSlug?: string;
-  diceCount?: number;
-  diceSides?: number;
-  dmgBonus?: number;
-  basePV?: number;
-  maxPV?: number;
-  hitBonus?: number;
-  canDismember?: boolean;
-  isPickaxe?: boolean;
-  weight?: number;
-  isTradeGood?: boolean;
-  exoticPhial?: LiquidKind;
-  isSprayABrain?: boolean;
-  av?: number;
-  dv?: number;
-  healHp?: number;
-  waterDrams?: number;
-  /** Phase 13.2: utility vessel (kind 'waterskin'). One liquid at a time; see tobLiquids VESSEL_DEFS. */
-  vesselKind?: VesselKind;
-  liquidKind?: LiquidKind | null;
-  liquidDrams?: number;
-  liquidCapacity?: number;
-  isRanged?: boolean;
-  weaponClass?: WeaponClass;
-  ammoKind?: AmmoKind;
-  ammoCount?: number;
-  ingredientKind?: IngredientKind;
-  recoilerKind?: 'oakhaven';
-  cyberneticId?: CyberneticId;
-  tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp' | CatalogGrenadeKind;
-  isEatersNectar?: boolean;
-  isBrainBrine?: boolean;
-  isOntologicalAnchor?: boolean;
-  isCloningDraught?: boolean;
-  isMetamorphicPolygel?: boolean;
-  unidentified?: boolean;
-  unidentifiedName?: string;
-  mod?: WeaponModKind;
-  mods?: WeaponModKind[];
-  powerCell?: PowerCellKind;
-  cellCharge?: number;
-  isCreditWedge?: boolean;
-  valueDrams: number;
-  minDepth: number;
-  description: string;
-  isVibro?: boolean;
-  volley?: number;
-  offhand?: boolean;
-  aimBonus?: number;
-  wayfinding?: number;
-  quicknessBonus?: number;
-  moveSpeedBonus?: number;
-  egoBonus?: number;
-  maBonus?: number;
-  intBonus?: number;
-  wilBonus?: number;
-  touBonus?: number;
-  agiBonus?: number;
-  strBonus?: number;
-  fovBonus?: number;
-  respirator?: boolean;
-  thermalResist?: boolean;
-  consumableEffect?: CatalogConsumableEffect;
-  grantsExtraHands?: boolean;
-  gadgetKind?: GadgetKind;
-  disguiseFaction?: FactionId;
-  dataDiskRecipeId?: TinkerRecipeId;
-  rarity?: LootRarity;
-  lootTags?: LootTag[];
-}
-
-export const ITEM_TEMPLATES: ItemTemplate[] = [
-  {
-    name: 'Bronze Dagger',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#d97706',
-    diceCount: 1,
-    diceSides: 4,
-    basePV: 4,
-    maxPV: 6,
-    hitBonus: 1,
-    valueDrams: 8,
-    minDepth: 0,
-    description: 'Light bronze blade. Quick to land, modest penetration.',
-  },
-  {
-    name: 'Iron Short Sword',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#cbd5e1',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 5,
-    maxPV: 7,
-    valueDrams: 14,
-    minDepth: 0,
-    description: 'Reliable forged iron edge. Balanced AV penetration.',
-  },
-  {
-    name: 'Bone Cleaver',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: ')',
-    color: '#f5e6c8',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 5,
-    maxPV: 8,
-    canDismember: true,
-    valueDrams: 18,
-    minDepth: 0,
-    description: 'Jagged ossuary axe. Can sever limbs on crits or heavy penetrations.',
-  },
-  {
-    name: 'Carbide Longblade',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#38bdf8',
-    diceCount: 1,
-    diceSides: 8,
-    dmgBonus: 1,
-    basePV: 7,
-    maxPV: 10,
-    hitBonus: 1,
-    valueDrams: 34,
-    minDepth: 1,
-    description: 'Blue-sheen carbide edge capable of piercing heavy carapace.',
-  },
-  {
-    name: 'Folded Carbide Battleaxe',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: ')',
-    color: '#22d3ee',
-    diceCount: 2,
-    diceSides: 6,
-    basePV: 8,
-    maxPV: 11,
-    canDismember: true,
-    valueDrams: 48,
-    minDepth: 2,
-    description: 'Heavy mono-edged war axe built to cleave bone and sever limbs.',
-  },
-  {
-    name: 'Buckler of Ribs',
-    kind: 'armor',
-    slot: 'arm',
-    glyph: '[',
-    color: '#e6d5a7',
-    av: 1,
-    dv: 1,
-    valueDrams: 12,
-    minDepth: 0,
-    description: 'Bound ribcage buckler strapped to the forearm. +1 AV, +1 DV.',
-  },
-  {
-    name: 'Salt-Cured Leather',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#b45309',
-    av: 2,
-    dv: 0,
-    valueDrams: 16,
-    minDepth: 0,
-    description: 'Stiff hide vest cured in brine. +2 AV.',
-  },
-  {
-    name: 'Chitin Carapace',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#a3e635',
-    av: 4,
-    dv: -1,
-    valueDrams: 32,
-    minDepth: 1,
-    description: 'Layered insectoid plates. +4 AV, -1 DV.',
-  },
-  {
-    name: 'Skullcap Helm',
-    kind: 'armor',
-    slot: 'head',
-    glyph: '^',
-    color: '#94a3b8',
-    av: 1,
-    dv: 0,
-    valueDrams: 14,
-    minDepth: 0,
-    description: 'Riveted iron dome. +1 AV.',
-  },
-  {
-    name: 'Bone Visor',
-    kind: 'armor',
-    slot: 'face',
-    glyph: '"',
-    color: '#f1f5f9',
-    av: 1,
-    dv: 0,
-    valueDrams: 16,
-    minDepth: 0,
-    description: 'Carved marrow mask shielding the face. +1 AV.',
-  },
-  {
-    name: 'Woven Ash Cloak',
-    kind: 'armor',
-    slot: 'back',
-    glyph: '(',
-    color: '#a78bfa',
-    av: 0,
-    dv: 2,
-    valueDrams: 20,
-    minDepth: 0,
-    description: 'Billowing cinder-cloth mantle. +2 DV.',
-  },
-  {
-    name: 'Stalker Wraps',
-    kind: 'armor',
-    slot: 'feet',
-    glyph: ']',
-    color: '#a8a29e',
-    av: 0,
-    dv: 2,
-    valueDrams: 15,
-    minDepth: 0,
-    description: 'Silent woven boots for slick cave stone. +2 DV.',
-  },
-  {
-    name: 'Short Bow',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#d97706',
-    isRanged: true,
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 5,
-    maxPV: 7,
-    hitBonus: 1,
-    valueDrams: 16,
-    minDepth: 0,
-    description: 'Recurve salt-wood bow. Fires arrows at any visible foe ([X] Fire).',
-  },
-  {
-    name: 'Issachar Rifle',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#cbd5e1',
-    isRanged: true,
-    diceCount: 1,
-    diceSides: 10,
-    basePV: 7,
-    maxPV: 9,
-    hitBonus: 2,
-    valueDrams: 36,
-    minDepth: 1,
-    description: 'Long-barreled slug rifle. High penetration at range ([X] Fire).',
-  },
-  {
-    name: 'Laser Pistol',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#38bdf8',
-    isRanged: true,
-    diceCount: 2,
-    diceSides: 6,
-    basePV: 8,
-    maxPV: 10,
-    hitBonus: 2,
-    valueDrams: 52,
-    minDepth: 2,
-    description: 'Ancient beam sidearm. Punctures heavy armor ([X] Fire).',
-  },
-  {
-    name: 'Salve Injector',
-    kind: 'consumable',
-    glyph: '!',
-    color: '#22c55e',
-    tonicKind: 'salve',
-    healHp: 8,
-    valueDrams: 16,
-    minDepth: 0,
-    description: 'Medical tonic: heals 8 HP immediately + 3 HP/turn for 4 turns.',
-  },
-  {
-    name: 'Ubernostrum Injector',
-    kind: 'consumable',
-    glyph: '!',
-    color: '#f472b6',
-    tonicKind: 'ubernostrum',
-    healHp: 10,
-    valueDrams: 38,
-    minDepth: 0,
-    description: 'Rare regenerative tonic: heals 10 HP and instantly regrows a severed limb.',
-  },
-  {
-    name: 'Shade Oil Injector',
-    kind: 'consumable',
-    glyph: '!',
-    color: '#a78bfa',
-    tonicKind: 'shade',
-    valueDrams: 26,
-    minDepth: 1,
-    description: 'Phase tonic: +10 DV and acid/bleed immunity for 6 turns.',
-  },
-  {
-    name: 'Carbide Longsword',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#94a3b8',
-    diceCount: 1,
-    diceSides: 8,
-    dmgBonus: 2,
-    basePV: 7,
-    maxPV: 9,
-    hitBonus: 1,
-    weight: 5.5,
-    valueDrams: 38,
-    minDepth: 1,
-    description: 'Folded carbide blade, broad and long in the tang. Cleanly shears iron plate and bites harder than a longblade.',
-  },
-  {
-    name: 'Fullerite Battleaxe',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#64748b',
-    diceCount: 1,
-    diceSides: 10,
-    dmgBonus: 2,
-    basePV: 9,
-    maxPV: 11,
-    hitBonus: 0,
-    canDismember: true,
-    valueDrams: 64,
-    minDepth: 2,
-    description: 'Carbon-lattice executioner axe. High dismemberment risk.',
-  },
-  {
-    name: 'Crysteel Dagger',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#34d399',
-    diceCount: 2,
-    diceSides: 4,
-    dmgBonus: 2,
-    basePV: 10,
-    maxPV: 13,
-    hitBonus: 2,
-    valueDrams: 78,
-    minDepth: 3,
-    description: 'Emerald-edged crystalline short blade.',
-  },
-  {
-    name: 'Carbide Plate',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#94a3b8',
-    av: 4,
-    dv: -1,
-    weight: 10,
-    valueDrams: 46,
-    minDepth: 1,
-    description: 'Layered carbide cuirass, thin-rolled and lighter than it looks (+4 AV, -1 DV).',
-  },
-  {
-    name: 'Fullerite Mail',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#475569',
-    av: 5,
-    dv: -1,
-    valueDrams: 72,
-    minDepth: 2,
-    description: 'Interlocking fullerite rings (+5 AV, -1 DV).',
-  },
-  {
-    name: 'Electrobow',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#38bdf8',
-    isRanged: true,
-    diceCount: 1,
-    diceSides: 8,
-    dmgBonus: 1,
-    basePV: 7,
-    maxPV: 10,
-    hitBonus: 2,
-    weight: 5,
-    valueDrams: 44,
-    minDepth: 1,
-    description: 'Arc-assisted compound bow on a light frame. The charged bolt keeps driving through plate ([X] Fire).',
-  },
-  {
-    name: 'Freezing Ray',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#67e8f9',
-    isRanged: true,
-    mod: 'freezing',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 8,
-    maxPV: 12,
-    hitBonus: 1,
-    valueDrams: 62,
-    minDepth: 2,
-    description: 'Cryo-projector sidearm. Chills targets solid, and frozen plate cracks deeper (PV cap 12) ([X] Fire).',
-  },
-  {
-    name: 'Resonant Khopesh',
-    kind: 'weapon',
-    slot: 'hand',
-    glyph: '/',
-    color: '#c084fc',
-    unidentified: true,
-    unidentifiedName: 'Humming Curved Rod',
-    diceCount: 2,
-    diceSides: 6,
-    dmgBonus: 1,
-    basePV: 11,
-    maxPV: 14,
-    hitBonus: 1,
-    canDismember: true,
-    valueDrams: 110,
-    minDepth: 1,
-    description: 'Oscillating eater-tech blade. Resonates through armor.',
-  },
-  {
-    name: 'Phase-Harmonic Carbine',
-    kind: 'weapon',
-    slot: 'missile',
-    glyph: '}',
-    color: '#e879f9',
-    isRanged: true,
-    unidentified: true,
-    unidentifiedName: 'Blinking Cylinder',
-    diceCount: 2,
-    diceSides: 8,
-    basePV: 10,
-    maxPV: 13,
-    hitBonus: 2,
-    valueDrams: 125,
-    minDepth: 2,
-    description: 'Ancient beam carbine. Punches straight through heavy plating.',
-  },
-  {
-    name: 'Crystalline Aegis',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#67e8f9',
-    unidentified: true,
-    unidentifiedName: 'Prismatic Disc',
-    av: 6,
-    dv: 1,
-    valueDrams: 130,
-    minDepth: 2,
-    description: 'Hard-light lattice harness (+6 AV, +1 DV).',
-  },
-  {
-    name: 'Thermal Grenade',
-    kind: 'consumable',
-    glyph: '*',
-    color: '#fb923c',
-    grenadeKind: 'thermal',
-    valueDrams: 22,
-    minDepth: 0,
-    description: 'Explosive incendiary: 3x3 fireball that ignites oil and burns foes.',
-  },
-  {
-    name: 'Freeze Grenade',
-    kind: 'consumable',
-    glyph: '*',
-    color: '#67e8f9',
-    grenadeKind: 'freeze',
-    valueDrams: 24,
-    minDepth: 0,
-    description: 'Cryo canister: 3x3 flash-freeze that locks foes in ice and douses fire.',
-  },
-  {
-    name: 'Acid Flask',
-    kind: 'consumable',
-    glyph: '*',
-    color: '#a3e635',
-    grenadeKind: 'acid',
-    valueDrams: 20,
-    minDepth: 0,
-    description: 'Corrosive vial: splashes a 3x3 pool of burning acid.',
-  },
-  {
-    name: 'Corpus Draught',
-    kind: 'consumable',
-    glyph: '!',
-    color: '#5eead4',
-    tonicKind: 'cure',
-    healHp: 6,
-    valueDrams: 30,
-    minDepth: 0,
-    description: 'Alchemical panacea: cures Glotrot, Glowcrust, and Poison (+6 HP).',
-  },
-  {
-    name: 'Witchwood Bark',
-    kind: 'consumable',
-    ingredientKind: 'witchwood',
-    glyph: '!',
-    color: '#4ade80',
-    healHp: 14,
-    valueDrams: 10,
-    minDepth: 0,
-    description: 'Bitter restorative strip. Chewing recovers 14 HP (WIL save vs brief stupor).',
-  },
-  {
-    name: 'Canteen (Fresh Water)',
-    kind: 'waterskin',
-    glyph: '~',
-    color: '#38bdf8',
-    waterDrams: 16,
-    valueDrams: 16,
-    minDepth: 0,
-    description: 'Sealed vessel holding 16 drams of clean water.',
-  },
-  {
-    name: 'Iron Cudgel',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'cudgel',
-    glyph: ')',
-    color: '#94a3b8',
-    diceCount: 1,
-    diceSides: 6,
-    dmgBonus: 1,
-    basePV: 5,
-    maxPV: 8,
-    valueDrams: 14,
-    minDepth: 0,
-    description: 'Heavy iron bludgeon. Pairs with Cudgel Slam to daze and stun foes.',
-  },
-  {
-    name: 'Carbide Warhammer',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'cudgel',
-    glyph: ')',
-    color: '#38bdf8',
-    diceCount: 1,
-    diceSides: 8,
-    dmgBonus: 2,
-    basePV: 7,
-    maxPV: 10,
-    valueDrams: 46,
-    minDepth: 2,
-    description: 'Dense carbide hammerhead built to stagger armored cavern dwellers.',
-  },
-  {
-    name: 'Fullerite Maul',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'cudgel',
-    glyph: ')',
-    color: '#a855f7',
-    diceCount: 1,
-    diceSides: 10,
-    dmgBonus: 3,
-    basePV: 9,
-    maxPV: 13,
-    valueDrams: 88,
-    minDepth: 4,
-    description: 'Monolithic fullerite great-maul capable of shattering bone and plate.',
-  },
-  {
-    name: 'Quiver of Arrows',
-    kind: 'ammo',
-    ammoKind: 'arrow',
-    ammoCount: 12,
-    glyph: '|',
-    color: '#eab308',
-    valueDrams: 6,
-    minDepth: 0,
-    description: 'Bundle of 12 fletched salt-wood arrows for bows.',
-  },
-  {
-    name: 'Box of Lead Slugs',
-    kind: 'ammo',
-    ammoKind: 'slug',
-    ammoCount: 12,
-    glyph: '=',
-    color: '#cbd5e1',
-    valueDrams: 9,
-    minDepth: 0,
-    description: 'Tin of 12 heavy lead slugs for Issachar rifles.',
-  },
-  {
-    name: 'Chem Energy Cell',
-    kind: 'ammo',
-    ammoKind: 'cell',
-    ammoCount: 10,
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 14,
-    minDepth: 1,
-    description: 'Pressurized Eater battery providing 10 charges for energy weapons.',
-  },
-  {
-    name: 'Glow-Cap Fungus',
-    kind: 'consumable',
-    ingredientKind: 'glowcap',
-    glyph: ',',
-    color: '#c084fc',
-    healHp: 4,
-    valueDrams: 7,
-    minDepth: 0,
-    description: 'Bioluminescent cavern cap. Cook at a campfire [C] for Thermal Carapace.',
-  },
-  {
-    name: 'Cured Brine Salt',
-    kind: 'consumable',
-    ingredientKind: 'brine_salt',
-    glyph: ',',
-    color: '#e2e8f0',
-    healHp: 2,
-    valueDrams: 6,
-    minDepth: 0,
-    description: 'Coarse mineral crystals. Cook at a campfire [C] for Hydration Surge.',
-  },
-  {
-    name: 'Sun-Dried Jerky',
-    kind: 'consumable',
-    ingredientKind: 'jerky',
-    glyph: ',',
-    color: '#f59e0b',
-    healHp: 6,
-    valueDrams: 8,
-    minDepth: 0,
-    description: 'Tough cured strips. Cook at a campfire [C] for Sand-Strider Vigor.',
-  },
-  {
-    name: 'Oakhaven Recoiler',
-    kind: 'relic',
-    recoilerKind: 'oakhaven',
-    glyph: '*',
-    color: '#22d3ee',
-    valueDrams: 34,
-    minDepth: 0,
-    description: 'Reusable Eater transponder. Consumes 2 Energy Cells to warp straight to Oakhaven Cistern.',
-  },
-  {
-    name: 'Implant: Night Vision',
-    kind: 'relic',
-    cyberneticId: 'night_vision',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 32,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for 13-tile sight.',
-  },
-  {
-    name: 'Implant: Carbide Hand Bones',
-    kind: 'relic',
-    cyberneticId: 'carbide_hand_bones',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 38,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 melee PV & 1d8 fists.',
-  },
-  {
-    name: 'Implant: Biodynamic Power Plant',
-    kind: 'relic',
-    cyberneticId: 'biodynamic_power_plant',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 42,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +15 QN, +6 HP, slower thirst.',
-  },
-  {
-    name: 'Implant: Dermal Insulation',
-    kind: 'relic',
-    cyberneticId: 'dermal_insulation',
-    glyph: '+',
-    color: '#67e8f9',
-    valueDrams: 36,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +1 AV & thermal immunity.',
-  },
-  {
-    name: 'Implant: Optical Bioscanner',
-    kind: 'relic',
-    cyberneticId: 'optical_bioscanner',
-    glyph: '+',
-    color: '#67e8f9',
-    valueDrams: 38,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 Hit & +1 DV.',
-  },
-  {
-    name: 'Implant: Filter Lung',
-    kind: 'relic',
-    cyberneticId: 'filter_lung',
-    glyph: '+',
-    color: '#67e8f9',
-    valueDrams: 34,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for poison, spore, and corrosive gas immunity.',
-  },
-  {
-    name: 'Implant: Spring Tendons',
-    kind: 'relic',
-    cyberneticId: 'spring_tendons',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 36,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +20 Move Speed.',
-  },
-  {
-    name: 'Implant: Intravenous Med-Port',
-    kind: 'relic',
-    cyberneticId: 'intravenous_med_port',
-    glyph: '+',
-    color: '#4ade80',
-    valueDrams: 40,
-    minDepth: 1,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +50% tonic healing & +2t duration.',
-  },
-  {
-    name: 'Implant: Cranial Faraday Lattice',
-    kind: 'relic',
-    cyberneticId: 'cranial_faraday_lattice',
-    glyph: '+',
-    color: '#c084fc',
-    valueDrams: 48,
-    minDepth: 2,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +4 Mental Armor & psionic feedback.',
-  },
-  {
-    name: 'Implant: Neural Co-Processor',
-    kind: 'relic',
-    cyberneticId: 'neural_coprocessor',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 52,
-    minDepth: 2,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +3 effective INT, examine bonus & +1 Bit salvage.',
-  },
-  {
-    name: 'Implant: Nocturnal Thermograph',
-    kind: 'relic',
-    cyberneticId: 'nocturnal_thermograph',
-    glyph: '+',
-    color: '#fb923c',
-    valueDrams: 50,
-    minDepth: 2,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for night vision & 8-tile thermal creature sense.',
-  },
-  {
-    name: 'Implant: Stabilizer Arm Locks',
-    kind: 'relic',
-    cyberneticId: 'stabilizer_arm_locks',
-    glyph: '+',
-    color: '#facc15',
-    valueDrams: 54,
-    minDepth: 2,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 missile Hit/PV, 19-20 crits & disarm immunity.',
-  },
-  {
-    name: 'Implant: Hydraulic Treads',
-    kind: 'relic',
-    cyberneticId: 'hydraulic_treads',
-    glyph: '+',
-    color: '#38bdf8',
-    valueDrams: 56,
-    minDepth: 2,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +15 Move Speed, stronger Charge & knockback brace.',
-  },
-  {
-    name: 'Implant: Subdermal Aegis Weave',
-    kind: 'relic',
-    cyberneticId: 'subdermal_aegis_weave',
-    glyph: '+',
-    color: '#22d3ee',
-    valueDrams: 64,
-    minDepth: 3,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 AV, +1 DV, bleed & dismember ward.',
-  },
-  {
-    name: 'Implant: Equipment Rack',
-    kind: 'relic',
-    cyberneticId: 'equipment_rack',
-    glyph: '+',
-    color: '#e879f9',
-    valueDrams: 78,
-    minDepth: 3,
-    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for extra Back & Utility Arm slots plus +40 lbs carry cap.',
-  },
-  {
-    name: 'Mining Pickaxe',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'axe',
-    glyph: 'T',
-    color: '#cbd5e1',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 6,
-    maxPV: 9,
-    isPickaxe: true,
-    valueDrams: 22,
-    minDepth: 0,
-    description: 'Heavy salt-iron pickaxe. Bump walls or vault doors while wielded to dig straight through rock.',
-  },
-  {
-    name: 'Zetachrome Longsword',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'long_blade',
-    glyph: '/',
-    color: '#e879f9',
-    diceCount: 2,
-    diceSides: 8,
-    dmgBonus: 4,
-    basePV: 12,
-    maxPV: 16,
-    valueDrams: 185,
-    minDepth: 6,
-    description: 'Prismatic abyssal alloy that hums at harmonic frequencies.',
-  },
-  {
-    name: 'Zetachrome Battleaxe',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'axe',
-    glyph: 'P',
-    color: '#e879f9',
-    diceCount: 2,
-    diceSides: 10,
-    dmgBonus: 4,
-    basePV: 13,
-    maxPV: 17,
-    canDismember: true,
-    valueDrams: 210,
-    minDepth: 6,
-    description: 'Razor-edged zetachrome cleaver forged for the Endless Abyss.',
-  },
-  {
-    name: 'Vibroblade',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'long_blade',
-    glyph: '/',
-    color: '#22d3ee',
-    diceCount: 1,
-    diceSides: 8,
-    dmgBonus: 1,
-    basePV: 4,
-    maxPV: 4,
-    isVibro: true,
-    valueDrams: 115,
-    minDepth: 3,
-    description: 'Oscillating monomolecular blade whose penetration automatically matches enemy AV.',
-  },
-  {
-    name: 'Vibrokhopesh',
-    kind: 'weapon',
-    slot: 'hand',
-    weaponClass: 'long_blade',
-    glyph: '/',
-    color: '#38bdf8',
-    diceCount: 1,
-    diceSides: 10,
-    dmgBonus: 2,
-    basePV: 5,
-    maxPV: 5,
-    isVibro: true,
-    hitBonus: 1,
-    valueDrams: 175,
-    minDepth: 5,
-    description: 'Hooked harmonic saber engineered to shear straight through chrome plate.',
-  },
-  ...PHASE7_ARSENAL,
-  ...PHASE7_GADGETS,
-  ...PHASE8_CHRONO_ITEMS,
-  ...PHASE8_ENDGAME_ITEMS,
-  ...PHASE11_TRADE_GOODS,
-  ...PHASE11_ARMOR_PARITY,
-  ...PHASE11_DATA_DISKS,
-  ...PHASE12_CATALOG_ITEMS,
-  ...PHASE21_ITEMS,
-  ...PHASE13_VESSEL_ITEMS,
-  {
-    name: 'Hydraulic Stride Boots',
-    kind: 'armor',
-    slot: 'feet',
-    glyph: '[',
-    color: '#5eead4',
-    av: 1,
-    dv: 1,
-    moveSpeedBonus: 35,
-    valueDrams: 95,
-    minDepth: 2,
-    description: 'Pneumatic tendon-assisted boots (+35 Move Speed).',
-  },
-  {
-    name: 'Chrono-Weave Bracers',
-    kind: 'armor',
-    slot: 'arm',
-    glyph: '[',
-    color: '#fde047',
-    av: 1,
-    dv: 1,
-    quicknessBonus: 20,
-    valueDrams: 145,
-    minDepth: 4,
-    description: 'Phase-synced brass vambraces that accelerate neural throughput (+20 Quickness).',
-  },
-  {
-    name: 'Helping Hands',
-    kind: 'armor',
-    slot: 'back',
-    glyph: ']',
-    color: '#fbbf24',
-    av: 1,
-    dv: 0,
-    grantsExtraHands: true,
-    valueDrams: 165,
-    minDepth: 3,
-    description: 'Articulated chrome harness worn on the Back that unfolds two extra mechanical hands for wielding weapons.',
-  },
-  {
-    name: 'Gilded Death Mask',
-    kind: 'armor',
-    slot: 'face',
-    glyph: '"',
-    color: '#e879f9',
-    av: 1,
-    dv: 0,
-    egoBonus: 2,
-    valueDrams: 120,
-    minDepth: 2,
-    description: 'Beaten gold funerary visage of an old sultanate courtier (+2 EGO while worn).',
-  },
-  {
-    name: 'Zetachrome Plate',
-    kind: 'armor',
-    slot: 'body',
-    glyph: '[',
-    color: '#e879f9',
-    av: 8,
-    dv: -1,
-    valueDrams: 220,
-    minDepth: 6,
-    description: 'Iridescent abyssal harness prized by deep-strata delvers.',
-  },
-  {
-    name: 'Zetachrome Carbine',
-    kind: 'weapon',
-    slot: 'missile',
-    ammoKind: 'cell',
-    glyph: '}',
-    color: '#e879f9',
-    diceCount: 3,
-    diceSides: 6,
-    dmgBonus: 3,
-    basePV: 13,
-    maxPV: 16,
-    valueDrams: 230,
-    minDepth: 6,
-    description: 'Prismatic energy carbine firing coherent violet lances.',
-  },
-  {
-    name: 'Copper Nugget',
-    kind: 'relic',
-    glyph: '$',
-    color: '#d97706',
-    weight: 0.5,
-    isTradeGood: true,
-    valueDrams: 10,
-    minDepth: 0,
-    description: 'Trade good (0.5 lbs). Always buys and sells at a fixed 10 drams regardless of Ego.',
-  },
-  {
-    name: 'Silver Nugget',
-    kind: 'relic',
-    glyph: '$',
-    color: '#e2e8f0',
-    weight: 0.5,
-    isTradeGood: true,
-    valueDrams: 50,
-    minDepth: 0,
-    description: 'Trade good (0.5 lbs). Always buys and sells at a fixed 50 drams regardless of Ego.',
-  },
-  {
-    name: 'Crystalline Gem',
-    kind: 'relic',
-    glyph: '*',
-    color: '#38bdf8',
-    weight: 0.2,
-    isTradeGood: true,
-    valueDrams: 120,
-    minDepth: 1,
-    description: 'Trade good (0.2 lbs). Near-weightless wealth that always trades at a fixed 120 drams.',
-  },
-  {
-    name: 'Phial of Cloning Draught',
-    kind: 'waterskin',
-    vesselKind: 'glass_phial',
-    liquidKind: 'cloning_draught',
-    liquidDrams: 2,
-    liquidCapacity: 4,
-    glyph: '!',
-    color: '#f472b6',
-    weight: 0.3,
-    exoticPhial: 'cloning_draught',
-    valueDrams: 95,
-    minDepth: 1,
-    description: 'Glass phial holding 2 drams of Cloning Draught. Pour or splash it on any creature or merchant to raise a twin.',
-  },
-  {
-    name: 'Phial of Neutron Flux',
-    kind: 'waterskin',
-    vesselKind: 'glass_phial',
-    liquidKind: 'neutron_flux',
-    liquidDrams: 2,
-    liquidCapacity: 4,
-    glyph: '!',
-    color: '#e879f9',
-    weight: 0.3,
-    exoticPhial: 'neutron_flux',
-    valueDrams: 110,
-    minDepth: 2,
-    description: 'Glass phial holding 2 drams of Neutron Flux. Pour on self for +1 AV (15% collapse); throw it for a micro-singularity.',
-  },
-  {
-    name: 'Phial of Molten Lava',
-    kind: 'waterskin',
-    vesselKind: 'glass_phial',
-    liquidKind: 'lava',
-    liquidDrams: 2,
-    liquidCapacity: 4,
-    glyph: '!',
-    color: '#f97316',
-    weight: 0.3,
-    exoticPhial: 'lava',
-    valueDrams: 45,
-    minDepth: 1,
-    description: 'Glass phial holding 2 drams of Molten Lava. Scorches foes, ignites on a shatter, cools to shale when doused.',
-  },
-  {
-    name: 'Phial of Warm Static',
-    kind: 'waterskin',
-    vesselKind: 'glass_phial',
-    liquidKind: 'warm_static',
-    liquidDrams: 2,
-    liquidCapacity: 4,
-    glyph: '!',
-    color: '#2dd4bf',
-    weight: 0.3,
-    exoticPhial: 'warm_static',
-    valueDrams: 125,
-    minDepth: 2,
-    description: 'Glass phial holding 2 drams of Warm Static. Scrambles reality on whatever it touches.',
-  },
-  {
-    name: 'Cybernetic Credit Wedge',
-    kind: 'relic',
-    glyph: '$',
-    color: '#22d3ee',
-    isCreditWedge: true,
-    valueDrams: 65,
-    minDepth: 1,
-    description: 'True Kin arcology license wedge. Redeem at a Becoming Nook [N] for +2 Cybernetic License Tier.',
-  },
-  {
-    name: 'Spray-a-Brain Canister',
-    kind: 'consumable',
-    glyph: '!',
-    color: '#5eead4',
-    weight: 1,
-    isSprayABrain: true,
-    valueDrams: 85,
-    minDepth: 2,
-    description: SPRAY_A_BRAIN_TEXT,
-  },
-];
-
-interface EnemyTemplate {
-  name: string;
-  faction: FactionId;
-  spriteSlug: string;
-  glyph: string;
-  color: string;
-  minDepth: number;
-  maxDepth: number;
-  hp: number;
-  av: number;
-  dv: number;
-  quickness: number;
-  str: number;
-  agi: number;
-  xp: number;
-  weaponName: string;
-  diceCount: number;
-  diceSides: number;
-  basePV: number;
-  maxPV: number;
-  canDismember?: boolean;
-  aiRole?: TobActor['aiRole'];
-  rangedRange?: number;
-  bolt?: CreatureBolt;
-  isBoss?: boolean;
-}
-
-const ENEMY_TEMPLATES: EnemyTemplate[] = [
-  {
-    name: 'Cave Rat',
-    faction: 'beasts',
-    spriteSlug: 'fieldmice',
-    glyph: 'r',
-    color: '#d6c3a5',
-    minDepth: 0,
-    maxDepth: 2,
-    hp: 9,
-    av: 1,
-    dv: 7,
-    quickness: 105,
-    str: 13,
-    agi: 17,
-    xp: 18,
-    weaponName: 'gnawing incisors',
-    diceCount: 1,
-    diceSides: 3,
-    basePV: 3,
-    maxPV: 4,
-  },
-  {
-    name: 'Worker Ant',
-    faction: 'insects',
-    spriteSlug: 'workerant',
-    glyph: 'a',
-    color: '#f59e0b',
-    minDepth: 0,
-    maxDepth: 3,
-    hp: 13,
-    av: 3,
-    dv: 6,
-    quickness: 95,
-    str: 16,
-    agi: 15,
-    xp: 26,
-    weaponName: 'mandibles',
-    diceCount: 1,
-    diceSides: 4,
-    basePV: 4,
-    maxPV: 6,
-  },
-  {
-    name: 'Skeletal Thrall',
-    faction: 'undead',
-    spriteSlug: 'skeleton',
-    glyph: 's',
-    color: '#e2e8f0',
-    minDepth: 0,
-    maxDepth: 4,
-    hp: 15,
-    av: 2,
-    dv: 6,
-    quickness: 90,
-    str: 16,
-    agi: 14,
-    xp: 32,
-    weaponName: 'rusted cleaver',
-    diceCount: 1,
-    diceSides: 5,
-    basePV: 4,
-    maxPV: 6,
-    canDismember: true,
-  },
-  {
-    name: 'Salt Coyote',
-    faction: 'beasts',
-    spriteSlug: 'coyote',
-    glyph: 'd',
-    color: '#fbbf24',
-    minDepth: 0,
-    maxDepth: 4,
-    hp: 18,
-    av: 2,
-    dv: 8,
-    quickness: 110,
-    str: 17,
-    agi: 18,
-    xp: 38,
-    weaponName: 'snapping jaws',
-    diceCount: 1,
-    diceSides: 5,
-    basePV: 5,
-    maxPV: 7,
-  },
-  {
-    name: 'Cave Scorpion',
-    faction: 'insects',
-    spriteSlug: 'scorpion',
-    glyph: 'x',
-    color: '#a3e635',
-    minDepth: 1,
-    maxDepth: 6,
-    hp: 24,
-    av: 5,
-    dv: 7,
-    quickness: 100,
-    str: 18,
-    agi: 16,
-    xp: 54,
-    weaponName: 'barbed stinger',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 6,
-    maxPV: 8,
-  },
-  {
-    name: 'Ossuary Hound',
-    faction: 'undead',
-    spriteSlug: 'skeletoncanine',
-    glyph: 'h',
-    color: '#cbd5e1',
-    minDepth: 1,
-    maxDepth: 6,
-    hp: 26,
-    av: 3,
-    dv: 9,
-    quickness: 115,
-    str: 18,
-    agi: 19,
-    xp: 60,
-    weaponName: 'bone fangs',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 6,
-    maxPV: 8,
-  },
-  {
-    name: 'Zealot Acolyte',
-    faction: 'zealots',
-    spriteSlug: 'blackgoat',
-    glyph: 'Z',
-    color: '#f87171',
-    minDepth: 1,
-    maxDepth: 99,
-    hp: 28,
-    av: 4,
-    dv: 7,
-    quickness: 100,
-    str: 18,
-    agi: 16,
-    xp: 72,
-    weaponName: 'ritual censer',
-    diceCount: 1,
-    diceSides: 7,
-    basePV: 6,
-    maxPV: 9,
-  },
-  {
-    name: 'Mantis Stalker',
-    faction: 'insects',
-    spriteSlug: 'mantis',
-    glyph: 'M',
-    color: '#4ade80',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 34,
-    av: 4,
-    dv: 10,
-    quickness: 120,
-    str: 20,
-    agi: 20,
-    xp: 95,
-    weaponName: 'scythe forearms',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 10,
-    canDismember: true,
-  },
-  {
-    name: 'Red Stray',
-    faction: 'beasts',
-    spriteSlug: 'redstray',
-    glyph: 'W',
-    color: '#ef4444',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 40,
-    av: 5,
-    dv: 8,
-    quickness: 108,
-    str: 21,
-    agi: 18,
-    xp: 110,
-    weaponName: 'crimson claws',
-    diceCount: 2,
-    diceSides: 5,
-    basePV: 7,
-    maxPV: 10,
-  },
-  {
-    name: 'Strata Amalgam',
-    faction: 'undead',
-    spriteSlug: 'amalgam',
-    glyph: 'A',
-    color: '#c084fc',
-    minDepth: 3,
-    maxDepth: 99,
-    hp: 58,
-    av: 7,
-    dv: 6,
-    quickness: 92,
-    str: 23,
-    agi: 14,
-    xp: 165,
-    weaponName: 'fused bone maul',
-    diceCount: 2,
-    diceSides: 7,
-    basePV: 8,
-    maxPV: 12,
-    canDismember: true,
-  },
-  {
-    name: 'Snapjaw Scavenger',
-    faction: 'beasts',
-    spriteSlug: 'snapjaw',
-    glyph: 's',
-    color: '#fb923c',
-    minDepth: 0,
-    maxDepth: 3,
-    hp: 16,
-    av: 2,
-    dv: 9,
-    quickness: 112,
-    str: 15,
-    agi: 18,
-    xp: 34,
-    weaponName: 'rusty cleaver',
-    diceCount: 1,
-    diceSides: 5,
-    basePV: 5,
-    maxPV: 7,
-    aiRole: 'skirmisher',
-  },
-  {
-    name: 'Spore Puffer',
-    faction: 'hive',
-    spriteSlug: 'puffer',
-    glyph: 'p',
-    color: '#d946ef',
-    minDepth: 1,
-    maxDepth: 5,
-    hp: 26,
-    av: 3,
-    dv: 4,
-    quickness: 85,
-    str: 12,
-    agi: 10,
-    xp: 64,
-    weaponName: 'spore sac',
-    diceCount: 1,
-    diceSides: 4,
-    basePV: 4,
-    maxPV: 5,
-    aiRole: 'puffer',
-  },
-  {
-    name: 'Eater Laser Turret',
-    faction: 'robots',
-    spriteSlug: 'turret',
-    glyph: 'T',
-    color: '#38bdf8',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 36,
-    av: 7,
-    dv: 3,
-    quickness: 100,
-    str: 14,
-    agi: 18,
-    xp: 105,
-    weaponName: 'laser emitter',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 9,
-    aiRole: 'turret',
-    rangedRange: 7,
-  },
-  {
-    name: 'Chrome Beetle',
-    faction: 'insects',
-    spriteSlug: 'beetle',
-    glyph: 'B',
-    color: '#e2e8f0',
-    minDepth: 3,
-    maxDepth: 99,
-    hp: 52,
-    av: 9,
-    dv: 4,
-    quickness: 88,
-    str: 22,
-    agi: 12,
-    xp: 145,
-    weaponName: 'chrome mandibles',
-    diceCount: 2,
-    diceSides: 6,
-    basePV: 8,
-    maxPV: 11,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Saltback Zealot',
-    faction: 'zealots',
-    spriteSlug: 'saltback',
-    glyph: 'K',
-    color: '#f43f5e',
-    minDepth: 3,
-    maxDepth: 99,
-    hp: 46,
-    av: 6,
-    dv: 8,
-    quickness: 106,
-    str: 20,
-    agi: 18,
-    xp: 140,
-    weaponName: 'sun-lance',
-    diceCount: 1,
-    diceSides: 9,
-    basePV: 8,
-    maxPV: 11,
-    aiRole: 'skirmisher',
-    rangedRange: 5,
-  },
-  // Phase 6.1: Ecosystem Expansion Fauna (Oozes, Robots, Apes, Hive, Chrome Templars, Sultan Cults)
-  {
-    name: 'Caustic Ooze',
-    faction: 'oozes',
-    spriteSlug: 'puffer',
-    glyph: 'j',
-    color: '#84cc16',
-    minDepth: 1,
-    maxDepth: 6,
-    hp: 30,
-    av: 2,
-    dv: 2,
-    quickness: 78,
-    str: 16,
-    agi: 10,
-    xp: 65,
-    weaponName: 'acidic pseudopod',
-    diceCount: 1,
-    diceSides: 7,
-    basePV: 6,
-    maxPV: 8,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Mycelial Stalker',
-    faction: 'hive',
-    spriteSlug: 'puffer',
-    glyph: 'f',
-    color: '#c084fc',
-    minDepth: 1,
-    maxDepth: 6,
-    hp: 32,
-    av: 4,
-    dv: 6,
-    quickness: 96,
-    str: 16,
-    agi: 15,
-    xp: 75,
-    weaponName: 'hypha whip',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 5,
-    maxPV: 8,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Salvage Automaton',
-    faction: 'robots',
-    spriteSlug: 'turret',
-    glyph: 'R',
-    color: '#7dd3fc',
-    minDepth: 1,
-    maxDepth: 99,
-    hp: 38,
-    av: 7,
-    dv: 4,
-    quickness: 92,
-    str: 18,
-    agi: 13,
-    xp: 95,
-    weaponName: 'arc-cutter',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 10,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Cavern Silverback',
-    faction: 'apes',
-    spriteSlug: 'saltback',
-    glyph: 'A',
-    color: '#e2e8f0',
-    minDepth: 1,
-    maxDepth: 5,
-    hp: 40,
-    av: 4,
-    dv: 7,
-    quickness: 104,
-    str: 21,
-    agi: 16,
-    xp: 92,
-    weaponName: 'crushing fist',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 10,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Chrome Templar Squire',
-    faction: 'chrome_zealots',
-    spriteSlug: 'saltback',
-    glyph: 'P',
-    color: '#f8fafc',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 44,
-    av: 8,
-    dv: 6,
-    quickness: 100,
-    str: 19,
-    agi: 15,
-    xp: 125,
-    weaponName: 'fullerite broadsword',
-    diceCount: 1,
-    diceSides: 9,
-    basePV: 8,
-    maxPV: 11,
-    aiRole: 'melee',
-  },
-  {
-    name: 'First-Reign Cultist',
-    faction: 'cult_1',
-    spriteSlug: 'saltback',
-    glyph: 'c',
-    color: '#fbbf24',
-    minDepth: 1,
-    maxDepth: 99,
-    hp: 28,
-    av: 4,
-    dv: 6,
-    quickness: 98,
-    str: 15,
-    agi: 15,
-    xp: 72,
-    weaponName: 'ritual khopesh',
-    diceCount: 1,
-    diceSides: 6,
-    basePV: 6,
-    maxPV: 8,
-    aiRole: 'skirmisher',
-    rangedRange: 5,
-  },
-  {
-    name: 'Second-Reign Devotee',
-    faction: 'cult_2',
-    spriteSlug: 'saltback',
-    glyph: 'c',
-    color: '#f97316',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 36,
-    av: 5,
-    dv: 6,
-    quickness: 100,
-    str: 17,
-    agi: 15,
-    xp: 96,
-    weaponName: 'anointed cleaver',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 10,
-    aiRole: 'melee',
-  },
-  {
-    name: 'Third-Reign Acolyte',
-    faction: 'cult_3',
-    spriteSlug: 'saltback',
-    glyph: 'c',
-    color: '#fb7185',
-    minDepth: 2,
-    maxDepth: 99,
-    hp: 34,
-    av: 5,
-    dv: 7,
-    quickness: 102,
-    str: 16,
-    agi: 17,
-    xp: 104,
-    weaponName: 'crimson pike',
-    diceCount: 1,
-    diceSides: 8,
-    basePV: 7,
-    maxPV: 10,
-    aiRole: 'skirmisher',
-    rangedRange: 5,
-  },
-  ...PHASE7_BESTIARY,
-];
 
 /**
  * Phase 22: the name an overworld tile goes by on the map. An uncharted Sultan site answers to its plain
@@ -10916,18 +7747,6 @@ export function createInitialTobState(
   layerLaterDeeds(state);
   return state;
 }
-export function pushLog(state: TobGameState, text: string, tone: LogTone = 'info'): void {
-  state.logs.push({
-    id: state.nextId++,
-    turn: state.turn,
-    // A name that brings its own article ("The Cistern-Mind") keeps just the one.
-    text: text.replace(/\b([Tt])he The /g, '$1he '),
-    tone,
-  });
-  if (state.logs.length > 140) {
-    state.logs.splice(0, state.logs.length - 140);
-  }
-}
 
 // ============================================================================
 // Combat & Dismemberment
@@ -13699,13 +10518,6 @@ function pickEncounterSpots(
 // ============================================================================
 const REP_RULES = 17;
 
-/** A sighting with its creatures already chosen, so the prompt names what is really there. */
-export interface RoadOffer extends RoadSighting {
-  creatures: string[];
-  /** Prompt text: "2 Cliff Vultures at rest". */
-  line: string;
-}
-
 /** Creatures native to this biome that may be met on its roads. */
 function getRoadNatives(biome: string, maxDepth: number): EnemyTemplate[] {
   return ENEMY_TEMPLATES.filter((t) => !t.isBoss && t.minDepth <= maxDepth && isRoadNative(t, biome));
@@ -14143,14 +10955,6 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
 }
 
 // ============================================================================
-// Enemy & Follower AI + Turn Scheduler
-// ============================================================================
-function getActorAt(state: TobGameState, x: number, y: number): TobActor | null {
-  if (state.player.x === x && state.player.y === y) return state.player;
-  return state.enemies.find((e) => e.x === x && e.y === y) ?? null;
-}
-
-// ============================================================================
 // Doors: shutting them, and what happens on the other side
 // ============================================================================
 const DOOR_HP = 14;
@@ -14556,9 +11360,6 @@ export const CHERUB_REAP_DAMAGE: readonly [number, number] = [40, 60];
 export const CHERUB_REAP_PHASE2_BONUS = 10;
 /** Cherub turns between one Reaping and the next wind-up. */
 export const CHERUB_REAP_COOLDOWN = 4;
-
-/** The bosses Tob knows (Act III groundwork). Each answers to its own rules; `isBoss` alone is any boss. */
-export type BossId = 'cherub' | 'cistern_mind';
 
 /**
  * The Chrome Cherub of Act I: its Reaping, its names, its conduit and its death breaking Act I. Never ask
@@ -16273,72 +13074,6 @@ function advanceScheduler(state: TobGameState): void {
 
 export function hasVisibleHostile(state: TobGameState): boolean {
   return state.enemies.some((e) => isHostileToPlayer(state, e) && state.visible[idxOf(e.x, e.y)] === 1);
-}
-
-// ============================================================================
-// Player Actions
-// ============================================================================
-/**
- * Phase 24A: makes `tiles` the live local map, binds the engine to its size and resizes `visible`.
- * Every zone change goes through here; `explored` is the caller's to set (fresh or from the cache).
- */
-function installZoneMap(state: TobGameState, tiles: TileCell[], mapW?: number, mapH?: number): void {
-  const d = mapW && mapH && tiles.length === mapW * mapH ? { w: mapW, h: mapH } : inferMapDims(tiles.length);
-  state.tiles = tiles;
-  state.mapW = d.w;
-  state.mapH = d.h;
-  bindMapDims(d.w, d.h);
-  state.visible = new Uint8Array(d.w * d.h);
-  state.routineZoneKey = undefined;
-}
-
-function cloneForMutation(prev: TobGameState): TobGameState {
-  bindStateMap(prev);
-  return {
-    ...prev,
-    // Phase 13.2: copy every cell so in-place writes to liquid / fireTurns / iceTurns / kind on the
-    // clone can never leak into `prev.tiles` (React may replay an update against the old state).
-    tiles: prev.tiles.map((c) => ({ ...c })),
-    visible: new Uint8Array(prev.visible),
-    explored: new Uint8Array(prev.explored),
-    factionRep: { ...prev.factionRep },
-    player: {
-      ...prev.player,
-      attrs: { ...prev.player.attrs },
-      mutations: [...prev.player.mutations],
-      mutationRanks: prev.player.mutationRanks ? { ...prev.player.mutationRanks } : prev.player.mutationRanks,
-      installedCybernetics: prev.player.installedCybernetics ? [...prev.player.installedCybernetics] : prev.player.installedCybernetics,
-      abilities: prev.player.abilities.map((a) => ({ ...a })),
-      bodyParts: prev.player.bodyParts.map((bp) => ({ ...bp })),
-      // Vessels are replaced copy-on-write by the liquid verbs; copy them anyway so a stray
-      // in-place write cannot reach the previous state.
-      inventory: prev.player.inventory.map((it) => (it.vesselKind ? { ...it } : it)),
-      // Mutated in place by pour/scoop/decant and the per-turn meal countdowns; copy so the
-      // previous state is never edited (React may replay an update against it).
-      flasks: prev.player.flasks ? { ...prev.player.flasks } : prev.player.flasks,
-      ammoPool: prev.player.ammoPool ? { ...prev.player.ammoPool } : prev.player.ammoPool,
-      mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
-      customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
-      combatCooldowns: prev.player.combatCooldowns ? { ...prev.player.combatCooldowns } : prev.player.combatCooldowns,
-      crimes: prev.player.crimes ? { ...prev.player.crimes } : prev.player.crimes,
-    },
-    enemies: prev.enemies.map((e) => ({
-      ...e,
-      bodyParts: e.bodyParts.map((bp) => ({ ...bp })),
-      shopStock: e.shopStock ? [...e.shopStock] : undefined,
-      ammoPool: e.ammoPool ? { ...e.ammoPool } : e.ammoPool,
-      // Present on a dominator's empty body and on bodies they have left.
-      combatCooldowns: e.combatCooldowns ? { ...e.combatCooldowns } : undefined,
-      // A dominator's empty body carries the crime tally.
-      crimes: e.crimes ? { ...e.crimes } : e.crimes,
-    })),
-    clairvoyance: prev.clairvoyance ? { ...prev.clairvoyance } : prev.clairvoyance,
-    groundItems: [...prev.groundItems],
-    logs: [...prev.logs],
-    pendingAudio: [],
-    recentPopups: [],
-    recentShots: [],
-  };
 }
 
 export function performMoveOrAttack(

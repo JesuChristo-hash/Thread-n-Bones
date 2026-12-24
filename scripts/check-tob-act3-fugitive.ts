@@ -81,7 +81,7 @@ function beside(s: S, p: { x: number; y: number }): { x: number; y: number } {
   check('Unlocked once, under its own key, in the agreed shape', readTobUnlocks(store).fugitiveUnlocked && writes === 1 && box.get(TOB_UNLOCKS_KEY) === '{"fugitiveUnlocked":true}' && TOB_UNLOCKS_KEY === 'tob_unlocks_v1');
   box.set(TOB_UNLOCKS_KEY, 'not json');
   check('A damaged record reads as locked', !readTobUnlocks(store).fugitiveUnlocked);
-  check('Nothing in the engine or save code touches the key', !/tob_unlocks|tobUnlocks/.test(fs.readFileSync('src/utils/tobEngine.ts', 'utf8').replace(/only once tobUnlocks says so/, '') + fs.readFileSync('src/utils/tob/tobStorage.ts', 'utf8')));
+  check('Nothing in the engine or save code touches the key', !/tob_unlocks|tobUnlocks/.test(['src/utils/tobEngine.ts', ...fs.readdirSync('src/utils/tob/engine').map((f) => `src/utils/tob/engine/${f}`)].map((f) => fs.readFileSync(f, 'utf8')).join('').replace(/only once tobUnlocks says so/, '') + fs.readFileSync('src/utils/tob/tobStorage.ts', 'utf8')));
 }
 
 // ── 2. The start ─────────────────────────────────────────────────────────────
