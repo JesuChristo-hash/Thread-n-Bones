@@ -355,6 +355,8 @@ export interface VortexTickContext<
   groundItems: TItem[];
   randInt: (min: number, max: number) => number;
   isWalkable: (kind: TTile['kind']) => boolean;
+  /** Fixed in place: a vortex neither pulls nor swallows it, and snaps shut on reaching it. */
+  isAnchored?: (actor: TActor) => boolean;
   onLog: (msg: string, tone: 'mutation' | 'crit' | 'info' | 'system') => void;
   onPopup: (x: number, y: number, text: string, color: string) => void;
 }
@@ -428,9 +430,16 @@ export function stepSpaceTimeVortices<
       }
     }
 
+    const anchor = ctx.enemies.find((e) => e.hp > 0 && Math.max(Math.abs(e.x - v.x), Math.abs(e.y - v.y)) <= 1 && ctx.isAnchored?.(e));
+    if (anchor) {
+      ctx.onPopup(v.x, v.y, 'HOLDS', '#c084fc');
+      ctx.onLog(`The space-time vortex closes on ${anchor.name}, finds a whole basin’s plumbing bolted to it, and snaps shut.`, 'crit');
+      continue;
+    }
+
     // Pull & swallow non-anchored enemies
     for (const enemy of ctx.enemies) {
-      if (enemy.hp <= 0 || swallowedEnemyIds.has(enemy.id)) continue;
+      if (enemy.hp <= 0 || swallowedEnemyIds.has(enemy.id) || ctx.isAnchored?.(enemy)) continue;
       const eTile = ctx.tiles[idxOf(enemy.x, enemy.y)];
       if (isActorUnderNormality(eTile, enemy)) continue;
       const dist = Math.max(Math.abs(enemy.x - v.x), Math.abs(enemy.y - v.y));

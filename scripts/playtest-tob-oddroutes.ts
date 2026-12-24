@@ -279,8 +279,9 @@ const ODD: Record<string, () => Pilgrim> = {
     bot.stairs("down");
     const mind = () => bot.s.enemies.find((e) => e.bossId === "cistern_mind");
     must(mind(), "no Mind in the sanctum");
-    for (let i = 0; i < 8 && mind(); i++) vortexAt(bot, mind()!.x, mind()!.y);
+    for (let i = 0; i < 3 && mind(); i++) vortexAt(bot, mind()!.x, mind()!.y);
     bot.mark(`staged: Vortex on the Cistern-Mind; ${mind() ? "it held" : "swallowed"}; silenced ${bot.s.sump?.mindSilenced ?? "no"}`);
+    must(mind(), "a thrown Vortex is a way past the last boss again");
     for (let i = 0; i < 12; i++) bot.act(E.performWait);
     answerFromHere(bot, "shatter");
     return bot;

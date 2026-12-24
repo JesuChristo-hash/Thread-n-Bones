@@ -274,6 +274,31 @@ const standAt = (s: S, x: number, y: number, extra: Partial<E.TobActor> = {}): S
   const unseen = toStratum('SUMP3-NAME', 3, { nameKnown: true });
   check('Not before the pilgrim can see it', !unseen.sump?.nameSpoken);
 
+  // No thrown trinket is a way past it: one of each grenade, thrown on it, leaves it standing with most of its health.
+  const kinds = ['thermal', 'freeze', 'acid', 'normality', 'vortex', 'emp', 'flare', 'concussion', 'brine'] as const;
+  const volley = (kind: (typeof kinds)[number], count: number): S => {
+    let g: S = standAt({ ...s, turn: s.turn - (s.turn % MIND_WARD_PERIOD) + MIND_WARD_PERIOD }, mind.x - 7, mind.y);
+    const pack = Array.from({ length: count }, (_, i) => ({ id: `g${i}`, name: 'Grenade', kind: 'consumable' as const, glyph: '*', color: '#fff', weight: 1, valueDrams: 1, description: '', grenadeKind: kind }) as unknown as E.TobItem);
+    g = { ...g, sump: { ...g.sump!, governorBroken: true }, player: { ...g.player, inventory: pack } };
+    for (const it of pack) {
+      const m = mindOf(g);
+      if (!m) break;
+      g = E.performThrowItem({ ...g, player: { ...g.player, hp: 900 } }, it.id, m.x, m.y);
+    }
+    return waitN(g, 4);
+  };
+  for (const kind of kinds) {
+    const one = volley(kind, 1);
+    const six = volley(kind, 6);
+    check(
+      `One ${kind} grenade does not settle it`,
+      one.player.inventory.length === 0 && (mindOf(one)?.hp ?? 0) >= MIND_STATS.hp * 0.8 && !one.sump?.mindSilenced,
+      `${mindOf(one)?.hp ?? 'gone'} after one, ${mindOf(six)?.hp ?? 'gone'} after six, pilgrim lost ${900 - six.player.hp}`
+    );
+  }
+  const vx0 = volley('vortex', 1);
+  check('A Vortex on it snaps shut, and says why', vx0.logs.some((l) => /snaps shut/.test(l.text)));
+
   // A straight fight.
   let kill: S = standAt(s, mind.x - 1, mind.y);
   kill = { ...kill, enemies: kill.enemies.map((e) => (e.id === mind.id ? { ...e, hp: 1, forceBubbleTurns: 0, windup: null } : e)) };

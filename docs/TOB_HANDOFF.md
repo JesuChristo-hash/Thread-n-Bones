@@ -95,7 +95,7 @@ An honest bot now ranks up and uses its powers (`PILGRIM_POWERS=0` for the old o
 | Route | What happens |
 | --- | --- |
 | `beeline` | No errand, no tombs, no slate: Cherub first, a stranger's elder, two water-bonds. About T8,400 against 13,000; 4 of 4 honest runs finish |
-| `mind-vortexed` | One Space-Time Vortex removes the Cistern-Mind, and the verdict is free. Working; the user's call |
+| `mind-vortexed` | Was one grenade past the last boss. The user ruled that out: the Mind is anchored (`isAnchored`), the Vortex snaps shut, and the fight goes on. One grenade of any other kind costs it at most 6% |
 | `cherub-vortexed` | Another Cherub unfolds at once: it must be broken |
 | `oathbreaker` | Shut out of every town for good, unless a legendary the Guild hates dies. The journal now says so |
 | `no-elders` | Was a soft-lock. A town now seats a new elder when the pilgrim walks back in (`seatNewElder`) |
@@ -124,7 +124,7 @@ Act III, "The Aquifer's Reply", was built in six agreed steps, and all six are d
 | --- | --- | --- | --- |
 | 1 | Groundwork: later deeds and the lease, boss ids, timed telegraphs, the Deep Sump landmark | `d7b5abe8` | `check-tob-act3-groundwork.ts` (33) |
 | 2 | Weir slice: the chime, the Templar audit and cordon, three seals (two ways each) | `921559b3` | `check-tob-act3-weir.ts` (53) |
-| 3 | Three Sump strata, the Manifold Governor, the Cistern-Mind (four ways through) | `c351c1c3` | `check-tob-act3-sump.ts` (63) |
+| 3 | Three Sump strata, the Manifold Governor, the Cistern-Mind (four ways through) | `c351c1c3` | `check-tob-act3-sump.ts` (73) |
 | 4 | The verdict: Ratify (ledger to Templars or Guild) or Shatter the Ledger | `519eb961` | `check-tob-act3-verdict.ts` (27) |
 | 5 | The Flood: the news, the anathema, the drowned intake, its feud and its verdict | see git log | `check-tob-act3-flood.ts` (59) |
 | 6 | The Fugitive: origin and unlock, Purge Patrols, the breach, the Purge Cordon, Usurp | see git log | `check-tob-act3-fugitive.ts` (84) |
@@ -149,7 +149,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.

@@ -15680,6 +15680,8 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       groundItems: state.groundItems,
       randInt: (min, max) => randInt(state, min, max),
       isWalkable: isWalkableTile,
+      // One thrown grenade is not a way past the last boss. (A swallowed Cherub is replaced at once instead.)
+      isAnchored: (a) => a.bossId === 'cistern_mind',
       onLog: (msg, tone) => pushLog(state, msg, tone),
       onPopup: (x, y, text, color) => state.recentPopups.push({ x, y, text, color }),
     });
