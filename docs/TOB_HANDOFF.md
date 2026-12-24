@@ -1,6 +1,37 @@
 # Caverns of Tob: handoff for a new context window
 
-Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Steps 1 to 5 are deployed (gh-pages); check `git status` and the live bundle for step 6. Start with `git pull`.
+Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
+
+## The next task: test the main quest, one act at a time
+
+The user asked for this and stopped it before it began: **test the main quest from start to finish, finishing one act at a time.** Nothing has been run for it yet. Finish an act (played, problems traced and fixed or ruled out, reported) before starting the next.
+
+**The acts**
+
+| Act | From | To |
+| --- | --- | --- |
+| I | the errand, then the elder | three names from the tombs, reported; the Cherub broken in the Spindle Spire (stratum -5); word carried back |
+| II | the elder's word | the regulator (Rust Wells -2), the Filter-Heart (Golgotha Pit -3), the Fourth Name, the Pylon's choice (Spindle Spire -6) |
+| III | the Pylon (Weir, Flood, or a Fugitive's breach) | the Deep Sump, the Cistern-Mind, the verdict, and home into a fresh stratum |
+
+**The tools**
+
+- `scripts/playtest-tob-questline.ts [seed] [preset|default] [honest|assisted] [fugitive]` plays Acts I and II. `bench [runs] [preset] [fugitive]` plays honest runs and prints one line per seed.
+- `scripts/playtest-tob-act3.ts [seed] [honest|assisted] [fugitive] [preset=id] [branch...]` plays Acts I and II once, then each Act III branch from that moment. `PILGRIM_SNAP=dir` keeps the moment at the Pylon, so later runs skip the first two acts; `PILGRIM_LOG=n` prints the last n log lines of a branch that fails.
+- `scripts/playtest-tob-routes.ts all [seed]` plays Acts I and II out of order.
+- **There is no way yet to stop after Act I.** `runToPylon` in the questline script plays both acts; split it at its `// ── Act II` comment if the acts are to be run and kept apart.
+- `assisted` heals the bot before each action, so it tests only the quest logic. `honest` tests the balance too. A `STUCK` is a bug in the game or the bot; a `DIED` is a fight.
+
+**Known going in**
+
+- The last honest bench: all 16 seeds (8 plain, 8 Fugitive) reached the Pylon, with no `STUCK`. That was before the bot changes in `17870da5`; since then only assisted single runs have been repeated (QUESTLINE-8, ROUTES-9, ROUTES-10, ACT3-1), all complete.
+- The bot reads the engine, not the screen. Nobody has looked at the last balance pass (hunters, limbs, Pyramid shield, hiking) or walked Act III in the browser since it landed, so prompts, the journal, markers and modals are untested by it.
+- The bot never retreats and never uses EMP, Normality, a Phase Cannon, or the peaceful ways into the Flood's throat.
+- Three "failures" from earlier notes are settled; see Loose threads.
+
+## Deploying: build it here, not in the cloud
+
+The Supabase keys live in `.env.local`, which is not in git. A build made in the cloud or Codespaces without them compiles `supabase` to `null`, and online multiplayer goes dead on the live site. It happened with `10bbf85f` (24 December 2026). To check a build: `dist/assets/supabaseClient-*.js` is about 219 KB with the keys and 24 bytes without. Two environments also give different file hashes for the same source, so a `dist/` that changes after a pull is expected.
 
 ## Where we are
 
@@ -22,7 +53,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 - **One step per pass.** Land it, gate it, document it, commit it, then ask before deploying.
 - **Line endings.** `src/utils/tobEngine.ts` is **CRLF**; every other source file is LF.
   - Edit the engine so CRLF survives. In Python: read with `newline=''` and normalise to `\n`, assert each anchor occurs once, then write back with `\r\n`.
-  - Afterwards, `grep -c $'\r$'` must equal `wc -l`.
+  - Afterwards, count the bytes in Python: every `\n` must follow a `\r` (Git Bash's `grep -c $'\r$'` can report 0).
   - On Windows, LF checks use `isCommittedLf`, never the working copy.
 - **Locate by symbol, never by line number.** The engine is over 23,000 lines.
 - **Render-safe functions never touch the RNG or `nextId`.** The UI calls them on every render. Names are in CLAUDE.md, e.g. `getVerdictRefusal`, `getVerdictLedger`, `getClearanceOffer`, `getSumpSeals`.
@@ -36,7 +67,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
    Expected counts: 83, 48, 68, 94, 7/7, 35, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59, 84.
-   They are independent: `ls scripts/check-tob-*.ts | xargs -P 3 -I{} npx tsx {}` is much quicker.
+   They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
@@ -52,9 +83,9 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 
 The bot now plays Act III on every branch. It found hunters held for good by one pillar. The same pass cut dismemberment, gave the Pyramid's shield a recharge, stopped hiking costing double, and re-measured the stairs (none cut off in 4,320 zones; 17 need a step or two of acid). Details are in the roadmap's last section.
 
-## Next
+## After the quest test
 
-Nothing is agreed. The Act III spine is complete; step 6 is in the roadmap's last section.
+Nothing is agreed. Suggested, not accepted: the user's own playthrough for feel, and contracts that answer each verdict, Usurp first.
 
 ## Invariants to keep (all also in CLAUDE.md)
 
