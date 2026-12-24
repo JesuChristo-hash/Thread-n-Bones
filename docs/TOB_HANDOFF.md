@@ -116,6 +116,13 @@ An honest bot now ranks up and uses its powers (`PILGRIM_POWERS=0` for the old o
 
 The Supabase keys live in `.env.local`, which is not in git. A build made in the cloud or Codespaces without them compiles `supabase` to `null`, and online multiplayer goes dead on the live site. It happened with `10bbf85f` (24 December 2026). To check a build: `dist/assets/supabaseClient-*.js` is about 219 KB with the keys and 24 bytes without. Two environments also give different file hashes for the same source, so a `dist/` that changes after a pull is expected.
 
+## The engine was split (read this if you have unpushed engine work)
+
+`src/utils/tobEngine.ts` was 24,384 lines. It is now a door that re-exports the public names; the rules are in `src/utils/tob/engine/`. The code was moved by a script that copies each statement word for word, in ten commits, and nothing was rewritten. Eight whole playthroughs (about 43,000 actions, one per build and a Fugitive) gave the same turn, RNG state, health, position and log line after every action, and the same final save.
+
+- An unpushed change to the old `tobEngine.ts` will not merge by itself: find each symbol in the engine folder and apply the change there. Never restore the old file.
+- `CavernsOfTobScreen.tsx` (9,482 lines) has not been split.
+
 ## Where we are
 
 Act III, "The Aquifer's Reply", was built in six agreed steps, and all six are done:
@@ -134,11 +141,8 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 ## How to work here
 
 - **One step per pass.** Land it, gate it, document it, commit it, then ask before deploying.
-- **Line endings.** `src/utils/tobEngine.ts` is **CRLF**; every other source file is LF.
-  - Edit the engine so CRLF survives. In Python: read with `newline=''` and normalise to `\n`, assert each anchor occurs once, then write back with `\r\n`.
-  - Afterwards, count the bytes in Python: every `\n` must follow a `\r` (Git Bash's `grep -c $'\r$'` can report 0).
-  - On Windows, LF checks use `isCommittedLf`, never the working copy.
-- **Locate by symbol, never by line number.** The engine is over 23,000 lines.
+- **Line endings.** Every source file is LF, the engine included since it was split. On Windows, LF checks use `isCommittedLf`, never the working copy.
+- **Locate by symbol, never by line number.** The engine is about 50 files in `src/utils/tob/engine/`; its `README.md` is the map.
 - **Render-safe functions never touch the RNG or `nextId`.** The UI calls them on every render. Names are in CLAUDE.md, e.g. `getVerdictRefusal`, `getVerdictLedger`, `getClearanceOffer`, `getSumpSeals`.
 
 ### The gate (before every commit)
@@ -147,9 +151,9 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 2. `npx tsx scripts/check-tob-invariance.ts`: legacy 40x25 generation and turn-1 start zones must stay byte-identical. It holds 3,792 fingerprints and matches the pre-Act-III baselines. Use `--write` only when a change is meant to move generation, and say so in the commit.
 3. All suites:
    ```bash
-   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
+   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive engine-layout; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84, 7.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
