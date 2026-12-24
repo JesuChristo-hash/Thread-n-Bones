@@ -11,6 +11,8 @@ import { getMultipleLegsProfile } from '../tobMutations';
 import type { GridPoint } from '../tobPathfinding';
 import { getRustPenalty } from '../tobRust';
 import { SHOT_NOISE, isQuietMissile } from '../tobStealth';
+import { getTeethBonus } from '../tobTeeth';
+import { EYE_FREE_SHOT_CHANCE, EYE_STAGGER_ENERGY, EYE_STAGGER_RANGE } from '../tobVows';
 import type { AmmoKind, TileKind, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -22,6 +24,7 @@ import {
   inBounds,
   isHostileToPlayer,
   isOpaqueTile,
+  nextRand,
   pushLog,
   randInt,
 } from './core';
@@ -46,6 +49,7 @@ import { endPhaseOnStrike, handleEnemyDeath, isOutOfPhaseWith, resolveSingleWeap
 import { killPlayer } from './domination';
 import { advanceScheduler } from './scheduler';
 import { triggerCustomMealEffect } from './cooking';
+import { soakWard } from './vows';
 
 // ============================================================================
 // Sprint & Missile Weapon Firing (Tier 1)
@@ -61,7 +65,7 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile {
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: (missile.dmgBonus ?? 0) - rust.dmg,
-    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) + (hasSkill(shooter, 'ar_deep_draw') ? 1 : 0) - rust.pv),
+    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) + (hasSkill(shooter, 'ar_deep_draw') ? 1 : 0) + (shooter.vow === 'eye' ? Math.max(0, Math.floor(attrMod(getActorEffectiveAgi(shooter)) / 2)) : 0) - rust.pv),
     hitBonus:
       (missile.hitBonus ?? 1) +
       (hasSkill(shooter, 'ar_steady_aim') ? 2 : 0) +
@@ -83,8 +87,13 @@ export function looseVolley(state: TobGameState, shooter: TobActor, target: TobA
   for (let i = 0; i < volley; i++) {
     const missile = getPlayerMissileWeapon(shooter);
     if (!missile || getShotsLeft(shooter, missile) <= 0 || target.hp <= 0 || state.gameOver) return;
-    spendShot(shooter, missile);
+    const eye = shooter.isPlayer && shooter.vow === 'eye';
+    if (!eye || nextRand(state) >= EYE_FREE_SHOT_CHANCE) spendShot(shooter, missile);
+    const hpBefore = target.hp;
     resolveSingleWeaponSwing(state, shooter, target, getMissileProfile(shooter, missile), false);
+    const far = Math.max(Math.abs(target.x - shooter.x), Math.abs(target.y - shooter.y)) >= EYE_STAGGER_RANGE;
+    // One stagger a volley, and none for a boss: its telegraphs must fire when they say.
+    if (eye && i === 0 && far && !target.isBoss && target.hp > 0 && target.hp < hpBefore) target.energy -= EYE_STAGGER_ENERGY;
   }
 }
 
@@ -304,7 +313,8 @@ export function fireEnemyBolt(
   }
 
   const targetDV = getActorDV(defender);
-  const roll = randInt(state, 1, 20) + attrMod(getActorEffectiveAgi(attacker)) + 2;
+  const teeth = getTeethBonus(attacker.isPlayer ? 0 : attacker.teeth ?? 0);
+  const roll = randInt(state, 1, 20) + attrMod(getActorEffectiveAgi(attacker)) + 2 + teeth.hit;
   if (roll < targetDV) {
     if (isObserved) {
       pushLog(state, `The ${attacker.name}'s ${boltName} streaks past ${defender.isPlayer ? 'you' : `the ${defender.name}`}!`, 'info');
@@ -313,9 +323,11 @@ export function fireEnemyBolt(
     return;
   }
 
-  let dmg = dmgBonus;
+  let dmg = dmgBonus + teeth.dmg;
   for (let i = 0; i < diceCount; i++) dmg += randInt(state, 1, diceSides);
   dmg = Math.max(1, dmg - Math.floor(getActorAV(defender) / 3));
+  if (defender.isPlayer && defender.vow === 'iron') dmg = Math.max(1, Math.ceil(dmg / 2));
+  dmg = soakWard(state, defender, dmg);
   defender.hp -= dmg;
   defender.hitFlash = 1;
   if (isThermal) {

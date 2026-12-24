@@ -379,3 +379,7 @@ The last of the six steps. The Ontological Fugitive is an origin in the Pilgrim 
 - **Hiking.** Turns walked since the last crossing count toward the overworld step (never less than a quarter of it), so crossing the land on foot costs about what the map does.
 - **Stairs.** Re-measured: 0 of 4,320 zones cut off, 17 joined only through a step or two of acid, never lava.
 - **Words.** "The The Cistern-Mind" and "a Malkor's Chrome Cherub" are gone.
+
+## Buildcrafting: Bearing, vows and teeth (done)
+
+Found armour alone used to carry any class to the end. Worn AV is now limited by Bearing, each pilgrim swears one of six vows, and creatures of the deep strata and of Act II onward are harder than their kind. Unbuilt pilgrims reach the Pylon in 5 of 21 untouched honest runs, built ones in 18 of 21. Rules in `CLAUDE.md`, figures in `docs/TOB_HANDOFF.md`, guard in `scripts/check-tob-builds.ts`.

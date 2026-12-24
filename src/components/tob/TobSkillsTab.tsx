@@ -5,9 +5,10 @@ import type React from 'react';
 import { ARTS } from '../../utils/tob/tobArts';
 import {
   MUTATION_DEFS, SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER, type SkillId, type TobActor, type TobGameState,
-  getActorAmmoCount, getBaseMutationRank, getMutationRank, isSkillUnlockable, performCycleStance,
-  performSpendAttribute, performUnlockSkill, performUpgradeOrLearnMutation,
+  getActorAmmoCount, getBaseMutationRank, getBearing, getMutationRank, getWornAV, isSkillUnlockable, performCycleStance,
+  performSpendAttribute, performSwearVow, performUnlockSkill, performUpgradeOrLearnMutation,
 } from '../../utils/tobEngine';
+import { EXCESS_SHARE, VOWS, VOW_ORDER, type VowId, countWornAV, getVowRefusal, isLightVow } from '../../utils/tob/tobVows';
 import { ALL_MUTATIONS, ATTRIBUTE_ROWS } from './tobScreenShared';
 
 interface TobSkillsTabProps {
@@ -16,11 +17,16 @@ interface TobSkillsTabProps {
   renderCharTabs: () => React.JSX.Element;
   applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
   game: TobGameState;
+  /** The vow clicked once: swearing is for good, so it takes a second click. */
+  vowConfirm: VowId | null;
+  setVowConfirm: (v: VowId | null) => void;
 }
 
-export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, game }: TobSkillsTabProps) {
+export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, game, vowConfirm, setVowConfirm }: TobSkillsTabProps) {
   const isMutant = p.genotype === 'mutant';
   const skillIds = Object.keys(SKILL_DEFS) as SkillId[];
+  const bearing = getBearing(p);
+  const worn = getWornAV(p);
   const learnedCount = skillIds.filter((sid) => p.skills?.includes(sid)).length;
 
   return (
@@ -112,6 +118,55 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
               Skill Trees · costs rise deeper in each tree
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              {/* Buildcrafting: what the body can carry, and the one vow it swears. */}
+              <div data-vows="1">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] mb-1">
+                  <span>Vows &middot; one, for the whole run</span>
+                  <span className={`font-normal normal-case tracking-normal ${worn > bearing ? 'text-[#fdba74]' : 'text-[#7fa4ad]'}`}>
+                    Bearing {bearing} &middot; wearing {worn} AV, {countWornAV(worn, bearing, p.vow)} counts
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#9ec2cb] leading-snug mb-1.5">
+                  Worn armour counts in full up to your Bearing; past it, {isLightVow(p.vow) ? 'none of it does' : `one point in ${EXCESS_SHARE} does`}.
+                  Strength and the Tactics skills raise it.
+                </div>
+                <div className={isMutant ? 'space-y-1.5' : 'grid grid-cols-2 gap-1.5'}>
+                  {VOW_ORDER.filter((id) => !p.vow || p.vow === id).map((id) => {
+                    const refusal = getVowRefusal(id, p);
+                    const sworn = p.vow === id;
+                    return (
+                      <div
+                        key={id}
+                        className={`p-2.5 border flex items-center justify-between gap-2.5 ${sworn ? 'bg-[#2a220a]/70 border-[#fde047]/60' : 'bg-[#0a181e] border-[#1f444f]'}`}
+                      >
+                        <div className="min-w-0">
+                          <div className={`text-xs font-bold ${sworn ? 'text-[#fef08a]' : 'text-[#fde047]'}`}>{VOWS[id].name}</div>
+                          <div className="text-[11px] text-[#9ec2cb] mt-1 leading-snug">{VOWS[id].gives}</div>
+                          <div className="text-[11px] text-[#fca5a5] mt-0.5 leading-snug">{VOWS[id].costs}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(refusal)}
+                          onClick={() => {
+                            if (vowConfirm !== id) return setVowConfirm(id);
+                            setVowConfirm(null);
+                            applyUpdate((prev) => performSwearVow(prev, id));
+                          }}
+                          className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                            sworn
+                              ? 'bg-[#1c1706] border-[#fde047]/50 text-[#fef08a] cursor-default'
+                              : refusal
+                                ? 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                                : 'bg-[#173640] hover:bg-[#1f4a57] border-[#fde047] text-[#fef08a] cursor-pointer'
+                          }`}
+                        >
+                          {sworn ? 'Sworn' : refusal ? `Needs ${refusal}` : vowConfirm === id ? 'For good?' : 'Swear'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
               {SKILL_TREE_ORDER.map((tree) => {
                 const ids = skillIds.filter((sid) => SKILL_DEFS[sid].tree === tree);
                 const have = ids.filter((sid) => p.skills?.includes(sid)).length;

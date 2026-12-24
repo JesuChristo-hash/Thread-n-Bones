@@ -123,6 +123,27 @@ The Supabase keys live in `.env.local`, which is not in git. A build made in the
 - An unpushed change to the old `tobEngine.ts` will not merge by itself: find each symbol in the engine folder and apply the change there. Never restore the old file.
 - `CavernsOfTobScreen.tsx` was split the same way: 9,482 lines to about 3,300, with its windows in `src/components/tob/`. State, keys and pointer handling stayed in the screen. The old and new builds were driven through every window with a frozen clock and fixed dice, and gave the same page and canvases. The same warning applies to unpushed changes to it.
 
+## Buildcrafting (latest)
+
+The user's complaint: every class won on found armour and a plain weapon, with nothing built. Measured before this pass, an honest pilgrim reached the Pylon in 19 of 21 runs with every skill point unspent, and every class ended with 13 to 31 points of worn armour.
+
+- **Bearing**: worn AV counts in full up to it, past it one point in three. From Strength, Brace (+2) and Battle-Hardened (+3).
+- **Six vows** (Skills tab, level 3, one per run, permanent): Iron, Wind, the Still Mind, the Long Eye, the Maker's Hand, Flesh.
+- **Teeth**: creatures from stratum -3 down, and everything underground once Act II opens, hit truer and deeper and have more health. The Look card says DEEP-SET.
+- **Bug fixed**: the walk-to search gave up after 1,600 steps, so a corridor with one lava tile read as "no way there" on new-size maps.
+
+Honest runs to the Pylon, seven presets by three seeds, same bodies with and without a build (`PILGRIM_BUILD=0`: no vow, skills or mutation ranks; Strength and Toughness in turn):
+
+| Seeds | No build | Build |
+| --- | --- | --- |
+| BENCH-1 to 3 (tuned on) | 10/21 | 19/21 |
+| FRESH-1 to 3 (before the Maker's blows used Intelligence) | 9/21 | 16/21 |
+| FINAL-1 to 3 (untouched) | 5/21 | 18/21 |
+
+Act III on one seed (FRESH-2), three branches each: built pilgrims who reached it finished 9 of 9; unbuilt ones 0 of 12.
+
+Open: Flesh and Wind are checked as rules but no preset's bot picks Wind, so its strength is unmeasured. Iron with a carapace (AV 32) is hardly scratched in Act III. Old saves load, but their armour may count for less. Next with the user: the companion loyalty quest and the single good ending, then side distractions.
+
 ## Where we are
 
 Act III, "The Aquifer's Reply", was built in six agreed steps, and all six are done:

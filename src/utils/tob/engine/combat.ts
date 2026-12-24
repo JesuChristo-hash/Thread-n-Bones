@@ -22,6 +22,7 @@ import {
 import { describeTownGrudge } from '../tobQuests';
 import { getRustTouchChance } from '../tobRust';
 import { FIGHT_NOISE } from '../tobStealth';
+import { VOW_MIN_LEVEL } from '../tobVows';
 import type { Attributes, BodyPartSlot, LogTone, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -73,6 +74,7 @@ import { getCompanionWorn } from './companions';
 import { corpseSourceOf, dropCorpse } from './corpses';
 import { triggerCustomMealEffect } from './cooking';
 import { triggerUnstableGenomeMutation } from './growth';
+import { answerMiss, shockAttacker, soakWard, supOnWound } from './vows';
 
 // ============================================================================
 // Combat & Dismemberment
@@ -252,6 +254,7 @@ export function resolveSingleWeaponSwing(
     state.visible[idxOf(defender.x, defender.y)] === 1;
 
   if (isFumble || (!isCrit && hitRoll < targetDV)) {
+    if (defender.isPlayer && !weapon.isMissile) defender.missedThisBlow = true;
     if (!isOffhand && isObserved) {
       pushLog(
         state,
@@ -274,6 +277,7 @@ export function resolveSingleWeaponSwing(
     extraPV
   );
   if (isCrit && pens === 0) pens = 1;
+  if (pens > 1 && defender.isPlayer && defender.vow === 'iron') pens -= 1;
   if (weapon.isVibro && pens > 0 && targetAV >= 6 && isObserved) {
     pushLog(state, `${weapon.name} harmonizes straight through AV ${targetAV} (x${pens})!`, 'mutation');
   }
@@ -306,9 +310,15 @@ export function resolveSingleWeaponSwing(
     if (weapon.isMissile && hasSkill(attacker, 'ar_kill_shot') && isBelowHpFraction(defender, 0.5)) totalDmg += 3;
   }
   totalDmg = Math.max(1, totalDmg);
+  totalDmg = soakWard(state, defender, totalDmg);
 
   defender.hp -= totalDmg;
   defender.hitFlash = 1;
+
+  if (!weapon.isMissile) {
+    supOnWound(state, attacker);
+    shockAttacker(state, attacker, defender);
+  }
 
   // Phase 23: a rusting touch corrodes the armour it strikes, and the metal that strikes it.
   if (!attacker.isPlayer) {
@@ -549,7 +559,7 @@ export function resolveMeleeAttack(
   }
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
-    if (defender.hp <= 0 || state.gameOver) break;
+    if (defender.hp <= 0 || attacker.hp <= 0 || state.gameOver) break;
     const chargePV = isCharge ? weapons[i].chargePV : undefined;
     if (chargePV !== undefined) {
       // Horns lead a charge: they always swing, at full accuracy, and a piercing hit always bleeds.
@@ -560,6 +570,7 @@ export function resolveMeleeAttack(
     resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0, bonusPV);
   }
   endPhaseOnStrike(state, attacker);
+  answerMiss(state, attacker, defender);
 }
 
 /** Landing a blow takes solid hands: attacking from out of phase ends the phase. */
@@ -767,6 +778,9 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
     `LEVEL UP! You reach Level ${state.player.level} (+${hpGain} Max HP, +${apGain} AP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
     'mutation'
   );
+  if (state.player.level === VOW_MIN_LEVEL && !state.player.vow) {
+    pushLog(state, 'You are seasoned enough to swear a vow: one, for the whole run (press K).', 'mutation');
+  }
   if (
     state.player.genotype === 'mutant' &&
     (state.player.unstableGenome ?? 0) > 0 &&

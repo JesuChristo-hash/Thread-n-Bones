@@ -6,6 +6,7 @@ import { type ThreatRating, expectedQudPenetrations, rateThreat } from '../tobCo
 import { getFactionDisplayName } from '../tobFactions';
 import { LIQUID_DEFS } from '../tobLiquids';
 import { DUNGEON_CONTAINER_META } from '../tobLoot';
+import { getTeethBonus } from '../tobTeeth';
 import type { OverworldBiome, TileFeature, TileKind, TobActor, TobGameState } from './model';
 import { attrMod, idxOf, inBounds, owIdxOf } from './core';
 import {
@@ -46,8 +47,9 @@ function estimateBoltDamage(attacker: TobActor, defender: TobActor, quickness: n
           ? { mean: attacker.bolt ? (attacker.bolt.dice * (attacker.bolt.sides + 1)) / 2 + attacker.bolt.bonus : 5.5, rate: 0.6 }
           : null;
   if (!bolt) return 0;
-  const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(getActorEffectiveAgi(attacker)) + 2) / 20));
-  return (bolt.rate * hit * Math.max(1, bolt.mean - Math.floor(getActorAV(defender) / 3)) * quickness) / 100;
+  const teeth = getTeethBonus(attacker.teeth ?? 0);
+  const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(getActorEffectiveAgi(attacker)) + 2 + teeth.hit) / 20));
+  return (bolt.rate * hit * Math.max(1, bolt.mean + teeth.dmg - Math.floor(getActorAV(defender) / 3)) * quickness) / 100;
 }
 
 /**

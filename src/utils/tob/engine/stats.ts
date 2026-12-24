@@ -27,6 +27,16 @@ import {
   getTobTime,
   isChilledAmbient,
 } from '../tobTime';
+import {
+  EYE_MELEE_HIT_COST,
+  IRON_DV_COST,
+  IRON_SPEED_COST,
+  MAKER_DV_COST,
+  computeBearing,
+  countWornAV,
+  getWardMaxFor,
+} from '../tobVows';
+import { getTeethBonus } from '../tobTeeth';
 import { getSubScreenBiome } from '../tobZones';
 import type {
   AmmoKind,
@@ -649,6 +659,32 @@ export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boole
   );
 }
 
+/** AV of the gear on every intact part, less rust. What floats beside a body hangs on nothing, so Bearing leaves it alone. */
+function sumGearAV(actor: TobActor, floating: boolean): number {
+  let worn = 0;
+  for (const part of actor.bodyParts) {
+    if (!part.severed && part.equipped?.av && (part.slot === 'floating') === floating) worn += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
+  }
+  return worn;
+}
+
+/** Worn armour before Bearing (tobVows). */
+export function getWornAV(actor: TobActor): number {
+  return sumGearAV(actor, false);
+}
+
+/** How much worn AV the pilgrim can really use (tobVows). Render-safe. */
+export function getBearing(actor: TobActor): number {
+  const skills = (hasSkill(actor, 'tac_steel_skin') ? 2 : 0) + (hasSkill(actor, 'tac_veteran') ? 3 : 0);
+  return computeBearing(attrMod(getActorEffectiveStr(actor)), attrMod(actor.attrs.int), actor.vow, skills);
+}
+
+/** Vow of the Still Mind: the full ward, 0 without the vow. */
+export function getWardMax(actor: TobActor): number {
+  if (!actor.isPlayer || actor.vow !== 'mind') return 0;
+  return getWardMaxFor(actor.level, attrMod(Math.max(actor.attrs.ego, actor.attrs.wil)));
+}
+
 export function getActorAV(actor: TobActor): number {
   let av = actor.baseAV + (actor.glowcrust ? 1 : 0) - (actor.cleavePenalty ?? 0);
   av += actor.naturalAV ?? 0;
@@ -669,11 +705,10 @@ export function getActorAV(actor: TobActor): number {
   if (hasSkill(actor, 'tac_veteran')) av += 1;
   if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) av += 2;
   if (hasArt(actor, 'brine_ward')) av += 2;
-  for (const part of actor.bodyParts) {
-    if (!part.severed && part.equipped?.av) {
-      av += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
-    }
-  }
+  const worn = getWornAV(actor);
+  av += sumGearAV(actor, true);
+  // Bearing binds the pilgrim's own body only: creatures, companions and borrowed hosts wear what they were made for.
+  av += actor.isPlayer && actor.id === 'player' ? countWornAV(worn, getBearing(actor), actor.vow) : worn;
   return Math.max(0, av);
 }
 
@@ -694,6 +729,9 @@ export function getActorDV(actor: TobActor): number {
   if (hasSkill(actor, 'tac_veteran')) dv += 1;
   if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) dv += 3;
   if (hasArt(actor, 'brine_ward')) dv += 2;
+  if (actor.vow === 'wind') dv += Math.max(0, attrMod(getActorEffectiveAgi(actor)));
+  else if (actor.vow === 'iron') dv -= IRON_DV_COST;
+  else if (actor.vow === 'maker') dv -= MAKER_DV_COST;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv - getRustPenalty(part.equipped).dv;
@@ -756,7 +794,8 @@ export function getActorMoveSpeed(actor: TobActor): number {
     (hasCybernetic(actor, 'spring_tendons') ? 20 : 0) +
     (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0) +
     (hasSkill(actor, 'tac_fleet') ? 10 : 0) +
-    (hasArt(actor, 'salt_road') ? 15 : 0);
+    (hasArt(actor, 'salt_road') ? 15 : 0) -
+    (actor.vow === 'iron' ? IRON_SPEED_COST : 0);
   if (actor.mutations.includes('multiple_legs')) {
     gearMs += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).moveSpeedBonus;
   }
@@ -791,6 +830,7 @@ function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): 
   const out = { hit: 0, pv: 0, dmg: 0, expandedCrit: false };
   if (!actor.isPlayer) return out;
   if (hasArt(actor, 'rustless_hand')) { out.hit += 1; out.pv += 1; }
+  if (actor.vow === 'eye') out.hit -= EYE_MELEE_HIT_COST;
   if (!wClass) return out;
   if (wClass === 'long_blade') {
     if (hasSkill(actor, 'lb_discipline')) { out.hit += 1; out.pv += 1; }
@@ -815,7 +855,8 @@ export function isArmless(actor: TobActor): boolean {
 }
 
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
-  const strBonus = attrMod(getActorEffectiveStr(actor));
+  // Vow of the Maker's Hand: the harness drives the blow when the mind behind it is the better arm.
+  const strBonus = attrMod(actor.vow === 'maker' ? Math.max(getActorEffectiveStr(actor), actor.attrs.int) : getActorEffectiveStr(actor));
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
   const weapons: WeaponProfile[] = [];
 
@@ -932,6 +973,17 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         bleedTurns: horns.bleedTurns,
         chargePV: horns.chargePV,
       });
+    }
+  }
+
+  if (actor.teeth && !actor.isPlayer) {
+    const t = getTeethBonus(actor.teeth);
+    for (const w of weapons) {
+      w.hitBonus += t.hit;
+      w.dmgBonus += t.dmg;
+      w.pv += t.pv;
+      if (w.maxPV !== undefined) w.maxPV += t.pv;
+      if (w.uncappedPV !== undefined) w.uncappedPV += t.pv;
     }
   }
 

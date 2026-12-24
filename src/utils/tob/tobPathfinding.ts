@@ -29,7 +29,8 @@ export function findHazardAwarePath<Tile>(
   isWalkable: (tile: Tile | undefined, x: number, y: number) => boolean,
   getHazardCost: (tile: Tile | undefined) => number,
   blockedIndices: Set<number>,
-  maxNodes = 1600
+  /** Every tile once is enough for any map; a way through one bad tile may take nearly all of them. */
+  maxNodes = mapW * mapH
 ): GridPoint[] {
   if (startX === goalX && startY === goalY) return [];
   const goalIdx = goalY * mapW + goalX;
@@ -45,7 +46,6 @@ export function findHazardAwarePath<Tile>(
 
   let expanded = 0;
   while (open.length > 0 && expanded < maxNodes) {
-    expanded++;
     let bestPos = 0;
     for (let i = 1; i < open.length; i++) {
       if (open[i].f < open[bestPos].f) bestPos = i;
@@ -66,6 +66,7 @@ export function findHazardAwarePath<Tile>(
 
     if (closed.has(cur.idx)) continue;
     closed.add(cur.idx);
+    expanded++;
 
     const cx = cur.idx % mapW;
     const cy = Math.floor(cur.idx / mapW);

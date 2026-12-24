@@ -60,6 +60,7 @@ import { getSparedQuarryNames } from './companions';
 import { crumbleRisen, feedOnCarrion, trailFire } from './corpses';
 import { useEchoAbility } from './scheduler';
 import { workDoor } from './doors';
+import { soakWard } from './vows';
 
 /** How far round an obstacle a creature will look when the straight way is shut: a pillar, a wall's corner. */
 const DETOUR_REACH = 6;
@@ -433,7 +434,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     );
     for (const st of shockTargets) {
       const sdmg = randInt(state, 5, 10);
-      st.hp -= sdmg;
+      st.hp -= soakWard(state, st, sdmg);
       st.temp = (st.temp ?? 25) + 40;
       state.recentPopups.push({ x: st.x, y: st.y, text: `-${sdmg} NOVA`, color: '#fb923c' });
       if (st.isPlayer && st.hp <= 0) {
@@ -510,7 +511,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
             continue;
           }
           const dmg = randInt(state, 2, 16) + 4;
-          victim.hp -= dmg;
+          victim.hp -= soakWard(state, victim, dmg);
           victim.hitFlash = 1;
           state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
           if (victim.isPlayer && victim.hp <= 0) {

@@ -194,8 +194,9 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
             {a.isFollower && a.aiRole !== 'decoy' && (
               <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] follow / hold / stand down</div>
             )}
-            {(Boolean(a.windup) || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
+            {(Boolean(a.windup) || (a.teeth ?? 0) > 0 || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
               <div className="flex flex-wrap gap-1">
+                {(a.teeth ?? 0) > 0 && <span className="px-1 bg-[#2a1030] text-[#f0abfc] text-[9px]" title="Set harder than its kind by the deep: better aim, deeper blows, more health">DEEP-SET +{a.teeth} PV</span>}
                 {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
                 {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
                 {a.windup && (() => { const left = Math.max(1, getStrikeTurn(a.windup) - game.turn + 1); return <span className="px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">{left > 1 ? `STRIKES IN ${left} MOVES: STEP AWAY` : 'WINDING UP: STEP AWAY'}</span>; })()}

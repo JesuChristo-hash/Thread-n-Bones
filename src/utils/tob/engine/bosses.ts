@@ -8,6 +8,7 @@ import { MAP_H, MAP_W, idxOf, inBounds, pushLog, randInt } from './core';
 import { buildBodyParts, getActorAV } from './stats';
 import { handleEnemyDeath } from './combat';
 import { killPlayer } from './domination';
+import { soakWard } from './vows';
 
 /** Raw damage of the Gilded Reaping, before the victim's AV: telegraphed, so it may hit as hard as the old spike. */
 export const CHERUB_REAP_DAMAGE: readonly [number, number] = [40, 60];
@@ -114,7 +115,7 @@ export function runCherubReaping(state: TobGameState, npc: TobActor, target: Tob
         continue;
       }
       const dmg = Math.max(8, randInt(state, CHERUB_REAP_DAMAGE[0], CHERUB_REAP_DAMAGE[1]) + bonus - getActorAV(v));
-      v.hp -= dmg;
+      v.hp -= soakWard(state, v, dmg);
       v.hitFlash = 1;
       state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} REAP`, color: '#fde047' });
       if (v.isPlayer) {

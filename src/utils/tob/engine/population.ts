@@ -61,6 +61,7 @@ import { ITEM_TEMPLATES } from './itemTemplates';
 import { ENEMY_TEMPLATES, type EnemyTemplate } from './enemyTemplates';
 import { buildBodyParts } from './stats';
 import { createItemFromTemplate, pickWeightedItemTemplate } from './items';
+import { TEETH_HP, getTeeth } from '../tobTeeth';
 import { buildProduceStock, createMerchantActor, getMerchantPurse, stockTownEssentials } from './merchants';
 import { getReachableFloor } from './joinery';
 import { applyLandmarkAndAbyssHooks, getSetPieceFrame } from './setPieces';
@@ -77,7 +78,9 @@ import { getThreatRating } from './look';
 /** One template creature, physically kitted out. Shared by stratum population and road encounters. */
 export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, y: number, depthScale: number): TobActor {
   const pt = { x, y };
-  const maxHp = tpl.hp + depthScale * 4;
+  const act = state.pylonEnding ? 3 : state.quests?.some((q) => q.kind === 'act2') ? 2 : 1;
+  const teeth = getTeeth(getSpawnDepth(state), act);
+  const maxHp = tpl.hp + depthScale * 4 + teeth * TEETH_HP;
   const spawnedEnemy: TobActor = {
     id: `enemy-${state.nextId++}`,
     name: tpl.name,
@@ -101,6 +104,7 @@ export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: n
     attrs: { str: tpl.str, agi: tpl.agi, tou: 16, int: 12, wil: 14, ego: 12 },
     baseAV: tpl.av + Math.floor(depthScale / 2),
     baseDV: tpl.dv,
+    ...(teeth > 0 ? { teeth } : {}),
     quickness: tpl.quickness,
     energy: randInt(state, 0, 75),
     level: Math.max(1, getSpawnDepth(state)),

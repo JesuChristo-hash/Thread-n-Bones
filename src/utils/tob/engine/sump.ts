@@ -143,6 +143,7 @@ import { getPilotBody, killPlayer } from './domination';
 import { raiseSteam } from './chemistry';
 import { advanceScheduler } from './scheduler';
 import { getCostBar, payTinkerCost } from './tinkering';
+import { soakWard } from './vows';
 
 // ============================================================================
 // Act III, step 3: the strata under the Sump (plans, hazards and numbers in tobSump)
@@ -448,7 +449,7 @@ export function runCisternMind(state: TobGameState, npc: TobActor, target: TobAc
         continue;
       }
       const dmg = Math.max(8, randInt(state, lo, hi) - getActorAV(v));
-      v.hp -= dmg;
+      v.hp -= soakWard(state, v, dmg);
       v.hitFlash = 1;
       state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} ${sweep ? 'SWEEP' : 'BLAST'}`, color: '#67e8f9' });
       if (v.isPlayer) {

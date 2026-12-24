@@ -10,9 +10,9 @@ import {
   type BodyPart, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
   SPLASH_RANGE, TINKER_RECIPES, type TobActor, type TobBlueprint, type TobGameState, type TobItem, UI_MOD_ORDER,
   VESSEL_DEFS, WEAPON_MOD_DEFS, type WeaponModKind, type WeaponProfile, canCraftTinkerRecipe, canHoldPowerCell,
-  computeDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBlueprintBar, getFactionDisplayName,
+  computeDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar, getFactionDisplayName,
   getItemMods, getItemWeight, getModBar, getPowerCellBar, getReverseEngineerBar, getRustRepairBar,
-  getVesselCapacity, getVesselDrams, hasLearnedTinkerRecipe, isScrapJunk, isVesselItem, isVolatileLiquid,
+  getVesselCapacity, getVesselDrams, getWornAV, hasLearnedTinkerRecipe, isScrapJunk, isVesselItem, isVolatileLiquid,
   performBuildBlueprint, performCraftTinkerItem, performDisassembleItem, performModItem, performRepairRust,
   performReverseEngineerItem, performScrapAllJunk, performSwapPowerCell, performToggleAutoLootFilter,
 } from '../../utils/tobEngine';
@@ -356,7 +356,7 @@ export function TobInventoryTab({
                 <div className="min-w-0 text-[11px] leading-tight">
                   <div className="text-[#fde047] font-bold truncate">{p.name}</div>
                   <div className="text-[#9ec2cb] mt-0.5">
-                    <span className="text-[#5eead4]">AV</span> {av} · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#c084fc]">MA</span> {ma} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
+                    <span className="text-[#5eead4]">AV</span> {av} · <span className={getWornAV(p) > getBearing(p) ? 'text-[#fdba74]' : ''} title="Worn armour against your Bearing: past it, little or none of it counts (Skills tab)">Bearing {getWornAV(p)}/{getBearing(p)}</span> · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#c084fc]">MA</span> {ma} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
                   </div>
                 </div>
               </div>

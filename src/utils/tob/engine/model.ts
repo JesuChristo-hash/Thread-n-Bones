@@ -5,6 +5,7 @@
 import type { AnimateMaterial } from '../tobAnimate';
 import type { BitLocker, PowerCellKind, WeaponModKind } from '../tobArtifacts';
 import type { ArtId } from '../tobArts';
+import type { VowId } from '../tobVows';
 import type { CreatureBolt } from '../tobBestiary';
 import type { CatalogConsumableEffect, CatalogGrenadeKind, Phase12TinkerRecipeId } from '../tobCatalog';
 import type { SpaceTimeVortex } from '../tobChrono';
@@ -633,6 +634,17 @@ export interface TobActor {
   learnedBlueprints?: string[];
   /** Arts (tobArts): taught only by their masters, after a trial. */
   arts?: ArtId[];
+  /** Creatures of the deep: how much harder than their kind they bite (tobTeeth). */
+  teeth?: number;
+  /** The one vow (tobVows) sworn this run. */
+  vow?: VowId;
+  /** Vow of the Still Mind: the ward left, the turn it was last struck. */
+  ward?: number;
+  wardStruckAt?: number;
+  /** Vow of Wind: the turn of the last answered miss. */
+  answeredAt?: number;
+  /** Set by a melee blow that missed the pilgrim; read and cleared before the attacker's turn ends. */
+  missedThisBlow?: boolean;
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;

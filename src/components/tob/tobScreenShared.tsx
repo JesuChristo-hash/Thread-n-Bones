@@ -339,7 +339,7 @@ export const Stat: React.FC<{ k: string; tone?: string; title?: string; children
 );
 
 export const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
-  ['str', 'Strength: melee penetration and how much you can carry'],
+  ['str', 'Strength: melee penetration, how much you can carry and how much armour you can use (Bearing)'],
   ['agi', 'Agility: aim and dodge'],
   ['tou', 'Toughness: hit points for every level, and faster healing'],
   ['int', 'Intelligence: more skill points per level, and finding your way'],

@@ -156,6 +156,9 @@ export {
   computeFov,
   computeLevelUpSpGain,
   getActorAV,
+  getBearing,
+  getWardMax,
+  getWornAV,
   getActorAmmoCount,
   getActorCarryCap,
   getActorCarryWeight,
@@ -523,6 +526,9 @@ export {
   performRedeemCreditWedge,
   performUninstallCybernetic,
 } from './tob/engine/implants';
+export { answerMiss, performSwearVow, shockAttacker, soakWard, supOnWound, tickWard } from './tob/engine/vows';
+export { buildTemplateEnemy } from './tob/engine/population';
+export { ENEMY_TEMPLATES } from './tob/engine/enemyTemplates';
 export { performCycleStance, performUnlockSkill, performUpgradeOrLearnMutation } from './tob/engine/growth';
 export {
   SCRAP_JUNK_MAX_VALUE,

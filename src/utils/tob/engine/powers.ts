@@ -72,6 +72,7 @@ import {
 import { checkShot } from './missiles';
 import { detachNestedRefs } from './domination';
 import { advanceScheduler, releaseThrall } from './scheduler';
+import { mendWardOnPower } from './vows';
 
 // ============================================================================
 // Active Mental Mutations
@@ -233,6 +234,7 @@ export function performUseAbility(
   }
 
   const finishAbility = (): TobGameState => {
+    mendWardOnPower(state);
     state.pendingAudio.push('mutation');
     state.player.energy -= 100;
     advanceScheduler(state);

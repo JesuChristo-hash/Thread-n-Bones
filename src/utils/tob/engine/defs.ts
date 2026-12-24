@@ -82,11 +82,11 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
   tac_footwork: skill({ id: 'tac_footwork', name: 'Footwork', tree: 'tactics', cost: 1,
     summary: '+1 DV.' }),
   tac_steel_skin: skill({ id: 'tac_steel_skin', name: 'Brace', tree: 'tactics', cost: 1,
-    summary: '+1 AV.' }),
+    summary: '+1 AV and +2 Bearing.' }),
   tac_fleet: skill({ id: 'tac_fleet', name: 'Fleet-Footed', tree: 'tactics', cost: 2, requires: 'tac_footwork',
     summary: '+10 Move Speed.' }),
   tac_veteran: skill({ id: 'tac_veteran', name: 'Battle-Hardened', tree: 'tactics', cost: 3, requires: 'tac_steel_skin',
-    summary: '+1 AV and +1 DV.' }),
+    summary: '+1 AV, +1 DV and +3 Bearing.' }),
   // Survival
   sv_hardy: skill({ id: 'sv_hardy', name: 'Hardy', tree: 'survival', cost: 1,
     summary: '+8 Max HP.' }),

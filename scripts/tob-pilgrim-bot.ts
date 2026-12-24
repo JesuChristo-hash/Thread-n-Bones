@@ -11,6 +11,8 @@
  * ring, then triage (a tonic or a Force Bubble when hurt), then shoot a foe it cannot reach, then melee.
  * Between fights it puts on strict gear upgrades and keeps its water reserve from running dry.
  */
+import { getVowRefusal } from "../src/utils/tob/tobVows";
+import { type BuildPlan, pickBuildPlan } from "./tob-bot-builds";
 import { isCarrionFeeder } from "../src/utils/tob/tobCorpses";
 import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
@@ -92,6 +94,8 @@ export class Pilgrim {
   private readonly maxActions: number;
   /** Powers used, by id. */
   readonly powersUsed: Record<string, number> = {};
+  /** What this pilgrim is building toward; undefined builds nothing (PILGRIM_BUILD=0, or an assisted run). */
+  readonly plan: BuildPlan | undefined;
   private readonly powered: boolean;
 
   constructor(
@@ -101,6 +105,7 @@ export class Pilgrim {
     this.s = s;
     this.maxActions = opts.maxActions ?? 250_000;
     this.powered = (opts.powers ?? !opts.assist) && process.env.PILGRIM_POWERS !== "0";
+    this.plan = opts.assist || process.env.PILGRIM_BUILD === "0" ? undefined : pickBuildPlan(s.player);
   }
 
   note(line: string): void {
@@ -197,15 +202,24 @@ export class Pilgrim {
   }
   private spendPoints(): void {
     const p = this.s.player;
-    if (this.powered && (p.mutationPoints ?? 0) > 0 && !this.s.domination) {
+    if (this.powered && process.env.PILGRIM_BUILD !== "0" && (p.mutationPoints ?? 0) > 0 && !this.s.domination) {
       // What wins fights first, then whatever else the body has: ranks only, nothing new manifested.
       const order = [...POWER_ORDER, ...p.mutations.filter((m) => !POWER_ORDER.includes(m))];
       const next = order.find((m) => p.mutations.includes(m) && E.getBaseMutationRank(p, m) < 5);
       if (next) this.s = E.performUpgradeOrLearnMutation(this.s, next);
     }
+    const plan = this.plan;
+    if (plan && !this.s.domination) {
+      if (!p.vow && getVowRefusal(plan.vow, p) === null) this.s = E.performSwearVow(this.s, plan.vow);
+      const next = plan.skills.find((id) => !this.s.player.skills?.includes(id));
+      if (next && (this.s.player.skillPoints ?? 0) >= E.SKILL_DEFS[next].cost && E.isSkillUnlockable(this.s.player, next))
+        this.s = E.performUnlockSkill(this.s, next);
+    }
     if ((p.attributePoints ?? 0) <= 0 || this.without("points")) return;
-    const key: keyof E.Attributes =
-      (p.attributePoints ?? 0) % 2 === 0 ? "tou" : "str";
+    // Without a plan: toughness and strength in turn, the plain fighter's spread, whatever the class.
+    const key: keyof E.Attributes = plan
+      ? plan.attrs[(p.level + (p.attributePoints ?? 0)) % plan.attrs.length]
+      : (p.attributePoints ?? 0) % 2 === 0 ? "tou" : "str";
     this.s = E.performSpendAttribute(this.s, key);
   }
 
@@ -505,10 +519,17 @@ export class Pilgrim {
     const foes = this.visibleHostiles();
     if (foes.length === 0) return false;
     const p = this.s.player;
-    if (
-      foes.some((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1)
-    )
-      return false;
+    // A sworn marksman shoots point-blank too; anyone else draws steel.
+    const close = foes.filter((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1);
+    if (close.length > 0) {
+      if (p.vow !== "eye" || this.without("shots")) return false;
+      const before = this.s;
+      const mark = close.sort((a, b) => a.hp - b.hp)[0];
+      this.act((s) => E.performFireMissile(s, mark.x, mark.y));
+      if (this.s.turn === before.turn) return false;
+      this.shots++;
+      return true;
+    }
     if (this.without("shots")) return false;
     const target = pickRangedTarget(
       p,

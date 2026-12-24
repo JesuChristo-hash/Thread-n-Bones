@@ -4,7 +4,7 @@ import { TobEffectsLayer } from './TobEffectsLayer';
 import { getCamera, isTileInView, screenToTile, TobCamera } from '../utils/tob/tobCamera';
 import { formatDice } from './TobActionBar';
 import {
-  CharacterBuildConfig, createInitialTobState, CYBERNETIC_DEFS, DEFAULT_BUILD, describeTile, getActorAV,
+  CharacterBuildConfig, createInitialTobState, CYBERNETIC_DEFS, DEFAULT_BUILD, describeTile, getActorAV, getWardMax,
   getActorDV, getActorWeapons, getPlayerMissileWeapon, getAutoExploreStep, performAutoExploreStep, getTravelPath,
   getTravelTargets, getOverworldTravelPath, performReportTravelBlocked, performToggleCompanionHold,
   getCompanionOrder, COMPANION_ORDER_LABELS, getOverworldLostChance, isSandEdge, getHarvest,
@@ -39,6 +39,7 @@ import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '..
 import { RUST_REPAIR_COST, getRustPenalty } from '../utils/tob/tobRust';
 import { TobTalkCard } from './TobTalkCard';
 import { getCreatureLore, getItemLore, getTerrainLore, getOverworldLore } from '../utils/tob/tobLore';
+import { VOW_ORDER, type VowId, getVowRefusal } from '../utils/tob/tobVows';
 import { getTobTime, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../utils/tob/tobCrime';
@@ -289,6 +290,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [targetingSplashId, setTargetingSplashId] = useState<string | null>(null);
   const [drinkConfirmId, setDrinkConfirmId] = useState<string | null>(null);
   const [abandonConfirmId, setAbandonConfirmId] = useState<string | null>(null);
+  const [vowConfirm, setVowConfirm] = useState<VowId | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
   // Phase 24A: bind the engine to this map once per render, then frame it. The camera follows the pilgrim,
   // and a Look or aiming cursor that leaves the view takes the camera with it.
@@ -328,6 +330,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const showFactions = activePanel === 'factions';
   const showJournal = activePanel === 'journal';
   const showSkills = activePanel === 'skills';
+  useEffect(() => {
+    if (!showSkills) setVowConfirm(null);
+  }, [showSkills]);
   const showCampfire = activePanel === 'campfire';
   const showNook = activePanel === 'nook';
   const showBand = activePanel === 'band';
@@ -2821,7 +2826,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ...((p.phaseTurns ?? 0) > 0 ? [`Phased (${p.phaseTurns}t)`] : []),
   ];
 
+  const canSwear = !game.domination && !p.vow && VOW_ORDER.some((v) => getVowRefusal(v, p) === null);
   const effectChips: EffectChip[] = [
+    ...(p.vow === 'mind' ? [{ key: 'ward', label: `WARD ${p.ward ?? 0}/${getWardMax(p)}`, tone: '#e9d5ff', title: 'Vow of the Still Mind: takes wounds before you do. Mends when left alone, and when you use a power.' }] : []),
+    ...(canSwear ? [{ key: 'vow', label: `VOW: ${kc('K').toUpperCase()}`, tone: '#fde047', title: 'You can swear a vow: one, for the whole run (Skills tab)' }] : []),
     ...(isPlayerOathbreaker(game)
       ? [{ key: 'oath', label: 'OATHBREAKER', tone: '#ef4444', title: 'You slew a water-sib. All factions distrust you.' }]
       : []),
@@ -3179,7 +3187,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           {showSkills && !game.gameOver && (
             <TobSkillsTab
               p={p} setShowSkills={setShowSkills} renderCharTabs={renderCharTabs} applyUpdate={applyUpdate}
-              game={game}
+              game={game} vowConfirm={vowConfirm} setVowConfirm={setVowConfirm}
             />
           )}
 

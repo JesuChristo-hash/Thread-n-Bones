@@ -351,14 +351,17 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       return state;
     }
     const medPort = hasCybernetic(state.player, 'intravenous_med_port');
-    const medHeal = (base: number) => (medPort ? Math.ceil(base * 1.5) : base);
+    const medHeal = (base: number) => {
+      const full = medPort ? Math.ceil(base * 1.5) : base;
+      return state.player.vow === 'flesh' ? Math.ceil(full / 2) : full;
+    };
     const medDur = (base: number) => (medPort ? base + 2 : base);
     if (item.tonicKind === 'salve') {
       const before = state.player.hp;
       const dur = medDur(4);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 8));
       state.player.salveTurns = Math.max(state.player.salveTurns, dur);
-      pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +3 HP/turn for ${dur} turns${medPort ? ' via Med-Port' : ''}).`, 'mutation');
+      pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +${state.player.vow === 'flesh' ? 2 : 3} HP/turn for ${dur} turns${medPort ? ' via Med-Port' : ''}).`, 'mutation');
       state.pendingAudio.push('drink');
     } else if (item.tonicKind === 'ubernostrum') {
       const before = state.player.hp;
@@ -456,7 +459,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.pendingAudio.push('mutation');
     } else if (item.ingredientKind === 'witchwood') {
       const before = state.player.hp;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 14));
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 14));
       const wilSave = rollWillpowerSave(state.player, 12, () => nextRand(state));
       if (!wilSave.success) {
         state.player.stunTurns = Math.max(state.player.stunTurns ?? 0, 2);

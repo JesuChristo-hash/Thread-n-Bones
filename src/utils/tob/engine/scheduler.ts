@@ -34,6 +34,7 @@ import { rotAwayCorpses } from './corpses';
 import { tickChemistryAndStatuses, tickElectricalCapacitor } from './chemistry';
 import { easeGrudges } from './travel';
 import { triggerCustomMealEffect } from './cooking';
+import { tickWard } from './vows';
 
 /** Lets a Fugue echo use the caster's combat powers. Returns true if it spent its turn. */
 export function useEchoAbility(
@@ -162,9 +163,10 @@ export function advanceScheduler(state: TobGameState): void {
       if (state.player.sprintTurns === 0) pushLog(state, 'Your sprint ends.', 'info');
     }
     if (state.player.sprintCooldown > 0) state.player.sprintCooldown -= 1;
+    tickWard(state);
     if (state.player.salveTurns > 0) {
       state.player.salveTurns -= 1;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 3);
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (state.player.vow === 'flesh' ? 2 : 3));
     }
     if (state.player.shadeTurns > 0) {
       state.player.shadeTurns -= 1;

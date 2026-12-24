@@ -6,12 +6,13 @@ import {
   ArrowDown, ArrowUp, BookOpen, Compass, Cpu, Droplets, Eye, Flame, Hand, HeartHandshake, Hourglass,
   Map as MapIcon, Menu, Shield, Swords, Users,
 } from 'lucide-react';
+import { EXCESS_SHARE, isLightVow } from '../../utils/tob/tobVows';
 import { TURNS_PER_HOUR, type TobTime, formatClockReadout } from '../../utils/tob/tobTime';
 import {
   AMMO_LABELS, COMBAT_VERB_DEFS, MUTATION_DEFS, type MutationId, PLAY_MODE_DEFS, type TobActor,
   type TobGameState, type WeaponProfile, getActorEffectiveAgi, getActorEffectiveEgo, getActorEffectiveInt,
-  getActorEffectiveQuickness, getActorEffectiveStr, getActorEffectiveTou, getActorEffectiveWil, getCompanions,
-  getLockedHostileTarget, getMissileAmmoKind, getPlayerMissileWeapon, getPsychicGlimmer, getShotsLeft,
+  getActorEffectiveQuickness, getActorEffectiveStr, getActorEffectiveTou, getActorEffectiveWil, getBearing, getCompanions,
+  getLockedHostileTarget, getMissileAmmoKind, getPlayerMissileWeapon, getPsychicGlimmer, getShotsLeft, getWornAV,
   hasVisibleHostile, isAdjacentToBecomingNook, isOverburdened, performAttackNearest, performCycleStance,
   performCycleTargetLock, performEnterHere, performExitToOverworld, performPassBy, performPickup, performRest,
   performToggleSprint, performWait,
@@ -68,7 +69,7 @@ export function TobVitalsRibbon({
         </div>
       </div>
       <div className="shrink-0 flex items-center gap-2">
-        <Stat k="AV" tone="#5eead4" title="Armor Value">{av}</Stat>
+        <Stat k="AV" tone="#5eead4" title={`Armor Value. Bearing ${getBearing(p)}, wearing ${getWornAV(p)} AV: ${isLightVow(p.vow) ? 'none' : `one point in ${EXCESS_SHARE}`} counts past it`}>{av}</Stat>
         <Stat k="DV" tone="#4ade80" title="Dodge Value">{dv}</Stat>
         <Stat k="MA" tone="#c084fc" title="Mental Armor (4 + WIL mod + Esper/gear bonuses)">{ma}</Stat>
       </div>
