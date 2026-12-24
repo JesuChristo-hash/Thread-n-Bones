@@ -26,3 +26,12 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `items.ts` | An item made from its template, and weighted picks. |
 | `merchants.ts` | Merchants: stock, purses, restocking, town essentials and the road kit. |
 | `population.ts` | Who and what is put in a zone: creatures, legendaries, feuds, patrols, containers, growing things. |
+
+## The ground: worldgen, set pieces and walls
+
+| File | What it holds |
+| --- | --- |
+| `walls.ts` | Wall materials, digging, smashing and breaching. |
+| `joinery.ts` | Walkable ground: what counts as reachable, and joining stairs and border pockets to it. |
+| `setPieces.ts` | Towns, vaults and landmarks laid over generated ground. |
+| `worldgen.ts` | The overworld and the zones: generation, and what an ending does to fresh ground. |

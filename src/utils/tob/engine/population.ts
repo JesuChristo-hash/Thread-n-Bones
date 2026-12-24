@@ -41,15 +41,11 @@ import {
   resolveSettlementId,
 } from '../tobVillages';
 import {
-  applyEndingToFreshZone,
-  applyLandmarkAndAbyssHooks,
   createCodexItem,
   createSultanRelic,
   furnishHomes,
   furnishSumpStratum,
   getErrandHere,
-  getReachableFloor,
-  getSetPieceFrame,
   getSpawnDepth,
   getSultanTombDepth,
   getSultanTombRank,
@@ -84,6 +80,9 @@ import { ENEMY_TEMPLATES, type EnemyTemplate } from './enemyTemplates';
 import { buildBodyParts } from './stats';
 import { createItemFromTemplate, pickWeightedItemTemplate } from './items';
 import { buildProduceStock, createMerchantActor, getMerchantPurse, stockTownEssentials } from './merchants';
+import { getReachableFloor } from './joinery';
+import { applyLandmarkAndAbyssHooks, getSetPieceFrame } from './setPieces';
+import { applyEndingToFreshZone } from './worldgen';
 
 /** One template creature, physically kitted out. Shared by stratum population and road encounters. */
 export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, y: number, depthScale: number): TobActor {
