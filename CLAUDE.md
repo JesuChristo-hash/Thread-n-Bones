@@ -26,6 +26,8 @@ npx tsc --noEmit && npm run build
 ```
 Zero TypeScript errors, zero Vite build failures.
 
+For Caverns of Tob, also run `npx tsx scripts/check-tob-invariance.ts`: legacy 40×25 generation and turn-1 start zones must match `scripts/tob-invariance-baseline.txt` (rewrite it with `--write` only when a change is meant to move generation, and say so in the commit). `docs/TOB_HANDOFF.md` holds the current handoff and the full gate.
+
 For Caverns of Tob engine/math/spawn changes, also run a quick Node verification script exercising the changed formulas or edge cases (e.g., low vs. high stats, Monte Carlo loot rolls) before committing.
 
 ## Architecture & Key Files (Caverns of Tob)
