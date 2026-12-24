@@ -84,7 +84,7 @@ Nothing is agreed. The Act III spine is complete; step 6 is in the roadmap's las
 
 - **Act III, honest runs** (default build, 8 plain and 8 Fugitive seeds): 7 of 8 finish by Ratify and 6 of 8 by Usurp; the Flood's throat is the hardest place (2 of 8 die to the brood fighting it head on; meat, beguiling and a borrowed body are the other ways in, and the bot tries none of them).
 - **Chrome Pyramids** still kill a few honest runs in the deep. The bot never retreats and never uses EMP, Normality or a Phase Cannon, so judge them by hand before tuning again.
-- The bot has not bought audit clearance in any run (Templar standing was always below 0), nor broken the Flood's throat without a fight.
+- Audit clearance was bought in 2 of 8 polite runs; in the rest Templar standing was below 0. The bot has never opened the Flood's throat without a fight.
 - Two contract runs on seed CONTRACTS-9 (`hunt-spared`, `depth-scried`) and one route run on seed ROUTES-10 (`filter-heart-baited`) fail. The previous commit fails them the same way, so they are bot behaviour, not regressions.
 - The Null Name is spoken the turn after the Mind first comes into view, because sight updates at the end of the action. Harmless.
 
