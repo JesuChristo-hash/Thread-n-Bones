@@ -2,9 +2,9 @@
 
 Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## The next task: test the main quest, one act at a time
+## The main quest test: all three acts played by the bot
 
-The user asked for this and stopped it before it began: **test the main quest from start to finish, finishing one act at a time.** Act I has been played by the bot (results below); **Act II is next**. Finish an act (played, problems traced and fixed or ruled out, reported) before starting the next.
+The user asked for the main quest to be tested from start to finish. **The bot has now played all three acts, on every ending, with no `STUCK`** (results below). What it cannot judge is still open: nobody has walked the quest in a browser, and the balance questions below are the user's.
 
 **The acts**
 
@@ -40,9 +40,39 @@ The user asked for this and stopped it before it began: **test the main quest fr
 - **Open, for the user: Glimmer Assassins.** 10 of the 29 deaths, 9 of them Mind Scribes. The bot never retreats, so judge by hand before tuning.
 - Not looked at in the browser.
 
+**All three acts: result** (honest, the same 168 runs at `d7fdbb46`; each run that reaches the Pylon then plays every ending open to it: seven plain, two Fugitive)
+
+145 of 168 reach the Pylon; 23 die before it. Of the 645 endings played from there, 606 finish and 39 die. None `STUCK`, none over the four-minute cap.
+
+| Build | Pylon, plain | Pylon, Fugitive | Endings, plain | Endings, Fugitive |
+| --- | --- | --- | --- | --- |
+| default | 10/12 | 12/12 | 68/70 | 22/24 |
+| salt_taur | 12/12 | 12/12 | 84/84 | 24/24 |
+| gunwing | 7/12 | 12/12 | 47/49 | 24/24 |
+| mind_scribe | 7/12 | 7/12 | 46/49 | 14/14 |
+| praetorian | 12/12 | 9/12 | 80/84 | 12/18 |
+| artifex | 12/12 | 11/12 | 70/84 | 22/22 |
+| apostle_static | 11/12 | 11/12 | 71/77 | 22/22 |
+
+| Ending | Finish |
+| --- | --- |
+| ratify, shatter | 69/71 each |
+| polite | 68/71 |
+| governor | 70/71 |
+| console | 58/71 |
+| flood-ratify, flood-shatter | 66/71 each |
+| usurp, void | 70/74 each |
+
+- The endings of one run share its pilgrim, so they are not independent: one weak pilgrim can lose all seven.
+- **Deaths before the Pylon (23):** 7 Glimmer Assassins, 5 Chrome Pyramid salvos, 11 others.
+- **Deaths after it (39):** 25 the Cistern-Mind, 10 the Flood's brood and its mother, 4 a Chrome Pyramid on the Thermal Manifold.
+- **Fixed in the game: Blinking Tic** could throw the pilgrim through rock into a sealed pocket (about one stratum in nine has one), with no way out without a pickaxe. It keeps to ground they could walk to (`getTicGround`).
+- **Fixed in the game: hunters** more than 6 steps off froze behind a single pillar or chest (`findDetourStep`).
+- **Fixed in the bot:** it missed a town's shrine at night and went to the Pylon without the Fourth Name; it waited for ever on a foe sealed behind the Sump's plug, or in a walled room. A Pylon that refuses is now a `STUCK`, not a silent pass.
+- **Open, for the user:** Glimmer Assassins against Mind Scribes, plain Gunwing before the Pylon, and Pyramid salvos. The bot never retreats, so judge by hand before tuning.
+
 **Known going in**
 
-- The last honest bench: all 16 seeds (8 plain, 8 Fugitive) reached the Pylon, with no `STUCK`. That was before the bot changes in `17870da5`; since then only assisted single runs have been repeated (QUESTLINE-8, ROUTES-9, ROUTES-10, ACT3-1), all complete.
 - The bot reads the engine, not the screen. Nobody has looked at the last balance pass (hunters, limbs, Pyramid shield, hiking) or walked Act III in the browser since it landed, so prompts, the journal, markers and modals are untested by it.
 - The bot never retreats and never uses EMP, Normality, a Phase Cannon, or the peaceful ways into the Flood's throat.
 - Three "failures" from earlier notes are settled; see Loose threads.
@@ -90,7 +120,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
    - `npx tsx scripts/playtest-tob-routes.ts all ROUTES-9`: count `outcome: complete`, expect 8.
-   - `npx tsx scripts/playtest-tob-act3.ts BENCH-n honest` and the same with `fugitive`, n = 1 to 8 (run several at once): all sixteen reach the Pylon, and no line says `STUCK`. Expect some deaths after it (below).
+   - `npx tsx scripts/playtest-tob-act3.ts BENCH-n honest` and the same with `fugitive`, n = 1 to 8 (run several at once): no line says `STUCK`. Expect some deaths (table above).
 5. `npm run build`.
 6. Commit the source first (`feat:`/`fix:`), then `dist/` alone as `chore: sync stable build`.
    - Revert any `package-lock.json` churn the build makes.
