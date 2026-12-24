@@ -1,0 +1,1 @@
+ctx.fillStyle = 'rgba(4, 7, 9, 0.22)';

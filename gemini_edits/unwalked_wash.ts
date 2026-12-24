@@ -1,0 +1,1 @@
+export const UNWALKED_WASH = 'rgba(4, 7, 9, 0.26)';
