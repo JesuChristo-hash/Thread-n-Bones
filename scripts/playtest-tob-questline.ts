@@ -6,10 +6,15 @@ import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
 
-export function runMainline(
-  bot: Pilgrim,
-  ending: "weir" | "ascend" | "flood" | "breach" = "weir",
-): void {
+export type PylonChoice = "weir" | "ascend" | "flood" | "breach";
+
+export function runMainline(bot: Pilgrim, ending: PylonChoice = "weir"): void {
+  runToPylon(bot);
+  resolvePylon(bot, ending);
+}
+
+/** Everything up to the Pylon's prompt: Act I, Act II and the climb down Spindle Spire. */
+export function runToPylon(bot: Pilgrim): void {
   const main = () => bot.quest("main")!;
   const act2 = () => bot.quest("act2");
 
@@ -168,9 +173,12 @@ export function runMainline(
         .map((l) => l.text)
         .join(" | ")})`,
     );
+}
+
+export function resolvePylon(bot: Pilgrim, ending: PylonChoice): void {
   bot.act((s) => E.performResolvePylon(s, ending));
   bot.mark(
-    `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${act2()?.completed ? "DONE" : "open"}`,
+    `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${bot.quest("act2")?.completed ? "DONE" : "open"}`,
   );
 }
 

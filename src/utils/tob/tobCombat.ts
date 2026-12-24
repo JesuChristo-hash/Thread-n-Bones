@@ -323,3 +323,21 @@ export function computeMoveEnergyCost(moveSpeed: number): number {
   const safeMs = Math.max(25, moveSpeed || 100);
   return Math.max(20, Math.round((100 * 100) / safeMs));
 }
+
+// ----------------------------------------------------------------------------
+// Severing: the odds that a wound from a weapon that can sever takes a limb.
+// ----------------------------------------------------------------------------
+/** Turns after losing a limb in which one of the pilgrim's side cannot lose another. */
+export const LIMB_GUARD_TURNS = 12;
+
+/**
+ * Against the pilgrim and their companions a creature severs far less often than a pilgrim's own axe does:
+ * limbs do not grow back without Regeneration, and at the shared odds one Mantis Stalker took about a limb
+ * every three turns (five from one level 6 pilgrim). 0 means no roll is needed. Pure.
+ */
+export function getSeverChance(i: { crit: boolean; pens: number; nanon: boolean; onPilgrimSide: boolean; guarded: boolean }): number {
+  if (!i.crit && i.pens < 2) return 0;
+  if (!i.onPilgrimSide) return i.crit ? 1 : i.nanon ? 0.6 : 0.35;
+  if (i.guarded) return 0;
+  return i.crit ? 0.35 : i.nanon ? 0.2 : 0.1;
+}

@@ -5,6 +5,8 @@
  * Run: npx tsx scripts/check-tob-playtest-fixes.ts
  */
 import * as E from '../src/utils/tobEngine';
+import { getSeverChance, LIMB_GUARD_TURNS } from '../src/utils/tob/tobCombat';
+import { getEdgeCrossingTurns } from '../src/utils/tob/tobTime';
 import { GLIMMER_HUNTER_MIN_LEVEL, getGlimmerHunterChance } from '../src/utils/tob/tobMind';
 
 let passed = 0;
@@ -192,6 +194,75 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
   check('...and no feet either: the forehead', E.getActorWeapons(p).some((w) => w.name === 'a headbutt'));
   const beast = s.enemies.find((e) => !e.bodyParts.some((bp) => bp.slot === 'hand'));
   check('A beast without hands keeps its own weapon', !beast || !E.isArmless(beast));
+}
+
+// ── Act III bot pass: hunters round a pillar, limbs, the Pyramid's shield, hiking, names ─────
+{
+  /** An open floor with one hunter on it, the pilgrim at (20,20); `walls` are pillars. */
+  const arena = (foe: Partial<E.TobActor>, at: { x: number; y: number }, walls: Array<[number, number]> = []): E.TobGameState => {
+    const s = E.createInitialTobState('ARENA');
+    const { w, h } = E.getMapDims(s);
+    s.tiles = s.tiles.map((_, i) => {
+      const x = i % w;
+      const y = Math.floor(i / w);
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+      return { kind: edge ? 'wall' : walls.some(([a, b]) => a === x && b === y) ? 'pillar' : 'floor', liquid: null, glyphVariant: 0 } as E.TileCell;
+    });
+    const base = E.createInitialTobState('ARENA').enemies[0];
+    s.groundItems = [];
+    s.player = { ...s.player, x: 20, y: 20, hp: 900, maxHp: 900 };
+    s.enemies = [{ ...base, id: 'foe', name: 'Salvage Automaton', faction: 'robots', aiRole: 'melee', isMerchant: false, provoked: true, asleep: false, post: undefined, hp: 400, maxHp: 400, quickness: 100, energy: 0, inventory: [], ...foe, ...at } as E.TobActor];
+    return E.performWait(s);
+  };
+  let s = arena({ aiState: 'hunting', lastSeenPlayer: { x: 20, y: 20 } }, { x: 20, y: 23 }, [[19, 22], [20, 22], [21, 22]]);
+  for (let i = 0; i < 8; i++) s = E.performWait(s);
+  const foe = s.enemies.find((e) => e.id === 'foe')!;
+  check('A hunter walks round pillars that stand between', Math.max(Math.abs(foe.x - 20), Math.abs(foe.y - 20)) === 1, `at ${foe.x},${foe.y}`);
+
+  const on = { onPilgrimSide: true, guarded: false, nanon: false };
+  check('A creature severs a pilgrim on one deep wound in ten and one crit in three', getSeverChance({ ...on, crit: false, pens: 2 }) === 0.1 && getSeverChance({ ...on, crit: true, pens: 1 }) === 0.35 && getSeverChance({ ...on, crit: false, pens: 1 }) === 0);
+  check("...the pilgrim's own axe severs as it always has", getSeverChance({ crit: true, pens: 1, nanon: false, onPilgrimSide: false, guarded: true }) === 1 && getSeverChance({ crit: false, pens: 2, nanon: false, onPilgrimSide: false, guarded: false }) === 0.35);
+  const cut = E.createInitialTobState('GUARD');
+  E.attemptDismember(cut, cut.enemies[0], cut.player);
+  check('...and no second limb goes while the first is fresh', cut.player.limbGuardUntil === cut.turn + LIMB_GUARD_TURNS && getSeverChance({ ...on, crit: true, pens: 4, guarded: true }) === 0);
+
+  // The forcefield stays down for its recharge every time it drops, and still comes back.
+  let p = arena({ name: 'Chrome Pyramid', quickness: 100, forceBubbleTurns: 2 }, { x: 25, y: 20 });
+  let down = 0;
+  const gaps: number[] = [];
+  let told = false;
+  for (let i = 0; i < 160; i++) {
+    p = E.performWait({ ...p, player: { ...p.player, hp: 900, x: 20, y: 20 } });
+    told ||= p.logs.some((l) => /gutters out/.test(l.text));
+    if ((p.enemies.find((e) => e.id === 'foe')?.forceBubbleTurns ?? 0) > 0) {
+      if (down > 0) gaps.push(down);
+      down = 0;
+    } else down++;
+  }
+  check(`A Pyramid's forcefield rests ${E.PYRAMID_SHIELD_REST} turns before it snaps back, and says so`, told && gaps.length >= 5 && Math.min(...gaps) >= E.PYRAMID_SHIELD_REST, `down for ${gaps.join(', ')}`);
+
+  check('Walking a map counts toward the step off its edge', getEdgeCrossingTurns(75, 0) === 75 && getEdgeCrossingTurns(75, 40) === 35 && getEdgeCrossingTurns(75, 64) === 19 && getEdgeCrossingTurns(75, 9999) === 19);
+  const hike = (walked: number | undefined) => {
+    const h = E.createInitialTobState('HIKE');
+    const { w, h: H } = E.getMapDims(h);
+    h.enemies = [];
+    h.owX = 15;
+    h.owY = 12;
+    h.player = { ...h.player, x: w - 1, y: Math.floor(H / 2), waterDrams: 20 };
+    h.turn = 500;
+    h.hikeSince = walked === undefined ? undefined : 500 - walked;
+    const out = E.performMoveOrAttack(h, 1, 0);
+    return { turns: out.turn - 500, drams: out.player.waterDrams, moved: out.owX === 16, since: out.hikeSince === out.turn };
+  };
+  const fresh = hike(undefined);
+  const walked = hike(200);
+  check('...on a real crossing too, and a full walk spares the dram', fresh.moved && walked.moved && fresh.turns > walked.turns * 3 && walked.drams >= fresh.drams + 1 && walked.since, `${fresh.turns} turns against ${walked.turns}`);
+  const map = E.performOverworldMove({ ...E.createInitialTobState('HIKE'), viewMode: 'overworld', hikeSince: 1 }, 1, 0);
+  check('...and a step on the world map starts the count again', map.hikeSince === undefined);
+
+  const named = E.createInitialTobState('NAMES');
+  E.pushLog(named, 'The The Cistern-Mind hits you; you strike the The Cistern-Mind.');
+  check('A name with its own article keeps just the one', named.logs[named.logs.length - 1].text === 'The Cistern-Mind hits you; you strike the Cistern-Mind.');
 }
 
 console.log(`\nPlaytest fixes: ${passed} checks passed.`);

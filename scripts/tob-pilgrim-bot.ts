@@ -364,9 +364,11 @@ export class Pilgrim {
     const ab = this.s.player.abilities.find((a) => a.id === "force_bubble");
     if (!ab || ab.cooldownLeft > 0 || (this.s.player.forceBubbleTurns ?? 0) > 0)
       return false;
-    return this.act((s) =>
+    this.act((s) =>
       E.performUseAbility(s, "force_bubble", s.player.x, s.player.y),
     );
+    // Normality refuses it at no cost: then it did not act, and the beat goes to something else.
+    return (this.s.player.forceBubbleTurns ?? 0) > 0;
   }
 
   /** Hurt with foes in sight: the strongest tonic in the pack, else a Force Bubble. */
@@ -840,6 +842,7 @@ export class Pilgrim {
   /** Walks to a tile, fighting on the way. */
   walkTo(x: number, y: number, limit = 600): boolean {
     const recent: string[] = [];
+    const circuit: string[] = [];
     let ignoreFoes = 0;
     for (let i = 0; i < limit; i++) {
       if (this.s.player.x === x && this.s.player.y === y) return true;
@@ -851,6 +854,14 @@ export class Pilgrim {
         recent.length = 0;
         this.bounces++;
         ignoreFoes = 8;
+      }
+      // ...or round a longer circuit: a fight walks it a few tiles off, and the walk brings it back.
+      circuit.push(`${this.s.player.x},${this.s.player.y}`);
+      if (circuit.length > 60) circuit.shift();
+      if (circuit.length === 60 && new Set(circuit).size <= 12) {
+        circuit.length = 0;
+        this.bounces++;
+        ignoreFoes = 12;
       }
       if (ignoreFoes > 0) ignoreFoes--;
       else if (this.hostileInSight()) {
@@ -1057,6 +1068,12 @@ export class Pilgrim {
         )
           this.act(E.performWait);
         if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
+        continue;
+      }
+      // Someone peaceful in the way: a bump would only greet them, at no cost, for ever.
+      const inWay = this.s.enemies.find((e) => e.x === next.x && e.y === next.y);
+      if (inWay && inWay.id !== actorId && E.canStepPast(this.s, inWay)) {
+        this.act((s) => E.performStepPast(s, inWay.id));
         continue;
       }
       this.act((s) =>

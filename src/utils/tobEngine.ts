@@ -290,6 +290,7 @@ import {
   describePhaseArrival,
   ThermalProtection,
   NEUTRAL_TEMP,
+  getEdgeCrossingTurns,
 } from './tob/tobTime';
 import {
   CatalogConsumableEffect,
@@ -512,6 +513,8 @@ import {
   computeEffectiveQuickness,
   computeEffectiveMoveSpeed,
   computeMoveEnergyCost,
+  getSeverChance,
+  LIMB_GUARD_TURNS,
 } from './tob/tobCombat';
 
 export type { CombatVerbId, CombatCooldowns };
@@ -1914,6 +1917,10 @@ export interface TobActor {
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
   /** A telegraphed blow: raised on `turn`, lands on `firesAt` (read `getStrikeTurn`; missing means turn + 1). */
   windup?: { turn: number; tiles: number[]; firesAt?: number; kind?: 'blast' | 'sweep' } | null;
+  /** Until this turn, no second limb is taken from one of the pilgrim's side (`getSeverChance`). */
+  limbGuardUntil?: number;
+  /** A Chrome Pyramid's forcefield: the turn it last went down, while it is down. */
+  shieldDownAt?: number;
   /** Cherub turns until it can raise the Gilded Reaping again. */
   reapCooldown?: number;
   isTemporalClone?: boolean;
@@ -2150,6 +2157,8 @@ export interface TobGameState {
   roadOffer?: RoadOffer | null;
   /** Phase 17: overworld legs left that nothing may interrupt. */
   roadCalm?: number;
+  /** The turn the pilgrim last walked off one surface map onto the next; cleared by any step on the world map. */
+  hikeSince?: number;
   /** Phase 17: which standing rules this save was last played under. */
   repRules?: number;
   /** Phase 12.3: "turn:x:y:what" of the last theft warning; a second identical attempt goes through. */
@@ -10843,7 +10852,8 @@ export function pushLog(state: TobGameState, text: string, tone: LogTone = 'info
   state.logs.push({
     id: state.nextId++,
     turn: state.turn,
-    text,
+    // A name that brings its own article ("The Cistern-Mind") keeps just the one.
+    text: text.replace(/\b([Tt])he The /g, '$1he '),
     tone,
   });
   if (state.logs.length > 140) {
@@ -10892,6 +10902,7 @@ export function attemptDismember(
 
   const victimLimb = pickOne(state, intact);
   victimLimb.severed = true;
+  defender.limbGuardUntil = state.turn + LIMB_GUARD_TURNS;
   victimLimb.regrowTurns = defender.mutations.includes('regeneration') ? 30 : 0;
   // An arm takes its hand with it (and what the hand held): a pilgrim once lost the arm and kept the hand.
   if (victimLimb.slot === 'arm') {
@@ -11266,11 +11277,17 @@ function resolveSingleWeaponSwing(
     }
   }
 
-  if (
-    defender.hp > 0 &&
-    weapon.canDismember &&
-    (isCrit || (pens >= 2 && nextRand(state) < (modded('nanon') ? 0.6 : 0.35)))
-  ) {
+  const severChance =
+    defender.hp > 0 && weapon.canDismember
+      ? getSeverChance({
+          crit: isCrit,
+          pens,
+          nanon: modded('nanon'),
+          onPilgrimSide: Boolean(defender.isPlayer || defender.isFollower) && !attacker.isPlayer && !attacker.isFollower,
+          guarded: (defender.limbGuardUntil ?? 0) > state.turn,
+        })
+      : 0;
+  if (severChance >= 1 || (severChance > 0 && nextRand(state) < severChance)) {
     const aegisBlocked =
       hasCybernetic(defender, 'subdermal_aegis_weave') && (!isCrit || nextRand(state) < 0.5);
     if (aegisBlocked) {
@@ -13832,6 +13849,7 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
   const state = cloneForMutation(prev);
   state.owX = nx;
   state.owY = ny;
+  state.hikeSince = undefined;
   state.roadOffer = null;
   const calm = state.roadCalm ?? 0;
   state.roadCalm = Math.max(0, calm - 1);
@@ -14326,6 +14344,40 @@ export function performPassAmmo(prev: TobGameState, npcId: string, kind: AmmoKin
   return closeExchange(state, npc, dir === 1 ? `You pass ${npc.name} ${shots}.` : `${npc.name} hands back ${shots}.`);
 }
 
+/** How far round an obstacle a creature will look when the straight way is shut: a pillar, a wall's corner. */
+const DETOUR_REACH = 6;
+
+/**
+ * The first step of the shortest way round to (tx, ty), at most DETOUR_REACH steps long, over open ground clear
+ * of others and of acid and lava; null if there is none. No RNG.
+ */
+function findDetourStep(state: TobGameState, actor: TobActor, tx: number, ty: number): GridPoint | null {
+  const goal = idxOf(tx, ty);
+  const start = idxOf(actor.x, actor.y);
+  const first = new Map<number, number>([[start, -1]]);
+  let frontier = [start];
+  for (let d = 0; d < DETOUR_REACH && frontier.length > 0; d++) {
+    const next: number[] = [];
+    for (const i of frontier) {
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]) {
+        const x = (i % MAP_W) + dx;
+        const y = Math.floor(i / MAP_W) + dy;
+        if (!inBounds(x, y)) continue;
+        const n = idxOf(x, y);
+        if (first.has(n)) continue;
+        const lead = i === start ? n : first.get(i)!;
+        if (n === goal) return lead === goal && getActorAt(state, x, y) ? null : { x: lead % MAP_W, y: Math.floor(lead / MAP_W) };
+        const t = state.tiles[n];
+        if (!isWalkableTile(t.kind) || (t.forceWallTurns ?? 0) > 0 || t.liquid?.kind === 'acid' || t.liquid?.kind === 'lava' || getActorAt(state, x, y)) continue;
+        first.set(n, lead);
+        next.push(n);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
 function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {
   const stepX = Math.sign(tx - actor.x);
   const stepY = Math.sign(ty - actor.y);
@@ -14334,6 +14386,18 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
     [stepX, 0],
     [0, stepY],
   ];
+  // Terrain across the straight way: the short way round it, before any sidestep (which would only step back
+  // again next turn). One pillar once held a hunting Automaton two tiles off for good. Someone else in the way
+  // is still a queue: creatures do not flow round each other to surround.
+  const ahead = idxOf(actor.x + stepX, actor.y + stepY);
+  if ((stepX || stepY) && inBounds(actor.x + stepX, actor.y + stepY) && !isWalkableTile(state.tiles[ahead].kind) && state.tiles[ahead].kind !== 'door') {
+    const round = findDetourStep(state, actor, tx, ty);
+    if (round) {
+      actor.x = round.x;
+      actor.y = round.y;
+      return;
+    }
+  }
   for (const [dx, dy] of candidates) {
     if (dx === 0 && dy === 0) continue;
     const nx = actor.x + dx;
@@ -14434,6 +14498,8 @@ export function getCherubReapTiles(x: number, y: number): number[] {
 
 /** Turns between a Chrome Pyramid's lock-on and its salvo: two steps clear a 3x3 from its middle. */
 export const PYRAMID_LOCK_TURNS = 2;
+/** Turns a Chrome Pyramid's forcefield stays down before it can snap back. */
+export const PYRAMID_SHIELD_REST = 4;
 /** The 3x3 a Chrome Pyramid's Swarm Rack locks round its mark, centre in the middle of the list. */
 export function getPyramidSalvoTiles(x: number, y: number): number[] {
   const out: number[] = [];
@@ -15171,8 +15237,20 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
   if (isChromePyramid(npc)) {
     const underNorm = isActorUnderNormality(state.tiles[idxOf(npc.x, npc.y)], npc);
-    if (!underNorm && (npc.forceBubbleTurns ?? 0) <= 0 && (npc.stunTurns ?? 0) <= 0 && nextRand(state) < 0.35) {
+    // Once down, the field recharges before it can snap back: a window worth waiting for. Without one it was
+    // up four turns in five, and its fights were lost to attrition rather than to anything the pilgrim did.
+    if ((npc.forceBubbleTurns ?? 0) > 0) npc.shieldDownAt = undefined;
+    else if (npc.shieldDownAt === undefined) {
+      npc.shieldDownAt = state.turn;
+      if (state.visible[idxOf(npc.x, npc.y)] === 1) {
+        state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD DOWN!', color: '#38bdf8' });
+        pushLog(state, `The ${npc.name}'s forcefield gutters out. It needs ${PYRAMID_SHIELD_REST} turns to recharge: strike now!`, 'crit');
+      }
+    }
+    const recharged = state.turn - (npc.shieldDownAt ?? state.turn) >= PYRAMID_SHIELD_REST;
+    if (!underNorm && recharged && (npc.forceBubbleTurns ?? 0) <= 0 && (npc.stunTurns ?? 0) <= 0 && nextRand(state) < 0.35) {
       npc.forceBubbleTurns = 6;
+      npc.shieldDownAt = undefined;
       // Only worth a line when you can see it; out of sight it crowded the log every few turns.
       if (state.visible[idxOf(npc.x, npc.y)] === 1) {
         state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
@@ -21626,7 +21704,7 @@ function fireEnemyBolt(
     if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
   }
   if (defender.isPlayer && defender.hp <= 0) {
-    killPlayer(state, `${isThermal ? 'Incinerated' : 'Struck down'} by a ${attacker.name} in ${state.zoneName}`);
+    killPlayer(state, `${isThermal ? 'Incinerated' : 'Struck down'} by ${/^The |['’]s /.test(attacker.name) ? '' : 'a '}${attacker.name} in ${state.zoneName}`);
   } else if (!defender.isPlayer && defender.hp <= 0) {
     handleEnemyDeath(state, defender, attacker);
   }
@@ -23317,12 +23395,17 @@ function performScreenEdgeTransition(
   const destOwTile = state.overworld[destIdx];
   const destBiome = getSubScreenBiome(destOwTile.biome, 1, 1, destOwTile.originBiome);
 
-  // Apply surface travel turn/thirst tick on overworld border crossing.
-  if (state.player.waterDrams > 0) {
+  // Apply surface travel turn/thirst tick on overworld border crossing. Ground walked since the last crossing
+  // has been paid for in turns and thirst already: it counts toward the step, and covers its dram once it is all
+  // but the floor.
+  const prevTurn = state.turn;
+  const stepTurns = getOverworldStepTurns(destOwTile.biome) * (isOverburdened(state.player) ? 2 : 1);
+  const charged = getEdgeCrossingTurns(stepTurns, state.hikeSince === undefined ? 0 : prevTurn - state.hikeSince);
+  if (state.player.waterDrams > 0 && charged > getEdgeCrossingTurns(stepTurns, Infinity)) {
     state.player.waterDrams -= 1;
   }
-  const prevTurn = state.turn;
-  state.turn += getOverworldStepTurns(destOwTile.biome) * (isOverburdened(state.player) ? 2 : 1);
+  state.turn += charged;
+  state.hikeSince = state.turn;
   applyOverworldStepClimate(state, destOwTile, prevTurn);
   easeGrudges(state, prevTurn);
 

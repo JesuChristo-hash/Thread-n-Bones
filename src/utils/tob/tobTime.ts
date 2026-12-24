@@ -207,6 +207,19 @@ export function getOverworldStepTurns(biome: string): number {
   return OVERWORLD_STEP_TURNS[biome] ?? 75;
 }
 
+/** The part of an overworld step that walking off a map's edge always costs: the ground between two maps. */
+export const EDGE_CROSSING_FLOOR = 0.25;
+
+/**
+ * Turns charged for walking off a local map's edge. The turns already walked since the last crossing count
+ * toward the overworld step, so hiking map by map costs about what the same step costs on the world map
+ * (it used to cost both). Pure.
+ */
+export function getEdgeCrossingTurns(stepTurns: number, walkedTurns: number): number {
+  const floor = Math.ceil(stepTurns * EDGE_CROSSING_FLOOR);
+  return Math.max(floor, stepTurns - Math.max(0, walkedTurns));
+}
+
 // ============================================================================
 // Diurnal climate
 // ============================================================================

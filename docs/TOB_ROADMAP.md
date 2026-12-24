@@ -367,3 +367,15 @@ The last of the six steps. The Ontological Fugitive is an origin in the Pilgrim 
 - The build now writes `dist/index.html` with plain line endings (`plainLineEndings` in `vite.config.ts`).
 - Bot: a Fugitive plays Act I to the breach (`playtest-tob-questline.ts SEED default assisted fugitive`); honest bench 7 of 8 (`bench 8 default fugitive`), the same as an ordinary pilgrim. The one death is a Chrome Pyramid at Spindle -5.
 - Checks: `scripts/check-tob-act3-fugitive.ts` (84). Fingerprints unchanged.
+
+## After Act III: the bot plays it through (done)
+
+`scripts/playtest-tob-act3.ts` plays Acts I and II once per seed, then every Act III branch from the same moment at the Pylon: ratify, shatter, polite (lifted papers), console and governor for the Weir, both Flood verdicts, and Usurp and void for the Fugitive. After the verdict it climbs out, goes home and walks a new stratum.
+
+- **No dead ends.** Every branch can be finished. Runs that do not finish end in a fight.
+- **Hunters stood behind pillars.** A creature only ever stepped straight at its mark, so one pillar held it for good. Blocked by terrain, it now takes the short way round (up to 6 steps). Creatures still queue behind each other.
+- **Dismemberment.** A Mantis Stalker took about one limb per three-turn fight. Creatures now sever the pilgrim's side on 10% of deep wounds and 35% of crits (was 35% and always), and no second limb goes for 12 turns: about one limb in six fights. The pilgrim's own axes are unchanged.
+- **Chrome Pyramids.** Once down, the forcefield needs 4 turns before it can snap back, and the log says so. Since they also walk round cover now, they kill about as many honest runs as before.
+- **Hiking.** Turns walked since the last crossing count toward the overworld step (never less than a quarter of it), so crossing the land on foot costs about what the map does.
+- **Stairs.** Re-measured: 0 of 4,320 zones cut off, 17 joined only through a step or two of acid, never lava.
+- **Words.** "The The Cistern-Mind" and "a Malkor's Chrome Cherub" are gone.

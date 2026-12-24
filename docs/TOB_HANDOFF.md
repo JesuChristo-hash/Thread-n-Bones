@@ -35,19 +35,22 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 26, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 35, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59, 84.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 3 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
    - `npx tsx scripts/playtest-tob-routes.ts all ROUTES-9`: count `outcome: complete`, expect 8.
-   - `npx tsx scripts/playtest-tob-questline.ts bench 8`: expect 7 of 8. BENCH-1 dies to a Pyramid salvo at Spindle -6 at L16; that is known and unchanged.
-   - `npx tsx scripts/playtest-tob-questline.ts bench 8 default fugitive`: expect 7 of 8 (BENCH-5 dies to a Pyramid at Spindle -5).
+   - `npx tsx scripts/playtest-tob-act3.ts BENCH-n honest` and the same with `fugitive`, n = 1 to 8 (run several at once): all sixteen reach the Pylon, and no line says `STUCK`. Expect some deaths after it (below).
 5. `npm run build`.
 6. Commit the source first (`feat:`/`fix:`), then `dist/` alone as `chore: sync stable build`.
    - Revert any `package-lock.json` churn the build makes.
    - `dist/index.html` is written with plain LF by `plainLineEndings` in `vite.config.ts`.
    - `deploy.sh` publishes.
+
+## The bot pass after Act III
+
+The bot now plays Act III on every branch. It found hunters held for good by one pillar. The same pass cut dismemberment, gave the Pyramid's shield a recharge, stopped hiking costing double, and re-measured the stairs (none cut off in 4,320 zones; 17 need a step or two of acid). Details are in the roadmap's last section.
 
 ## Next
 
@@ -79,9 +82,9 @@ Nothing is agreed. The Act III spine is complete; step 6 is in the roadmap's las
 
 ## Loose threads (outside the current scope)
 
-- `placeFeud` builds its fighters with `buildTemplateEnemy`, which does draw the run's RNG, though CLAUDE.md says it draws none. Its placement is hash-only. Fixing it would move later rolls on existing seeds.
-- BENCH-1: a Pyramid salvo at -6 kills an L16 pilgrim.
-- One d2 Mantis Stalker took five limbs from an L6 pilgrim. The dismemberment rate deserves a look.
+- **Act III, honest runs** (default build, 8 plain and 8 Fugitive seeds): 7 of 8 finish by Ratify and 6 of 8 by Usurp; the Flood's throat is the hardest place (2 of 8 die to the brood fighting it head on; meat, beguiling and a borrowed body are the other ways in, and the bot tries none of them).
+- **Chrome Pyramids** still kill a few honest runs in the deep. The bot never retreats and never uses EMP, Normality or a Phase Cannon, so judge them by hand before tuning again.
+- The bot has not bought audit clearance in any run (Templar standing was always below 0), nor broken the Flood's throat without a fight.
 - Two contract runs on seed CONTRACTS-9 (`hunt-spared`, `depth-scried`) and one route run on seed ROUTES-10 (`filter-heart-baited`) fail. The previous commit fails them the same way, so they are bot behaviour, not regressions.
 - The Null Name is spoken the turn after the Mind first comes into view, because sight updates at the end of the action. Harmless.
 
