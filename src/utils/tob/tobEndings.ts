@@ -25,6 +25,7 @@ export const ENDING_CONSEQUENCES: Record<PylonEnding, readonly string[]> = {
     'The deep tide breaches the surface: new ground you walk holds fresh brackish basins.',
     'The surface grows wilder: a third more creatures roam each new place.',
     'You drink brackish water as cleanly as fresh: the flood has salted your blood.',
+    'Word travels: within the hour the Kiln Zealots call you anathema, and the towns go cold on you.',
   ],
   ascend: ['You leave Tob behind. The run ends here, and your epitaph is written.'],
 };

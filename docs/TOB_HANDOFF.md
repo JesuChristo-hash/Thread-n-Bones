@@ -4,7 +4,7 @@ Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADM
 
 ## Where we are
 
-Act III, "The Aquifer's Reply", is built in six agreed steps. Steps 1 to 4 are done for the **Weir** branch:
+Act III, "The Aquifer's Reply", is built in six agreed steps. Steps 1 to 4 are done for the **Weir** branch, and step 5 adds the **Flood**:
 
 | Step | What | Source commit | Check |
 | --- | --- | --- | --- |
@@ -12,8 +12,8 @@ Act III, "The Aquifer's Reply", is built in six agreed steps. Steps 1 to 4 are d
 | 2 | Weir slice: the chime, the Templar audit and cordon, three seals (two ways each) | `921559b3` | `check-tob-act3-weir.ts` (53) |
 | 3 | Three Sump strata, the Manifold Governor, the Cistern-Mind (four ways through) | `c351c1c3` | `check-tob-act3-sump.ts` (63) |
 | 4 | The verdict: Ratify (ledger to Templars or Guild) or Shatter the Ledger | `519eb961` | `check-tob-act3-verdict.ts` (27) |
-| **5** | **The Flood world state (next)** | | |
-| 6 | Fugitive start and Usurp | | |
+| 5 | The Flood: the news, the anathema, the drowned intake, its feud and its verdict | see git log | `check-tob-act3-flood.ts` (59) |
+| **6** | **Fugitive start and Usurp (next)** | | |
 
 Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`: the Pyramid salvo is telegraphed, fires are attributed, lids are loud, and an arm takes its hand.
 
@@ -33,9 +33,9 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 2. `npx tsx scripts/check-tob-invariance.ts`: legacy 40x25 generation and turn-1 start zones must stay byte-identical. It holds 3,792 fingerprints and matches the pre-Act-III baselines. Use `--write` only when a change is meant to move generation, and say so in the commit.
 3. All suites:
    ```bash
-   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
+   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 26, 44, 54, 17, 24, 307, 33, 53, 63, 27.
+   Expected counts: 83, 48, 68, 94, 7/7, 26, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
@@ -47,31 +47,12 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    - Check that the build left `dist/index.html`'s line endings as they were.
    - `deploy.sh` publishes.
 
-## Step 5: the Flood world state (the agreed design, and what is missing)
+## Step 6: the Fugitive start and Usurp (next)
 
-The agreed design (Gemini's blueprint, accepted):
-- **The surface.** Flood (The Bloom) already drowns unvisited surface ground with brackish basins, makes a third more creatures roam (`FLOOD_SPAWN_FACTOR` 1.35) and makes brine drinkable (`tobEndings.ts`, `applyEndingToFreshZone`, `drinksBrineClean`).
-- **Pariah standing.** The Zealots declare anathema and settlements pull back behind their walls. **Agreed correction: backlash comes only through standing and refused services, never by rebuilding visited walls.** The pilgrim leans on fences, outcasts, beguiled beasts and burglary rather than elders.
-- **Getting there.** Act III should start for Flood too: a surviving scout or an intercepted signal says the brine broke an older lock below.
-- **The Flood entry.** The Sump's entry should differ: a reef-flooded intake overrun by brine fauna and hostile Zealots.
-  - *Cut through*: clear the flooded perimeter.
-  - *Ecology route*: pour fresh water beside a territorial brine beast to calm it for two hours, or throw fresh carrion to pull scavengers off the intake stairs.
-  - *Host proxy*: dominate an unaffected local creature to scout and open the path.
-- **The Spillway (-1) under Flood.** Its feud becomes Sump-scavengers against brine predators, not Templars against machines.
-- **Ratify under Flood.** It formalises the drowned, high-wildlife basin as the permanent baseline ("an amphibious Tob that stops pretending it's a dry desert"). Shatter stays available to every branch.
+Step 5 is in the roadmap's last section. What is agreed for step 6 is only this: a Fugitive start, and a third verdict, Usurp, that is strictly Fugitive-only and unlocked through the meta key `caverns_of_tob_meta_v2`, never by owning an Ontological Anchor. What the Fugitive is, what unlocks it and what Usurp does to the world are open: settle them with the user before building.
 
-What exists to build on:
-- Right now `performResolvePylon('weir')` alone sets `state.sump.chimeAt`, and hydrate does the same only for old Weir saves. Flood and Ascend hear nothing.
-- `advanceAct3` charts the Sump and opens the quest. The surface layout is the Weir collar (`SUMP_LAYOUT`).
-- `placeSumpAudit` places the Templar band. Seals are in `workSumpSeal`. The strata, hazards, Mind, console and verdict are shared.
-- `SPILLWAY_FEUD` is forced in `populateStratum` through `placeFeud(..., forced)` and must stay out of `FEUDS`, or existing seeds' feuds move.
-- `VERDICT_CONSEQUENCES` and `VERDICT_SUMMARY` (in `tobSump.ts`) have rows for `charter`, `guild` and `shatter` only. Flood's Ratify needs its own row and logic in `performResolveVerdict`, and the modal reads `getVerdictLedger`, so decide what "ledger" means under Flood.
-- The Act III card and the journal read `sump.verdict` and `sump.ledger`.
-
-Decide before building, and ask the user if the design does not settle it:
-- What the Flood surface entry looks like (the same 40x25 frame with a different layout, or the Weir collar re-dressed).
-- Which of the three seals change under Flood.
-- Whether the Zealot anathema is a one-time standing drop at the Flood ending or applied when Act III starts. Note: Flood runs that ended before this change need a hydrate path, like the Weir chime's.
+- A third verdict needs a `SumpVerdict`, a `VerdictOutcome` with rows in `VERDICT_STANDING`, `VERDICT_SUMMARY`, `VERDICT_CONSEQUENCES` and `VERDICT_TITLES`, a refusal in `getVerdictRefusal`, and room in the modal, which is already nearly the stage's full height.
+- `caverns_of_tob_meta_v2` is today only the title screen's save summary (`TobSaveMeta`), rewritten on every save: an unlock kept there must survive that write.
 
 ## Invariants to keep (all also in CLAUDE.md)
 

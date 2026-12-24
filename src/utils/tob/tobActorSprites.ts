@@ -2358,14 +2358,14 @@ const SLUG_TO_ENEMY_SPRITE: Record<string, ActorSpriteId> = {
   mothman: 'enemy_glimmer_assassin',
 };
 
-/** Unwraps "Clone of ..." and "... (Legendary <Base>)" naming wrappers. */
+/** Unwraps "Clone of ...", "... (Legendary <Base>)" and "... (<Base>)" naming wrappers. */
 export function unwrapActorBaseName(rawName: string | undefined): string {
   if (!rawName) return '';
   let name = rawName.trim();
   while (/^clone of\s+/i.test(name)) {
     name = name.replace(/^clone of\s+/i, '').trim();
   }
-  const legMatch = name.match(/\(Legendary\s+([^)]+)\)\s*$/i);
+  const legMatch = name.match(/\((?:Legendary\s+)?([^)]+)\)\s*$/i);
   if (legMatch && legMatch[1]) {
     name = legMatch[1].trim();
   }

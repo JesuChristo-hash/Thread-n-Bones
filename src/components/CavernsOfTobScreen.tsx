@@ -199,7 +199,8 @@ import {
   performDismissVerdictPrompt,
   performDismissVerdictCard,
   performResolveVerdict,
-  getVerdictLedger,
+  getVerdictOutcomeOf,
+  isFloodRun,
   getVerdictRefusal,
   performResolvePylon,
   getPylonMissing,
@@ -348,7 +349,7 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
-import { ACT3_STEP_DONE, VERDICT_CONSEQUENCES, VERDICT_PROMPT, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
+import { FLOOD_VERDICT_PROMPT, getAct3StepsDone, VERDICT_CONSEQUENCES, VERDICT_PROMPT, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
 import { ACT2_STEP, ACT2_STEP_DONE, CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, PylonEnding, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
@@ -6455,7 +6456,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           {game.verdictPromptOpen && !game.gameOver && (() => {
             const ratifyWhy = getVerdictRefusal(game, 'ratify');
-            const ledger = getVerdictLedger(game);
+            const words = isFloodRun(game) ? FLOOD_VERDICT_PROMPT : VERDICT_PROMPT;
             const choose = (v: 'ratify' | 'shatter') => applyUpdate((prev) => performResolveVerdict(prev, v));
             return (
               <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
@@ -6471,7 +6472,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </button>
                   </div>
                   <div className="p-4 space-y-3">
-                    <p className="text-xs text-[#cfe3e8] leading-relaxed">{VERDICT_PROMPT.intro}</p>
+                    <p className="text-xs text-[#cfe3e8] leading-relaxed">{words.intro}</p>
                     <button
                       type="button"
                       disabled={Boolean(ratifyWhy)}
@@ -6483,10 +6484,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       }`}
                     >
                       <div className="text-xs font-bold uppercase tracking-wider">1. Ratify the Lease</div>
-                      <div className="text-[11px] mt-0.5">{ratifyWhy ?? VERDICT_PROMPT.ratify}</div>
+                      <div className="text-[11px] mt-0.5">{ratifyWhy ?? words.ratify}</div>
                       {!ratifyWhy && (
                         <ul className="text-[10px] mt-1 space-y-0.5 text-[#9fd8b8]">
-                          {VERDICT_CONSEQUENCES[ledger].map((line) => (
+                          {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, 'ratify')].map((line) => (
                             <li key={line}>· {line}</li>
                           ))}
                         </ul>
@@ -6498,9 +6499,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       className="w-full text-left p-2.5 border bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer"
                     >
                       <div className="text-xs font-bold uppercase tracking-wider">2. Shatter the Ledger</div>
-                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">{VERDICT_PROMPT.shatter}</div>
+                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">{words.shatter}</div>
                       <ul className="text-[10px] mt-1 space-y-0.5 text-[#8cc4e0]">
-                        {VERDICT_CONSEQUENCES.shatter.map((line) => (
+                        {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, 'shatter')].map((line) => (
                           <li key={line}>· {line}</li>
                         ))}
                       </ul>
@@ -6520,10 +6521,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="text-xs tracking-[0.28em] text-[#7dd3fc] uppercase mb-1">Act III · The Aquifer’s Reply</div>
                 <div className="text-2xl font-bold text-[#e0f2fe] tracking-[0.12em] mb-3">{VERDICT_TITLES[game.sump.verdict]}</div>
                 <div className="text-sm text-[#e4f1f3] mb-4">
-                  {VERDICT_SUMMARY[game.sump.verdict === 'shatter' ? 'shatter' : game.sump.ledger ?? 'charter']}
+                  {VERDICT_SUMMARY[getVerdictOutcomeOf(game, game.sump.verdict)]}
                 </div>
                 <ul className="text-[11px] text-left text-[#bfe3ea] mb-4 space-y-1 border-t border-[#1f444f] pt-2">
-                  {VERDICT_CONSEQUENCES[game.sump.verdict === 'shatter' ? 'shatter' : game.sump.ledger ?? 'charter'].map((line) => (
+                  {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, game.sump.verdict)].map((line) => (
                     <li key={line}>· {line}</li>
                   ))}
                 </ul>
@@ -7877,7 +7878,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                   Act III{act3.completed ? ' · done' : ''}
                                 </span>
                               </div>
-                              {ACT3_STEP_DONE.slice(0, act3.progress).map((line) => (
+                              {getAct3StepsDone(act3.progress, isFloodRun(game)).map((line) => (
                                 <div key={line} className="text-[10px] leading-snug text-[#7aa89e] mt-1">✓ {line}</div>
                               ))}
                               <div className="text-[11px] leading-snug text-[#e2f1f8] mt-1">{getQuestTask(game, act3)}</div>

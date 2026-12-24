@@ -63,8 +63,8 @@ function inSump(seed: string): S {
   plain = waitN(plain, SUMP_CHIME_TURNS + 5);
   check('No chime and no Sump without a Weir ending', !E.getAct3Quest(plain) && !plain.overworld.some((t) => t.landmarkId === 'deep_sump'));
 
-  const flood = reload({ ...E.createInitialTobState('ACT3-FLOOD'), pylonEnding: 'flood' });
-  check('A Flood or Ascend save hears nothing (the Weir slice only)', !flood.sump);
+  const risen = reload({ ...E.createInitialTobState('ACT3-FLOOD'), pylonEnding: 'ascend' });
+  check('An Ascend save hears nothing (the run is over)', !risen.sump);
 
   const old = reload({ ...E.createInitialTobState('ACT3-OLD'), pylonEnding: 'weir', sump: undefined });
   check('A Weir save from before Act III hears the chime an hour after it loads', old.sump?.chimeAt === old.turn + SUMP_CHIME_TURNS);

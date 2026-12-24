@@ -10,6 +10,9 @@
 //    or the Lead Auditor's Lease Folio, lifted or taken.
 //  - The Pressure Gate: the audit engineer's key-rod, or Intelligence and bits to cycle the valve; or no gate
 //    at all, through the plain stone of the shaft room beside it (pickaxe or acid).
+//
+// Step 5: the Flood hears of the Sump too, from a drowned scout. The collar, the name and the gate are the same;
+// the throat is not plugged but held by a brood of brine crabs, and Kiln Zealots hold the ground outside.
 
 // ----------------------------------------------------------------------------
 // Quest
@@ -30,20 +33,36 @@ export const ACT3_WORDS = {
     'The Sump’s collar is shut three ways: a living plug in its throat, a lease-stone that wants the name of the other party, and a pressure gate over the shaft. A Templar audit holds the ground outside.',
 };
 
+/** The Flood's own signal and arrival. */
+export const FLOOD_ACT3_WORDS = {
+  giver: 'a drowned scout',
+  chime:
+    'A Templar scout washes up in your path, chrome gone green, with just enough breath left to be angry at you. “Your tide went down as well as up,” they say. “It broke the old lock on the Deep Sump. We posted an audit there. The brine ate it.” Then the breath runs out.',
+  start:
+    'The Pylon was never the source of Tob’s water. It was a meter, and you broke it with the Fourth Sultan’s lease still running. Under the Deep Sump something is counting everything you let loose. Go down and answer it.',
+  seals:
+    'The tide has choked the Sump’s intake with reef and brine. A brood of brine crabs holds the throat, a lease-stone wants the name of the other party, and a pressure gate shuts the shaft. Kiln Zealots hold the ground outside, in the camp of an audit that drowned.',
+};
+
 export function describeAct3Step(step: number, s: SumpSeals): string {
   switch (step) {
     case ACT3_STEP.REACH:
       return 'Go to the Deep Sump, charted on your map, and see who holds it.';
     case ACT3_STEP.SEALS: {
       const left: string[] = [];
-      if (!s.plugOpen) left.push('clear the Bio-Plug from the throat (cut it out, or burn it)');
+      if (!s.plugOpen)
+        left.push(
+          s.flood
+            ? 'get past the Intake-Mother in the throat (kill it; pour fresh water over it; throw meat to draw the brood off; or walk in wearing one of its own kind)'
+            : 'clear the Bio-Plug from the throat (cut it out, or burn it)'
+        );
       if (!s.drained)
         left.push(
           s.nameKnown
             ? 'speak the Counter-Signatory’s name at the lease-stone'
-            : `learn who the Fourth Sultan leased the basin from (${s.fragments}/${FRAGMENTS_NEEDED} lease fragments from the Sultans’ later deeds: water-sibs and codices hold them; or the Lead Auditor’s Lease Folio)`
+            : `learn who the Fourth Sultan leased the basin from (${s.fragments}/${FRAGMENTS_NEEDED} lease fragments from the Sultans’ later deeds: water-sibs and codices hold them; or the Lease Folio ${s.flood ? `${FLOOD_LEAD_NAME} took from the drowned audit` : 'the Lead Auditor carries'})`
         );
-      if (!s.gateOpen) left.push('open the Pressure Gate (the audit engineer’s key-rod, or a tinker’s hand; or dig round it)');
+      if (!s.gateOpen) left.push(`open the Pressure Gate (${s.flood ? `the key-rod ${FLOOD_ENGINEER_NAME} carries` : 'the audit engineer’s key-rod'}, or a tinker’s hand; or dig round it)`);
       return left.length > 0 ? `Open the collar: ${left.join('; ')}.` : 'The collar is open.';
     }
     case ACT3_STEP.DESCEND:
@@ -65,6 +84,12 @@ export const ACT3_STEP_DONE = [
   'You silenced the Cistern-Mind.',
 ];
 
+/** The steps behind the pilgrim, as the journal ticks them off. */
+export function getAct3StepsDone(progress: number, flood: boolean): string[] {
+  const lines = flood ? ['You found the Deep Sump, and who holds it now.', ...ACT3_STEP_DONE.slice(1)] : ACT3_STEP_DONE;
+  return lines.slice(0, progress);
+}
+
 export interface SumpSeals {
   plugOpen: boolean;
   nameKnown: boolean;
@@ -72,6 +97,8 @@ export interface SumpSeals {
   gateOpen: boolean;
   /** Lease fragments known (0 to 3). */
   fragments: number;
+  /** The Flood's Sump: a brood in the throat instead of the plug, Zealots instead of the audit. */
+  flood?: boolean;
 }
 
 // ----------------------------------------------------------------------------
@@ -143,6 +170,64 @@ export const KEY_ROD = {
   name: 'Valve Key-Rod',
   description:
     'A chrome rod as long as a forearm, its end cut into a hexagonal key. Templar engineers carry them to cycle the pressure valves they are paid to read.',
+};
+
+// ----------------------------------------------------------------------------
+// The Flood (step 5): the anathema, the brood in the throat and the Zealots outside.
+// ----------------------------------------------------------------------------
+/**
+ * Standing lost once, when the drowned scout's news arrives. The Guild's never falls below 0 by it; the price is
+ * steep because a pilgrim who finished Act II honestly stands at 250 to 400 with the Guild.
+ */
+export const ANATHEMA_ZEALOT_REP = 150;
+export const ANATHEMA_GUILD_REP = 300;
+/** Water Guild standing under which an anathematised pilgrim gets no work and no repairs in the towns. */
+export const SHUN_GUILD_REP = 50;
+
+export const ANATHEMA_WORDS =
+  'The Kiln Zealots read your name out over cold kilns and declare you anathema. The towns shut their doors by degrees.';
+export const SHUN_LINE =
+  `“You drowned the low fields, pilgrim. I will take your drams, and that is all I will take. No work for you here, and no mending, until the Guild thinks better of you (standing ${SHUN_GUILD_REP}).”`;
+
+/** Guild standing after the anathema: down by the full price, but never through 0 (a shut door, not a drawn blade). */
+export function getAnathemaGuildRep(rep: number): number {
+  return Math.min(rep, Math.max(0, rep - ANATHEMA_GUILD_REP));
+}
+
+/** The base name in brackets gives each its sprite, its appetite for carrion and its claws. */
+export const INTAKE_MOTHER_NAME = 'Intake-Mother (Brine Crab)';
+export const INTAKE_BROOD_NAME = 'Intake Brood (Brine Crab)';
+export const INTAKE_MOTHER = { hp: 260, av: 12, diceCount: 3, diceSides: 8, basePV: 22, maxPV: 28, level: 11, xpReward: 260 };
+export const INTAKE_BROOD = { hp: 80, av: 9, diceCount: 2, diceSides: 6, basePV: 18, maxPV: 24, level: 8, xpReward: 90 };
+/** The band's lances are kiln-hot: extra penetration, so an Act III pilgrim's armour does not simply shrug them off. */
+export const KILN_BAND_PV = 16;
+/** How near a foe comes before the brood, or a Zealot minding the brood, leaves its place for it. */
+export const HOLD_REACH = 3;
+
+export const FLOOD_LEAD_NAME = 'Kiln-Prior Asher';
+export const FLOOD_ENGINEER_NAME = 'Lock-Breaker Toll';
+
+export const FLOOD_LEASE_FOLIO = {
+  id: LEASE_FOLIO_ID,
+  name: 'Sealed Lease Folio',
+  description:
+    'A Templar audit folio, swollen with brine, its wax still whole. Inside, in a clerk’s hand that has run but not vanished, the full terms of the Fourth Sultan’s water-lease, both signatures included.',
+};
+
+/** Where the brood waits, on the frame, and the pools it takes itself off to when it gives up the throat. */
+export const FLOOD_LAYOUT = {
+  mother: { x: 23, y: 12 },
+  brood: [
+    { x: 21, y: 11 },
+    { x: 21, y: 13 },
+  ],
+  wallowIn: { x: 25, y: 16 },
+  wallowOut: { x: 18, y: 17 },
+  /** Brine over the threshold, where the Weir's flotsam and plug would lie. */
+  brine: [
+    { x: 21, y: 11 }, { x: 21, y: 12 }, { x: 21, y: 13 }, { x: 22, y: 12 }, { x: 23, y: 12 }, { x: 24, y: 12 },
+    { x: 20, y: 12 }, { x: 24, y: 11 }, { x: 24, y: 13 }, { x: 18, y: 17 }, { x: 17, y: 17 }, { x: 18, y: 18 }, { x: 26, y: 16 },
+  ],
 };
 
 // ----------------------------------------------------------------------------
@@ -451,6 +536,15 @@ export const SPILLWAY_FEUD = {
   heard: 'Hammer and lase-fire over the water: {A} are stripping {B} off the old sluice-works, and the machines do not agree to go.',
 };
 
+/** The Flood's Spillway: scavengers against the brine's own hunters. Forced the same way, and never in FEUDS. */
+export const FLOOD_SPILLWAY_FEUD = {
+  id: 'sump_spillway_flood',
+  a: 'beasts' as const,
+  b: 'insects' as const,
+  minDepth: 1,
+  heard: 'Snarling and the clack of shell over the water: {A} came down for the drowned, and {B} rode the brine in after them.',
+};
+
 export const SUMP_STRATA_LORE = {
   heat_vent: 'A heat vent grilled into the floor. It breathes scalding air on a slow count, onto itself and the four tiles round it.',
   rust_vent: 'A rust vent, crusted orange. On its count it breathes a mist that eats unkept steel.',
@@ -464,8 +558,17 @@ export const SUMP_STRATA_LORE = {
 // Step 4: the verdict on the lease, given at the Verdict Console once the Mind is silent.
 // ----------------------------------------------------------------------------
 export type SumpVerdict = 'ratify' | 'shatter';
-/** Who holds the ledger of a ratified lease: the Chrome Templars by charter, or the towns through the Guild. */
-export type SumpLedger = 'charter' | 'guild';
+/**
+ * Who holds the ledger of a ratified lease: the Chrome Templars by charter, or the towns through the Guild.
+ * Under the Flood no one does (`basin`): the drowned ground itself is the lease's other half.
+ */
+export type SumpLedger = 'charter' | 'guild' | 'basin';
+/** Every way Act III can end. The Flood's Shatter is not the Weir's: there is no sweet water to lose. */
+export type VerdictOutcome = SumpLedger | 'shatter' | 'ebb';
+
+export function getVerdictOutcome(v: SumpVerdict, ledger: SumpLedger, flood: boolean): VerdictOutcome {
+  return v === 'ratify' ? ledger : flood ? 'ebb' : 'shatter';
+}
 
 /** Templar standing (effective, with relics and disguises) at or above this keeps the ledger under charter. */
 export const CHARTER_STANDING = 0;
@@ -475,6 +578,8 @@ export const VERDICT_STANDING = {
   charter: { chrome_zealots: 100, merchants: -40 },
   guild: { merchants: 100, chrome_zealots: -100 },
   shatter: { chrome_zealots: -100, merchants: -50 },
+  basin: { beasts: 150, insects: 150, zealots: -100, merchants: -50 },
+  ebb: { chrome_zealots: -100, zealots: 60, merchants: 60, insects: -50 },
 } as const;
 
 /** XP for the verdict itself (the Act III quest's own reward comes on top). */
@@ -497,18 +602,29 @@ export const VERDICT_PROMPT = {
   ratifyNeedsName: 'Ratifying needs the Null Name: you sign as the Counter-Signatory, or not at all.',
 };
 
-export const VERDICT_SUMMARY: Record<SumpVerdict | SumpLedger, string> = {
-  ratify: '',
+/** The same two choices as the Flood's pilgrim reads them. */
+export const FLOOD_VERDICT_PROMPT = {
+  intro:
+    'The console’s verdict panel is lit, though half of it is under brine: two lines of the lease, the Fourth Sultan’s mark on one and a blank on the other where the Counter-Signatory signs. Under it, a second panel offers to burn the whole ledger to slag.',
+  ratify: 'Sign the lease as its other party, on the water as it now stands: an amphibious Tob that stops pretending it is a dry desert.',
+  shatter: 'Overload the console. With nothing left to count it, the tide goes back to where the rock wants it.',
+};
+
+export const VERDICT_SUMMARY: Record<VerdictOutcome, string> = {
   charter:
     'You signed the lease in the Counter-Signatory’s name. The Chrome Templars hold the ledger under charter now, and every cistern in Tob reads their meter.',
   guild:
     'You signed the lease in the Counter-Signatory’s name and gave the ledger to the towns. The Water Guild keeps the meter; the Templars’ audit is void.',
   shatter:
     'You burned the ledger to slag at its own console. Tob owes its water to no one now, and the Sultans’ machinery under it has nothing left to collect.',
+  basin:
+    'You signed the lease in the Counter-Signatory’s name, on the drowned ground as it stands. The flood is the basin’s lawful level now, no one holds the meter, and what swims in it has a better claim to Tob than what digs wells.',
+  ebb:
+    'You burned the ledger to slag at its own console. With nothing left counting it, the tide lets go of ground you have not reached, and Tob owes its water to no one.',
 };
 
 /** What each verdict changes, in the words the Act III card shows. Only what the rules really do. */
-export const VERDICT_CONSEQUENCES: Record<SumpLedger | 'shatter', readonly string[]> = {
+export const VERDICT_CONSEQUENCES: Record<VerdictOutcome, readonly string[]> = {
   charter: [
     'The Weir holds for good: wild pools in places you have not yet walked keep running fresh.',
     'The Chrome Templars hold the ledger under charter (+100 standing); the Water Guild pays their meter (-40).',
@@ -524,5 +640,17 @@ export const VERDICT_CONSEQUENCES: Record<SumpLedger | 'shatter', readonly strin
     'No Chrome Pyramid wakes in any place you have not yet walked, and no Cherub will ever rise again.',
     'The Chrome Templars lose their charter and hold it against you (-100); the Water Guild’s meters run dry (-50).',
     'The audit at the Deep Sump packs up and goes, and the Sump’s machinery goes still.',
+  ],
+  basin: [
+    'The flood holds for good: places you have not yet walked keep their brine basins and their crowds of wildlife.',
+    'Salt Beasts and Carapace Insects take you for one of the tide’s own (+150 standing each).',
+    'The Kiln Zealots (-100) and the Water Guild (-50) do not. The towns stop turning away your work and repairs.',
+    'The Sump’s machinery settles: its vents and sluices go still.',
+  ],
+  ebb: [
+    'The tide goes out: places you have not yet walked are no longer flooded, and no wilder than they were.',
+    'You still drink brackish water as cleanly as fresh. That was never the ledger’s to take back.',
+    'No Chrome Pyramid wakes in any place you have not yet walked, no Cherub will ever rise again, and the Sump goes still.',
+    'Kiln Zealots and Water Guild +60 each, and the towns stop turning you away; Chrome Templars -100, Carapace Insects -50.',
   ],
 };

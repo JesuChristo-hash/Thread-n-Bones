@@ -104,7 +104,26 @@ import {
   ACT3_QUEST_TITLE,
   ACT3_STEP,
   ACT3_WORDS,
+  ANATHEMA_WORDS,
+  ANATHEMA_ZEALOT_REP,
   AUDIT_ENGINEER_NAME,
+  FLOOD_ACT3_WORDS,
+  FLOOD_ENGINEER_NAME,
+  FLOOD_LAYOUT,
+  FLOOD_LEAD_NAME,
+  FLOOD_LEASE_FOLIO,
+  FLOOD_SPILLWAY_FEUD,
+  HOLD_REACH,
+  INTAKE_BROOD,
+  INTAKE_BROOD_NAME,
+  INTAKE_MOTHER,
+  INTAKE_MOTHER_NAME,
+  KILN_BAND_PV,
+  SHUN_GUILD_REP,
+  SHUN_LINE,
+  getAnathemaGuildRep,
+  getVerdictOutcome,
+  type VerdictOutcome,
   CLEARANCE_DRAMS,
   CLEARANCE_EGO,
   CLEARANCE_GUILD_REP,
@@ -1814,6 +1833,12 @@ export interface TobActor {
   isGuardian?: boolean;
   /** Act III: a Templar auditor under the audit's truce, at peace with the pilgrim's side until provoked. */
   auditTruce?: boolean;
+  /**
+   * Act III, the Flood: holds a place (tile index) and leaves it only for a foe within HOLD_REACH, or once hurt.
+   * `brood` crabs gather where one of them feeds and go to `wallow` while calmed; a `watch` leaves its place
+   * for the pilgrim's side on sight.
+   */
+  holds?: { post: number; wallow?: number; brood?: boolean; watch?: boolean };
   /** Quirk batch 8: woken by Spray-a-Brain. `material` for fire, `crumblesAt` for a risen corpse's last turn. */
   animated?: { material: AnimateMaterial; rooted?: boolean; crumblesAt?: number };
   /**
@@ -1904,6 +1929,8 @@ export interface SumpState {
   /** The turn the chime sounds and the Deep Sump is charted. */
   chimeAt: number;
   charted?: boolean;
+  /** The Flood: the Zealots' anathema has been read, once (tobSump). */
+  anathema?: boolean;
   /** The audit band and the plug's keeper are placed (on first arrival). */
   bandPlaced?: boolean;
   /** Inspection clearance bought: the cordon lets the pilgrim through. */
@@ -5150,6 +5177,12 @@ function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: numb
     });
   } else if (state.pylonEnding === 'flood') {
     const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+    if (owTile?.landmarkId === 'deep_sump') {
+      dressFloodIntake(state, spawn);
+      return;
+    }
+    // Act III: a shattered ledger lets the tide go out.
+    if (state.sump?.verdict === 'shatter') return;
     if (owTile?.biome === 'settlement' || owTile?.landmarkId) return;
     const open = (i: number) => {
       const t = state.tiles[i];
@@ -5160,6 +5193,33 @@ function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: numb
       state.tiles[i] = { ...state.tiles[i], liquid: { kind: 'brackish_water', drams } };
     }
   }
+}
+
+/**
+ * Act III under the Flood: the Sump's collar as the Weir finds it, then drowned. The plug and its dry flotsam
+ * are gone, brine lies over the threshold, and flood basins cover the ground outside. Same walls, stone, gate
+ * and shaft; no RNG.
+ */
+function dressFloodIntake(state: TobGameState, spawn: { x: number; y: number }): void {
+  const c = SUMP_LAYOUT.collar;
+  const { ox, oy } = getSetPieceFrame();
+  state.tiles.forEach((t, i) => {
+    if (t.feature === 'bio_plug' || t.feature === 'flotsam') state.tiles[i] = { ...t, kind: 'floor', feature: undefined };
+  });
+  const brine = (i: number, drams: number) => {
+    const t = state.tiles[i];
+    if (t.kind === 'floor' && !t.feature) state.tiles[i] = { ...t, liquid: { kind: 'brackish_water', drams } };
+  };
+  const open = (i: number) => {
+    const x = i % MAP_W;
+    const y = Math.floor(i / MAP_W);
+    const t = state.tiles[i];
+    if (!t || t.kind !== 'floor' || t.liquid || t.feature || t.container) return false;
+    if (x - ox >= c.x0 && x - ox <= c.x1 && y - oy >= c.y0 && y - oy <= c.y1) return false;
+    return Math.max(Math.abs(x - spawn.x), Math.abs(y - spawn.y)) > 2;
+  };
+  for (const b of getFloodBasins(MAP_W, MAP_H, floodZoneSeed(state.seed, state.owX, state.owY), open)) brine(b.i, b.drams);
+  for (const p of FLOOD_LAYOUT.brine) brine(idxOf(p.x + ox, p.y + oy), 8);
 }
 
 export function getWildWaterKind(depth: number, biome: OverworldBiome, lRoll: number): LiquidKind {
@@ -5702,6 +5762,8 @@ export function getRoadKit(state: TobGameState): RoadKitLine[] {
 
 /** Townsfolk who live by their own produce have time to advise a new pilgrim. Null once the kit is outgrown. */
 export function getTownAdvice(state: TobGameState, npc: TobActor): string | null {
+  // Act III under the Flood: what an anathematised pilgrim hears instead, whatever their level.
+  if (npc.isMerchant && !npc.isFollower && state.depth === 0 && npc.faction === 'merchants' && isInSettlementTown(state) && isShunnedByTowns(state)) return SHUN_LINE;
   if (state.player.level > ROAD_KIT_MAX_LEVEL || state.depth !== 0 || !npc.isMerchant || !sellsProduce(npc) || npc.isFollower) return null;
   const turn = state.enemies.filter((e) => e.isMerchant && sellsProduce(e)).findIndex((e) => e.id === npc.id);
   if (turn < 0) return null;
@@ -6220,7 +6282,7 @@ function populateStratum(
     (e) => (spawnDepth >= e.minDepth && spawnDepth <= e.maxDepth) || climbsUp(e)
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
-  const floodWild = state.depth === 0 && state.pylonEnding === 'flood' ? FLOOD_SPAWN_FACTOR : 1;
+  const floodWild = state.depth === 0 && state.pylonEnding === 'flood' && state.sump?.verdict !== 'shatter' ? FLOOD_SPAWN_FACTOR : 1;
   // Act III: the sanctum holds the Cistern-Mind alone.
   // Act III: the sanctum holds the Cistern-Mind alone; the strata above it are deep-hard but not packed.
   const enemyCount =
@@ -6324,7 +6386,7 @@ function populateStratum(
   } else if (state.depth >= 1 && !isSpireSanctum && sumpKind !== 'sanctum') {
     maybePromoteLegendaryEnemy(state);
     // Act III: the Spillway's feud is always fought.
-    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? SPILLWAY_FEUD : undefined);
+    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? (isFloodRun(state) ? FLOOD_SPILLWAY_FEUD : SPILLWAY_FEUD) : undefined);
   }
 
   if (isSpireSanctum) {
@@ -6862,7 +6924,7 @@ export const getOpenContracts = (state: TobGameState): TobQuest[] => (state.ques
 /** Whether this person is the sort who hands out work, here and now. Elders ask for other things. */
 function givesWork(state: TobGameState, npc: TobActor): boolean {
   if (state.viewMode !== 'local' || state.depth !== 0 || !npc.isMerchant || npc.isFollower || npc.provoked) return false;
-  if (isHostileToPlayer(state, npc)) return false;
+  if (isHostileToPlayer(state, npc) || isShunnedByTowns(state)) return false;
   return getTownFolk(state, state.overworld[owIdxOf(state.owX, state.owY)]).includes(npc.name);
 }
 
@@ -7607,7 +7669,7 @@ export function getQuestTask(state: TobGameState, q: TobQuest): string {
   if (q.kind === 'main') return describeMainStep(q.progress, getKnownNames(state).length);
   if (q.kind === 'act3') {
     const v = state.sump?.verdict;
-    if (q.completed && v) return VERDICT_SUMMARY[v === 'shatter' ? 'shatter' : state.sump?.ledger ?? 'charter'];
+    if (q.completed && v) return VERDICT_SUMMARY[getVerdictOutcomeOf(state, v)];
     return describeAct3Step(q.progress, getSumpSeals(state));
   }
   if (q.kind === 'act2') {
@@ -8971,6 +9033,30 @@ export function getAct3Quest(state: TobGameState): TobQuest | undefined {
   return state.quests?.find((q) => q.kind === 'act3' && !q.completed);
 }
 
+/** The run ended Act II by the Flood: the Sump, the Spillway and the verdict have their drowned forms. Render-safe. */
+export function isFloodRun(state: TobGameState): boolean {
+  return state.pylonEnding === 'flood';
+}
+
+/**
+ * Under the anathema, with the Guild's standing below SHUN_GUILD_REP, the towns give no work and mend nothing.
+ * They still trade. The verdict ends it. Render-safe.
+ */
+export function isShunnedByTowns(state: TobGameState): boolean {
+  return Boolean(state.sump?.anathema) && !state.sump?.verdict && (state.factionRep.merchants ?? 0) < SHUN_GUILD_REP;
+}
+
+/** The Flood's reckoning, once, with the drowned scout's news. The Guild cools but never turns hostile by it. */
+function declareAnathema(state: TobGameState): void {
+  if (!state.sump || state.sump.anathema) return;
+  patchSump(state, { anathema: true });
+  const guild = state.factionRep.merchants ?? 0;
+  const cooled = getAnathemaGuildRep(guild);
+  state.factionRep.zealots = (state.factionRep.zealots ?? 0) - ANATHEMA_ZEALOT_REP;
+  state.factionRep.merchants = cooled;
+  pushLog(state, `${ANATHEMA_WORDS} (-${ANATHEMA_ZEALOT_REP} Kiln Zealots, -${guild - cooled} Water Guild.)`, 'damage');
+}
+
 function patchSump(state: TobGameState, change: Partial<SumpState>): SumpState {
   state.sump = { ...(state.sump ?? { chimeAt: state.turn }), ...change };
   return state.sump;
@@ -9006,6 +9092,7 @@ export function getSumpSeals(state: TobGameState): SumpSeals {
     drained: Boolean(s?.drained),
     gateOpen: Boolean(s?.gateOpen),
     fragments: getLeaseFragmentCount(state),
+    flood: isFloodRun(state),
   };
 }
 
@@ -9027,7 +9114,7 @@ function advanceAct3(state: TobGameState): void {
       {
         id: ACT3_QUEST_ID,
         title: ACT3_QUEST_TITLE,
-        giver: 'the chime',
+        giver: isFloodRun(state) ? FLOOD_ACT3_WORDS.giver : 'the chime',
         description: describeAct3Step(ACT3_STEP.REACH, getSumpSeals(state)),
         kind: 'act3',
         placeX: t.x,
@@ -9040,8 +9127,10 @@ function advanceAct3(state: TobGameState): void {
         completed: false,
       },
     ];
-    pushLog(state, ACT3_WORDS.chime, 'crit');
-    pushLog(state, ACT3_WORDS.start, 'water');
+    const words = isFloodRun(state) ? FLOOD_ACT3_WORDS : ACT3_WORDS;
+    pushLog(state, words.chime, 'crit');
+    pushLog(state, words.start, 'water');
+    if (isFloodRun(state)) declareAnathema(state);
     pushLog(state, `Act III begun: ${ACT3_QUEST_TITLE}. The Deep Sump is charted at (${t.x}, ${t.y}) (J for your journal).`, 'loot');
     state.pendingAudio.push('mutation');
   }
@@ -9059,7 +9148,9 @@ function advanceAct3(state: TobGameState): void {
     const { x, y } = state.player;
     const insideCollar = inSumpRect(x, y, SUMP_LAYOUT.collar);
     const plugGone = !state.tiles.some((t) => t.feature === 'bio_plug');
-    if (!state.sump.plugOpen && (plugGone || insideCollar)) {
+    if (isFloodRun(state)) {
+      if (!state.sump.plugOpen) openFloodThroat(state);
+    } else if (!state.sump.plugOpen && (plugGone || insideCollar)) {
       patchSump(state, { plugOpen: true });
       if (plugGone) pushLog(state, 'The Sump’s throat is clear: what was left of the Bio-Plug sloughs away into the dark.', 'loot');
     }
@@ -9078,7 +9169,7 @@ function advanceAct3(state: TobGameState): void {
   let progress = q.progress;
   if (progress === ACT3_STEP.REACH && here) {
     progress = ACT3_STEP.SEALS;
-    pushLog(state, ACT3_WORDS.seals, 'water');
+    pushLog(state, isFloodRun(state) ? FLOOD_ACT3_WORDS.seals : ACT3_WORDS.seals, 'water');
   }
   const seals = getSumpSeals(state);
   if (progress === ACT3_STEP.SEALS && seals.plugOpen && seals.drained && seals.gateOpen) {
@@ -9481,7 +9572,13 @@ function advanceSumpStrata(state: TobGameState, kind: SumpStratum): void {
       });
       patchSump(state, { spillwayHeld: true });
       const side = getFactionDisplayName(state.sump.spillwaySide, state.sultans);
-      pushLog(state, `The last of the other band goes down. The ${side} you fought beside take the stairs up and say they will hold them behind you.`, 'loot');
+      pushLog(
+        state,
+        isFloodRun(state)
+          ? `The last of the other pack goes down. The ${side} you fought beside settle across the stairs up, full and incurious. Nothing will follow you past them.`
+          : `The last of the other band goes down. The ${side} you fought beside take the stairs up and say they will hold them behind you.`,
+        'loot'
+      );
     }
   }
 }
@@ -9492,8 +9589,15 @@ function advanceSumpStrata(state: TobGameState, kind: SumpStratum): void {
 
 /** Who would hold the ledger if the pilgrim ratified now. Render-safe. */
 export function getVerdictLedger(state: TobGameState): SumpLedger {
+  // Under the Flood no one keeps the meter: the drowned basin itself is what the lease now holds to.
+  if (isFloodRun(state)) return 'basin';
   const eff = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   return getLedgerHolder(eff.chrome_zealots ?? 0);
+}
+
+/** Which of Act III's endings verdict `v` is (or was) in this run. Render-safe. */
+export function getVerdictOutcomeOf(state: TobGameState, v: SumpVerdict): VerdictOutcome {
+  return getVerdictOutcome(v, state.sump?.ledger ?? getVerdictLedger(state), isFloodRun(state));
 }
 
 /** Why a verdict cannot be given now, or null. Render-safe. */
@@ -9524,7 +9628,8 @@ export function performDismissVerdictCard(prev: TobGameState): TobGameState {
  * Gives the verdict. Ratify signs the lease as its other party (the Null Name): the Weir holds for good and
  * the ledger goes to the Templars by charter or to the towns through the Guild, by Templar standing. Shatter
  * burns the ledger: fresh ground is no longer sweetened, no Chrome Pyramid or Cherub wakes again, and the audit
- * leaves. Either settles the Sump's machinery and closes Act III. One action.
+ * leaves. Under the Flood, Ratify makes the drowned basin the lease's own terms (no holder) and Shatter lets the
+ * tide out of fresh ground. Either settles the Sump's machinery and closes Act III. One action.
  */
 export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGameState {
   if (prev.gameOver) return prev;
@@ -9544,11 +9649,12 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEASE RATIFIED', color: '#4ade80' });
   } else {
     patchSump(state, { verdict: 'shatter' });
-    Object.assign(moves, VERDICT_STANDING.shatter);
+    const outcome = isFloodRun(state) ? 'ebb' : 'shatter';
+    Object.assign(moves, VERDICT_STANDING[outcome]);
     state.cherubBroken = true;
     // Anything of the audit still standing here leaves with its charter.
     if (isInDeepSump(state)) state.enemies = state.enemies.filter((e) => !e.auditTruce);
-    pushLog(state, VERDICT_SUMMARY.shatter, 'crit');
+    pushLog(state, VERDICT_SUMMARY[outcome], 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEDGER SHATTERED', color: '#38bdf8' });
   }
   for (const [f, d] of Object.entries(moves) as Array<[FactionId, number]>) {
@@ -9559,7 +9665,7 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
   // The sanctum goes quiet at once.
   for (let i = 0; i < state.tiles.length; i++) {
     const t = state.tiles[i];
-    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v === 'ratify' ? { kind: 'water', drams: 8 } : null };
+    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v === 'ratify' ? { kind: isFloodRun(state) ? 'brackish_water' : 'water', drams: 8 } : null };
     if ((t.mistTurns ?? 0) > 0) state.tiles[i] = { ...state.tiles[i], mistTurns: 0 };
   }
   state.player.xp += VERDICT_XP;
@@ -9592,12 +9698,42 @@ function resolveCounterSignatory(state: TobGameState): void {
   state.pendingAudio.push('mutation');
 }
 
+/**
+ * The Flood's first seal: the throat is open once the Intake-Mother is dead or on the pilgrim's side, or once
+ * the pilgrim (in their own skin or a host's) stands inside the collar. Past that the brood gives the throat up
+ * for its pools, so whoever went in can come out, and a host's walk opens the way for the body it left behind.
+ */
+function openFloodThroat(state: TobGameState): void {
+  if (!state.sump?.bandPlaced) return;
+  const { ox } = getSetPieceFrame();
+  const inside = inSumpRect(state.player.x, state.player.y, SUMP_LAYOUT.collar) && state.player.x - ox > SUMP_LAYOUT.plug.x;
+  const mother = state.enemies.some((e) => e.name === INTAKE_MOTHER_NAME && e.hp > 0 && !e.isFollower && !e.isTemporalClone);
+  if (mother && !inside) return;
+  patchSump(state, { plugOpen: true });
+  const pools = [FLOOD_LAYOUT.wallowIn, FLOOD_LAYOUT.wallowOut].map(sumpAt);
+  for (const e of state.enemies) {
+    if (!e.holds?.brood) continue;
+    const far = (p: { x: number; y: number }) => Math.max(Math.abs(p.x - e.x), Math.abs(p.y - e.y));
+    const pool = far(pools[0]) <= far(pools[1]) ? pools[0] : pools[1];
+    e.holds = { ...e.holds, post: idxOf(pool.x, pool.y) };
+  }
+  pushLog(
+    state,
+    !mother
+      ? 'Nothing holds the Sump’s throat now but brine.'
+      : state.domination
+        ? 'You walk in on borrowed legs, and the brood takes it that the throat is one of its own’s to mind. The Intake-Mother heaves off toward the pools: the way is open for anyone.'
+        : 'You are past the Intake-Mother. With the throat already lost, the brood gives it up and makes for the pools.',
+    'loot'
+  );
+}
+
 /** First arrival at the Sump: the Templar audit takes up its posts, and the plug's keeper waits inside. */
 function placeSumpAudit(state: TobGameState): void {
   if (!state.sump || state.sump.bandPlaced) return;
   patchSump(state, { bandPlaced: true });
   // The ground was rolled moments ago: the wild that spawned inside the sealed collar, or in the audit's
-  // camp, was never there. The keeper is the collar's only tenant, and the camp starts quiet.
+  // camp, was never there. (Under the Flood, nothing else contests the brood's threshold either.) The keeper is the collar's only tenant, and the camp starts quiet.
   const { ox, oy } = getSetPieceFrame();
   const c = SUMP_LAYOUT.collar;
   const lead = sumpAt(SUMP_LAYOUT.lead);
@@ -9607,9 +9743,14 @@ function placeSumpAudit(state: TobGameState): void {
       e.isMerchant ||
       !(
         (e.x - ox >= c.x0 && e.x - ox <= c.x1 && e.y - oy >= c.y0 && e.y - oy <= c.y1) ||
-        Math.max(Math.abs(e.x - lead.x), Math.abs(e.y - lead.y)) <= 8
+        Math.max(Math.abs(e.x - lead.x), Math.abs(e.y - lead.y)) <= 8 ||
+        (isFloodRun(state) && Math.max(Math.abs(e.x - ox - SUMP_LAYOUT.plug.x), Math.abs(e.y - oy - SUMP_LAYOUT.plug.y)) <= 9)
       )
   );
+  if (isFloodRun(state)) {
+    placeFloodBand(state);
+    return;
+  }
   const tpl = ENEMY_TEMPLATES.find((t) => t.name === 'Chrome Templar Squire');
   const occupied = new Set([idxOf(state.player.x, state.player.y), ...state.enemies.map((e) => idxOf(e.x, e.y))]);
   const near = (p: { x: number; y: number }): { x: number; y: number } | null => {
@@ -9660,6 +9801,99 @@ function placeSumpAudit(state: TobGameState): void {
     state.enemies.push(k);
   }
   pushLog(state, `A Chrome Templar audit has staked the Sump: survey flags, a folding desk, and ${LEAD_AUDITOR_NAME} with a ledger open.`, 'info');
+}
+
+/** The Flood's tenants: Kiln Zealots in the drowned audit's camp, and the brood in the throat. */
+function placeFloodBand(state: TobGameState): void {
+  const taken = new Set([idxOf(state.player.x, state.player.y), ...state.enemies.map((e) => idxOf(e.x, e.y))]);
+  const near = (p: { x: number; y: number }): { x: number; y: number } | null => {
+    const at = sumpAt(p);
+    for (let r = 0; r <= 3; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const x = at.x + dx;
+          const y = at.y + dy;
+          if (!inBounds(x, y) || taken.has(idxOf(x, y)) || state.tiles[idxOf(x, y)].kind !== 'floor') continue;
+          taken.add(idxOf(x, y));
+          return { x, y };
+        }
+    return null;
+  };
+  const place = (template: string, p: { x: number; y: number }, scale: number, holds: Omit<NonNullable<TobActor['holds']>, 'post'>): TobActor | null => {
+    const tpl = ENEMY_TEMPLATES.find((t) => t.name === template);
+    const at = near(p);
+    if (!tpl || !at) return null;
+    const a = buildTemplateEnemy(state, tpl, at.x, at.y, scale);
+    a.holds = { ...holds, post: idxOf(at.x, at.y) };
+    if (holds.watch) a.naturalWeapon = { ...a.naturalWeapon, basePV: a.naturalWeapon.basePV + KILN_BAND_PV, maxPV: a.naturalWeapon.maxPV + KILN_BAND_PV };
+    state.enemies.push(a);
+    return a;
+  };
+  const give = (a: TobActor | null, thing: { id: string; name: string; description: string }) => {
+    if (!a || isItemInWorld(state, thing.id)) return;
+    a.inventory = [
+      ...(a.inventory ?? []),
+      { id: thing.id, name: thing.name, kind: 'relic', glyph: '~', color: '#e2e8f0', weight: 0.5, valueDrams: 0, questId: ACT3_QUEST_ID, description: thing.description },
+    ];
+  };
+  const prior = place('Saltback Zealot', SUMP_LAYOUT.lead, 9, { watch: true });
+  if (prior) {
+    prior.name = FLOOD_LEAD_NAME;
+    prior.maxHp = Math.round(prior.maxHp * 1.6);
+    prior.hp = prior.maxHp;
+    prior.baseAV += 1;
+    prior.color = '#fde047';
+  }
+  give(prior, FLOOD_LEASE_FOLIO);
+  const breaker = place('Saltback Zealot', SUMP_LAYOUT.engineer, 9, { watch: true });
+  if (breaker) breaker.name = FLOOD_ENGINEER_NAME;
+  give(breaker, KEY_ROD);
+  for (const post of SUMP_LAYOUT.posts) place('Zealot Acolyte', post, 11, { watch: true });
+
+  const pool = sumpAt(FLOOD_LAYOUT.wallowIn);
+  const outer = sumpAt(FLOOD_LAYOUT.wallowOut);
+  const crab = (at: { x: number; y: number }, wallow: { x: number; y: number }, name: string, k: typeof INTAKE_BROOD) => {
+    const a = place('Brine Crab', at, 0, { brood: true, wallow: idxOf(wallow.x, wallow.y) });
+    if (!a) return;
+    a.name = name;
+    a.hp = a.maxHp = k.hp;
+    a.baseAV = k.av;
+    a.level = k.level;
+    a.xpReward = k.xpReward;
+    a.naturalWeapon = { ...a.naturalWeapon, diceCount: k.diceCount, diceSides: k.diceSides, basePV: k.basePV, maxPV: k.maxPV };
+  };
+  crab(FLOOD_LAYOUT.mother, pool, INTAKE_MOTHER_NAME, INTAKE_MOTHER);
+  for (const b of FLOOD_LAYOUT.brood) crab(b, outer, INTAKE_BROOD_NAME, INTAKE_BROOD);
+  pushLog(
+    state,
+    `Kiln Zealots have moved into a drowned Templar camp: soot-flags over survey flags, and ${FLOOD_LEAD_NAME} reading a dead auditor’s papers. Beyond them something very large fills the Sump’s throat.`,
+    'info'
+  );
+}
+
+/**
+ * Act III, the Flood: one that holds a place. Returns whether its turn is spent keeping (or going back to) it;
+ * false hands the turn to the ordinary hunt. Runs after carrion, so meat still draws the brood. No RNG.
+ */
+function keepHeldPlace(state: TobGameState, npc: TobActor, target: TobActor | null, dist: number, sees: boolean): boolean {
+  const h = npc.holds;
+  if (!h || npc.provoked) return false;
+  let goal = h.post;
+  if (h.brood) {
+    // The brood eats together: one at a meal draws the rest off to it.
+    const feeder = state.enemies.find((e) => e.id !== npc.id && e.holds?.brood && e.feeding && e.hp > 0);
+    if (feeder && !(target && sees && dist <= 1)) {
+      if (Math.max(Math.abs(feeder.x - npc.x), Math.abs(feeder.y - npc.y)) > 1) walkTowardTile(state, npc, idxOf(feeder.x, feeder.y));
+      npc.energy -= 100;
+      return true;
+    }
+    if ((npc.calmTurns ?? 0) > 0 && h.wallow !== undefined && !state.sump?.plugOpen) goal = h.wallow;
+  }
+  if (target && sees && (dist <= HOLD_REACH || npc.hp < npc.maxHp || (h.watch && (target.isPlayer || target.isFollower || target.isDormantBody)))) return false;
+  if (goal !== idxOf(npc.x, npc.y)) walkTowardTile(state, npc, goal);
+  npc.aiState = 'idle';
+  npc.energy -= 100;
+  return true;
 }
 
 /** An auditor at truce sees the pilgrim (fixed sight: range and line, no dice). */
@@ -9836,7 +10070,7 @@ function workSumpSeal(state: TobGameState, nx: number, ny: number): TobGameState
     const sharp = getActorEffectiveInt(state.player) >= GATE_TINKER_INT;
     const bar = sharp ? getCostBar(state.player, GATE_TINKER_BITS, 'C', 1) : `Needs INT ${GATE_TINKER_INT}`;
     if (!rod && bar) {
-      pushLog(state, `The Pressure Gate’s valve takes a hexagonal key-rod, which a Templar engineer would carry; or a tinker’s hand (INT ${GATE_TINKER_INT} and ${GATE_TINKER_BITS} bits: ${bar}). The walls either side are only stone.`, 'info');
+      pushLog(state, `The Pressure Gate’s valve takes a hexagonal key-rod, ${isFloodRun(state) ? `which ${FLOOD_ENGINEER_NAME} took off a drowned Templar` : 'which a Templar engineer would carry'}; or a tinker’s hand (INT ${GATE_TINKER_INT} and ${GATE_TINKER_BITS} bits: ${bar}). The walls either side are only stone.`, 'info');
       return state;
     }
     if (rod) {
@@ -14777,6 +15011,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
   if (feedOnCarrion(state, npc, targetActor, dist, seesTarget)) return;
+  if (keepHeldPlace(state, npc, targetActor, dist, seesTarget)) return;
 
   if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasClearShot(state, npc, targetActor) && nextRand(state) < 0.6) {
     const bolt = npc.bolt ?? { name: 'sun-bolt', dice: 1, sides: 6, bonus: 2 };
@@ -18192,8 +18427,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     stampHistoricSitesOnOverworld(s.overworld, s.sultans, owIdxOf);
   }
   layerLaterDeeds(s);
-  // Act III: a Weir run saved before it existed hears the chime an hour after it loads.
-  if (s.pylonEnding === 'weir' && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
+  // Act III: a Weir or Flood run saved before its branch existed hears the news an hour after it loads.
+  if ((s.pylonEnding === 'weir' || s.pylonEnding === 'flood') && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
   // Act III step 3 added steps after the descent.
   if (Array.isArray(s.quests)) s.quests = s.quests.map((q: TobQuest) => (q.kind === 'act3' && q.targetCount < ACT3_STEP.DONE ? { ...q, targetCount: ACT3_STEP.DONE } : q));
   if (!Array.isArray(s.quests)) s.quests = [];
@@ -18798,7 +19033,7 @@ export function getRustedGear(player: TobActor): TobItem[] {
 
 /** Phase 23: what this townsperson asks to scour all your rust, or null if they do not do the work. */
 export function getTownRepairQuote(state: TobGameState, npc: TobActor): { count: number; cost: number } | null {
-  if (!canScourRust(npc) || isHostileToPlayer(state, npc)) return null;
+  if (!canScourRust(npc) || isHostileToPlayer(state, npc) || isShunnedByTowns(state)) return null;
   const count = getRustedGear(state.player).length;
   return { count, cost: getRustServiceCost(count, Boolean(npc.waterRitualDone)) };
 }
@@ -21288,6 +21523,8 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'ASCENDED!', color: '#fde047' });
   } else {
     state.victorySummary = `You shattered the Fourth Sultan’s counterweight on Stratum -${state.depth}, drowning the old chrome order in a wild, rising deep flood.`;
+    // Act III: the tide went down as well as up, and broke the lock on the Sump.
+    if (!state.sump) state.sump = { chimeAt: state.turn + SUMP_CHIME_TURNS };
     pushLog(state, 'THE DEEP FLOOD! The Pylon fractures, unleashing the untamed abyssal tide!', 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'COUNTERWEIGHT SHATTERED!', color: '#38bdf8' });
   }
