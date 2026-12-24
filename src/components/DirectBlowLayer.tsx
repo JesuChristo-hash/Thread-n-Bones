@@ -3,12 +3,16 @@ import { onDirectBlow, type DirectBlow } from '../utils/directBlow';
 
 /** How far the whole table is knocked, px, by weight */
 const KICK_PX = [0, 6, 10, 14, 19];
-const RECOVER_MS = 340;
+/** The whole knock, first jolt to rest */
+const KICK_MS = 360;
 const BLOOD = ['#7f0d12', '#a61318', '#5a080c', '#c21d22'];
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-/** Knock the view and let it settle. It is zoomed just enough that no edge of the backdrop ever shows. */
+/**
+ * Knock the view and let it settle. Never animate scale here: each new scale makes the browser redraw the whole
+ * table, which stalls the very frame the blow lands on. The field's dark skirt (DuelScreen) covers the bared edge.
+ */
 function kick(field: HTMLElement, blow: DirectBlow): Animation {
   const side = (blow.lane - 1.5) / 1.5; // -1 the leftmost lane, 1 the rightmost
   // Struck, you are thrown back from the blow; striking, the table is driven away from you
@@ -16,26 +20,20 @@ function kick(field: HTMLElement, blow: DirectBlow): Animation {
   const y = blow.onPlayer ? amp : -amp;
   const x = (blow.onPlayer ? -side : side) * amp * 0.4;
   const turn = (blow.onPlayer ? -side : side) * amp * 0.022;
-  const at = (k: number) => {
-    const tilt = Math.abs(Math.sin((turn * k * Math.PI) / 180));
-    const halfW = field.offsetWidth / 2;
-    const halfH = field.offsetHeight / 2;
-    const cover = k === 0 ? 1 : 1 + Math.max((Math.abs(y * k) + halfW * tilt + 1) / halfH, (Math.abs(x * k) + halfH * tilt + 1) / halfW);
-    return `translate(${x * k}px, ${y * k}px) rotate(${turn * k}deg) scale(${cover})`;
-  };
-  const total = blow.hold + RECOVER_MS;
-  const o = (ms: number) => Math.min(1, ms / total);
+  const at = (k: number) => `translate(${x * k}px, ${y * k}px) rotate(${turn * k}deg)`;
+  // Never rests at full stretch: a table parked off-centre reads as a dropped frame, not as weight.
+  // Only the attacker hangs at contact (holdLunge).
+  const o = (ms: number) => ms / KICK_MS;
   const knock = field.animate(
     [
       { offset: 0, transform: at(0), easing: 'ease-out' },
-      { offset: o(28), transform: at(1), easing: 'linear' },
-      { offset: o(Math.max(29, blow.hold)), transform: at(1.06), easing: 'ease-in-out' },
-      { offset: o(blow.hold + 80), transform: at(-0.42), easing: 'ease-in-out' },
-      { offset: o(blow.hold + 165), transform: at(0.2), easing: 'ease-in-out' },
-      { offset: o(blow.hold + 250), transform: at(-0.07), easing: 'ease-out' },
+      { offset: o(45), transform: at(1), easing: 'ease-in-out' },
+      { offset: o(135), transform: at(-0.42), easing: 'ease-in-out' },
+      { offset: o(215), transform: at(0.2), easing: 'ease-in-out' },
+      { offset: o(290), transform: at(-0.07), easing: 'ease-out' },
       { offset: 1, transform: at(0) },
     ],
-    { duration: total }
+    { duration: KICK_MS }
   );
   // Start on this very frame, or the table trails the blow
   if (document.timeline.currentTime !== null) knock.startTime = document.timeline.currentTime;

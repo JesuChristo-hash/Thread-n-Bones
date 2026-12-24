@@ -2054,7 +2054,7 @@ export default function App() {
     window.setTimeout(() => setShatteringCards(prev => prev.filter(s => s.id !== id)), 740);
   };
 
-  /** A blow that reaches a duelist: it lands, everything hangs for an instant, then the table reels */
+  /** A blow that reaches a duelist: it lands, the attacker hangs for an instant, and the table reels */
   const animateDirectDamageRumble = async (dmgAmount: number, isLethalSwing: boolean, onPlayer: boolean, lane: number) => {
     const weight = weighBlow(dmgAmount, isLethalSwing);
     const hold = getBlowHold(weight);
