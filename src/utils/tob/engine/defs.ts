@@ -20,7 +20,7 @@ import type {
 export { SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER };
 
 /** Max HP a skill grants the moment it is learned. */
-const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
+export const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
 
 /** Player-only: an art (tobArts) the pilgrim has been taught. Every rule in ARTS is applied where this is asked. */
 export function hasArt(actor: TobActor, id: ArtId): boolean {

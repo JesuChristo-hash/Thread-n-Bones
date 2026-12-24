@@ -394,8 +394,11 @@ Most skills were small passive bonuses, and nothing about a body decided which i
 - **Dump stats.** Four points below base may be sold, a point a step. Low Toughness gives as little as 2 health a level, low Intelligence some levels with no skill point, Willpower under 16 longer rests.
 - **One-stat bodies.** Short blades go in by Agility. Open Hand strikes by Willpower, and the Still Mind can be sworn on it.
 - **Passives halved** where a skill gained an action, so the presets are about as strong as before.
+- **Balance pass.** Pilgrims started good at everything and with one skill or none. Creation now gives 10 points (was 18), True Kin start from 17 (was 18), and every calling and caste starts with three skills of its own.
 
 ## The plan from here (matching Qud's systems, as Tob's own)
+
+Each step's notes are in `docs/TOB_PLAN_HANDOFF.md`.
 
 1. Skills and attributes (done, above).
 2. The companion and the one good ending. Design it with the user before building anything.

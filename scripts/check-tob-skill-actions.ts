@@ -277,8 +277,25 @@ const tries = (n: number, fn: (seed: string) => boolean) => Array.from({ length:
 {
   const cost = E.CHARGEN_ATTR_POOL;
   const base = E.getChargenAttrBase('mutant');
-  check('Selling a score gives its points back', E.getChargenAttrSpent('mutant', { ...flat(base), int: E.getChargenAttrFloor('mutant') }) === -(base - E.getChargenAttrFloor('mutant')) && cost === 18);
+  check('Selling a score gives its points back', E.getChargenAttrSpent('mutant', { ...flat(base), int: E.getChargenAttrFloor('mutant') }) === -(base - E.getChargenAttrFloor('mutant')));
   check('Every preset is still within its points', E.CHARACTER_PRESETS.every((pr) => E.getChargenAttrSpent(pr.build.genotype, pr.build.attrs!) <= cost));
+  const sum = (a: Scores) => Object.values(a).reduce((x, y) => x + y, 0);
+  check('Presets spend all their points, and nobody starts good at everything', E.CHARACTER_PRESETS.every((pr) => {
+    const s = E.createInitialTobState('ACTIONS', pr.build);
+    const low = Math.min(...Object.values(s.player.attrs));
+    return E.getChargenAttrSpent(pr.build.genotype, pr.build.attrs!) === cost && sum(s.player.attrs) <= 116 && low <= 17;
+  }));
+  const roles = [
+    ...(Object.keys(E.CALLING_DEFS) as E.CallingId[]).map((calling) => ({ def: E.CALLING_DEFS[calling], build: { genotype: 'mutant' as const, calling } })),
+    ...(Object.keys(E.CASTE_DEFS) as E.CasteId[]).map((caste) => ({ def: E.CASTE_DEFS[caste], build: { genotype: 'truekin' as const, caste } })),
+  ];
+  check('Every calling and caste starts with three skills, in an order it could learn them', roles.every(({ def, build }) => {
+    const p = E.createInitialTobState('ACTIONS', { ...E.DEFAULT_BUILD, attrs: E.makeBaseAttrs(build.genotype), ...build }).player;
+    return def.startingSkills.length === 3 && p.skills!.join() === def.startingSkills.join()
+      && def.startingSkills.every((id, i) => { const r = E.SKILL_DEFS[id].requires; return !r || def.startingSkills.slice(0, i).includes(r); });
+  }));
+  check('...no two alike', new Set(roles.map((r) => r.def.startingSkills.join())).size === roles.length);
+  check('A starting Hardy brings its health', E.createInitialTobState('ACTIONS', { ...E.DEFAULT_BUILD, genotype: 'truekin', caste: 'hydrarch', attrs: E.makeBaseAttrs('truekin') }).player.maxHp === 34 + 3 + E.SKILL_MAX_HP.sv_hardy!);
   const over20 = (int: number) => {
     let left = 0;
     let sum = 0;

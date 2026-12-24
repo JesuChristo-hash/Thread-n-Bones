@@ -1,6 +1,6 @@
 # Caverns of Tob: handoff for a new context window
 
-Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
+**What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
 ## The main quest test: all three acts played by the bot
 
@@ -130,17 +130,7 @@ Step 1 of matching Qud's systems one by one (the plan is at the end of `docs/TOB
 - 52 skills in 14 trees; 25 are actions on the bar (Shift+1-9, or the bare digits for a body with no powers; `\` turns the bar's page). New trees: Acrobatics, Resolve, Persuasion, Wayfaring, Cooking, Physic, Tinkering.
 - Deeper skills need an attribute (16, 19, 22 by cost). A score can be sold at creation, 4 below base, for a point a step, and each one hurts.
 - Tables and numbers: `src/utils/tob/tobSkills.ts`. Rules: `src/utils/tob/engine/skills.ts`. Check: `scripts/check-tob-skill-actions.ts`.
-- Measured (honest runs to the Pylon, 6 seeds each): one attribute at 24, Toughness at 20 and the rest at 16 wins 32 of 36 (the worst is Intelligence, 4 of 6), and an even 19s spread 6 of 6. All 23 Act III endings played afterwards finish (4 seeds, 2 of them honest). The presets win 18 of 21 with a build and 7 of 21 without one.
-
-| Spread | Won | Times under 40% health a run |
-| --- | --- | --- |
-| even 19s | 6/6 | 0.0 |
-| STR, AGI, WIL 24 | 6/6 each | 0.0, 0.7, 0.3 |
-| EGO 24 | 5/6 | 0.2 |
-| TOU 24 | 5/6 | 0.8 |
-| INT 24 | 4/6 | 0.3 |
-
-Selling scores off (4 seeds each, everything else at 12): STR and AGI 4/4, INT 3/4, EGO and WIL 2/4. The even spread is still the safest for the bot, which does not use Persuasion, Wayfaring or Cooking at all.
+- Balance pass: 10 creation points (was 18), True Kin start from 17, and every calling and caste starts with three skills. Presets win 26 of 28 with a build and 4 of 21 without one. The full table is in `docs/TOB_PLAN_HANDOFF.md`.
 
 ## Buildcrafting
 
@@ -191,9 +181,9 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 2. `npx tsx scripts/check-tob-invariance.ts`: legacy 40x25 generation and turn-1 start zones must stay byte-identical. It holds 3,792 fingerprints and matches the pre-Act-III baselines. Use `--write` only when a change is meant to move generation, and say so in the commit.
 3. All suites:
    ```bash
-   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive engine-layout; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
+   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive engine-layout builds skill-actions; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84, 10.
+   Expected counts: 83, 48, 68, 94, 7/7, 43, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84, 10, 31, 156.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.

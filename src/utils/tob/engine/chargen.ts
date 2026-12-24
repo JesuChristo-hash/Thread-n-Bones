@@ -82,7 +82,8 @@ export const CALLING_DEFS: Record<
     id: CallingId;
     name: string;
     attrBonuses: Partial<Attributes>;
-    startingSkill?: SkillId;
+    /** Known from the first turn, whatever the body's scores. */
+    startingSkills: SkillId[];
     gearSummary: string;
     summary: string;
   }
@@ -91,38 +92,39 @@ export const CALLING_DEFS: Record<
     id: 'marauder',
     name: 'Marauder',
     attrBonuses: { str: 2, tou: 1 },
-    startingSkill: 'axe_cleave',
-    gearSummary: 'Folded Carbide Battleaxe, Short Bow, Axe Cleave',
+    startingSkills: ['axe_cleave', 'axe_hew', 'tac_trip'],
+    gearSummary: 'Folded Carbide Battleaxe, Short Bow',
     summary: 'Cleave armor and sever limbs straight out of the gate.',
   },
   gunslinger: {
     id: 'gunslinger',
     name: 'Gunslinger',
     attrBonuses: { agi: 2, int: 1 },
-    startingSkill: 'short_blade_flurry',
-    gearSummary: 'Issachar Rifle (+14 slugs), Bronze Dagger, Short Blade Flurry',
+    startingSkills: ['short_blade_flurry', 'ar_steady_aim', 'ar_deep_draw'],
+    gearSummary: 'Issachar Rifle (+14 slugs), Bronze Dagger',
     summary: 'Rifle accuracy across open dunes backed by fast offhand steel.',
   },
   warden: {
     id: 'warden',
     name: 'Warden',
     attrBonuses: { tou: 2, str: 1 },
-    startingSkill: 'long_blade_stance',
-    gearSummary: 'Carbide Longblade, Buckler of Ribs, Chitin Carapace, Long Blade Stances',
+    startingSkills: ['long_blade_stance', 'lb_discipline', 'tac_steel_skin'],
+    gearSummary: 'Carbide Longblade, Buckler of Ribs, Chitin Carapace',
     summary: 'Disciplined frontline duelist with heavy starting AV.',
   },
   pilgrim: {
     id: 'pilgrim',
     name: 'Pilgrim',
     attrBonuses: { wil: 2, ego: 1 },
-    startingSkill: 'cudgel_slam',
-    gearSummary: 'Iron Cudgel, Oakhaven Recoiler, Glow-Cap Fungus, Cudgel Slam',
+    startingSkills: ['cudgel_slam', 'rs_centre', 'wf_pathwise'],
+    gearSummary: 'Iron Cudgel, Oakhaven Recoiler, Glow-Cap Fungus',
     summary: 'Salt-road mystic carrying a town Recoiler and sturdy bludgeon.',
   },
   tinker: {
     id: 'tinker',
     name: 'Tinker',
     attrBonuses: { int: 2, agi: 1 },
+    startingSkills: ['tk_strip', 'tk_overload', 'ar_steady_aim'],
     gearSummary: 'Laser Pistol (+8 cells), +6 Tinker Bits, Freeze & Acid Grenades',
     summary: 'Eater salvage artisan ready to mod weapons and fabricate ordnance.',
   },
@@ -130,6 +132,7 @@ export const CALLING_DEFS: Record<
     id: 'nomad',
     name: 'Dune Nomad',
     attrBonuses: { agi: 2, tou: 1 },
+    startingSkills: ['wf_pathwise', 'wf_forage', 'tac_footwork'],
     gearSummary: 'Bone Cleaver, Short Bow, Stalker Wraps, +24 Water, Jerky & Brine Salt',
     summary: 'Long-haul salt walker who travels light, fast, and never runs dry.',
   },
@@ -137,6 +140,7 @@ export const CALLING_DEFS: Record<
     id: 'apothecary',
     name: 'Apothecary',
     attrBonuses: { int: 2, wil: 1 },
+    startingSkills: ['ph_dressing', 'ph_strong_medicine', 'ck_long_simmer'],
     gearSummary: 'Bronze Dagger, Short Bow, 3 Salve Injectors, Glow-Cap, Witchwood Bark, extra Acid',
     summary: 'Field healer who cooks, doses and bandages through every scrape.',
   },
@@ -148,7 +152,8 @@ export const CASTE_DEFS: Record<
     id: CasteId;
     name: string;
     attrBonuses: Partial<Attributes>;
-    startingSkill?: SkillId;
+    /** Known from the first turn, whatever the body's scores. */
+    startingSkills: SkillId[];
     gearSummary: string;
     summary: string;
   }
@@ -157,7 +162,7 @@ export const CASTE_DEFS: Record<
     id: 'praetorian',
     name: 'Praetorian',
     attrBonuses: { str: 2, tou: 1 },
-    startingSkill: 'long_blade_stance',
+    startingSkills: ['long_blade_stance', 'tac_steel_skin', 'ar_steady_aim'],
     gearSummary: 'Carbide Longblade, Buckler of Ribs, Carbide Plate, Issachar Rifle',
     summary: 'Arcology shock-trooper clad in heavy carbide plate.',
   },
@@ -165,6 +170,7 @@ export const CASTE_DEFS: Record<
     id: 'artifex',
     name: 'Artifex',
     attrBonuses: { int: 2, agi: 1 },
+    startingSkills: ['tk_strip', 'tk_overload', 'ph_dressing'],
     gearSummary: 'Laser Pistol (+10 cells), +8 Tinker Bits, Oakhaven Recoiler, Freeze Grenade',
     summary: 'Master chrome-wright equipped with high-tier Eater hardware.',
   },
@@ -172,14 +178,15 @@ export const CASTE_DEFS: Record<
     id: 'syzygyrior',
     name: 'Syzygyrior',
     attrBonuses: { agi: 2, str: 1 },
-    startingSkill: 'short_blade_flurry',
-    gearSummary: 'Twin Iron Short Swords, Stalker Wraps, Short Blade Flurry',
+    startingSkills: ['short_blade_flurry', 'sb_quick_hands', 'tac_footwork'],
+    gearSummary: 'Twin Iron Short Swords, Stalker Wraps',
     summary: 'Twin-bladed acrobat built to shred foes with high DV and bleeds.',
   },
   consul: {
     id: 'consul',
     name: 'Consul',
     attrBonuses: { ego: 2, wil: 1 },
+    startingSkills: ['long_blade_stance', 'ps_tongue', 'ps_parley'],
     gearSummary: 'Carbide Longblade, +20 Water Drams, +100 Faction Rep across Tob',
     summary: 'Silver-tongued arcology envoy welcomed by traders and wild clans alike.',
   },
@@ -187,8 +194,8 @@ export const CASTE_DEFS: Record<
     id: 'hydrarch',
     name: 'Hydrarch',
     attrBonuses: { wil: 2, tou: 1 },
-    startingSkill: 'cudgel_slam',
-    gearSummary: 'Iron Cudgel, Issachar Rifle, +30 Water Drams, +100 Merchant Rep, Cudgel Slam',
+    startingSkills: ['cudgel_slam', 'sv_hardy', 'ps_tongue'],
+    gearSummary: 'Iron Cudgel, Issachar Rifle, +30 Water Drams, +100 Merchant Rep',
     summary: 'Arcology water-regulator who knows what every dram is worth, and who owes them.',
   },
 };
@@ -299,11 +306,11 @@ export const STARTING_VILLAGE_DEFS: Record<
 };
 
 export const CHARGEN_ATTR_KEYS: Array<keyof Attributes> = ['str', 'agi', 'tou', 'int', 'wil', 'ego'];
-export const CHARGEN_ATTR_POOL = 18;
+export const CHARGEN_ATTR_POOL = 10;
 export const CHARGEN_ATTR_MAX = 24;
 
 export function getChargenAttrBase(genotype: Genotype): number {
-  return genotype === 'truekin' ? 18 : 16;
+  return genotype === 'truekin' ? 17 : 16;
 }
 
 /** How far below the starting score an attribute may be sold, a point back for each step. */
@@ -377,7 +384,7 @@ export const DEFAULT_BUILD: CharacterBuildConfig = {
   morphotype: 'standard',
   calling: 'warden',
   caste: 'praetorian',
-  attrs: makeBaseAttrs('mutant', { str: 3, agi: 3, tou: 4, int: 2, wil: 2, ego: 4 }),
+  attrs: makeBaseAttrs('mutant', { str: 2, agi: 2, tou: 3, int: 1, wil: 1, ego: 1 }),
   mutations: ['carapace', 'light_manipulation', 'regeneration'],
   defects: [],
   unstableGenome: 0,
@@ -405,7 +412,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'chimera',
       calling: 'marauder',
       caste: 'praetorian',
-      attrs: makeBaseAttrs('mutant', { str: 5, agi: 3, tou: 5, int: 1, wil: 2, ego: 0 }),
+      attrs: makeBaseAttrs('mutant', { str: 5, agi: 1, tou: 4, int: -1, wil: 1, ego: -1 }),
       mutations: ['multiple_arms', 'horns', 'carapace', 'regeneration'],
       defects: ['amphibious'],
       unstableGenome: 0,
@@ -424,7 +431,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'standard',
       calling: 'gunslinger',
       caste: 'artifex',
-      attrs: makeBaseAttrs('mutant', { str: 1, agi: 5, tou: 3, int: 3, wil: 2, ego: 3 }),
+      attrs: makeBaseAttrs('mutant', { str: -1, agi: 5, tou: 2, int: 2, wil: 1, ego: 0 }),
       mutations: ['wings', 'light_manipulation', 'teleportation'],
       defects: ['brittle_bones'],
       unstableGenome: 1,
@@ -443,7 +450,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'esper',
       calling: 'pilgrim',
       caste: 'consul',
-      attrs: makeBaseAttrs('mutant', { str: 1, agi: 2, tou: 3, int: 2, wil: 4, ego: 5 }),
+      attrs: makeBaseAttrs('mutant', { str: -2, agi: 0, tou: 2, int: 1, wil: 3, ego: 5 }),
       mutations: ['light_manipulation', 'beguiling', 'force_bubble'],
       defects: ['blinking_tic'],
       unstableGenome: 1,
@@ -462,7 +469,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'standard',
       calling: 'warden',
       caste: 'praetorian',
-      attrs: makeBaseAttrs('truekin', { str: 5, agi: 3, tou: 4, int: 2, wil: 2, ego: 1 }),
+      attrs: makeBaseAttrs('truekin', { str: 4, agi: 2, tou: 3, int: 0, wil: 1, ego: 0 }),
       mutations: [],
       defects: [],
       unstableGenome: 0,
@@ -481,7 +488,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'standard',
       calling: 'tinker',
       caste: 'artifex',
-      attrs: makeBaseAttrs('truekin', { str: 1, agi: 4, tou: 3, int: 5, wil: 2, ego: 2 }),
+      attrs: makeBaseAttrs('truekin', { str: -1, agi: 3, tou: 2, int: 5, wil: 0, ego: 0 }),
       mutations: [],
       defects: [],
       unstableGenome: 0,
@@ -500,7 +507,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'standard',
       calling: 'tinker',
       caste: 'artifex',
-      attrs: makeBaseAttrs('mutant', { str: 2, agi: 3, tou: 3, int: 4, wil: 3, ego: 3 }),
+      attrs: makeBaseAttrs('mutant', { str: 0, agi: 1, tou: 2, int: 4, wil: 1, ego: 2 }),
       mutations: ['electrical_generation', 'force_bubble', 'regeneration'],
       defects: ['amphibious'],
       unstableGenome: 1,

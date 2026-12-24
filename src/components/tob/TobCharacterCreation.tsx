@@ -7,7 +7,7 @@ import { FUGITIVE_BLURB, FUGITIVE_BODY, FUGITIVE_LOCKED, FUGITIVE_NAME } from '.
 import { getMutationLore } from '../../utils/tob/tobLore';
 import { readTobUnlocks } from '../../utils/tob/tobUnlocks';
 import {
-  type Attributes, CALLING_DEFS, CASTE_DEFS, CHARACTER_PRESETS, CHARGEN_ATTR_MAX, CHARGEN_ATTR_POOL,
+  type SkillId, SKILL_DEFS, SKILL_MAX_HP, type Attributes, CALLING_DEFS, CASTE_DEFS, CHARACTER_PRESETS, CHARGEN_ATTR_MAX, CHARGEN_ATTR_POOL,
   CYBERNETIC_DEFS, type CallingId, type CasteId, type CharacterBuildConfig, DEFECT_DEFS, type DefectId,
   type Genotype, MORPHOTYPE_DEFS, MUTATION_COSTS, MUTATION_DEFS, type Morphotype, type MutationId,
   PLAY_MODE_DEFS, type PlayMode, STARTING_VILLAGE_DEFS, type StartingVillageId, type TobSaveMeta,
@@ -65,6 +65,7 @@ export function TobCharacterCreation({
       34 +
       Math.floor((finalAttrs.tou - 16) / 2) * 3 +
       (build.genotype === 'truekin' && build.cybernetic === 'biodynamic_power_plant' ? 6 : 0) +
+      (build.genotype === 'truekin' ? CASTE_DEFS[caste] : CALLING_DEFS[calling]).startingSkills.reduce((n, id) => n + (SKILL_MAX_HP[id] ?? 0), 0) +
       (build.genotype !== 'truekin' && build.mutations.includes('mule_spine') ? 4 : 0);
 
     const setGenotype = (g: Genotype) => {
@@ -72,7 +73,7 @@ export function TobCharacterCreation({
         ...prev,
         genotype: g,
         morphotype: g === 'truekin' ? 'standard' : prev.morphotype ?? 'standard',
-        attrs: makeBaseAttrs(g, { str: 3, agi: 3, tou: 3, int: 3, wil: 3, ego: 3 }),
+        attrs: makeBaseAttrs(g, { str: 2, agi: 2, tou: 2, int: 1, wil: 1, ego: 2 }),
         cybernetic: g === 'truekin' ? prev.cybernetic || 'night_vision' : null,
         defects: g === 'truekin' ? [] : prev.defects ?? [],
         unstableGenome: g === 'truekin' ? 0 : prev.unstableGenome ?? 0,
@@ -210,6 +211,7 @@ export function TobCharacterCreation({
       { key: 'wil', label: 'Willpower', desc: 'Governs mental armor (MA), healing, the Resolve tree, and how fast powers and skill actions come back. Under 16 they rest longer.' },
       { key: 'ego', label: 'Ego', desc: 'Governs mental mutations, barter prices, and the Persuasion tree. Sold low, mental mutations weaken.' },
     ];
+    const namesOf = (ids: SkillId[]) => ids.map((id) => SKILL_DEFS[id].name).join(', ');
     const fmtBonuses = (b: Partial<Attributes>) =>
       (Object.entries(b) as Array<[keyof Attributes, number]>)
         .filter(([, v]) => v)
@@ -340,7 +342,7 @@ export function TobCharacterCreation({
             selected: caste === cid,
             advance: true,
             onActivate: () => setBuild((prev) => ({ ...prev, caste: cid })),
-            inspect: { title: def.name, subtitle: `True Kin Caste · ${fmtBonuses(def.attrBonuses)}`, body: def.summary },
+            inspect: { title: def.name, subtitle: `True Kin Caste · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Carries ${def.gearSummary}.` },
           });
         }
       } else {
@@ -357,7 +359,7 @@ export function TobCharacterCreation({
             selected: calling === cid,
             advance: true,
             onActivate: () => setBuild((prev) => ({ ...prev, calling: cid })),
-            inspect: { title: def.name, subtitle: `Mutant Calling · ${fmtBonuses(def.attrBonuses)}`, body: def.summary },
+            inspect: { title: def.name, subtitle: `Mutant Calling · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Carries ${def.gearSummary}.` },
           });
         }
       }
@@ -949,6 +951,10 @@ export function TobCharacterCreation({
                     <span className={mutRemaining > 0 ? 'text-[#f0abfc] font-bold' : 'text-[#5e8089]'}>{mutRemaining}</span>
                   </div>
                 )}
+              </div>
+              <div>
+                <span className="text-[#7fa4ad]">Knows </span>
+                {namesOf((build.genotype === 'truekin' ? CASTE_DEFS[caste] : CALLING_DEFS[calling]).startingSkills)}
               </div>
               <div className="flex flex-wrap gap-1">
                 {build.genotype === 'truekin' ? (

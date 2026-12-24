@@ -24,7 +24,7 @@ import type {
   TobItem,
 } from './model';
 import { OW_H, OW_W, attrMod, hashSeed, owIdxOf, pickOne, pushLog } from './core';
-import { MUTATION_DEFS } from './defs';
+import { MUTATION_DEFS, grantSkill } from './defs';
 import { ITEM_TEMPLATES } from './itemTemplates';
 import { DEFAULT_KNOWN_TINKER_RECIPES, buildBodyParts, computeFov, getPlayerFovRadius } from './stats';
 import { createItemFromTemplate } from './items';
@@ -143,7 +143,6 @@ export function createInitialTobState(
   const feet = bodyParts.find((bp) => bp.id === 'feet');
   const missileSlot = bodyParts.find((bp) => bp.id === 'missile');
 
-  const starterSkills: SkillId[] = [];
   const inventory: TobItem[] = [
     createItemFromTemplate(idGen, findTpl('Salve Injector')),
   ];
@@ -159,20 +158,17 @@ export function createInitialTobState(
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 18;
-    starterSkills.push('axe_cleave');
   } else if (roleId === 'gunslinger') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
     ammoPool.slug += 24;
-    starterSkills.push('short_blade_flurry');
   } else if (roleId === 'warden') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Chitin Carapace'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 18;
-    starterSkills.push('long_blade_stance');
   } else if (roleId === 'pilgrim') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Cudgel'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -180,7 +176,6 @@ export function createInitialTobState(
     ammoPool.arrow += 16;
     inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
     inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
-    starterSkills.push('cudgel_slam');
   } else if (roleId === 'tinker') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -213,14 +208,12 @@ export function createInitialTobState(
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
     ammoPool.slug += 12;
     startingWater += 30;
-    starterSkills.push('cudgel_slam');
   } else if (roleId === 'praetorian') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Carbide Plate'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
     ammoPool.slug += 16;
-    starterSkills.push('long_blade_stance');
   } else if (roleId === 'artifex') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -236,7 +229,6 @@ export function createInitialTobState(
     if (feet) feet.equipped = createItemFromTemplate(idGen, findTpl('Stalker Wraps'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 16;
-    starterSkills.push('short_blade_flurry');
   } else if (roleId === 'consul') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -323,7 +315,7 @@ export function createInitialTobState(
     ammo: ammoPool.arrow + ammoPool.slug + ammoPool.cell,
     ammoPool,
     skillPoints: 1,
-    skills: starterSkills,
+    skills: [],
     knownTinkerRecipes:
       roleId === 'tinker'
         ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'acid_grenade']
@@ -366,6 +358,8 @@ export function createInitialTobState(
     const beside = player.bodyParts.find((bp) => bp.slot === 'floating');
     if (beside) beside.equipped = { ...UNINDEXED_SHARD };
   }
+
+  for (const id of (isTrueKin ? CASTE_DEFS[caste!] : CALLING_DEFS[calling!]).startingSkills) grantSkill(player, id);
 
   const state: TobGameState = {
     seed: actualSeed,

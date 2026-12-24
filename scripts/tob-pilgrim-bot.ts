@@ -471,6 +471,13 @@ export class Pilgrim {
     if (this.ready("electrical_generation") && foes.some((e) => reach(e) <= 2)) {
       if (this.spendPower("electrical_generation", p.x, p.y)) return true;
     }
+    if (this.ready("cryo_glands")) {
+      // The burst is 3x3, so never at arm's length.
+      const mark = foes.find(
+        (e) => reach(e) >= 2 && reach(e) <= 6 && !this.s.enemies.some((o) => Math.abs(o.x - e.x) <= 1 && Math.abs(o.y - e.y) <= 1 && !foes.includes(o)),
+      );
+      if (mark && this.spendPower("cryo_glands", mark.x, mark.y)) return true;
+    }
     if (this.ready("sunder_mind") && this.spendPower("sunder_mind", foes[0].x, foes[0].y)) return true;
     if (this.ready("light_manipulation")) {
       const mark = foes.find((e) => ["clear", "foe"].includes(E.checkShot(this.s, p, e.x, e.y, "beam").verdict));
