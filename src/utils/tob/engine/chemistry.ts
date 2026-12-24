@@ -11,7 +11,6 @@ import { getElectricalProfile } from '../tobMutations';
 import { RUST_CHANCE } from '../tobRust';
 import { GOVERNOR_ACID_DAMAGE } from '../tobSump';
 import { NEUTRAL_TEMP } from '../tobTime';
-import { ensureBecomingNook, triggerCustomMealEffect } from '../../tobEngine';
 import type { ActiveAbilityState, TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -52,6 +51,8 @@ import { registerAssault } from './crime';
 import { handleEnemyDeath, settlePhaseExit } from './combat';
 import { killPlayer, resolveOriginalBodyDeath, tickDominationTether } from './domination';
 import { warpPlayerViaVortex } from './travel';
+import { triggerCustomMealEffect } from './cooking';
+import { ensureBecomingNook } from './implants';
 
 /** Whether bare ground here is dry undergrowth that burns (tobFire). */
 export function isUndergrowthHere(state: TobGameState): boolean {

@@ -22,7 +22,6 @@ import {
 import { describeTownGrudge } from '../tobQuests';
 import { getRustTouchChance } from '../tobRust';
 import { FIGHT_NOISE } from '../tobStealth';
-import { triggerCustomMealEffect, triggerUnstableGenomeMutation } from '../../tobEngine';
 import type { Attributes, BodyPartSlot, LogTone, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -72,6 +71,8 @@ import { noteShot } from './missiles';
 import { getPilotBody, killPlayer, markMindTrapped } from './domination';
 import { getCompanionWorn } from './companions';
 import { corpseSourceOf, dropCorpse } from './corpses';
+import { triggerCustomMealEffect } from './cooking';
+import { triggerUnstableGenomeMutation } from './growth';
 
 // ============================================================================
 // Combat & Dismemberment

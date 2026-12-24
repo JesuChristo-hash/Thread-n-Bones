@@ -43,7 +43,6 @@ import {
   placeRetinueNearPlayer,
   rescaleEdgeEntry,
 } from '../tobZones';
-import { ensureBecomingNook } from '../../tobEngine';
 import type { OverworldTile, RoadOffer, TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -94,6 +93,7 @@ import { getCrimeRecord, isPlayerOathbreaker, settleOnArrival } from './towns';
 import { settleLevelUps } from './combat';
 import { getPilotBody, recallMindBeforeLeaving, snapBackFromDomination } from './domination';
 import { hasVisibleHostile } from './scheduler';
+import { ensureBecomingNook } from './implants';
 
 // ============================================================================
 // Overworld Travel

@@ -1,0 +1,166 @@
+/**
+ * Caverns of Tob engine: campfire meals.
+ * Import it from outside through ../../tobEngine, which re-exports the public names.
+ */
+import { type CookingIngredientChoice, type CookingTriggerId, compileCombinatorialMeal } from '../tobCooking';
+import { isWaterLike } from '../tobLiquids';
+import type { MealBuffId, TobGameState } from './model';
+import { cloneForMutation, idxOf, inBounds, isHostileToPlayer, pushLog } from './core';
+import { COOKING_RECIPES } from './defs';
+import { advanceScheduler, hasVisibleHostile } from './scheduler';
+
+export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return s;
+  }
+  const recipe = COOKING_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return prev;
+
+  const state = cloneForMutation(prev);
+  const ingItem = recipe.ingredient
+    ? state.player.inventory.find((it) => it.ingredientKind === recipe.ingredient)
+    : undefined;
+  if (recipe.ingredient && !ingItem) {
+    pushLog(state, `Missing ingredient: ${recipe.ingredientLabel}.`, 'info');
+    return state;
+  }
+  if (recipe.waterCost && state.player.waterDrams < recipe.waterCost) {
+    pushLog(state, `Need ${recipe.waterCost} dram of fresh water to brew ${recipe.name}.`, 'water');
+    return state;
+  }
+  if (ingItem) state.player.inventory = state.player.inventory.filter((it) => it.id !== ingItem.id);
+  if (recipe.waterCost) state.player.waterDrams -= recipe.waterCost;
+
+  if (recipe.id === 'hearth_warmed') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 10);
+    state.player.temp = 25;
+    state.player.burnTurns = 0;
+    state.player.freezeTurns = 0;
+  } else if (recipe.id === 'vitality_brew') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 18);
+    state.player.bleedTurns = 0;
+    state.player.poisonTurns = 0;
+  }
+
+  state.player.mealBuff = {
+    id: recipe.id,
+    name: recipe.name,
+    turns: recipe.turns,
+    summary: recipe.summary,
+  };
+  pushLog(state, `You spark a campfire and cook ${recipe.name}: ${recipe.summary}`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WELL FED', color: '#fbbf24' });
+  state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+// ============================================================================
+// Phase 4.3: Combinatorial Cooking & Hazard-Aware A* Pathfinding
+// ============================================================================
+export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTriggerId): void {
+  const meal = state.player.customMeal;
+  if (!meal || meal.turnsLeft <= 0 || meal.trigger !== trigger || state.gameOver) return;
+  // At most once per turn, so a turn spent burning or a multi-kill does not chain-fire.
+  if (meal.lastProcTurn === state.turn) return;
+  if (trigger === 'on_low_hp' && meal.lowHpArmed === false) return;
+  state.player.customMeal = {
+    ...meal,
+    lastProcTurn: state.turn,
+    lowHpArmed: trigger === 'on_low_hp' ? false : meal.lowHpArmed,
+  };
+
+  if (meal.effect === 'frost_pulse') {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (!inBounds(tx, ty)) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (isWaterLike(t.liquid?.kind) || t.liquid?.kind === 'acid') {
+          t.iceTurns = Math.max(t.iceTurns ?? 0, 8);
+        }
+        for (const e of state.enemies) {
+          if (e.x === tx && e.y === ty && isHostileToPlayer(state, e)) {
+            e.hp -= 8;
+            e.freezeTurns = Math.max(e.freezeTurns ?? 0, 2);
+            state.recentPopups.push({ x: e.x, y: e.y, text: '-8 FROST', color: '#38bdf8' });
+          }
+        }
+      }
+    }
+    pushLog(state, `[${meal.name}] triggers a freezing pulse around you!`, 'mutation');
+  } else if (meal.effect === 'phase_shift') {
+    state.player.phaseTurns = Math.max(state.player.phaseTurns ?? 0, 3);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PHASED', color: '#c084fc' });
+    pushLog(state, `[${meal.name}] shifts you out of phase for 3 turns!`, 'mutation');
+  } else if (meal.effect === 'blood_mend') {
+    const heal = Math.max(4, Math.round(state.player.maxHp * 0.15));
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${heal} HP`, color: '#4ade80' });
+    pushLog(state, `[${meal.name}] mends your wounds for +${heal} HP!`, 'mutation');
+  } else if (meal.effect === 'quickness_burst') {
+    state.player.sprintTurns = Math.max(state.player.sprintTurns ?? 0, 4);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SURGE', color: '#fde047' });
+    pushLog(state, `[${meal.name}] ignites a 4-turn Quickness surge!`, 'mutation');
+  } else if (meal.effect === 'cleanse') {
+    state.player.burnTurns = 0;
+    state.player.poisonTurns = 0;
+    state.player.bleedTurns = 0;
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'CLEANSED', color: '#86efac' });
+    pushLog(state, `[${meal.name}] purges burning, poison, and bleeding!`, 'mutation');
+  }
+}
+
+export function performCookCustomMeal(
+  prev: TobGameState,
+  ingA: CookingIngredientChoice,
+  ingB: CookingIngredientChoice
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return s;
+  }
+
+  // Check the whole recipe before consuming anything (the same ingredient twice needs two of it).
+  const need = new Map<CookingIngredientChoice, number>();
+  for (const c of [ingA, ingB]) need.set(c, (need.get(c) ?? 0) + 1);
+  const missing: string[] = [];
+  for (const [choice, count] of need) {
+    const have =
+      choice === 'water'
+        ? prev.player.waterDrams
+        : prev.player.inventory.filter((it) => it.ingredientKind === choice).length;
+    if (have < count) missing.push(`${count}x ${choice.replace('_', ' ')}`);
+  }
+  if (missing.length > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Missing ingredients: ${missing.join(', ')}.`, 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  for (const choice of [ingA, ingB]) {
+    if (choice === 'water') {
+      state.player.waterDrams -= 1;
+    } else {
+      const idx = state.player.inventory.findIndex((it) => it.ingredientKind === choice);
+      state.player.inventory.splice(idx, 1);
+    }
+  }
+
+  const meal = compileCombinatorialMeal(ingA, ingB);
+  state.player.customMeal = meal;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + 8);
+  pushLog(state, `Cooked ${meal.name}! ${meal.summary}`, 'mutation');
+  state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}

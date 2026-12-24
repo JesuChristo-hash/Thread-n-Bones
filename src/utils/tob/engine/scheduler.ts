@@ -7,7 +7,6 @@ import { COMPANION_MEND_TURNS, getCompanionMend } from '../tobCompanions';
 import { isWaterLike } from '../tobLiquids';
 import { getElectricalProfile, getPhotosyntheticProfile } from '../tobMutations';
 import { didClockPhaseChange, getClockPhase, getTobTime } from '../tobTime';
-import { triggerCustomMealEffect } from '../../tobEngine';
 import type { MutationId, TobActor, TobGameState } from './model';
 import { idxOf, isHostileToPlayer, nextRand, pushLog } from './core';
 import { hasArt } from './defs';
@@ -34,6 +33,7 @@ import { getCompanions } from './companions';
 import { rotAwayCorpses } from './corpses';
 import { tickChemistryAndStatuses, tickElectricalCapacitor } from './chemistry';
 import { easeGrudges } from './travel';
+import { triggerCustomMealEffect } from './cooking';
 
 /** Lets a Fugue echo use the caster's combat powers. Returns true if it spent its turn. */
 export function useEchoAbility(

@@ -10,7 +10,6 @@ import { ACT2_STEP, FOURTH_NAME_PRICE } from '../tobQuests';
 import { getNextSecret } from '../tobSecrets';
 import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine } from '../tobTeaching';
 import { resolveSettlementId } from '../tobVillages';
-import { getLearnedBlueprints } from '../../tobEngine';
 import type { SkillId, TobActor, TobGameState, TobQuest } from './model';
 import { cloneForMutation, isHostileToPlayer, owIdxOf, pushLog } from './core';
 import { SKILL_DEFS, grantSkill, hasArt } from './defs';
@@ -29,6 +28,7 @@ import { getAct3Quest } from './act3';
 import { getNextLaterDeed } from './sump';
 import { settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
+import { getLearnedBlueprints } from './tinkering';
 
 export function performRitualShareLore(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;

@@ -6,7 +6,6 @@ import { getVisibleHostiles } from '../tobCombat';
 import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../tobCrime';
 import { DUNGEON_CONTAINER_META, type DungeonContainerKind } from '../tobLoot';
 import { type GridPoint, findHazardAwarePath } from '../tobPathfinding';
-import { isScrapJunk } from '../../tobEngine';
 import type { TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -29,6 +28,7 @@ import { getQuestInterest, getQuestMarkers } from './quests';
 import { isContainerForbidden } from './containers';
 import { hasVisibleHostile } from './scheduler';
 import { performMoveOrAttack, performPickup } from './actions';
+import { isScrapJunk } from './tinkering';
 
 /** Why auto-explore has no next step, phrased for the log. Empty when there is nothing to say. */
 export function getAutoExploreStopReason(state: TobGameState): string {

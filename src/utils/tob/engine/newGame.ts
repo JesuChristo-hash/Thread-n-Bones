@@ -6,7 +6,6 @@ import { type FactionId, buildInitialFactionRep } from '../tobFactions';
 import { FUGITIVE_ARRIVAL, FUGITIVE_START_REP, UNINDEXED_SHARD } from '../tobFugitive';
 import { stampHistoricSitesOnOverworld } from '../tobHistory';
 import { getSubScreenSeed } from '../tobZones';
-import { makeVesselItem } from '../../tobEngine';
 import type {
   ActiveAbilityState,
   AmmoKind,
@@ -44,6 +43,7 @@ import { generateSultanHistory, layerLaterDeeds } from './sultans';
 import { createMainQuest } from './quests';
 import { offerFirstErrand } from './errand';
 import { REP_RULES } from './travel';
+import { makeVesselItem } from './liquids';
 
 export function createInitialTobState(
   seed?: string,

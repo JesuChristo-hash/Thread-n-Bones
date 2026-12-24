@@ -5,7 +5,6 @@
 import { getFactionDisplayName, isKinOfHost } from '../tobFactions';
 import { LIQUID_DEFS, normalizeMixture, takeLiquidFromPool } from '../tobLiquids';
 import { type ClockPhase, formatClockReadout, getTobTime, turnsUntilPhase } from '../tobTime';
-import { storeCarriedLiquid } from '../../tobEngine';
 import type { TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -46,6 +45,7 @@ import { snapBackFromDomination } from './domination';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
 import { DOOR_HP } from './doors';
 import { performScreenEdgeTransition } from './travel';
+import { storeCarriedLiquid } from './liquids';
 
 export function performMoveOrAttack(
   prev: TobGameState,

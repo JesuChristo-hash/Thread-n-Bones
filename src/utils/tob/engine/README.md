@@ -97,3 +97,15 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `travel.ts` | Leaving a zone: the overworld, stairs, screen edges, vortices and recoilers. |
 | `explore.ts` | Auto-explore and pathfinding for the pilgrim. |
 | `look.ts` | What the Look card says. |
+
+## Items in use, crafting and saves
+
+| File | What it holds |
+| --- | --- |
+| `itemUse.ts` | Using and wearing items. |
+| `liquids.ts` | Vessels, pouring, splashing, drinking and boiling. |
+| `cooking.ts` | Campfire meals. |
+| `implants.ts` | Cybernetics and Becoming Nooks. |
+| `growth.ts` | Spending points: skills and mutations. |
+| `tinkering.ts` | Examining, scrapping, building, modding and repairing. |
+| `saves.ts` | Saving, loading, checkpoints and cloud sync, and mending old saves. |
