@@ -375,7 +375,8 @@ export function TobControlsGuide({ setShowControlsGuide, keymap, setBindingActio
             <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Ctrl + Dir / -</span><span className="text-[#d7eef2] text-right">Dig a wall / Force-Attack</span></div>
             <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+C / J / D</span><span className="text-[#d7eef2] text-right">Charge / Juke / Disarm</span></div>
             <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">P / V</span><span className="text-[#d7eef2] text-right">Sprint (+100 MS) / Blade Stance</span></div>
-            <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1–9</span><span className="text-[#d7eef2] text-right">Active Mutations / Abilities</span></div>
+            <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1–9</span><span className="text-[#d7eef2] text-right">Powers</span></div>
+            <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift + 1–9 / \</span><span className="text-[#d7eef2] text-right">Skill Actions / Turn the Bar</span></div>
             <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">R</span><span className="text-[#d7eef2] text-right">Return to Own Body (Dominating)</span></div>
           </div>
 

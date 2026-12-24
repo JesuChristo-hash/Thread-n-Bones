@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { syncActorDynamicAnatomy } from '../tobBuilds';
+import { describeSkillNeeds, meetsSkillNeeds } from '../tobSkills';
 import type { LongBladeStance, MutationId, SkillId, TobGameState } from './model';
 import { cloneForMutation, pickOne, pushLog } from './core';
 import { MUTATION_DEFS, SKILL_DEFS, grantSkill } from './defs';
@@ -21,6 +22,11 @@ export function performUnlockSkill(prev: TobGameState, skillId: SkillId): TobGam
   if (def.requires && !currentSkills.includes(def.requires)) {
     const s = cloneForMutation(prev);
     pushLog(s, `Learn ${SKILL_DEFS[def.requires].name} before ${def.name}.`, 'info');
+    return s;
+  }
+  if (!meetsSkillNeeds(prev.player.attrs, skillId)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `${def.name} asks for ${describeSkillNeeds(skillId)}.`, 'info');
     return s;
   }
   const sp = prev.player.skillPoints ?? 0;

@@ -2,6 +2,8 @@
  * Caverns of Tob engine: the types: tiles, items, actors, quests and the whole game state. No code.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import type { SkillDef, SkillId, SkillTree } from '../tobSkills';
+export type { SkillDef, SkillId, SkillTree };
 import type { AnimateMaterial } from '../tobAnimate';
 import type { BitLocker, PowerCellKind, WeaponModKind } from '../tobArtifacts';
 import type { ArtId } from '../tobArts';
@@ -127,49 +129,6 @@ export type LogTone =
 export type WeaponClass = 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
 export type LongBladeStance = 'defensive' | 'dueling' | 'aggressive';
 export type AmmoKind = 'arrow' | 'slug' | 'cell';
-export type SkillId =
-  | 'long_blade_stance'
-  | 'lb_discipline'
-  | 'lb_parry'
-  | 'lb_master'
-  | 'axe_cleave'
-  | 'axe_hew'
-  | 'axe_berserk'
-  | 'axe_headsman'
-  | 'short_blade_flurry'
-  | 'sb_quick_hands'
-  | 'sb_backstab'
-  | 'sb_rapid_jab'
-  | 'cudgel_slam'
-  | 'cg_bonecrusher'
-  | 'cg_concussive'
-  | 'cg_shatterer'
-  | 'ar_steady_aim'
-  | 'ar_deep_draw'
-  | 'ar_sharpshooter'
-  | 'ar_kill_shot'
-  | 'tac_footwork'
-  | 'tac_steel_skin'
-  | 'tac_fleet'
-  | 'tac_veteran'
-  | 'sv_hardy'
-  | 'sv_salt_tough'
-  | 'sv_last_stand';
-
-export type SkillTree = 'long_blade' | 'axe' | 'short_blade' | 'cudgel' | 'archery' | 'tactics' | 'survival';
-
-export interface SkillDef {
-  id: SkillId;
-  name: string;
-  tree: SkillTree;
-  /** The weapon the skill works through, if any. */
-  weaponClass?: WeaponClass;
-  cost: number;
-  /** Skill that must be known first. */
-  requires?: SkillId;
-  summary: string;
-}
-
 export type IngredientKind = 'glowcap' | 'brine_salt' | 'jerky' | 'witchwood';
 export type MealBuffId =
   | 'hearth_warmed'
@@ -652,6 +611,16 @@ export interface TobActor {
   customMeal?: CustomMealBuff | null;
   isDormantBody?: boolean;
   combatCooldowns?: CombatCooldowns;
+  /** Turns until each skill action can be used again (tobSkills). Player only. */
+  skillCooldowns?: Partial<Record<SkillId, number>>;
+  /** Turns left of a skill action that lasts: Brace, Blur, Berserk, a steadied aim. Player only. */
+  skillTurns?: Partial<Record<SkillId, number>>;
+  /** Where Steady Aim was taken, "x,y": a step spoils it. */
+  aimedFrom?: string;
+  /** Pinned by a shot: cannot take a step, can still strike and shoot. */
+  pinnedTurns?: number;
+  /** Brought round by Win Over: only one follower at a time is. */
+  wonOver?: boolean;
   bossPhase?: number;
   /** Carries an Act II part: always hostile to the pilgrim, whatever their standing, but not a boss. */
   isGuardian?: boolean;

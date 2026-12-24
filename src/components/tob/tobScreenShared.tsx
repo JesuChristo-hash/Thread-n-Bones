@@ -340,11 +340,11 @@ export const Stat: React.FC<{ k: string; tone?: string; title?: string; children
 
 export const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
   ['str', 'Strength: melee penetration, how much you can carry and how much armour you can use (Bearing)'],
-  ['agi', 'Agility: aim and dodge'],
-  ['tou', 'Toughness: hit points for every level, and faster healing'],
-  ['int', 'Intelligence: more skill points per level, and finding your way'],
-  ['wil', 'Willpower: shorter cooldowns and a guarded mind'],
-  ['ego', 'Ego: mental mutations and better prices'],
+  ['agi', 'Agility: aim and dodge, short blades, Acrobatics'],
+  ['tou', 'Toughness: hit points for every level, and faster healing. Low, each level gives as little as 2'],
+  ['int', 'Intelligence: more skill points per level, finding your way, Physic and Tinkering. Low, some levels give none'],
+  ['wil', 'Willpower: shorter cooldowns, a guarded mind and Resolve. Under 16, everything rests longer'],
+  ['ego', 'Ego: mental mutations, better prices and Persuasion'],
 ];
 
 /** A Jacked gun on a power plant never runs dry. */

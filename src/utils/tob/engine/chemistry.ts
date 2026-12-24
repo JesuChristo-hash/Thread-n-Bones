@@ -53,6 +53,7 @@ import { killPlayer, resolveOriginalBodyDeath, tickDominationTether } from './do
 import { warpPlayerViaVortex } from './travel';
 import { triggerCustomMealEffect } from './cooking';
 import { ensureBecomingNook } from './implants';
+import { tickSkills } from './skills';
 
 /** Whether bare ground here is dry undergrowth that burns (tobFire). */
 export function isUndergrowthHere(state: TobGameState): boolean {
@@ -242,7 +243,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       e.temporalTurnsLeft = (e.temporalTurnsLeft ?? 1) - 1;
       if (e.temporalTurnsLeft <= 0) {
         state.recentPopups.push({ x: e.x, y: e.y, text: 'DISSOLVED', color: '#a855f7' });
-        pushLog(state, `${e.name} snaps back into its parent timeline.`, 'info');
+        pushLog(state, e.aiRole === 'turret' ? `${e.name} winds down and falls to scrap.` : `${e.name} snaps back into its parent timeline.`, 'info');
         return false;
       }
     }
@@ -407,6 +408,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       if ((a.combatCooldowns.juke ?? 0) > 0) a.combatCooldowns.juke = Math.max(0, (a.combatCooldowns.juke ?? 0) - 1);
       if ((a.combatCooldowns.disarm ?? 0) > 0) a.combatCooldowns.disarm = Math.max(0, (a.combatCooldowns.disarm ?? 0) - 1);
     }
+    tickSkills(state, a);
     if (a.isPlayer && a.customMeal && a.customMeal.turnsLeft > 0) {
       if (a.customMeal.trigger === 'on_low_hp') {
         if (a.hp > 0 && a.hp < a.maxHp / 3) triggerCustomMealEffect(state, 'on_low_hp');
@@ -498,13 +500,13 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
     if (thermalImmune && (tile.fireTurns ?? 0) > 0 && a.mealBuff?.id === 'thermal_carapace') {
       a.hp = Math.min(a.maxHp, a.hp + 2);
     }
-    if (a.isPlayer && a.mealBuff) {
+    if (a.mealBuff && (a.isPlayer || a.isFollower)) {
       if (a.mealBuff.id === 'sand_strider' && state.turn % 4 === 0 && a.hp < a.maxHp) {
         a.hp = Math.min(a.maxHp, a.hp + 1);
       }
       a.mealBuff.turns -= 1;
       if (a.mealBuff.turns <= 0) {
-        pushLog(state, `The lingering effect of ${a.mealBuff.name} fades.`, 'info');
+        if (a.isPlayer) pushLog(state, `The lingering effect of ${a.mealBuff.name} fades.`, 'info');
         a.mealBuff = null;
       }
     }

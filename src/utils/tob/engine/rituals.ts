@@ -10,6 +10,7 @@ import { ACT2_STEP, FOURTH_NAME_PRICE } from '../tobQuests';
 import { getNextSecret } from '../tobSecrets';
 import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine } from '../tobTeaching';
 import { resolveSettlementId } from '../tobVillages';
+import { meetsSkillNeeds } from '../tobSkills';
 import type { SkillId, TobActor, TobGameState, TobQuest } from './model';
 import { cloneForMutation, isHostileToPlayer, owIdxOf, pushLog } from './core';
 import { SKILL_DEFS, grantSkill, hasArt } from './defs';
@@ -281,7 +282,7 @@ export function getLessonsFrom(state: TobGameState, npc: TobActor): Lesson[] {
   return getCurriculum(
     state.seed,
     getTeacher(state, npc),
-    Object.values(SKILL_DEFS),
+    Object.values(SKILL_DEFS).filter((d) => meetsSkillNeeds(state.player.attrs, d.id)),
     state.player.skills ?? [],
     getTeachSchematics(),
     getLearnedBlueprints(state.player).map((bp) => bp.name)

@@ -123,7 +123,26 @@ The Supabase keys live in `.env.local`, which is not in git. A build made in the
 - An unpushed change to the old `tobEngine.ts` will not merge by itself: find each symbol in the engine folder and apply the change there. Never restore the old file.
 - `CavernsOfTobScreen.tsx` was split the same way: 9,482 lines to about 3,300, with its windows in `src/components/tob/`. State, keys and pointer handling stayed in the screen. The old and new builds were driven through every window with a frozen clock and fixed dice, and gave the same page and canvases. The same warning applies to unpushed changes to it.
 
-## Buildcrafting (latest)
+## Skills and attributes (latest)
+
+Step 1 of matching Qud's systems one by one (the plan is at the end of `docs/TOB_ROADMAP.md`). Not merged or deployed: it is on `claude/gifted-edison-09yx52`.
+
+- 52 skills in 14 trees; 25 are actions on the bar (Shift+1-9, or the bare digits for a body with no powers; `\` turns the bar's page). New trees: Acrobatics, Resolve, Persuasion, Wayfaring, Cooking, Physic, Tinkering.
+- Deeper skills need an attribute (16, 19, 22 by cost). A score can be sold at creation, 4 below base, for a point a step, and each one hurts.
+- Tables and numbers: `src/utils/tob/tobSkills.ts`. Rules: `src/utils/tob/engine/skills.ts`. Check: `scripts/check-tob-skill-actions.ts`.
+- Measured (honest runs to the Pylon, 6 seeds each): one attribute at 24, Toughness at 20 and the rest at 16 wins 32 of 36 (the worst is Intelligence, 4 of 6), and an even 19s spread 6 of 6. All 23 Act III endings played afterwards finish (4 seeds, 2 of them honest). The presets win 18 of 21 with a build and 7 of 21 without one.
+
+| Spread | Won | Times under 40% health a run |
+| --- | --- | --- |
+| even 19s | 6/6 | 0.0 |
+| STR, AGI, WIL 24 | 6/6 each | 0.0, 0.7, 0.3 |
+| EGO 24 | 5/6 | 0.2 |
+| TOU 24 | 5/6 | 0.8 |
+| INT 24 | 4/6 | 0.3 |
+
+Selling scores off (4 seeds each, everything else at 12): STR and AGI 4/4, INT 3/4, EGO and WIL 2/4. The even spread is still the safest for the bot, which does not use Persuasion, Wayfaring or Cooking at all.
+
+## Buildcrafting
 
 The user's complaint: every class won on found armour and a plain weapon, with nothing built. Measured before this pass, an honest pilgrim reached the Pylon in 19 of 21 runs with every skill point unspent, and every class ended with 13 to 31 points of worn armour.
 

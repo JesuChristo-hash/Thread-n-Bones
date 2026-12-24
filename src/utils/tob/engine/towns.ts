@@ -185,6 +185,7 @@ function getRoutineGoal(state: TobGameState, npc: TobActor, r: Routine): number 
 
 /** One step along the shortest walk to `goal`; a shut door on the way is opened. */
 export function walkTowardTile(state: TobGameState, npc: TobActor, goal: number): void {
+  if ((npc.pinnedTurns ?? 0) > 0) return;
   const start = idxOf(npc.x, npc.y);
   if (start === goal) return;
   const passable = (i: number) => isWalkableTile(state.tiles[i].kind) || state.tiles[i].kind === 'door';

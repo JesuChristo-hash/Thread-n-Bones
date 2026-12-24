@@ -24,7 +24,7 @@ import { SLATE_DECODE_INT, SLATE_NOTE_INT } from '../tobReactions';
 import { RUST_REPAIR_COST, canScourRust, getRustServiceCost } from '../tobRust';
 import type { AmmoKind, TinkerRecipeId, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, isHostileToPlayer, pushLog, randInt } from './core';
-import { AMMO_LABELS, TINKER_RECIPES } from './defs';
+import { AMMO_LABELS, TINKER_RECIPES, hasSkill } from './defs';
 import { ITEM_TEMPLATES, type ItemTemplate } from './itemTemplates';
 import {
   canCraftTinkerRecipe,
@@ -128,6 +128,11 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
   return state;
 }
 
+/** Strip for Parts: half as many bits again. */
+function stripBits(p: TobActor, bits: number): number {
+  return hasSkill(p, 'tk_strip') ? Math.ceil(bits * 1.5) : bits;
+}
+
 export function performDisassembleItem(prev: TobGameState, itemId: string): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
@@ -136,7 +141,7 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   const state = cloneForMutation(prev);
   if (judgeStolenBreakup(state, item, 'Scrap it again to break it up anyway.')) return state;
   const { bits: baseGain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
-  const gain = baseGain + (hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0);
+  const gain = stripBits(state.player, baseGain) + (hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0);
   const locker = hydrateBitLocker(state.player.bitLocker);
   locker[tier] += tierCount;
   state.player.bitLocker = locker;
@@ -191,7 +196,7 @@ export function performScrapAllJunk(prev: TobGameState): TobGameState {
   let totalBits = 0;
   for (const it of junk) {
     const { bits: baseGain, tier, tierCount } = computeDisassembleYield(it.valueDrams);
-    totalBits += baseGain + coproc;
+    totalBits += stripBits(state.player, baseGain) + coproc;
     locker[tier] += tierCount;
   }
   const junkIds = new Set(junk.map((j) => j.id));

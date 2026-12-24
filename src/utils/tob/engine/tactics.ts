@@ -12,8 +12,10 @@ import {
   isManufacturedWeaponName,
   pickApproachStep,
 } from '../tobCombat';
+import { SLIP_TURNS } from '../tobSkills';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { attrMod, cloneForMutation, idxOf, inBounds, isHostileToPlayer, pushLog, randInt } from './core';
+import { hasSkill } from './defs';
 import {
   computeFov,
   getActorAV,
@@ -235,7 +237,8 @@ export function performJuke(prev: TobGameState, dx: number, dy: number): TobGame
     pushLog(state, 'You JUKE cleanly into position (free action)!', 'combat');
   }
 
-  state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), juke: COMBAT_VERB_DEFS.juke.cooldown };
+  state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), juke: Math.ceil(COMBAT_VERB_DEFS.juke.cooldown / (hasSkill(state.player, 'ac_slip') ? 2 : 1)) };
+  if (hasSkill(state.player, 'ac_slip')) state.player.skillTurns = { ...state.player.skillTurns, ac_slip: SLIP_TURNS };
   computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'JUKE', color: '#38bdf8' });
   state.pendingAudio.push('step');

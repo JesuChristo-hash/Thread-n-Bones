@@ -20,7 +20,9 @@ import {
   spreadNoise,
 } from '../tobStealth';
 import { getClockPhase } from '../tobTime';
+import { QUIET_TILES } from '../tobSkills';
 import type { TobActor, TobGameState } from './model';
+import { hasSkill } from './defs';
 import {
   MAP_H,
   MAP_W,
@@ -65,7 +67,8 @@ function isDarkFor(state: TobGameState, observer: TobActor): boolean {
  */
 export function getNpcSpotRange(state: TobGameState, npc: TobActor): number {
   if (npc.aiState === 'hunting' || npc.hp < npc.maxHp) return SPOT_RANGE;
-  return getSpotRange({ faction: npc.faction, dark: isDarkFor(state, npc), lit: isPlayerLit(state), distracted: isAtWork(state, npc) });
+  const range = getSpotRange({ faction: npc.faction, dark: isDarkFor(state, npc), lit: isPlayerLit(state), distracted: isAtWork(state, npc) });
+  return hasSkill(state.player, 'wf_quiet') ? Math.max(1, range - QUIET_TILES) : range;
 }
 
 export function getWitnessRadius(state: TobGameState, a: TobActor): number {

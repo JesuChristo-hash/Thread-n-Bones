@@ -11,7 +11,7 @@ import {
   CYBERNETIC_DEFS, type CallingId, type CasteId, type CharacterBuildConfig, DEFECT_DEFS, type DefectId,
   type Genotype, MORPHOTYPE_DEFS, MUTATION_COSTS, MUTATION_DEFS, type Morphotype, type MutationId,
   PLAY_MODE_DEFS, type PlayMode, STARTING_VILLAGE_DEFS, type StartingVillageId, type TobSaveMeta,
-  getChargenAttrBase, getChargenAttrSpent, getChargenStepCost, getCyberneticLicenseCost, getMutationBudget,
+  getChargenAttrBase, getChargenAttrFloor, getChargenAttrSpent, getChargenStepCost, getCyberneticLicenseCost, getMutationBudget,
   getMutationSpend, getTobSaveMeta, makeBaseAttrs,
 } from '../../utils/tobEngine';
 import { ALL_CYBERNETICS, ALL_MUTATIONS, type CcRow, KeyHint, PilgrimPortrait } from './tobScreenShared';
@@ -102,7 +102,7 @@ export function TobCharacterCreation({
           if (rem < stepCost) return prev;
           return { ...prev, attrs: { ...cur, [k]: curVal + 1 } };
         } else {
-          if (curVal <= getChargenAttrBase(prev.genotype)) return prev;
+          if (curVal <= getChargenAttrFloor(prev.genotype)) return prev;
           return { ...prev, attrs: { ...cur, [k]: curVal - 1 } };
         }
       });
@@ -204,11 +204,11 @@ export function TobCharacterCreation({
     };
     const attrKeys: Array<{ key: keyof Attributes; label: string; desc: string }> = [
       { key: 'str', label: 'Strength', desc: 'Governs melee penetration (PV), melee damage, carry capacity, and breaking obstacles.' },
-      { key: 'agi', label: 'Agility', desc: 'Governs Dodge Value (DV), melee & ranged accuracy, and defensive footwork.' },
-      { key: 'tou', label: 'Toughness', desc: 'Governs Maximum HP, poison/disease resistance, and natural endurance.' },
-      { key: 'int', label: 'Intelligence', desc: 'Governs artifact Examination rolls, Tinkering competence, and skill point growth.' },
-      { key: 'wil', label: 'Willpower', desc: 'Governs ability cooldown reduction, mental armor (MA), and natural HP regeneration.' },
-      { key: 'ego', label: 'Ego', desc: 'Governs mental mutation potency, barter prices, and Beguiling/Proselytize checks.' },
+      { key: 'agi', label: 'Agility', desc: 'Governs Dodge Value (DV), accuracy, how deep short blades go, and the Acrobatics and Archery trees.' },
+      { key: 'tou', label: 'Toughness', desc: 'Governs Maximum HP and natural endurance. Sold low, every level gives fewer hit points, as few as 2.' },
+      { key: 'int', label: 'Intelligence', desc: 'Governs artifact Examination, the Physic and Tinkering trees, and skill points. Sold low, some levels give no skill point at all.' },
+      { key: 'wil', label: 'Willpower', desc: 'Governs mental armor (MA), healing, the Resolve tree, and how fast powers and skill actions come back. Under 16 they rest longer.' },
+      { key: 'ego', label: 'Ego', desc: 'Governs mental mutations, barter prices, and the Persuasion tree. Sold low, mental mutations weaken.' },
     ];
     const fmtBonuses = (b: Partial<Attributes>) =>
       (Object.entries(b) as Array<[keyof Attributes, number]>)
@@ -372,7 +372,7 @@ export function TobCharacterCreation({
           </span>
         ),
       });
-      const attrFloor = getChargenAttrBase(build.genotype);
+      const attrFloor = getChargenAttrFloor(build.genotype);
       const pipCount = Math.max(1, CHARGEN_ATTR_MAX - attrFloor);
       for (const { key, label, desc } of attrKeys) {
         const baseVal = baseAttrs[key];
@@ -392,7 +392,7 @@ export function TobCharacterCreation({
                 {Array.from({ length: pipCount }, (_, i) => (
                   <span
                     key={i}
-                    className={`w-[6px] h-[10px] ${i < baseVal - attrFloor ? 'bg-[#5eead4]' : 'bg-[#12282e]'}`}
+                    className={`w-[6px] h-[10px] ${i < baseVal - attrFloor ? (baseVal < attrBase ? 'bg-[#f87171]' : 'bg-[#5eead4]') : 'bg-[#12282e]'}`}
                   />
                 ))}
               </span>
@@ -423,7 +423,7 @@ export function TobCharacterCreation({
                   &rsaquo;
                 </button>
               </span>
-              <span className="w-7 text-right text-[#4ade80]">{fmtMod(finalVal)}</span>
+              <span className={`w-7 text-right ${fmtMod(finalVal).startsWith('-') ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{fmtMod(finalVal)}</span>
               <span className="w-12 text-right text-[10px] text-[#67e8f9]">{bonus ? `+${bonus} bns` : ''}</span>
               <span className="w-10 text-right text-[10px] text-[#7fa4ad]">
                 {baseVal < CHARGEN_ATTR_MAX ? `${stepCost}pt` : 'max'}
@@ -436,7 +436,7 @@ export function TobCharacterCreation({
             body: desc,
             meta:
               baseVal < CHARGEN_ATTR_MAX
-                ? `Next point costs ${stepCost}. Raise with → / decrease with ←.`
+                ? `Next point costs ${stepCost}. Raise with → / lower with ←. Below ${attrBase}, each step down gives a point back.`
                 : 'Already at the creation cap.',
           },
         });
@@ -932,7 +932,7 @@ export function TobCharacterCreation({
                   >
                     <div className="text-[9px] uppercase text-[#7fa4ad]">{key}</div>
                     <div className="text-sm font-bold text-[#fde047] leading-tight">{finalAttrs[key]}</div>
-                    <div className="text-[10px] text-[#4ade80]">{fmtMod(finalAttrs[key])}</div>
+                    <div className={`text-[10px] ${fmtMod(finalAttrs[key]).startsWith('-') ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{fmtMod(finalAttrs[key])}</div>
                   </div>
                 ))}
               </div>

@@ -383,3 +383,26 @@ The last of the six steps. The Ontological Fugitive is an origin in the Pilgrim 
 ## Buildcrafting: Bearing, vows and teeth (done)
 
 Found armour alone used to carry any class to the end. Worn AV is now limited by Bearing, each pilgrim swears one of six vows, and creatures of the deep strata and of Act II onward are harder than their kind. Unbuilt pilgrims reach the Pylon in 5 of 21 untouched honest runs, built ones in 18 of 21. Rules in `CLAUDE.md`, figures in `docs/TOB_HANDOFF.md`, guard in `scripts/check-tob-builds.ts`.
+
+## Skills and attributes (done)
+
+Most skills were small passive bonuses, and nothing about a body decided which it could learn. Now:
+
+- **Actions.** 25 of 52 skills are things to do, each with a rest that Willpower shortens. A refusal says why and costs nothing.
+- **Trees.** Fourteen, seven of them new. Every one has a teacher.
+- **Attributes decide.** A skill needs one of its tree's attributes at 16, 19 or 22. What is already known is kept, so old saves lose nothing.
+- **Dump stats.** Four points below base may be sold, a point a step. Low Toughness gives as little as 2 health a level, low Intelligence some levels with no skill point, Willpower under 16 longer rests.
+- **One-stat bodies.** Short blades go in by Agility. Open Hand strikes by Willpower, and the Still Mind can be sworn on it.
+- **Passives halved** where a skill gained an action, so the presets are about as strong as before.
+
+## The plan from here (matching Qud's systems, as Tob's own)
+
+1. Skills and attributes (done, above).
+2. The companion and the one good ending. Design it with the user before building anything.
+3. The body: wearable fungus, more diseases, hunger.
+4. Matter: mixing and staining liquids, more gases, burrowing.
+5. Precognition.
+6. More factions, and creatures to fill them.
+7. Big set pieces, including Tob's answer to the golem.
+
+Later: distractions from the main quest (side quests, junk worth hoarding). Mod support waits until the rules stop moving.

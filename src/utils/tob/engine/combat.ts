@@ -429,7 +429,7 @@ export function resolveSingleWeaponSwing(
     } else if (
       weapon.weaponClass === 'cudgel' &&
       attacker.skills?.includes('cudgel_slam') &&
-      nextRand(state) < (hasSkill(attacker, 'cg_concussive') ? 0.6 : 0.4)
+      nextRand(state) < 0.4
     ) {
       const stun = hasSkill(attacker, 'cg_concussive') ? 3 : 2;
       defender.stunTurns = Math.max(defender.stunTurns ?? 0, stun);
@@ -759,7 +759,7 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   if (state.player.xp < xpNeeded) return false;
   state.player.xp -= xpNeeded;
   state.player.level += 1;
-  const hpGain = Math.max(4, 5 + attrMod(state.player.attrs.tou));
+  const hpGain = Math.max(2, 5 + attrMod(state.player.attrs.tou));
   state.player.maxHp += hpGain;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
   // Two points on even levels, one on odd: what levels always granted, now the pilgrim's to place.

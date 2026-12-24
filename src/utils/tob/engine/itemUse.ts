@@ -22,7 +22,7 @@ import {
   pickOne,
   pushLog,
 } from './core';
-import { MUTATION_DEFS, TINKER_RECIPES } from './defs';
+import { MUTATION_DEFS, TINKER_RECIPES, hasSkill } from './defs';
 import {
   computeFov,
   getActorEffectiveEgo,
@@ -352,7 +352,8 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
     }
     const medPort = hasCybernetic(state.player, 'intravenous_med_port');
     const medHeal = (base: number) => {
-      const full = medPort ? Math.ceil(base * 1.5) : base;
+      const strong = hasSkill(state.player, 'ph_strong_medicine') ? Math.ceil(base * 1.5) : base;
+      const full = medPort ? Math.ceil(strong * 1.5) : strong;
       return state.player.vow === 'flesh' ? Math.ceil(full / 2) : full;
     };
     const medDur = (base: number) => (medPort ? base + 2 : base);
@@ -588,7 +589,8 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
   const eff = item.consumableEffect;
   if (!eff) return;
   const medBoost = hasCybernetic(p, 'intravenous_med_port');
-  const boostHeal = (n: number) => (medBoost ? Math.ceil(n * 1.5) : n);
+  const strong = hasSkill(p, 'ph_strong_medicine') ? 1.5 : 1;
+  const boostHeal = (n: number) => Math.ceil(Math.ceil(n * strong) * (medBoost ? 1.5 : 1));
 
   if (eff === 'thermal_regulator') {
     const before = p.hp;

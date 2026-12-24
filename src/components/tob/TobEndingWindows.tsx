@@ -9,7 +9,7 @@ import {
   FLOOD_VERDICT_PROMPT, type SumpVerdict, VERDICT_CONSEQUENCES, VERDICT_PROMPT,
 } from '../../utils/tob/tobSump';
 import {
-  type LiquidKind, type MutationId, PYLON_DEAF_LINE, type TobActor, type TobGameState, getPylonMissing,
+  type LiquidKind, type MutationId, type SkillId, PYLON_DEAF_LINE, type TobActor, type TobGameState, getPylonMissing,
   getVerdictOutcomeOf, getVerdictRefusal, hasTobCheckpoint, isFloodRun, loadTobCheckpoint,
   performDismissPylonPrompt, performDismissVerdictPrompt, performDismissVictory, performResolvePylon,
   performResolveVerdict,
@@ -242,7 +242,7 @@ interface TobGameOverWindowProps {
   p: TobActor;
   setGame: React.Dispatch<React.SetStateAction<TobGameState>>;
   setLookCursor: React.Dispatch<React.SetStateAction<{ x: number; y: number; } | null>>;
-  setTargetingAbility: React.Dispatch<React.SetStateAction<MutationId | null>>;
+  setTargetingAbility: React.Dispatch<React.SetStateAction<MutationId | SkillId | null>>;
   setTargetingMissile: React.Dispatch<React.SetStateAction<boolean>>;
   setTargetingGrenadeId: React.Dispatch<React.SetStateAction<string | null>>;
   setTargetingPour: React.Dispatch<React.SetStateAction<LiquidKind | null>>;

@@ -14,9 +14,10 @@ import {
 import { buildEffectiveFactionRep } from '../tobHistory';
 import { MIND_TRADE_NUDGE } from '../tobReactions';
 import { type BarterQuote, type TradeTerms, computeBarterQuote, computeTradeTerms, getTradeStock } from '../tobTrade';
+import { TONGUE_EGO } from '../tobSkills';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { attrMod, cloneForMutation, isHostileToPlayer, nextRand, pushLog } from './core';
-import { AMMO_LABELS } from './defs';
+import { AMMO_LABELS, hasSkill } from './defs';
 import { getActorEffectiveEgo, resolveMentalContest } from './stats';
 import { getBodyStandingWith, pilgrimReadsMinds, unlockFourthName } from './sultans';
 import { checkQuestProgress } from './quests';
@@ -126,7 +127,7 @@ export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
   // Quirk batch 7: what they make of the body in front of them, and a telepath hearing their real floor.
   const seen = (effRep[faction] ?? 0) + getBodyStandingWith(state, faction);
   return computeTradeTerms(
-    attrMod(getActorEffectiveEgo(state.player)),
+    attrMod(getActorEffectiveEgo(state.player)) + (hasSkill(state.player, 'ps_tongue') ? TONGUE_EGO : 0),
     kin ? Math.max(seen, KIN_TRADE_REP) : seen,
     Boolean(npc.waterRitualDone),
     !kin && getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0,

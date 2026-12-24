@@ -6,8 +6,25 @@ import { type CookingIngredientChoice, type CookingTriggerId, compileCombinatori
 import { isWaterLike } from '../tobLiquids';
 import type { MealBuffId, TobGameState } from './model';
 import { cloneForMutation, idxOf, inBounds, isHostileToPlayer, pushLog } from './core';
-import { COOKING_RECIPES } from './defs';
+import { COOKING_RECIPES, hasSkill } from './defs';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
+
+/** Long Simmer: half as long again. */
+const simmer = (state: TobGameState, turns: number) => (hasSkill(state.player, 'ck_long_simmer') ? Math.round(turns * 1.5) : turns);
+
+/** Shared Pot: companions in sight eat too. A two-ingredient meal feeds them as plain hearth broth. */
+function sharePot(state: TobGameState): void {
+  if (!hasSkill(state.player, 'ck_shared_pot')) return;
+  const fed = state.enemies.filter((e) => e.isFollower && !e.isTemporalClone && e.hp > 0 && state.visible[idxOf(e.x, e.y)] === 1);
+  if (fed.length === 0) return;
+  const broth = COOKING_RECIPES.find((r) => r.id === 'hearth_warmed')!;
+  const dish = state.player.mealBuff ?? { id: broth.id, name: broth.name, turns: simmer(state, broth.turns), summary: broth.summary };
+  for (const e of fed) {
+    e.hp = Math.min(e.maxHp, e.hp + 10);
+    e.mealBuff = { ...dish };
+  }
+  pushLog(state, `${fed.length === 1 ? fed[0].name : 'Your companions'} eat${fed.length === 1 ? 's' : ''} with you.`, 'water');
+}
 
 export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
@@ -48,9 +65,10 @@ export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGa
   state.player.mealBuff = {
     id: recipe.id,
     name: recipe.name,
-    turns: recipe.turns,
+    turns: simmer(state, recipe.turns),
     summary: recipe.summary,
   };
+  sharePot(state);
   pushLog(state, `You spark a campfire and cook ${recipe.name}: ${recipe.summary}`, 'mutation');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WELL FED', color: '#fbbf24' });
   state.pendingAudio.push('drink');
@@ -73,6 +91,14 @@ export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTri
     lastProcTurn: state.turn,
     lowHpArmed: trigger === 'on_low_hp' ? false : meal.lowHpArmed,
   };
+
+  if (hasSkill(state.player, 'ck_deep_flavour')) {
+    const mend = Math.min(state.player.maxHp - state.player.hp, Math.max(3, Math.round(state.player.maxHp * 0.1)));
+    if (mend > 0) {
+      state.player.hp += mend;
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${mend} HP`, color: '#4ade80' });
+    }
+  }
 
   if (meal.effect === 'frost_pulse') {
     for (let dy = -2; dy <= 2; dy++) {
@@ -156,7 +182,8 @@ export function performCookCustomMeal(
   }
 
   const meal = compileCombinatorialMeal(ingA, ingB);
-  state.player.customMeal = meal;
+  state.player.customMeal = { ...meal, turnsLeft: simmer(state, meal.turnsLeft) };
+  sharePot(state);
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 8);
   pushLog(state, `Cooked ${meal.name}! ${meal.summary}`, 'mutation');
   state.pendingAudio.push('drink');

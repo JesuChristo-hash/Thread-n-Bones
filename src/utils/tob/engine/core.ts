@@ -213,6 +213,8 @@ export function cloneForMutation(prev: TobGameState): TobGameState {
       mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
       customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
       combatCooldowns: prev.player.combatCooldowns ? { ...prev.player.combatCooldowns } : prev.player.combatCooldowns,
+      skillCooldowns: prev.player.skillCooldowns ? { ...prev.player.skillCooldowns } : prev.player.skillCooldowns,
+      skillTurns: prev.player.skillTurns ? { ...prev.player.skillTurns } : prev.player.skillTurns,
       crimes: prev.player.crimes ? { ...prev.player.crimes } : prev.player.crimes,
     },
     enemies: prev.enemies.map((e) => ({
@@ -220,8 +222,11 @@ export function cloneForMutation(prev: TobGameState): TobGameState {
       bodyParts: e.bodyParts.map((bp) => ({ ...bp })),
       shopStock: e.shopStock ? [...e.shopStock] : undefined,
       ammoPool: e.ammoPool ? { ...e.ammoPool } : e.ammoPool,
+      mealBuff: e.mealBuff ? { ...e.mealBuff } : e.mealBuff,
       // Present on a dominator's empty body and on bodies they have left.
       combatCooldowns: e.combatCooldowns ? { ...e.combatCooldowns } : undefined,
+      skillCooldowns: e.skillCooldowns ? { ...e.skillCooldowns } : undefined,
+      skillTurns: e.skillTurns ? { ...e.skillTurns } : undefined,
       // A dominator's empty body carries the crime tally.
       crimes: e.crimes ? { ...e.crimes } : e.crimes,
     })),

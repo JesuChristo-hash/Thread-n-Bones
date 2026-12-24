@@ -33,7 +33,9 @@ import {
   getMentalArmor, canCraftTinkerRecipe, hasLearnedTinkerRecipe, getOpenContainer, performCloseContainer,
   performEndTalk, performLeaveTrade, performDropItem, performOpenParcel, canOpenParcel, performRepairRust,
   getRustRepairBar, getRustedGear,
+  SKILL_DEFS, type SkillId, getSkillRefusal, getSkillTargets, performUseSkill,
 } from '../utils/tobEngine';
+import { getSkillActions } from '../utils/tob/tobSkills';
 import { TobContainerWindow } from './TobContainerWindow';
 import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '../utils/tob/tobEquipment';
 import { RUST_REPAIR_COST, getRustPenalty } from '../utils/tob/tobRust';
@@ -158,6 +160,11 @@ const CHAR_TABS: ReadonlyArray<{ id: CharTab; label: string; panel: TobPanelId; 
   { id: 'log', label: 'Message Log', panel: 'log', accent: '#7fa4ad' },
 ];
 
+const isSkillId = (id: MutationId | SkillId): id is SkillId => id in SKILL_DEFS;
+/** Sets off whatever was being aimed: a power or a skill. */
+const useAimed = (prev: TobGameState, id: MutationId | SkillId, x: number, y: number): TobGameState =>
+  isSkillId(id) ? performUseSkill(prev, id, x, y) : performUseAbility(prev, id, x, y);
+
 export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }) => {
   const [phase, setPhase] = useState<'TITLE' | 'CHARGEN' | 'PLAYING'>('TITLE');
   const [saveMeta, setSaveMeta] = useState<TobSaveMeta | null>(() => getTobSaveMeta());
@@ -281,7 +288,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     };
   }, [phase, bgmVol, game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
-  const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
+  /** A power or a skill being aimed: their ids never overlap (tobSkills). */
+  const [targetingAbility, setTargetingAbility] = useState<MutationId | SkillId | null>(null);
+  /** Which nine of the powers and skills the bar shows (Backslash turns it). */
+  const [barPage, setBarPage] = useState(0);
   const [targetingMissile, setTargetingMissile] = useState(false);
   const [targetingGrenadeId, setTargetingGrenadeId] = useState<string | null>(null);
   const [targetingPour, setTargetingPour] = useState<LiquidKind | null>(null);
@@ -1067,6 +1077,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     [game, applyUpdate]
   );
 
+  /** Uses a skill action: at once when there is only one thing it could mean, else with an aiming cursor. */
+  const beginSkill = useCallback(
+    (id: SkillId) => {
+      if (game.viewMode !== 'local' || game.gameOver) return;
+      const act = SKILL_DEFS[id].active;
+      if (!act) return;
+      setAutoExploring(false);
+      setAutoAttacking(false);
+      setWalkPath([]);
+      setTargetingVerb(null);
+      setTargetingMissile(false);
+      setTargetingGrenadeId(null);
+      setTargetingPour(null);
+      setTargetingSplashId(null);
+      setTargetingAbility(null);
+      setLookCursor(null);
+      const marks = getSkillTargets(game, id);
+      const aimed = act.target === 'tile' || (marks.length > 1 && !marks.some((e) => e.id === game.lockedTargetId));
+      if (getSkillRefusal(game, id) || !aimed) {
+        applyUpdate((prev) => performUseSkill(prev, id));
+        return;
+      }
+      setTargetingAbility(id);
+      setLookCursor(marks[0] ? { x: marks[0].x, y: marks[0].y } : { x: game.player.x, y: game.player.y });
+    },
+    [game, applyUpdate]
+  );
+
   // Scroll message log internally (never scrollIntoView so outer 1280x720 stage stays locked)
   const lastLogId = game.logs.length > 0 ? game.logs[game.logs.length - 1].id : 0;
   useEffect(() => {
@@ -1608,7 +1646,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const ty = lookCursor.y;
         setTargetingAbility(null);
         setLookCursor(null);
-        applyUpdate((prev) => performUseAbility(prev, ab, tx, ty));
+        applyUpdate((prev) => useAimed(prev, ab, tx, ty));
         return;
       }
 
@@ -1616,6 +1654,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       // slot is empty). Read the physical key, so the pad works with NumLock off too (7 arrives as "Home").
       const padDigit =
         /^Numpad([1-9])$/.exec(e.code)?.[1] ?? (e.location === 3 && /^[1-9]$/.test(e.key) ? e.key : null);
+
+      // Shift + a number-row digit uses the skill in that slot. A body with no powers finds its skills on the bare digits.
+      const rowDigit = padDigit || e.ctrlKey ? null : /^Digit([1-9])$/.exec(e.code)?.[1];
+      if (rowDigit && (e.shiftKey || game.player.abilities.length === 0)) {
+        const sid = getSkillActions(game.player.skills)[Number(rowDigit) - 1];
+        if (sid) {
+          e.preventDefault();
+          beginSkill(sid);
+          return;
+        }
+      }
+      if (e.key === '\\') {
+        e.preventDefault();
+        setBarPage((n) => n + 1);
+        return;
+      }
 
       if (!padDigit && !e.ctrlKey && e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
@@ -1855,6 +1909,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     autoExploring,
     applyUpdate,
     beginTargeting,
+    beginSkill,
   , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, sprayItemId, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
 
   // Clear lingering button focus when all modals close so Enter/Space drive the game cleanly.
@@ -1905,7 +1960,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   ]);
 
   /** How the thing being aimed flies, or null when nothing that flies is being aimed. */
-  const aimStyle = targetingMissile ? 'bolt' : targetingAbility === 'light_manipulation' ? 'beam' : targetingGrenadeId ? 'lob' : null;
+  const aimStyle = targetingMissile || targetingAbility === 'ar_deep_draw' ? 'bolt' : targetingAbility === 'light_manipulation' ? 'beam' : targetingGrenadeId ? 'lob' : null;
 
   // Main Canvas Rendering
   useEffect(() => {
@@ -1998,7 +2053,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const ab = targetingAbility;
       setTargetingAbility(null);
       setLookCursor(null);
-      applyUpdate((prev) => performUseAbility(prev, ab, gx, gy));
+      applyUpdate((prev) => useAimed(prev, ab, gx, gy));
       return;
     }
 
@@ -2647,6 +2702,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const kind = getMissileAmmoKind(gun);
         return { verb: 'FIRE', detail: `${gun?.name ?? 'No missile'} · ${shotsText(getShotsLeft(p, gun))} ${AMMO_LABELS[kind]}`, go: 'Fire' };
       }
+      if (targetingAbility && isSkillId(targetingAbility)) {
+        const sk = SKILL_DEFS[targetingAbility];
+        return { verb: 'SKILL', detail: sk.name, go: 'Use', max: sk.active?.range, square: true };
+      }
       if (targetingAbility) return { verb: 'USE', detail: MUTATION_DEFS[targetingAbility].name, go: 'Use' };
       if (targetingGrenadeId) {
         const g = p.inventory.find((i) => i.id === targetingGrenadeId);
@@ -3256,7 +3315,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         {/* Action bar (Phase 15): fixed two-row grid of identical cells, see TobActionBar. */}
         <TobActionCells
           game={game} p={p} targetingVerb={targetingVerb} targetingAbility={targetingAbility}
-          beginTargeting={beginTargeting} applyUpdate={applyUpdate} autoAttacking={autoAttacking}
+          beginTargeting={beginTargeting} beginSkill={beginSkill} barPage={barPage} turnBar={() => setBarPage((n) => n + 1)} applyUpdate={applyUpdate} autoAttacking={autoAttacking}
           toggleAutoAttack={toggleAutoAttack} kc={kc} targetingMissile={targetingMissile}
           beginMissileTargeting={beginMissileTargeting} triggerChargeVerb={triggerChargeVerb}
           triggerJukeVerb={triggerJukeVerb} triggerDisarmVerb={triggerDisarmVerb}

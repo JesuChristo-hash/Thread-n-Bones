@@ -16,7 +16,9 @@ import {
   hasVisibleHostile, isAdjacentToBecomingNook, isOverburdened, performAttackNearest, performCycleStance,
   performCycleTargetLock, performEnterHere, performExitToOverworld, performPassBy, performPickup, performRest,
   performToggleSprint, performWait,
+  SKILL_DEFS, type SkillId, getSkillRefusal,
 } from '../../utils/tobEngine';
+import { getSkillActions } from '../../utils/tob/tobSkills';
 import { ABILITY_SLOTS, type ActionCellSpec, TobActionBar, formatDice, shortWeaponName } from '../TobActionBar';
 import {
   ABILITY_BAR_LABELS, type CharTab, type EffectChip, EffectChips, KeyHint, LOG_TONE_CLASS, NavPill,
@@ -147,7 +149,7 @@ interface TobAttributeBarProps {
   setShowNook: (v: boolean | ((open: boolean) => boolean)) => void;
   lookCursor: { x: number; y: number; } | null;
   targetPrompt: { target: string; hp: string; range: string; bad: boolean; verb: string; detail: string; go: string; max?: number; min?: number; square?: boolean; } | null;
-  setTargetingAbility: React.Dispatch<React.SetStateAction<MutationId | null>>;
+  setTargetingAbility: React.Dispatch<React.SetStateAction<MutationId | SkillId | null>>;
   setLookCursor: React.Dispatch<React.SetStateAction<{ x: number; y: number; } | null>>;
   autoExploring: boolean;
   setAutoExploring: React.Dispatch<React.SetStateAction<boolean>>;
@@ -461,8 +463,12 @@ interface TobActionCellsProps {
   game: TobGameState;
   p: TobActor;
   targetingVerb: 'charge' | 'juke' | 'disarm' | 'dig' | 'lift' | 'spray' | null;
-  targetingAbility: MutationId | null;
+  targetingAbility: MutationId | SkillId | null;
   beginTargeting: (abId: MutationId) => void;
+  beginSkill: (id: SkillId) => void;
+  /** Which nine of the powers and skills to show; wraps round. */
+  barPage: number;
+  turnBar: () => void;
   applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
   autoAttacking: boolean;
   toggleAutoAttack: () => void;
@@ -475,7 +481,7 @@ interface TobActionCellsProps {
 }
 
 export function TobActionCells({
-  game, p, targetingVerb, targetingAbility, beginTargeting, applyUpdate, autoAttacking, toggleAutoAttack, kc,
+  game, p, targetingVerb, targetingAbility, beginTargeting, beginSkill, barPage, turnBar, applyUpdate, autoAttacking, toggleAutoAttack, kc,
   targetingMissile, beginMissileTargeting, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb,
 }: TobActionCellsProps) {
   const local = game.viewMode === 'local' && !game.gameOver;
@@ -522,6 +528,37 @@ export function TobActionCells({
       onClick: () => beginTargeting(ab.id),
     };
   });
+  const skills: ActionCellSpec[] = getSkillActions(p.skills).map((id, i) => {
+    const def = SKILL_DEFS[id];
+    const act = def.active!;
+    const rest = p.skillCooldowns?.[id] ?? 0;
+    const lasting = p.skillTurns?.[id] ?? 0;
+    const bar = local ? getSkillRefusal(game, id) : 'Not here.';
+    const k = i < ABILITY_SLOTS ? `${p.abilities.length > 0 ? '⇧' : ''}${i + 1}` : '';
+    return {
+      id,
+      k,
+      label: act.label,
+      status: rest > 0 ? `${rest}t` : lasting > 0 ? 'on' : '',
+      state: targetingAbility === id || lasting > 0 ? 'active' : !bar ? 'ready' : rest > 0 ? 'cooling' : 'off',
+      title: `${def.name}: ${def.summary}${bar ? ` ${bar}` : ''}${k ? ` (${k})` : ''}`,
+      onClick: () => beginSkill(id),
+    };
+  });
+  // Nine slots: powers first, then skills. More than nine, and the last slot turns the page.
+  const all = [...abilities, ...skills];
+  const paged = all.length > ABILITY_SLOTS;
+  const per = paged ? ABILITY_SLOTS - 1 : ABILITY_SLOTS;
+  const pages = Math.max(1, Math.ceil(all.length / per));
+  const page = barPage % pages;
+  const slots = all.slice(page * per, page * per + per);
+  if (paged) {
+    for (let i = slots.length; i < per; i++) slots.push({ id: `gap-${i}`, k: '', label: '', state: 'empty', title: '' });
+    slots.push({
+      id: 'more', k: '\\', label: 'More', status: `${page + 1}/${pages}`, state: 'ready',
+      title: 'Show the next powers and skills (\\). The first nine of each keep their keys on any page.', onClick: turnBar,
+    });
+  }
   const commands: ActionCellSpec[] = [
     {
       id: 'target',
@@ -596,5 +633,5 @@ export function TobActionCells({
     title: 'Pass one turn (Space)',
     onClick: () => applyUpdate((prev) => performWait(prev)),
   };
-  return <TobActionBar abilities={abilities} wait={wait} commands={commands} />;
+  return <TobActionBar abilities={slots} wait={wait} commands={commands} />;
 }

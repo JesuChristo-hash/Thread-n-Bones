@@ -105,6 +105,7 @@ function findDetourStep(state: TobGameState, actor: TobActor, tx: number, ty: nu
 }
 
 export function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {
+  if ((actor.pinnedTurns ?? 0) > 0) return;
   const stepX = Math.sign(tx - actor.x);
   const stepY = Math.sign(ty - actor.y);
   const candidates: Array<[number, number]> = [
@@ -179,7 +180,8 @@ function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor
 
   if (innate > 0 && far(target) <= innate) {
     if (npc.aiRole === 'turret') {
-      fireEnemyBolt(state, npc, target, 'laser pulse', 1, 8, 2, true);
+      const spring = npc.bolt ?? { name: 'laser pulse', dice: 1, sides: 8, bonus: 2, thermal: true };
+      fireEnemyBolt(state, npc, target, spring.name, spring.dice, spring.sides, spring.bonus, Boolean(spring.thermal));
       return true;
     }
     if (nextRand(state) < 0.6) {
@@ -585,7 +587,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   const moveStartY = npc.y;
   if (goal) {
     stepToward(state, npc, goal.x, goal.y);
-  } else if (nextRand(state) < 0.35) {
+  } else if ((npc.pinnedTurns ?? 0) <= 0 && nextRand(state) < 0.35) {
     const dx = randInt(state, -1, 1);
     const dy = randInt(state, -1, 1);
     const nx = npc.x + dx;

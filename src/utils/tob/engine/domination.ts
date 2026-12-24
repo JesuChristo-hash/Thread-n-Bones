@@ -4,6 +4,7 @@
  */
 import { swapActorBodies } from '../tobMind';
 import { getTetherPainThreshold } from '../tobMutations';
+import { refuseToDie } from './skills';
 import type { TobActor, TobGameState } from './model';
 import { cloneForMutation, pushLog } from './core';
 import { computeFov, getStateFovRadius } from './stats';
@@ -126,6 +127,7 @@ export function killPlayer(state: TobGameState, cause: string): boolean {
   if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
     return false;
   }
+  if (refuseToDie(state, cause)) return false;
   state.gameOver = true;
   state.deathCause = cause;
   state.pendingAudio.push('death');

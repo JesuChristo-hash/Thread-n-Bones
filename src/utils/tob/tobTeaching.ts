@@ -9,8 +9,9 @@
  */
 import type { NonPlayerFactionId } from './tobFactions';
 import type { BitTier } from './tobArtifacts';
+import type { SkillTree } from './tobSkills';
 
-export type TeachTree = 'long_blade' | 'axe' | 'short_blade' | 'cudgel' | 'archery' | 'tactics' | 'survival';
+export type TeachTree = SkillTree;
 
 export interface TeachSkill {
   id: string;
@@ -47,31 +48,31 @@ const anyOf = (...t: Taste[]): Taste => (s) => t.some((f) => f(s));
 
 /** What each kind knows. Creatures that make nothing teach no schematics. */
 export const FACTION_CURRICULA: Record<NonPlayerFactionId, { trees: TeachTree[]; taste?: Taste; line: string }> = {
-  merchants: { trees: ['tactics', 'survival'], taste: armourOn('body', 'feet', 'back', 'head'), line: 'teaches what keeps a caravan alive on the road' },
+  merchants: { trees: ['wayfaring', 'persuasion', 'survival'], taste: armourOn('body', 'feet', 'back', 'head'), line: 'teaches what keeps a caravan alive on the road' },
   beasts: { trees: ['survival'], line: 'shows you how a thing lives through the salt' },
-  insects: { trees: ['tactics'], line: 'moves, and lets you watch how it moves' },
-  hive: { trees: ['tactics', 'survival'], line: 'shares the hive’s patience' },
-  oozes: { trees: ['survival'], line: 'teaches by enduring' },
-  apes: { trees: ['cudgel', 'survival'], line: 'swings, and you learn the swing' },
+  insects: { trees: ['acrobatics'], line: 'moves, and lets you watch how it moves' },
+  hive: { trees: ['tactics', 'resolve'], line: 'shares the hive’s patience' },
+  oozes: { trees: ['survival', 'resolve'], line: 'teaches by enduring' },
+  apes: { trees: ['cudgel', 'acrobatics'], line: 'swings, and you learn the swing' },
   undead: { trees: ['axe', 'survival'], line: 'remembers the killing trade it had in life' },
-  zealots: { trees: ['long_blade', 'archery'], taste: anyOf(weaponOf('long_blade'), armourOn('head', 'face')), line: 'drills you as the Zealots drill' },
-  robots: { trees: ['archery', 'tactics'], taste: anyOf(ranged, armourOn('face')), line: 'transmits schematics in a dry machine voice' },
+  zealots: { trees: ['long_blade', 'resolve', 'archery'], taste: anyOf(weaponOf('long_blade'), armourOn('head', 'face')), line: 'drills you as the Zealots drill' },
+  robots: { trees: ['archery', 'tinkering'], taste: anyOf(ranged, armourOn('face')), line: 'transmits schematics in a dry machine voice' },
   chrome_zealots: { trees: ['long_blade', 'tactics'], taste: anyOf(weaponOf('long_blade'), armourOn('body', 'arm', 'hand')), line: 'teaches the chrome discipline' },
-  newly_sentient: { trees: ['archery', 'tactics'], taste: anyOf(ranged, armourOn('arm')), line: 'explains, at length, how it works' },
-  cult_1: { trees: ['short_blade', 'archery'], taste: anyOf(weaponOf('short_blade'), ranged), line: 'teaches the First Reign’s quiet arts' },
+  newly_sentient: { trees: ['tinkering', 'archery'], taste: anyOf(ranged, armourOn('arm')), line: 'explains, at length, how it works' },
+  cult_1: { trees: ['short_blade', 'archery', 'persuasion'], taste: anyOf(weaponOf('short_blade'), ranged), line: 'teaches the First Reign’s quiet arts' },
   cult_2: { trees: ['axe', 'cudgel'], taste: weaponOf('axe', 'cudgel'), line: 'teaches the Second Reign’s heavy rites' },
-  cult_3: { trees: ['short_blade', 'survival'], taste: anyOf(weaponOf('short_blade'), armourOn('back')), line: 'teaches the Third Reign’s ways of going unseen' },
+  cult_3: { trees: ['short_blade', 'acrobatics'], taste: anyOf(weaponOf('short_blade'), armourOn('back')), line: 'teaches the Third Reign’s ways of going unseen' },
 };
 
 /** Townsfolk teach by trade, on top of their kind's curriculum. */
 const TRADE_CURRICULA: Record<string, { trees: TeachTree[]; taste?: Taste }> = {
   arms: { trees: ['long_blade', 'axe'], taste: (s) => s.kind === 'weapon' },
   armor: { trees: ['tactics'], taste: (s) => s.kind === 'armor' },
-  tinker: { trees: ['archery'], taste: (s) => s.kind === 'weapon' || s.kind === 'armor' },
-  apothecary: { trees: ['survival'] },
-  provisions: { trees: ['survival'] },
-  produce: { trees: ['survival'] },
-  purgation: { trees: ['survival'] },
+  tinker: { trees: ['tinkering', 'archery'], taste: (s) => s.kind === 'weapon' || s.kind === 'armor' },
+  apothecary: { trees: ['physic', 'survival'] },
+  provisions: { trees: ['cooking', 'wayfaring', 'survival'] },
+  produce: { trees: ['cooking', 'wayfaring'] },
+  purgation: { trees: ['physic', 'resolve'] },
 };
 
 /** Schematics never taught: one of a kind, or the stuff of endings. */
@@ -159,7 +160,8 @@ export function getCurriculum(
   const has = new Set(knownSkills);
   const skillLessons: Lesson[] = skills
     .filter((s) => trees.includes(s.tree) && !has.has(s.id) && (!s.requires || has.has(s.requires)) && (master || s.cost < 3))
-    .sort((a, b) => a.cost - b.cost || trees.indexOf(a.tree) - trees.indexOf(b.tree))
+    // A master is worth finding for the deep end of a tree, so that comes first; anyone else starts you at the root.
+    .sort((a, b) => (master ? b.cost - a.cost : a.cost - b.cost) || trees.indexOf(a.tree) - trees.indexOf(b.tree))
     .slice(0, 4)
     .map((s) => ({ kind: 'skill', id: s.id, name: s.name, price: getSkillLessonPrice(s.cost) }));
   const knownBp = new Set(knownSchematics);

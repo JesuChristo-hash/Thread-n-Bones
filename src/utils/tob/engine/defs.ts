@@ -4,6 +4,7 @@
  */
 import type { ArtId } from '../tobArts';
 import { PHASE12_TINKER_RECIPES } from '../tobCatalog';
+import { SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER, meetsSkillNeeds } from '../tobSkills';
 import type {
   AmmoKind,
   CookingRecipe,
@@ -11,90 +12,12 @@ import type {
   CyberneticId,
   MutationDef,
   MutationId,
-  SkillDef,
   SkillId,
-  SkillTree,
   TinkerRecipe,
   TobActor,
 } from './model';
 
-export const SKILL_TREE_LABELS: Record<SkillTree, string> = {
-  long_blade: 'Long Blade',
-  axe: 'Axe',
-  short_blade: 'Short Blade',
-  cudgel: 'Cudgel',
-  archery: 'Archery & Firearms',
-  tactics: 'Tactics',
-  survival: 'Survival',
-};
-
-export const SKILL_TREE_ORDER: SkillTree[] = ['long_blade', 'axe', 'short_blade', 'cudgel', 'archery', 'tactics', 'survival'];
-
-const skill = (d: SkillDef): SkillDef => d;
-
-export const SKILL_DEFS: Record<SkillId, SkillDef> = {
-  // Long Blade
-  long_blade_stance: skill({ id: 'long_blade_stance', name: 'Long Blade Stances', tree: 'long_blade', weaponClass: 'long_blade', cost: 1,
-    summary: 'Cycle Defensive (+1 AV/+2 DV), Dueling (+2 Hit/+1 PV), or Aggressive (+2 PV/+2 DMG/-2 DV) via [V].' }),
-  lb_discipline: skill({ id: 'lb_discipline', name: 'Blade Discipline', tree: 'long_blade', weaponClass: 'long_blade', cost: 1, requires: 'long_blade_stance',
-    summary: '+1 Hit and +1 PV with long blades in every stance.' }),
-  lb_parry: skill({ id: 'lb_parry', name: 'Parry', tree: 'long_blade', weaponClass: 'long_blade', cost: 2, requires: 'long_blade_stance',
-    summary: 'With a long blade in hand, turn aside 15% of melee blows (25% in Defensive stance).' }),
-  lb_master: skill({ id: 'lb_master', name: 'Swordmaster', tree: 'long_blade', weaponClass: 'long_blade', cost: 3, requires: 'lb_discipline',
-    summary: 'Long blades crit on a natural 19-20 and gain +2 damage.' }),
-  // Axe
-  axe_cleave: skill({ id: 'axe_cleave', name: 'Axe Cleave', tree: 'axe', weaponClass: 'axe', cost: 1,
-    summary: 'Axe penetrations have a 55% chance to cleave -1 AV (stacks to -5) and boost dismemberment.' }),
-  axe_hew: skill({ id: 'axe_hew', name: 'Hew', tree: 'axe', weaponClass: 'axe', cost: 1, requires: 'axe_cleave',
-    summary: '+2 damage with axes.' }),
-  axe_berserk: skill({ id: 'axe_berserk', name: 'Berserk', tree: 'axe', weaponClass: 'axe', cost: 2, requires: 'axe_cleave',
-    summary: 'Below half HP, axes gain +2 PV and +2 damage.' }),
-  axe_headsman: skill({ id: 'axe_headsman', name: 'Headsman', tree: 'axe', weaponClass: 'axe', cost: 3, requires: 'axe_hew',
-    summary: 'Cleave triggers 80% of the time and stacks to -8 AV.' }),
-  // Short Blade
-  short_blade_flurry: skill({ id: 'short_blade_flurry', name: 'Short Blade Flurry', tree: 'short_blade', weaponClass: 'short_blade', cost: 1,
-    summary: 'Offhand short blades strike 90% of the time and inflict 3-turn bleeding on 45% of hits.' }),
-  sb_quick_hands: skill({ id: 'sb_quick_hands', name: 'Quick Hands', tree: 'short_blade', weaponClass: 'short_blade', cost: 1, requires: 'short_blade_flurry',
-    summary: '+2 Hit with short blades.' }),
-  sb_backstab: skill({ id: 'sb_backstab', name: 'Find the Gap', tree: 'short_blade', weaponClass: 'short_blade', cost: 2, requires: 'short_blade_flurry',
-    summary: 'Short blades deal +3 damage to bleeding, stunned or frozen foes.' }),
-  sb_rapid_jab: skill({ id: 'sb_rapid_jab', name: 'Rapid Jab', tree: 'short_blade', weaponClass: 'short_blade', cost: 3, requires: 'sb_quick_hands',
-    summary: 'Short blades crit on a natural 19-20, and Flurry bleeds on 70% of hits.' }),
-  // Cudgel
-  cudgel_slam: skill({ id: 'cudgel_slam', name: 'Cudgel Slam', tree: 'cudgel', weaponClass: 'cudgel', cost: 1,
-    summary: 'Cudgels, warhammers, and mauls have a 40% chance on penetration to stun foes for 2 turns.' }),
-  cg_bonecrusher: skill({ id: 'cg_bonecrusher', name: 'Bonecrusher', tree: 'cudgel', weaponClass: 'cudgel', cost: 1, requires: 'cudgel_slam',
-    summary: '+1 PV with cudgels.' }),
-  cg_concussive: skill({ id: 'cg_concussive', name: 'Concussive Blows', tree: 'cudgel', weaponClass: 'cudgel', cost: 2, requires: 'cudgel_slam',
-    summary: 'Slam stuns 60% of the time, for 3 turns.' }),
-  cg_shatterer: skill({ id: 'cg_shatterer', name: 'Shatterer', tree: 'cudgel', weaponClass: 'cudgel', cost: 3, requires: 'cg_bonecrusher',
-    summary: 'Cudgels deal +3 damage to stunned foes and crit on a natural 19-20.' }),
-  // Archery & Firearms
-  ar_steady_aim: skill({ id: 'ar_steady_aim', name: 'Steady Aim', tree: 'archery', cost: 1,
-    summary: '+2 Hit with bows and guns.' }),
-  ar_deep_draw: skill({ id: 'ar_deep_draw', name: 'Deep Draw', tree: 'archery', cost: 1, requires: 'ar_steady_aim',
-    summary: '+1 PV with bows and guns.' }),
-  ar_sharpshooter: skill({ id: 'ar_sharpshooter', name: 'Sharpshooter', tree: 'archery', cost: 2, requires: 'ar_steady_aim',
-    summary: 'Bows and guns crit on a natural 19-20.' }),
-  ar_kill_shot: skill({ id: 'ar_kill_shot', name: 'Kill Shot', tree: 'archery', cost: 3, requires: 'ar_deep_draw',
-    summary: 'Shots deal +3 damage to foes below half HP.' }),
-  // Tactics
-  tac_footwork: skill({ id: 'tac_footwork', name: 'Footwork', tree: 'tactics', cost: 1,
-    summary: '+1 DV.' }),
-  tac_steel_skin: skill({ id: 'tac_steel_skin', name: 'Brace', tree: 'tactics', cost: 1,
-    summary: '+1 AV and +2 Bearing.' }),
-  tac_fleet: skill({ id: 'tac_fleet', name: 'Fleet-Footed', tree: 'tactics', cost: 2, requires: 'tac_footwork',
-    summary: '+10 Move Speed.' }),
-  tac_veteran: skill({ id: 'tac_veteran', name: 'Battle-Hardened', tree: 'tactics', cost: 3, requires: 'tac_steel_skin',
-    summary: '+1 AV, +1 DV and +3 Bearing.' }),
-  // Survival
-  sv_hardy: skill({ id: 'sv_hardy', name: 'Hardy', tree: 'survival', cost: 1,
-    summary: '+8 Max HP.' }),
-  sv_salt_tough: skill({ id: 'sv_salt_tough', name: 'Salt-Tough', tree: 'survival', cost: 2, requires: 'sv_hardy',
-    summary: '+12 Max HP.' }),
-  sv_last_stand: skill({ id: 'sv_last_stand', name: 'Last Stand', tree: 'survival', cost: 3, requires: 'sv_hardy',
-    summary: 'Below a quarter HP, gain +3 DV and +2 AV.' }),
-};
+export { SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER };
 
 /** Max HP a skill grants the moment it is learned. */
 const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
@@ -109,10 +32,15 @@ export function hasSkill(actor: TobActor, id: SkillId): boolean {
   return Boolean(actor.isPlayer && actor.skills?.includes(id));
 }
 
-/** Whether this skill could be learned now (prerequisite known, not already owned). Points are checked separately. */
+/** Turns left of a skill that lasts (player only). */
+export function getSkillTurns(actor: TobActor, id: SkillId): number {
+  return actor.isPlayer ? actor.skillTurns?.[id] ?? 0 : 0;
+}
+
+/** Whether this skill could be learned now: prerequisite known, attribute high enough, not already owned. Points are checked separately. */
 export function isSkillUnlockable(actor: TobActor, id: SkillId): boolean {
   const def = SKILL_DEFS[id];
-  if (!def || actor.skills?.includes(id)) return false;
+  if (!def || actor.skills?.includes(id) || !meetsSkillNeeds(actor.attrs, id)) return false;
   return !def.requires || Boolean(actor.skills?.includes(def.requires));
 }
 

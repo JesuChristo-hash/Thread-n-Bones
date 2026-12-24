@@ -81,7 +81,7 @@ export function getCompanionWorn(npc: TobActor): TobItem[] {
 
 /** Why nothing can change hands with this companion right now, or null when it can. */
 export function getCompanionBar(state: TobGameState, npc: TobActor): string | null {
-  if (npc.isTemporalClone) return 'An echo of you. Its gear is only an image.';
+  if (npc.isTemporalClone) return npc.aiRole === 'turret' ? 'A turret: nothing in it comes loose.' : 'An echo of you. Its gear is only an image.';
   const d = Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y));
   if (d > COMPANION_REACH || state.visible[idxOf(npc.x, npc.y)] !== 1) return 'Too far away. Stand closer.';
   return null;

@@ -63,7 +63,7 @@ import {
   pushLog,
   randInt,
 } from './core';
-import { hasArt } from './defs';
+import { hasArt, hasSkill } from './defs';
 import { ENEMY_TEMPLATES, type EnemyTemplate } from './enemyTemplates';
 import {
   announceClockPhase,
@@ -129,7 +129,7 @@ export function getOverworldLostChance(state: TobGameState, biome: string, at?: 
     hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph')
   );
   if (hasArt(p, 'salt_road')) return 0;
-  return base <= 0 ? base : Math.min(0.6, base * nightMult * edgeMult);
+  return base <= 0 ? base : Math.min(0.6, base * nightMult * edgeMult * (hasSkill(p, 'wf_pathwise') ? 0.5 : 1));
 }
 
 /** Everything on the road that wants the player dead, distilled for tobCrime's encounter roll. */

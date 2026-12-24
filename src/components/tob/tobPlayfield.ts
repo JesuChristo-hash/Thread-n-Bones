@@ -12,7 +12,7 @@ import {
 } from '../../utils/tob/tobOverworldArt';
 import { getTobTime } from '../../utils/tob/tobTime';
 import {
-  type LiquidKind, type MutationId, OW_H, OW_W, type OverworldBiome, PHIAL_THROW_RANGE, SPLASH_RANGE,
+  type LiquidKind, type MutationId, type SkillId, OW_H, OW_W, type OverworldBiome, PHIAL_THROW_RANGE, SPLASH_RANGE,
   type TobActor, type TobGameState, VESSEL_DEFS, bindStateMap, checkShot, getCorpseThrowRange, getQuestInterest,
   getQuestMarkers, getTelegraphedTiles, idxOf, inBounds, isActorThermallyDetected, isHostileToPlayer,
   isOpaqueTile, isOpenDoorway, isVesselItem, owIdxOf,
@@ -34,7 +34,7 @@ interface DrawTobPlayfieldInput {
   targetingSplashId: string | null;
   aimStyle: 'bolt' | 'beam' | 'lob' | null;
   targetingMissile: boolean;
-  targetingAbility: MutationId | null;
+  targetingAbility: MutationId | SkillId | null;
 }
 
 export function drawTobPlayfield({

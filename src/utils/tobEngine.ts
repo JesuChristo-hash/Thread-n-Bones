@@ -154,6 +154,7 @@ export {
   canCraftTinkerRecipe,
   canHoldPowerCell,
   computeFov,
+  applyWillpowerCooldown,
   computeLevelUpSpGain,
   getActorAV,
   getBearing,
@@ -247,6 +248,7 @@ export {
   PLAY_MODE_DEFS,
   STARTING_VILLAGE_DEFS,
   getChargenAttrBase,
+  getChargenAttrFloor,
   getChargenAttrSpent,
   getChargenStepCost,
   getDailyTobSeed,
@@ -527,6 +529,7 @@ export {
   performUninstallCybernetic,
 } from './tob/engine/implants';
 export { answerMiss, performSwearVow, shockAttacker, soakWard, supOnWound, tickWard } from './tob/engine/vows';
+export { getSkillRefusal, getSkillTargets, getWinOverRefusal, isAimed, performUseSkill } from './tob/engine/skills';
 export { buildTemplateEnemy } from './tob/engine/population';
 export { ENEMY_TEMPLATES } from './tob/engine/enemyTemplates';
 export { performCycleStance, performUnlockSkill, performUpgradeOrLearnMutation } from './tob/engine/growth';

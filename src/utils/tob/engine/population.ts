@@ -709,6 +709,11 @@ const BIOME_GROWTH: Partial<Record<string, HarvestFeature[]>> = {
   mountains: ['witchwood_tree'],
 };
 
+/** What a forager could turn up in this country; empty where nothing grows. */
+export function getBiomeForage(biome: string): IngredientKind[] {
+  return (BIOME_GROWTH[biome] ?? []).map((f) => HARVEST_DEFS[f].ingredient);
+}
+
 /** Scatters harvestable growth on bare open ground. */
 function growWildPlants(
   state: TobGameState,

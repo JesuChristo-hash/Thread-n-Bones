@@ -306,11 +306,19 @@ export function getChargenAttrBase(genotype: Genotype): number {
   return genotype === 'truekin' ? 18 : 16;
 }
 
+/** How far below the starting score an attribute may be sold, a point back for each step. */
+export const CHARGEN_ATTR_DUMP = 4;
+
+export function getChargenAttrFloor(genotype: Genotype): number {
+  return getChargenAttrBase(genotype) - CHARGEN_ATTR_DUMP;
+}
+
 export function getChargenAttrSpent(genotype: Genotype, attrs: Attributes): number {
   const base = getChargenAttrBase(genotype);
   let spent = 0;
   for (const k of CHARGEN_ATTR_KEYS) {
-    const val = Math.max(base, Math.min(CHARGEN_ATTR_MAX, attrs[k]));
+    const val = Math.max(getChargenAttrFloor(genotype), Math.min(CHARGEN_ATTR_MAX, attrs[k]));
+    if (val < base) spent -= base - val;
     for (let v = base + 1; v <= val; v++) {
       spent += v > base + 4 ? 2 : 1;
     }

@@ -107,6 +107,7 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `cooking.ts` | Campfire meals. |
 | `implants.ts` | Cybernetics and Becoming Nooks. |
 | `growth.ts` | Spending points: skills and mutations. |
+| `skills.ts` | Skill actions: whom they can be aimed at, why not, what they do, and how they rest. |
 | `vows.ts` | The pilgrim's one vow: swearing it, and each vow's rule where a blow lands. |
 | `tinkering.ts` | Examining, scrapping, building, modding and repairing. |
 | `saves.ts` | Saving, loading, checkpoints and cloud sync, and mending old saves. |

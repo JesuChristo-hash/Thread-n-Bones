@@ -37,6 +37,7 @@ import {
   getWardMaxFor,
 } from '../tobVows';
 import { getTeethBonus } from '../tobTeeth';
+import { BERSERK_DV, BLUR_DV, BRACE_AV, SLIP_DV, getOpenHandFists } from '../tobSkills';
 import { getSubScreenBiome } from '../tobZones';
 import type {
   AmmoKind,
@@ -67,7 +68,7 @@ import {
   owIdxOf,
   pushLog,
 } from './core';
-import { MUTATION_DEFS, TINKER_RECIPES, hasArt, hasSkill, isBelowHpFraction } from './defs';
+import { MUTATION_DEFS, TINKER_RECIPES, getSkillTurns, hasArt, hasSkill } from './defs';
 
 // ============================================================================
 // Body Parts Builder
@@ -252,9 +253,10 @@ export function computeLevelUpSpGain(
   intScore: number,
   currentRemainder = 0
 ): { spGain: number; nextRemainder: number } {
-  const rate = Math.max(1, 1 + (intScore - 14) * 0.125);
+  // A dull mind learns slowly: under 14 the rate falls below a point a level, and some levels give none.
+  const rate = Math.max(0.4, 1 + (intScore - 14) * 0.125);
   const total = currentRemainder + rate;
-  const spGain = Math.max(1, Math.floor(total + 1e-9));
+  const spGain = Math.floor(total + 1e-9);
   const nextRemainder = Number(Math.max(0, total - spGain).toFixed(4));
   return { spGain, nextRemainder };
 }
@@ -701,9 +703,8 @@ export function getActorAV(actor: TobActor): number {
   ) {
     av += 1;
   }
-  if (hasSkill(actor, 'tac_steel_skin')) av += 1;
+  if (getSkillTurns(actor, 'tac_steel_skin') > 0) av += BRACE_AV;
   if (hasSkill(actor, 'tac_veteran')) av += 1;
-  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) av += 2;
   if (hasArt(actor, 'brine_ward')) av += 2;
   const worn = getWornAV(actor);
   av += sumGearAV(actor, true);
@@ -727,7 +728,9 @@ export function getActorDV(actor: TobActor): number {
   }
   if (hasSkill(actor, 'tac_footwork')) dv += 1;
   if (hasSkill(actor, 'tac_veteran')) dv += 1;
-  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) dv += 3;
+  if (getSkillTurns(actor, 'ac_slip') > 0) dv += SLIP_DV;
+  if (getSkillTurns(actor, 'ac_blur') > 0) dv += BLUR_DV;
+  if (getSkillTurns(actor, 'axe_berserk') > 0) dv -= BERSERK_DV;
   if (hasArt(actor, 'brine_ward')) dv += 2;
   if (actor.vow === 'wind') dv += Math.max(0, attrMod(getActorEffectiveAgi(actor)));
   else if (actor.vow === 'iron') dv -= IRON_DV_COST;
@@ -833,16 +836,15 @@ function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): 
   if (actor.vow === 'eye') out.hit -= EYE_MELEE_HIT_COST;
   if (!wClass) return out;
   if (wClass === 'long_blade') {
-    if (hasSkill(actor, 'lb_discipline')) { out.hit += 1; out.pv += 1; }
+    if (hasSkill(actor, 'lb_discipline')) out.hit += 1;
     if (hasSkill(actor, 'lb_master')) { out.dmg += 2; out.expandedCrit = true; }
   } else if (wClass === 'axe') {
-    if (hasSkill(actor, 'axe_hew')) out.dmg += 2;
-    if (hasSkill(actor, 'axe_berserk') && isBelowHpFraction(actor, 0.5)) { out.pv += 2; out.dmg += 2; }
+    if (hasSkill(actor, 'axe_hew')) out.dmg += 1;
+    if (getSkillTurns(actor, 'axe_berserk') > 0) { out.pv += 2; out.dmg += 2; }
   } else if (wClass === 'short_blade') {
-    if (hasSkill(actor, 'sb_quick_hands')) out.hit += 2;
+    if (hasSkill(actor, 'sb_quick_hands')) out.hit += 1;
     if (hasSkill(actor, 'sb_rapid_jab')) out.expandedCrit = true;
   } else if (wClass === 'cudgel') {
-    if (hasSkill(actor, 'cg_bonecrusher')) out.pv += 1;
     if (hasSkill(actor, 'cg_shatterer')) out.expandedCrit = true;
   }
   return out;
@@ -857,6 +859,8 @@ export function isArmless(actor: TobActor): boolean {
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   // Vow of the Maker's Hand: the harness drives the blow when the mind behind it is the better arm.
   const strBonus = attrMod(actor.vow === 'maker' ? Math.max(getActorEffectiveStr(actor), actor.attrs.int) : getActorEffectiveStr(actor));
+  // The pilgrim's short blades go in by quickness or by weight, whichever is better.
+  const edgeBonus = actor.isPlayer ? Math.max(strBonus, attrMod(getActorEffectiveAgi(actor))) : strBonus;
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
   const weapons: WeaponProfile[] = [];
 
@@ -865,6 +869,7 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
     const eq = part.equipped;
     if (eq && eq.kind === 'weapon') {
       const wClass = inferWeaponClass(eq);
+      const push = wClass === 'short_blade' ? edgeBonus : strBonus;
       const lbActive =
         actor.isPlayer &&
         actor.skills?.includes('long_blade_stance') &&
@@ -886,9 +891,9 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         diceSides: eq.diceSides ?? 4,
         dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg + sk.dmg - rust.dmg,
         expandedCrit: sk.expandedCrit,
-        pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
+        pv: Math.max(1, Math.min(maxPV, basePV + push)),
         maxPV,
-        uncappedPV: Math.max(1, basePV + strBonus),
+        uncappedPV: Math.max(1, basePV + push),
         isVibro: Boolean(eq.isVibro),
         hitBonus: (eq.hitBonus ?? 0) + stanceHit + mealHit,
         canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
@@ -900,7 +905,26 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   }
 
   if (weapons.length === 0) {
-    if (hasCybernetic(actor, 'carbide_hand_bones') && !isArmless(actor)) {
+    if (hasSkill(actor, 'rs_open_hand') && !isArmless(actor)) {
+      // Resolve: a body with a will behind it needs no weapon. Every free hand strikes.
+      const fists = getOpenHandFists(actor.level);
+      const will = Math.max(strBonus, attrMod(getActorEffectiveWil(actor)));
+      const hands = actor.bodyParts.filter((bp) => bp.slot === 'hand' && !bp.severed).length;
+      for (let i = 0; i < Math.min(2, hands); i++) {
+        weapons.push({
+          name: i === 0 ? 'open hand' : 'other hand',
+          diceCount: fists.diceCount,
+          diceSides: fists.diceSides,
+          dmgBonus: carbideBonus,
+          pv: Math.max(1, Math.min(fists.maxPV + carbideBonus, fists.basePV + carbideBonus + will)),
+          maxPV: fists.maxPV + carbideBonus,
+          uncappedPV: Math.max(1, fists.basePV + carbideBonus + will),
+          hitBonus: 1,
+          canDismember: false,
+          offhand: true,
+        });
+      }
+    } else if (hasCybernetic(actor, 'carbide_hand_bones') && !isArmless(actor)) {
       weapons.push({
         name: 'carbide fists',
         diceCount: 1,
@@ -1171,7 +1195,8 @@ export function refuseWhenOverburdened(prev: TobGameState, verb: string): TobGam
 }
 
 export function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
-  const wilOver = Math.max(0, actor.attrs.wil - 16);
+  // Under 16 it runs the other way: a weak will takes longer to gather itself.
+  const wilOver = Math.max(-8, actor.attrs.wil - 16);
   const headMult = actor.mutations.includes('two_headed') ? 0.8 : 1;
   const mult = Math.max(0.35, (1 - wilOver * 0.05) * headMult);
   return Math.max(2, Math.round(baseCooldown * mult));

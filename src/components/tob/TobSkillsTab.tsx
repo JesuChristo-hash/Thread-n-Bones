@@ -6,9 +6,10 @@ import { ARTS } from '../../utils/tob/tobArts';
 import {
   MUTATION_DEFS, SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER, type SkillId, type TobActor, type TobGameState,
   getActorAmmoCount, getBaseMutationRank, getBearing, getMutationRank, getWornAV, isSkillUnlockable, performCycleStance,
-  performSpendAttribute, performSwearVow, performUnlockSkill, performUpgradeOrLearnMutation,
+  applyWillpowerCooldown, performSpendAttribute, performSwearVow, performUnlockSkill, performUpgradeOrLearnMutation,
 } from '../../utils/tobEngine';
 import { EXCESS_SHARE, VOWS, VOW_ORDER, type VowId, countWornAV, getVowRefusal, isLightVow } from '../../utils/tob/tobVows';
+import { describeSkillNeeds, getSkillActions, meetsSkillNeeds } from '../../utils/tob/tobSkills';
 import { ALL_MUTATIONS, ATTRIBUTE_ROWS } from './tobScreenShared';
 
 interface TobSkillsTabProps {
@@ -27,6 +28,13 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
   const skillIds = Object.keys(SKILL_DEFS) as SkillId[];
   const bearing = getBearing(p);
   const worn = getWornAV(p);
+  const actions = getSkillActions(p.skills);
+  /** The key a known action sits on. */
+  const slotOf = (sid: SkillId) => {
+    const i = actions.indexOf(sid);
+    return i < 0 || i > 8 ? '' : `${p.abilities.length > 0 ? '⇧' : ''}${i + 1}`;
+  };
+  const restOf = (turns: number) => applyWillpowerCooldown(p, turns);
   const learnedCount = skillIds.filter((sid) => p.skills?.includes(sid)).length;
 
   return (
@@ -115,7 +123,7 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
           {/* Weapon Styles Column */}
           <div className="flex flex-col min-h-0">
             <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#93c5fd] shrink-0">
-              Skill Trees · costs rise deeper in each tree
+              Skill Trees · deeper costs and asks more
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {/* Buildcrafting: what the body can carry, and the one vow it swears. */}
@@ -196,8 +204,21 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
                         <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
                           {def.name}
                         </span>
+                        {def.active && (
+                          <span
+                            className="text-[9px] uppercase px-1.5 py-0.5 bg-[#0d2430] border border-[#2d6270] text-[#93c5fd]"
+                            title={`Something you do. Rests ${restOf(def.active.cooldown)} turns at your Willpower.`}
+                          >
+                            {slotOf(sid) ? `action · ${slotOf(sid)}` : 'action'} · {restOf(def.active.cooldown)}t
+                          </span>
+                        )}
+                        {!owned && (
+                          <span className={`text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] ${meetsSkillNeeds(p.attrs, sid) ? 'text-[#7fa4ad]' : 'text-[#f87171]'}`}>
+                            {describeSkillNeeds(sid)}
+                          </span>
+                        )}
                         {def.requires && !owned && (
-                          <span className={`text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] ${locked ? 'text-[#f87171]' : 'text-[#7fa4ad]'}`}>
+                          <span className={`text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] ${!p.skills?.includes(def.requires) ? 'text-[#f87171]' : 'text-[#7fa4ad]'}`}>
                             needs {SKILL_DEFS[def.requires].name}
                           </span>
                         )}

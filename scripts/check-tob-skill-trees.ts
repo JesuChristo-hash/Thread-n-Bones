@@ -27,6 +27,7 @@ check('Every prerequisite exists and sits in the same tree', ids.every((i) => {
 let s = E.createInitialTobState('SKILLS', { ...E.DEFAULT_BUILD });
 s.player.skills = [];
 s.player.skillPoints = 20;
+s.player.attrs = { str: 24, agi: 24, tou: 24, int: 24, wil: 24, ego: 24 };
 const blocked = E.performUnlockSkill(s, 'lb_master');
 check('A skill is refused before its prerequisite', !blocked.player.skills?.includes('lb_master') && blocked.player.skillPoints === 20);
 
@@ -37,15 +38,11 @@ const hp0 = s.player.maxHp;
 for (const id of ['tac_footwork', 'tac_steel_skin', 'tac_fleet', 'tac_veteran', 'sv_hardy', 'sv_salt_tough'] as E.SkillId[]) {
   s = E.performUnlockSkill(s, id);
 }
-check('Tactics: +2 AV, +2 DV', E.getActorAV(s.player) === av0 + 2 && E.getActorDV(s.player) === dv0 + 2, `AV ${av0}->${E.getActorAV(s.player)} DV ${dv0}->${E.getActorDV(s.player)}`);
+check('Footwork + Battle-Hardened: +1 AV, +2 DV', E.getActorAV(s.player) === av0 + 1 && E.getActorDV(s.player) === dv0 + 2, `AV ${av0}->${E.getActorAV(s.player)} DV ${dv0}->${E.getActorDV(s.player)}`);
 check('Fleet-Footed raises move speed', E.getActorMoveSpeed(s.player) > ms0, `${ms0}->${E.getActorMoveSpeed(s.player)}`);
 check('Hardy + Salt-Tough: +20 Max HP', s.player.maxHp === hp0 + 20, `${hp0}->${s.player.maxHp}`);
 check('Costs were paid (1+1+2+3+1+2)', s.player.skillPoints === 20 - 10, `${s.player.skillPoints} SP left`);
 
-s = E.performUnlockSkill(s, 'sv_last_stand');
-const avFull = E.getActorAV(s.player);
-s.player.hp = 1;
-check('Last Stand only below a quarter HP', E.getActorAV(s.player) === avFull + 2);
 s.player.hp = s.player.maxHp;
 
 // Weapon tree: compare a long blade's profile before and after Blade Discipline + Swordmaster.
@@ -57,7 +54,7 @@ if (lbHand?.equipped && E.inferWeaponClass(lbHand.equipped) === 'long_blade') {
   s = E.performUnlockSkill(s, 'lb_discipline');
   s = E.performUnlockSkill(s, 'lb_master');
   const after = E.getActorWeapons(s.player)[0];
-  check('Blade Discipline + Swordmaster: +1 hit, +2 dmg, wider crit', after.hitBonus === before.hitBonus + 1 && after.dmgBonus === before.dmgBonus + 2 && Boolean(after.expandedCrit));
+  check('Lunge + Swordmaster: +1 hit, +2 dmg, wider crit', after.hitBonus === before.hitBonus + 1 && after.dmgBonus === before.dmgBonus + 2 && Boolean(after.expandedCrit));
 } else {
   console.log('skip long blade profile check (default build holds no long blade)');
 }

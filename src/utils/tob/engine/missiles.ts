@@ -10,6 +10,7 @@ import { traceShot } from '../tobLineOfFire';
 import { getMultipleLegsProfile } from '../tobMutations';
 import type { GridPoint } from '../tobPathfinding';
 import { getRustPenalty } from '../tobRust';
+import { AIM_HIT, AIM_PV, PIN_TURNS } from '../tobSkills';
 import { SHOT_NOISE, isQuietMissile } from '../tobStealth';
 import { getTeethBonus } from '../tobTeeth';
 import { EYE_FREE_SHOT_CHANCE, EYE_STAGGER_ENERGY, EYE_STAGGER_RANGE } from '../tobVows';
@@ -50,6 +51,7 @@ import { killPlayer } from './domination';
 import { advanceScheduler } from './scheduler';
 import { triggerCustomMealEffect } from './cooking';
 import { soakWard } from './vows';
+import { isAimed, restSkill } from './skills';
 
 // ============================================================================
 // Sprint & Missile Weapon Firing (Tier 1)
@@ -65,10 +67,11 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile {
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: (missile.dmgBonus ?? 0) - rust.dmg,
-    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) + (hasSkill(shooter, 'ar_deep_draw') ? 1 : 0) + (shooter.vow === 'eye' ? Math.max(0, Math.floor(attrMod(getActorEffectiveAgi(shooter)) / 2)) : 0) - rust.pv),
+    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) + (hasSkill(shooter, 'ar_deep_draw') ? 1 : 0) + (isAimed(shooter) ? AIM_PV : 0) + (shooter.vow === 'eye' ? Math.max(0, Math.floor(attrMod(getActorEffectiveAgi(shooter)) / 2)) : 0) - rust.pv),
     hitBonus:
       (missile.hitBonus ?? 1) +
-      (hasSkill(shooter, 'ar_steady_aim') ? 2 : 0) +
+      (hasSkill(shooter, 'ar_steady_aim') ? 1 : 0) +
+      (isAimed(shooter) ? AIM_HIT : 0) +
       (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
       (hasStabilizer ? 2 : 0) +
       (shooter.mutations.includes('lantern_eyes') ? 1 : 0) +
@@ -128,7 +131,9 @@ export function performToggleSprint(prev: TobGameState): TobGameState {
 export function performFireMissile(
   prev: TobGameState,
   targetX: number,
-  targetY: number
+  targetY: number,
+  /** Pinning Shot: a wound roots the foe where it stands. */
+  pin = false
 ): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
   const missile = getPlayerMissileWeapon(prev.player);
@@ -177,7 +182,17 @@ export function performFireMissile(
     registerAssault(state, defender);
   }
 
+  const hpBefore = defender.hp;
   looseVolley(state, state.player, defender);
+  if (state.player.skillTurns?.ar_steady_aim) delete state.player.skillTurns.ar_steady_aim;
+  if (pin) {
+    restSkill(state.player, 'ar_deep_draw');
+    if (defender.hp > 0 && defender.hp < hpBefore && !defender.isBoss) {
+      defender.pinnedTurns = Math.max(defender.pinnedTurns ?? 0, PIN_TURNS);
+      pushLog(state, `The shot pins the ${defender.name} where it stands (${PIN_TURNS} turns).`, 'crit');
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'PINNED', color: '#67e8f9' });
+    }
+  }
   endPhaseOnStrike(state, state.player);
   state.player.energy -= 100;
   advanceScheduler(state);

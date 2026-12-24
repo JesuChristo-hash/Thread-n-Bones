@@ -4,7 +4,7 @@ import React from 'react';
  * Caverns of Tob — the bottom action bar (Phase 15).
  *
  * One cell shape, one grid, always two rows of the same height, so the bar never reflows:
- *   Row 1: ability slots 1-9, then Wait.
+ *   Row 1: nine slots of powers (1-9) and skill actions (Shift+1-9), then Wait. Past nine, the last slot turns the page.
  *   Row 2: Target (two columns), Attack, Auto, Fire, Stance, Charge, Juke, Disarm, Sprint.
  * Every cell reads [key] label status. Anything new must be one of these cells; labels are at most
  * ACTION_LABEL_MAX characters so they fit their column in full (only a target's name may truncate).
@@ -108,7 +108,7 @@ export const TobActionBar: React.FC<{
 }> = ({ abilities, wait, commands }) => {
   const slots: ActionCellSpec[] = [...abilities];
   for (let i = slots.length; i < ABILITY_SLOTS; i++) {
-    slots.push({ id: `slot-${i + 1}`, k: String(i + 1), label: '', state: 'empty', title: 'Empty ability slot' });
+    slots.push({ id: `slot-${i + 1}`, k: '', label: '', state: 'empty', title: 'Empty slot: powers and skill actions go here' });
   }
   const row = 'grid gap-1';
   const columns = (n: number) => ({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });

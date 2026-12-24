@@ -94,6 +94,8 @@ export class Pilgrim {
   private readonly maxActions: number;
   /** Powers used, by id. */
   readonly powersUsed: Record<string, number> = {};
+  /** Skill actions used, by id (PILGRIM_ACTIONS=0 turns them off). */
+  readonly skillsUsed: Partial<Record<E.SkillId, number>> = {};
   /** What this pilgrim is building toward; undefined builds nothing (PILGRIM_BUILD=0, or an assisted run). */
   readonly plan: BuildPlan | undefined;
   private readonly powered: boolean;
@@ -211,8 +213,9 @@ export class Pilgrim {
     const plan = this.plan;
     if (plan && !this.s.domination) {
       if (!p.vow && getVowRefusal(plan.vow, p) === null) this.s = E.performSwearVow(this.s, plan.vow);
-      const next = plan.skills.find((id) => !this.s.player.skills?.includes(id));
-      if (next && (this.s.player.skillPoints ?? 0) >= E.SKILL_DEFS[next].cost && E.isSkillUnlockable(this.s.player, next))
+      // The first in the plan it could learn as it is: what its attributes still shut is left for later.
+      const next = plan.skills.find((id) => E.isSkillUnlockable(this.s.player, id));
+      if (next && (this.s.player.skillPoints ?? 0) >= E.SKILL_DEFS[next].cost)
         this.s = E.performUnlockSkill(this.s, next);
     }
     if ((p.attributePoints ?? 0) <= 0 || this.without("points")) return;
@@ -380,6 +383,7 @@ export class Pilgrim {
     if (this.blinkAway()) return true;
     if (this.triage()) return true;
     if (this.usePower()) return true;
+    if (this.useSkill()) return true;
     if (!huntOnly && this.shoot()) return true;
     return false;
   }
@@ -472,6 +476,49 @@ export class Pilgrim {
       const mark = foes.find((e) => ["clear", "foe"].includes(E.checkShot(this.s, p, e.x, e.y, "beam").verdict));
       if (mark && this.spendPower("light_manipulation", mark.x, mark.y)) return true;
     }
+    return false;
+  }
+
+  /** Uses a skill action; true only when it cost time or changed something worth the beat. */
+  private spendSkill(id: E.SkillId, x?: number, y?: number): boolean {
+    if (process.env.PILGRIM_ACTIONS === "0" || !this.s.player.skills?.includes(id) || E.getSkillRefusal(this.s, id)) return false;
+    if (["foe", "peer"].includes(E.SKILL_DEFS[id].active!.target) && E.getSkillTargets(this.s, id).length === 0) return false;
+    this.act((s) => E.performUseSkill(s, id, x, y));
+    if (!this.s.player.skillCooldowns?.[id]) return false;
+    this.skillsUsed[id] = (this.skillsUsed[id] ?? 0) + 1;
+    return true;
+  }
+
+  /** What the pilgrim has learned to do: stay up first, then set itself, then strike with the best that is ready. */
+  useSkill(): boolean {
+    const foes = this.visibleHostiles();
+    const p = this.s.player;
+    if (foes.length === 0 || this.s.domination) return false;
+    const reach = (e: E.TobActor) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+    const near = foes.filter((e) => reach(e) <= 1).length;
+    const hp = p.hp / p.maxHp;
+    const hard = foes.some((e) => e.isBoss || e.isGuardian || e.level > p.level);
+    if (hp < 0.45 && this.spendSkill("sv_last_stand")) return true;
+    if ((hp < 0.5 || p.bleedTurns + p.poisonTurns + p.burnTurns > 3) && this.spendSkill("rs_centre")) return true;
+    if (hp < 0.6 && near === 0 && this.spendSkill("ph_dressing")) return true;
+    if (near > 0 && (near > 1 || hard || hp < 0.6)) {
+      this.spendSkill("ac_blur");
+      if (hp > 0.4) this.spendSkill("axe_berserk");
+      if (this.spendSkill("tac_steel_skin")) return true;
+    }
+    if (this.s.gameOver) return true;
+    if (foes.length > 1 || hard) {
+      const { w } = E.getMapDims(this.s);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const t = this.s.tiles[(p.y + dy) * w + p.x + dx];
+          if ((dx || dy) && t?.kind === "floor" && !this.s.enemies.some((e) => e.x === p.x + dx && e.y === p.y + dy) && this.spendSkill("tk_turret", p.x + dx, p.y + dy)) return true;
+        }
+    }
+    if (near > 1 && this.spendSkill("cg_concussive")) return true;
+    for (const id of ["tk_overload", "rs_weight", "sb_rapid_jab", "axe_hew", "lb_discipline", "cg_bonecrusher"] as const) if (this.spendSkill(id)) return true;
+    if (foes[0].hp > p.level * 2 && this.spendSkill("tac_trip")) return true;
+    if (near === 0 && reach(foes[0]) >= 3 && this.spendSkill("ar_deep_draw")) return true;
     return false;
   }
 
@@ -570,7 +617,13 @@ export class Pilgrim {
           .map((bp) => bp.slot as string),
       ),
     ];
+    // Resolve fights with nothing in its hands.
+    const openHand = this.plan?.skills.includes("rs_open_hand") && this.s.player.skills?.includes("rs_open_hand");
+    if (openHand)
+      for (const bp of this.s.player.bodyParts)
+        if (bp.slot === "hand" && bp.equipped?.kind === "weapon") this.act((s) => E.performUnequipPart(s, bp.id));
     for (const slot of slots) {
+      if (openHand && slot === "hand") continue;
       const parts = this.s.player.bodyParts.filter(
         (bp) => !bp.severed && bp.slot === slot,
       );
