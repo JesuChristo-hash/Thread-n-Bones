@@ -1,10 +1,10 @@
 # Caverns of Tob: handoff for a new context window
 
-Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Everything below is committed and pushed to `main` and deployed (gh-pages). Start with `git pull`.
+Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Steps 1 to 5 are deployed (gh-pages); check `git status` and the live bundle for step 6. Start with `git pull`.
 
 ## Where we are
 
-Act III, "The Aquifer's Reply", is built in six agreed steps. Steps 1 to 4 are done for the **Weir** branch, and step 5 adds the **Flood**:
+Act III, "The Aquifer's Reply", was built in six agreed steps, and all six are done:
 
 | Step | What | Source commit | Check |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Act III, "The Aquifer's Reply", is built in six agreed steps. Steps 1 to 4 are d
 | 3 | Three Sump strata, the Manifold Governor, the Cistern-Mind (four ways through) | `c351c1c3` | `check-tob-act3-sump.ts` (63) |
 | 4 | The verdict: Ratify (ledger to Templars or Guild) or Shatter the Ledger | `519eb961` | `check-tob-act3-verdict.ts` (27) |
 | 5 | The Flood: the news, the anathema, the drowned intake, its feud and its verdict | see git log | `check-tob-act3-flood.ts` (59) |
-| **6** | **Fugitive start and Usurp (next)** | | |
+| 6 | The Fugitive: origin and unlock, Purge Patrols, the breach, the Purge Cordon, Usurp | see git log | `check-tob-act3-fugitive.ts` (84) |
 
 Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`: the Pyramid salvo is telegraphed, fires are attributed, lids are loud, and an arm takes its hand.
 
@@ -33,26 +33,25 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 2. `npx tsx scripts/check-tob-invariance.ts`: legacy 40x25 generation and turn-1 start zones must stay byte-identical. It holds 3,792 fingerprints and matches the pre-Act-III baselines. Use `--write` only when a change is meant to move generation, and say so in the commit.
 3. All suites:
    ```bash
-   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
+   for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 26, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59.
+   Expected counts: 83, 48, 68, 94, 7/7, 26, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   They are independent: `ls scripts/check-tob-*.ts | xargs -P 3 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
    - `npx tsx scripts/playtest-tob-routes.ts all ROUTES-9`: count `outcome: complete`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts bench 8`: expect 7 of 8. BENCH-1 dies to a Pyramid salvo at Spindle -6 at L16; that is known and unchanged.
+   - `npx tsx scripts/playtest-tob-questline.ts bench 8 default fugitive`: expect 7 of 8 (BENCH-5 dies to a Pyramid at Spindle -5).
 5. `npm run build`.
 6. Commit the source first (`feat:`/`fix:`), then `dist/` alone as `chore: sync stable build`.
    - Revert any `package-lock.json` churn the build makes.
-   - Check that the build left `dist/index.html`'s line endings as they were.
+   - `dist/index.html` is written with plain LF by `plainLineEndings` in `vite.config.ts`.
    - `deploy.sh` publishes.
 
-## Step 6: the Fugitive start and Usurp (next)
+## Next
 
-Step 5 is in the roadmap's last section. What is agreed for step 6 is only this: a Fugitive start, and a third verdict, Usurp, that is strictly Fugitive-only and unlocked through the meta key `caverns_of_tob_meta_v2`, never by owning an Ontological Anchor. What the Fugitive is, what unlocks it and what Usurp does to the world are open: settle them with the user before building.
-
-- A third verdict needs a `SumpVerdict`, a `VerdictOutcome` with rows in `VERDICT_STANDING`, `VERDICT_SUMMARY`, `VERDICT_CONSEQUENCES` and `VERDICT_TITLES`, a refusal in `getVerdictRefusal`, and room in the modal, which is already nearly the stage's full height.
-- `caverns_of_tob_meta_v2` is today only the title screen's save summary (`TobSaveMeta`), rewritten on every save: an unlock kept there must survive that write.
+Nothing is agreed. The Act III spine is complete; step 6 is in the roadmap's last section.
 
 ## Invariants to keep (all also in CLAUDE.md)
 
@@ -64,7 +63,7 @@ Step 5 is in the roadmap's last section. What is agreed for step 6 is only this:
 - **Sump layout.** `joinStairsToArrival` must keep skipping `deep_sump`. The Deep Sump is charted only through `chartDeepSump`, never at worldgen.
 - **Late Act III effects.** Shatter's effects are read where they apply (`applyEndingToFreshZone`, `pyramidCap`, `cherubBroken`). The audit leaves at the top of `advanceAct3`, which runs even after Act III is closed.
 - **Lore.** It stays original to Tob. Chrome Templars = `chrome_zealots`; Water Guild = `merchants`. There is no Oakhaven.
-- **Usurp.** Strictly Fugitive-only, unlocked through the meta key `caverns_of_tob_meta_v2`, never by owning an Ontological Anchor (a common -3 trinket).
+- **The Fugitive.** Usurp is theirs alone. The unlock lives only in `tob_unlocks_v1`. `TobItem.bound` never leaves its bearer. Machine standing is held by `keepLedgerTerms`. Nothing placed for a Fugitive draws the run's RNG (`buildHashedEnemy`).
 
 ## Tuning notes (honest L16 to L19 pilgrims, from step 3)
 
@@ -80,6 +79,7 @@ Step 5 is in the roadmap's last section. What is agreed for step 6 is only this:
 
 ## Loose threads (outside the current scope)
 
+- `placeFeud` builds its fighters with `buildTemplateEnemy`, which does draw the run's RNG, though CLAUDE.md says it draws none. Its placement is hash-only. Fixing it would move later rolls on existing seeds.
 - BENCH-1: a Pyramid salvo at -6 kills an L16 pilgrim.
 - One d2 Mantis Stalker took five limbs from an L6 pilgrim. The dismemberment rate deserves a look.
 - Two contract runs on seed CONTRACTS-9 (`hunt-spared`, `depth-scried`) and one route run on seed ROUTES-10 (`filter-heart-baited`) fail. The previous commit fails them the same way, so they are bot behaviour, not regressions.

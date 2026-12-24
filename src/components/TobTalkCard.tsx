@@ -7,6 +7,10 @@
 import React, { useEffect, useState } from 'react';
 import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  getBailiffPullRefusal,
+  getMachineOrderRefusal,
+  performOrderMachine,
+  performPullCounterSignatory,
   getClearanceOffer,
   performBuyClearance,
   FACTION_LABELS,
@@ -138,6 +142,9 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const pull = getMindPullRefusal(game, npc);
   // Act III: the Lead Auditor sells inspection clearance, in the same slot.
   const clearance = getClearanceOffer(game, npc);
+  // Act III step 6: a telepath and the Fugitive's bailiff; the signatory and their machines.
+  const papers = getBailiffPullRefusal(game, npc);
+  const order = getMachineOrderRefusal(game, npc);
   const standoff = canTalkDown(game, npc);
   const remark = standoff ? null : getBodyRemarkFor(game, npc);
   const main: Choice[] = [
@@ -149,6 +156,15 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
           bar: pull,
           color: '#c4b5fd',
           run: () => applyUpdate((prev) => performPullFourthName(prev, id)),
+        }
+      : papers !== 'Not now'
+      ? {
+          key: 'papers',
+          label: 'Read the folio through their eyes',
+          note: `Will ${Math.round(getMindPullOdds(game, npc) * 100)}% · fail: they draw`,
+          bar: papers,
+          color: '#c4b5fd',
+          run: () => applyUpdate((prev) => performPullCounterSignatory(prev, id)),
         }
       : clearance !== 'Not now'
       ? {
@@ -211,7 +227,16 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   // ritual's own slot (a host shares no water).
   const hostName = isHostKin(game, npc) ? getFourthNameRefusal(game, npc) : 'Not now';
   main.push(
-    hostName !== 'Not now'
+    order !== 'Not now'
+      ? {
+          key: 'order',
+          label: 'Order it to walk with you',
+          note: 'it will',
+          bar: order,
+          color: '#fde047',
+          run: () => applyUpdate((prev) => performOrderMachine(prev, id)),
+        }
+      : hostName !== 'Not now'
       ? {
           key: 'name',
           label: 'Ask for the Fourth Name, as one of their own',

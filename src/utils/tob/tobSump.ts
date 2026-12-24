@@ -14,6 +14,8 @@
 // Step 5: the Flood hears of the Sump too, from a drowned scout. The collar, the name and the gate are the same;
 // the throat is not plugged but held by a brood of brine crabs, and Kiln Zealots hold the ground outside.
 
+import { BAILIFF_NAME } from './tobFugitive';
+
 // ----------------------------------------------------------------------------
 // Quest
 // ----------------------------------------------------------------------------
@@ -60,9 +62,9 @@ export function describeAct3Step(step: number, s: SumpSeals): string {
         left.push(
           s.nameKnown
             ? 'speak the Counter-Signatory’s name at the lease-stone'
-            : `learn who the Fourth Sultan leased the basin from (${s.fragments}/${FRAGMENTS_NEEDED} lease fragments from the Sultans’ later deeds: water-sibs and codices hold them; or the Lease Folio ${s.flood ? `${FLOOD_LEAD_NAME} took from the drowned audit` : 'the Lead Auditor carries'})`
+            : `learn who the Fourth Sultan leased the basin from (${s.fragments}/${FRAGMENTS_NEEDED} lease fragments from the Sultans’ later deeds: water-sibs and codices hold them; or the Lease Folio ${s.flood ? `${FLOOD_LEAD_NAME} took from the drowned audit` : s.evicted ? `${BAILIFF_NAME} carries` : 'the Lead Auditor carries'})`
         );
-      if (!s.gateOpen) left.push(`open the Pressure Gate (${s.flood ? `the key-rod ${FLOOD_ENGINEER_NAME} carries` : 'the audit engineer’s key-rod'}, or a tinker’s hand; or dig round it)`);
+      if (!s.gateOpen) left.push(`open the Pressure Gate (${s.flood ? `the key-rod ${FLOOD_ENGINEER_NAME} carries` : s.evicted ? `the key-rod ${BAILIFF_NAME} carries` : 'the audit engineer’s key-rod'}, or a tinker’s hand; or dig round it)`);
       return left.length > 0 ? `Open the collar: ${left.join('; ')}.` : 'The collar is open.';
     }
     case ACT3_STEP.DESCEND:
@@ -70,6 +72,7 @@ export function describeAct3Step(step: number, s: SumpSeals): string {
     case ACT3_STEP.SANCTUM:
       return 'Silence the Cistern-Mind: break it (its strikes are marked two turns ahead; the Null Name strips its ward), or override it at the console on the far rim (the Null Name, a tinker’s or telepath’s mind, and several turns of work under its sweeps).';
     case ACT3_STEP.VERDICT:
+      if (s.evicted) return 'The Cistern-Mind is silent. Its console on the far rim of the sanctum waits for your verdict on the lease: shatter the ledger, or usurp it (write your own name on the landlord’s line).';
       return 'The Cistern-Mind is silent. Its console on the far rim of the sanctum waits for your verdict on the lease: ratify it (sign as its other party, with the Null Name) or shatter the ledger.';
     default:
       return 'The aquifer has had its answer.';
@@ -85,8 +88,8 @@ export const ACT3_STEP_DONE = [
 ];
 
 /** The steps behind the pilgrim, as the journal ticks them off. */
-export function getAct3StepsDone(progress: number, flood: boolean): string[] {
-  const lines = flood ? ['You found the Deep Sump, and who holds it now.', ...ACT3_STEP_DONE.slice(1)] : ACT3_STEP_DONE;
+export function getAct3StepsDone(progress: number, notAudit: boolean): string[] {
+  const lines = notAudit ? ['You found the Deep Sump, and who holds it now.', ...ACT3_STEP_DONE.slice(1)] : ACT3_STEP_DONE;
   return lines.slice(0, progress);
 }
 
@@ -99,6 +102,8 @@ export interface SumpSeals {
   fragments: number;
   /** The Flood's Sump: a brood in the throat instead of the plug, Zealots instead of the audit. */
   flood?: boolean;
+  /** The Fugitive's Sump: a Purge Cordon and its bailiff instead of the audit. */
+  evicted?: boolean;
 }
 
 // ----------------------------------------------------------------------------
@@ -557,23 +562,26 @@ export const SUMP_STRATA_LORE = {
 // ----------------------------------------------------------------------------
 // Step 4: the verdict on the lease, given at the Verdict Console once the Mind is silent.
 // ----------------------------------------------------------------------------
-export type SumpVerdict = 'ratify' | 'shatter';
+/** `usurp` is the Fugitive's alone, as Ratify is everyone else's (tobFugitive). */
+export type SumpVerdict = 'ratify' | 'shatter' | 'usurp';
 /**
  * Who holds the ledger of a ratified lease: the Chrome Templars by charter, or the towns through the Guild.
  * Under the Flood no one does (`basin`): the drowned ground itself is the lease's other half.
  */
 export type SumpLedger = 'charter' | 'guild' | 'basin';
 /** Every way Act III can end. The Flood's Shatter is not the Weir's: there is no sweet water to lose. */
-export type VerdictOutcome = SumpLedger | 'shatter' | 'ebb';
+export type VerdictOutcome = SumpLedger | 'shatter' | 'ebb' | 'voided' | 'usurped';
 
-export function getVerdictOutcome(v: SumpVerdict, ledger: SumpLedger, flood: boolean): VerdictOutcome {
+export function getVerdictOutcome(v: SumpVerdict, ledger: SumpLedger, flood: boolean, evicted = false): VerdictOutcome {
+  if (v === 'usurp') return 'usurped';
+  if (v === 'shatter' && evicted) return 'voided';
   return v === 'ratify' ? ledger : flood ? 'ebb' : 'shatter';
 }
 
 /** Templar standing (effective, with relics and disguises) at or above this keeps the ledger under charter. */
 export const CHARTER_STANDING = 0;
 
-/** Standing moved by each verdict. */
+/** Standing moved by each verdict (the Fugitive's two are getFugitiveVerdictRep's). */
 export const VERDICT_STANDING = {
   charter: { chrome_zealots: 100, merchants: -40 },
   guild: { merchants: 100, chrome_zealots: -100 },
@@ -592,6 +600,7 @@ export function getLedgerHolder(templarStanding: number): SumpLedger {
 export const VERDICT_TITLES: Record<SumpVerdict, string> = {
   ratify: 'THE LEASE RATIFIED',
   shatter: 'THE LEDGER SHATTERED',
+  usurp: 'THE LEDGER USURPED',
 };
 
 export const VERDICT_PROMPT = {
@@ -621,6 +630,10 @@ export const VERDICT_SUMMARY: Record<VerdictOutcome, string> = {
     'You signed the lease in the Counter-Signatory’s name, on the drowned ground as it stands. The flood is the basin’s lawful level now, no one holds the meter, and what swims in it has a better claim to Tob than what digs wells.',
   ebb:
     'You burned the ledger to slag at its own console. With nothing left counting it, the tide lets go of ground you have not reached, and Tob owes its water to no one.',
+  voided:
+    'You burned the ledger to slag at its own console. There is no file for you to be missing from. Tob owes its water to no one, and you owe Tob nothing.',
+  usurped:
+    'You wrote your own name on the landlord’s line, and the ledger, which has never cared whose, accepted it. The machines have stopped looking for you. They are waiting for instructions.',
 };
 
 /** What each verdict changes, in the words the Act III card shows. Only what the rules really do. */
@@ -652,5 +665,16 @@ export const VERDICT_CONSEQUENCES: Record<VerdictOutcome, readonly string[]> = {
     'You still drink brackish water as cleanly as fresh. That was never the ledger’s to take back.',
     'No Chrome Pyramid wakes in any place you have not yet walked, no Cherub will ever rise again, and the Sump goes still.',
     'Kiln Zealots and Water Guild +60 each, and the towns stop turning you away; Chrome Templars -100, Carapace Insects -50.',
+  ],
+  voided: [
+    'The eviction is void: no Purge Patrol is sent again, and Eater machines hold no more against you than anyone. Masks fool them.',
+    'No Chrome Pyramid wakes in any place you have not yet walked, no Cherub will ever rise again, and the Sump goes still.',
+    'The Water Guild warms a little (+25), and the towns stop turning you away; the Chrome Templars do not forgive it (-100).',
+  ],
+  usurped: [
+    'Eater machines are yours (+250, for good): they fight your enemies, and any that can walk will follow at a word.',
+    'The shard becomes the Signatory Seal (+2 AV, +2 Ego): brackish water runs fresh as you draw or drink it.',
+    'Kiln Zealots +50, in cold reverence. The Water Guild warms (+50) and the towns serve you. Chrome Templars -200.',
+    'Surface you have not yet walked runs clear, with machine sentries on it. The Sump goes still.',
   ],
 };

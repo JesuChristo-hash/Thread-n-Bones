@@ -305,9 +305,11 @@ export const GRUDGE_FADE_PER_DAY = 15;
 export function fadeFactionGrudges(
   rep: Record<FactionId, number>,
   playMode: string,
-  days: number
+  days: number,
+  /** Where some factions began for this pilgrim, if not where the play mode puts them (the Fugitive). */
+  began: Partial<Record<FactionId, number>> = {}
 ): Record<FactionId, number> {
-  const start = buildInitialFactionRep(playMode);
+  const start = { ...buildInitialFactionRep(playMode), ...began };
   const next = { ...rep };
   for (const f of ALL_NON_PLAYER_FACTIONS) {
     if (next[f] < start[f]) next[f] = Math.min(start[f], next[f] + GRUDGE_FADE_PER_DAY * days);
@@ -368,6 +370,8 @@ export interface FactionAwareActor {
   grudgeId?: string;
   /** Act III: a Templar auditor under the audit's truce: at peace with the pilgrim's side until provoked. */
   auditTruce?: boolean;
+  /** Usurp: an Eater machine that answers to the pilgrim, and fights whoever is hostile to them. */
+  ledgerSworn?: boolean;
 }
 
 export function getFactionStanding(
@@ -443,6 +447,12 @@ export function areActorsHostile(
   if (((actorA.calmTurns ?? 0) > 0 && bPlayerSide) || ((actorB.calmTurns ?? 0) > 0 && aPlayerSide)) return false;
   // A dominated host walks among its own kind: they see one of theirs, until it strikes one of them.
   if (isKinOfHost(actorA, actorB) || isKinOfHost(actorB, actorA)) return false;
+  // Usurp: a sworn machine makes the pilgrim's enemies its own.
+  if (!aPlayerSide && !bPlayerSide && (actorA.ledgerSworn || actorB.ledgerSworn)) {
+    if (actorA.ledgerSworn && actorB.ledgerSworn) return false;
+    const other = actorA.ledgerSworn ? actorB : actorA;
+    return Boolean(other.provoked) || (playerFactionRep[other.faction] ?? 0) < 0;
+  }
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
 }
 

@@ -92,6 +92,8 @@ export interface ChronoItemLike {
   mods?: string[];
   isOntologicalAnchor?: boolean;
   isMetamorphicPolygel?: boolean;
+  /** Bound to its bearer (the Fugitive's shard): never copied into another's keeping. */
+  bound?: string;
   x?: number;
   y?: number;
 }
@@ -199,7 +201,7 @@ export function pickPolygelTarget<
   if (packCandidates.length > 0) return packCandidates[0];
 
   const equippedCandidates = actor.bodyParts
-    .filter((bp) => !bp.severed && bp.equipped && !bp.equipped.isMetamorphicPolygel)
+    .filter((bp) => !bp.severed && bp.equipped && !bp.equipped.isMetamorphicPolygel && !bp.equipped.bound)
     .map((bp) => bp.equipped as TItem)
     .sort((a, b) => (b.valueDrams ?? 0) - (a.valueDrams ?? 0));
   return equippedCandidates[0] ?? null;
@@ -299,7 +301,7 @@ export function buildCloningDraughtActor<
 >(source: TActor, x: number, y: number, nextIdFn: () => number): TActor {
   const clonedParts = source.bodyParts.map((bp) => ({
     ...bp,
-    equipped: bp.equipped ? cloneItemDeep(bp.equipped, nextIdFn) : null,
+    equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextIdFn) : null,
   })) as TPart[];
 
   const clonedStock = source.shopStock

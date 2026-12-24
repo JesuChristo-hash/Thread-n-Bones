@@ -78,7 +78,8 @@ export const MAIN_STEP_DONE = [
 export const ACT2_QUEST_ID = 'main-souring-tide';
 export const ACT2_QUEST_TITLE = 'The Souring Tide';
 export const ACT2_STEP = { PARTS: 0, NAME: 1, PYLON: 2, DONE: 3 } as const;
-export type PylonEnding = 'weir' | 'ascend' | 'flood';
+/** `breach` is the Fugitive's (tobFugitive): the only thing the Pylon offers them, and offered to no one else. */
+export type PylonEnding = 'weir' | 'ascend' | 'flood' | 'breach';
 
 export const ACT2_WORDS = {
   start:

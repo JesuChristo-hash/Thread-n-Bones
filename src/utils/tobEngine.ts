@@ -1,4 +1,34 @@
 import {
+  BAILIFF_NAME,
+  BAILIFF_QUOTE,
+  BOUND_LINE,
+  BREACH_ACT3_WORDS,
+  BREACH_SUMMARY,
+  CORDON_ARRIVAL,
+  CORDON_DRONE,
+  EVICTED_ROBOT_CAP,
+  FUGITIVE_ARRIVAL,
+  FUGITIVE_SHUN_LINE,
+  FUGITIVE_SPILLWAY_FEUD,
+  FUGITIVE_START_REP,
+  FUGITIVE_VERDICT_PROMPT,
+  MASK_LINE,
+  PURGE_AUTOMATON_NAME,
+  PURGE_DRONE_NAME,
+  PURGE_HEARD,
+  SENTRIES_PER_ZONE,
+  SENTRY_NAME,
+  SIGNATORY_SEAL,
+  SPENT_SHARD_TEXT,
+  UNINDEXED_SHARD,
+  USURP_REFUSAL,
+  USURP_ROBOT_REP,
+  ZEALOT_SIGNATORY_LINE,
+  getFugitiveVerdictRep,
+  getPurgePatrol,
+  type LedgerMark,
+} from './tob/tobFugitive';
+import {
   FactionId,
   NonPlayerFactionId,
   ALL_NON_PLAYER_FACTIONS,
@@ -1509,6 +1539,11 @@ export interface CharacterBuildConfig {
   cybernetic: CyberneticId | null;
   startingVillage?: StartingVillageId;
   customSeed?: string;
+  /**
+   * Act III step 6: the Ontological Fugitive, over any build. The screen offers it only once tobUnlocks says so;
+   * the engine does not ask, so scripts start one with `{ ...DEFAULT_BUILD, fugitive: true }`.
+   */
+  fugitive?: boolean;
 }
 
 export interface LiquidPool {
@@ -1682,6 +1717,8 @@ export interface TobItem {
   rusted?: boolean;
   /** Quirk batch 8: a body. How fresh it is comes from `corpse.diedTurn` (tobCorpses), never stored. */
   corpse?: CorpseInfo;
+  /** The Fugitive's shard, and what it becomes: it cannot be taken off, dropped or copied (tobFugitive). */
+  bound?: LedgerMark;
 }
 
 export interface BodyPart {
@@ -1833,6 +1870,10 @@ export interface TobActor {
   isGuardian?: boolean;
   /** Act III: a Templar auditor under the audit's truce, at peace with the pilgrim's side until provoked. */
   auditTruce?: boolean;
+  /** Usurp: an Eater machine under the pilgrim's orders (areActorsHostile). Set by keepLedgerTerms. */
+  ledgerSworn?: boolean;
+  /** Sent for the Fugitive: `new` until the pilgrim has been told. */
+  purge?: 'new' | 'heard';
   /**
    * Act III, the Flood: holds a place (tile index) and leaves it only for a foe within HOLD_REACH, or once hurt.
    * `brood` crabs gather where one of them feeds and go to `wallow` while calmed; a `watch` leaves its place
@@ -1941,7 +1982,7 @@ export interface SumpState {
   plugHp?: number;
   plugOpen?: boolean;
   nameKnown?: boolean;
-  namePath?: 'deeds' | 'insight' | 'folio';
+  namePath?: 'deeds' | 'insight' | 'folio' | 'pulled';
   /** The lease-stone heard the name: the shaft is drained. */
   drained?: boolean;
   gateOpen?: boolean;
@@ -2090,6 +2131,8 @@ export interface TobGameState {
   verdictPromptOpen?: boolean;
   /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
   pylonEnding?: PylonEnding | null;
+  /** Act III step 6: this pilgrim is an Ontological Fugitive (tobFugitive). */
+  fugitive?: boolean;
   /** Act III (tobSump): the Deep Sump's chime, audit and seals. Copy-on-write: replace, never mutate. */
   sump?: SumpState;
   /** When true, auto-explore skips heavy mundane gear (>= 8#) on the floor. */
@@ -5158,8 +5201,13 @@ export function buildZoneGenContext(
  * town cistern stay fresh. Decided from the roll already made for the pool, so seeds keep their layouts.
  */
 /** Brine drinks clean for brine gills, and for everyone once the Flood has salted their blood. */
+/** The body the pilgrim is in wears the Signatory Seal: brackish water runs fresh as they draw it. Render-safe. */
+export function bearsSeal(state: TobGameState): boolean {
+  return state.player.bodyParts.some((bp) => bp.equipped?.bound === 'seal');
+}
+
 export function drinksBrineClean(state: TobGameState): boolean {
-  return state.player.mutations.includes('brine_gills') || state.pylonEnding === 'flood';
+  return state.player.mutations.includes('brine_gills') || state.pylonEnding === 'flood' || bearsSeal(state);
 }
 
 /**
@@ -5169,7 +5217,8 @@ export function drinksBrineClean(state: TobGameState): boolean {
  */
 function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: number }): void {
   if (state.depth !== 0 || !state.pylonEnding) return;
-  if (state.pylonEnding === 'weir') {
+  // The breach turned no water; only Usurp does, and it runs clear like the Weir's.
+  if (state.pylonEnding === 'weir' || (state.pylonEnding === 'breach' && state.sump?.verdict === 'usurp')) {
     // Act III: a shattered ledger leaves the water to the rock.
     if (state.sump?.verdict === 'shatter') return;
     state.tiles.forEach((t, i) => {
@@ -5763,7 +5812,7 @@ export function getRoadKit(state: TobGameState): RoadKitLine[] {
 /** Townsfolk who live by their own produce have time to advise a new pilgrim. Null once the kit is outgrown. */
 export function getTownAdvice(state: TobGameState, npc: TobActor): string | null {
   // Act III under the Flood: what an anathematised pilgrim hears instead, whatever their level.
-  if (npc.isMerchant && !npc.isFollower && state.depth === 0 && npc.faction === 'merchants' && isInSettlementTown(state) && isShunnedByTowns(state)) return SHUN_LINE;
+  if (npc.isMerchant && !npc.isFollower && state.depth === 0 && npc.faction === 'merchants' && isInSettlementTown(state) && isShunnedByTowns(state)) return state.fugitive ? FUGITIVE_SHUN_LINE : SHUN_LINE;
   if (state.player.level > ROAD_KIT_MAX_LEVEL || state.depth !== 0 || !npc.isMerchant || !sellsProduce(npc) || npc.isFollower) return null;
   const turn = state.enemies.filter((e) => e.isMerchant && sellsProduce(e)).findIndex((e) => e.id === npc.id);
   if (turn < 0) return null;
@@ -6386,13 +6435,15 @@ function populateStratum(
   } else if (state.depth >= 1 && !isSpireSanctum && sumpKind !== 'sanctum') {
     maybePromoteLegendaryEnemy(state);
     // Act III: the Spillway's feud is always fought.
-    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? (isFloodRun(state) ? FLOOD_SPILLWAY_FEUD : SPILLWAY_FEUD) : undefined);
+    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? (isFloodRun(state) ? FLOOD_SPILLWAY_FEUD : state.fugitive ? FUGITIVE_SPILLWAY_FEUD : SPILLWAY_FEUD) : undefined);
+    if (!sumpKind) placePurgePatrol(state, spawn, occupied);
   }
 
   if (isSpireSanctum) {
     if (state.cherubBroken) pushLog(state, 'The Sanctum stands open. Somewhere under the floor, water is running.', 'water');
     else spawnSultanVaultBoss(state, floorCoords, occupied);
   }
+  if (state.depth === 0 && !landmarkId) placeSentries(state, spawn, occupied);
   if (state.depth === 0) furnishHomes(state, occupied, null);
   growWildPlants(
     state,
@@ -7136,6 +7187,62 @@ function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupie
   // Told once the pilgrim has arrived (announceFeud), not in the middle of the descent.
   const first = state.enemies.find((e) => e.feud?.key === key);
   if (first?.feud) first.feud.heard = getFeudLine(feud, (f) => getFactionDisplayName(f, state.sultans));
+}
+
+/** buildTemplateEnemy with its small rolls (energy, drams) taken from the seed and place, so the run's RNG never moves. */
+function buildHashedEnemy(state: TobGameState, tpl: EnemyTemplate, i: number, depthScale: number): TobActor {
+  const kept = state.rngState;
+  state.rngState = feudRoll(state.seed, state.owX, state.owY, state.depth, `machine-${i}`);
+  const m = buildTemplateEnemy(state, tpl, i % MAP_W, Math.floor(i / MAP_W), depthScale);
+  state.rngState = kept;
+  return m;
+}
+
+/** Free reachable floor at least `gap` tiles from the arrival, starting from a hashed place. No RNG. */
+function pickHashedSpots(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>, gap: number, salt: string, count: number): number[] {
+  const reach = getReachableFloor(state, spawn, occupied).filter(
+    (i) =>
+      !occupied.has(i) &&
+      state.tiles[i].kind === 'floor' &&
+      !state.tiles[i].liquid &&
+      !state.enemies.some((e) => idxOf(e.x, e.y) === i) &&
+      Math.max(Math.abs((i % MAP_W) - spawn.x), Math.abs(Math.floor(i / MAP_W) - spawn.y)) >= gap
+  );
+  if (reach.length === 0) return [];
+  const start = reach[feudRoll(state.seed, state.owX, state.owY, state.depth, salt) % reach.length];
+  const from = (i: number) => Math.max(Math.abs((i % MAP_W) - (start % MAP_W)), Math.abs(Math.floor(i / MAP_W) - Math.floor(start / MAP_W)));
+  const spots = [...reach].sort((a, b) => from(a) - from(b) || a - b).slice(0, count);
+  for (const i of spots) occupied.add(i);
+  return spots;
+}
+
+/** The Fugitive's eviction, on one new stratum in PURGE_ODDS: Eater machines already looking for them. */
+function placePurgePatrol(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+  if (!isEvicted(state)) return;
+  const names = getPurgePatrol(state.seed, state.owX, state.owY, state.depth);
+  const spots = pickHashedSpots(state, spawn, occupied, 12, 'purge-camp', names.length);
+  spots.forEach((i, n) => {
+    const tpl = ENEMY_TEMPLATES.find((t) => t.name === names[n]);
+    if (!tpl) return;
+    const m = buildHashedEnemy(state, tpl, i, Math.max(0, state.depth - tpl.minDepth));
+    m.name = tpl.name === 'Salvage Automaton' ? PURGE_AUTOMATON_NAME : PURGE_DRONE_NAME;
+    m.aiState = 'hunting';
+    m.purge = 'new';
+    state.enemies.push(m);
+  });
+}
+
+/** Usurp: fresh surface ground has its machine sentries, at peace with the signatory. */
+function placeSentries(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+  if (state.sump?.verdict !== 'usurp') return;
+  const tpl = ENEMY_TEMPLATES.find((t) => t.name === 'Cracked Survey Drone');
+  if (!tpl) return;
+  for (const i of pickHashedSpots(state, spawn, occupied, 6, 'sentry', SENTRIES_PER_ZONE)) {
+    const m = buildHashedEnemy(state, tpl, i, 6);
+    m.name = SENTRY_NAME;
+    m.ledgerSworn = true;
+    state.enemies.push(m);
+  }
 }
 
 /** What the pilgrim hears of a feud on arriving: said once, after the arrival line. */
@@ -8921,6 +9028,7 @@ function withBodyStanding(state: TobGameState, rep: Record<FactionId, number>): 
 /** A remark on the pilgrim's body from this speaker, or null. Render-safe (a hash, never the RNG). */
 export function getBodyRemarkFor(state: TobGameState, npc: TobActor): string | null {
   if (npc.isFollower || npc.isBoss || npc.provoked) return null;
+  if (npc.faction === 'zealots' && state.sump?.verdict === 'usurp') return ZEALOT_SIGNATORY_LINE;
   const body = getPilgrimBodyLike(state);
   return getBodyRemark(state.seed, npc, getVisibleMarks(body), body.trueKin);
 }
@@ -9043,7 +9151,7 @@ export function isFloodRun(state: TobGameState): boolean {
  * They still trade. The verdict ends it. Render-safe.
  */
 export function isShunnedByTowns(state: TobGameState): boolean {
-  return Boolean(state.sump?.anathema) && !state.sump?.verdict && (state.factionRep.merchants ?? 0) < SHUN_GUILD_REP;
+  return Boolean(state.sump?.anathema || state.fugitive) && !state.sump?.verdict && (state.factionRep.merchants ?? 0) < SHUN_GUILD_REP;
 }
 
 /** The Flood's reckoning, once, with the drowned scout's news. The Guild cools but never turns hostile by it. */
@@ -9055,6 +9163,96 @@ function declareAnathema(state: TobGameState): void {
   state.factionRep.zealots = (state.factionRep.zealots ?? 0) - ANATHEMA_ZEALOT_REP;
   state.factionRep.merchants = cooled;
   pushLog(state, `${ANATHEMA_WORDS} (-${ANATHEMA_ZEALOT_REP} Kiln Zealots, -${guild - cooled} Water Guild.)`, 'damage');
+}
+
+/** The Fugitive, until the console has their verdict: listed as an error, hunted by the ledger's machines. Render-safe. */
+export function isEvicted(state: TobGameState): boolean {
+  return Boolean(state.fugitive) && !state.sump?.verdict;
+}
+
+/** The item bound beside the pilgrim, whichever body they are in. */
+function findBoundPart(state: TobGameState): BodyPart | undefined {
+  return getPilotBody(state).bodyParts.find((bp) => bp.equipped?.bound);
+}
+
+/** Every turn: the machines' standing stays where the ledger puts it, and under Usurp those here take orders. */
+function keepLedgerTerms(state: TobGameState): void {
+  if (!state.fugitive) return;
+  if (isEvicted(state)) {
+    if (state.factionRep.robots > EVICTED_ROBOT_CAP) state.factionRep.robots = EVICTED_ROBOT_CAP;
+    return;
+  }
+  if (state.sump?.verdict !== 'usurp') return;
+  if (state.factionRep.robots < USURP_ROBOT_REP) state.factionRep.robots = USURP_ROBOT_REP;
+  for (const e of state.enemies) {
+    if (e.faction !== 'robots' || e.ledgerSworn || e.isBoss || e.isGuardian || e.isFollower) continue;
+    // What it held against the old number is struck from the record.
+    e.ledgerSworn = true;
+    e.provoked = false;
+    e.purge = undefined;
+    e.holds = undefined;
+    e.feud = undefined;
+    e.aiState = 'idle';
+    e.lastSeenPlayer = null;
+  }
+}
+
+/** Why a machine cannot be ordered to follow; null when it can; 'Not now' hides the choice. Render-safe. */
+export function getMachineOrderRefusal(state: TobGameState, npc: TobActor): string | null {
+  if (state.sump?.verdict !== 'usurp' || npc.faction !== 'robots' || npc.isFollower || npc.isBoss || npc.isGuardian || npc.isMerchant) return 'Not now';
+  if (isHostileToPlayer(state, npc)) return 'Not now';
+  if (npc.aiRole === 'turret' || npc.animated?.rooted) return 'It is bolted where it stands';
+  return null;
+}
+
+/** Usurp's machine authority: the order is simply obeyed. No ritual, no contest, no standing spent. One action. */
+export function performOrderMachine(prev: TobGameState, npcId: string): TobGameState {
+  const before = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !before || getMachineOrderRefusal(prev, before) !== null) return prev;
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  noteQuarrySpared(state, npc);
+  npc.isFollower = true;
+  npc.faction = 'player';
+  npc.ledgerSworn = undefined;
+  state.activeTalkNpcId = null;
+  state.activeTradeNpcId = null;
+  pushLog(state, `“SIGNATORY RECOGNISED.” ${npc.name} falls in behind you.`, 'water');
+  state.recentPopups.push({ x: npc.x, y: npc.y, text: 'UNDER ORDERS', color: '#fde047' });
+  state.pendingAudio.push('mutation');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/** A telepath's way to the Null Name through the Ledger-Bailiff. 'Not now' hides the choice. Render-safe. */
+export function getBailiffPullRefusal(state: TobGameState, npc: TobActor): string | null {
+  if (npc.name !== BAILIFF_NAME || !getAct3Quest(state) || state.sump?.nameKnown || !state.lease) return 'Not now';
+  if (!pilgrimReadsMinds(state) || !hasTalkingMind(npc) || isHostileToPlayer(state, npc)) return 'Not now';
+  return npc.mindPulled ? 'Their mind is shut to you' : null;
+}
+
+export function performPullCounterSignatory(prev: TobGameState, npcId: string): TobGameState {
+  const before = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !before || getBailiffPullRefusal(prev, before) !== null) return prev;
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  const odds = getMindPullOdds(state, npc);
+  const pct = Math.round(odds * 100);
+  npc.mindPulled = true;
+  if (nextRand(state) < odds) {
+    patchSump(state, { nameKnown: true, namePath: 'pulled' });
+    pushLog(state, `The bailiff has read the folio so often it reads itself (Will, ${pct}%). The Fourth Sultan leased the basin from ${getCounterSignatory(state.lease!)}. Speak it at the Sump’s lease-stone.`, 'mutation');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'COUNTER-SIGNATORY', color: '#fde047' });
+    state.pendingAudio.push('mutation');
+  } else {
+    provokeActor(state, npc);
+    pushLog(state, `${npc.name} feels a hand among their papers (Will, ${pct}%), and there is a form for this too. They draw.`, 'damage');
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'MIND SHUT', color: '#f87171' });
+  }
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
 }
 
 function patchSump(state: TobGameState, change: Partial<SumpState>): SumpState {
@@ -9093,6 +9291,7 @@ export function getSumpSeals(state: TobGameState): SumpSeals {
     gateOpen: Boolean(s?.gateOpen),
     fragments: getLeaseFragmentCount(state),
     flood: isFloodRun(state),
+    evicted: Boolean(state.fugitive),
   };
 }
 
@@ -9103,6 +9302,7 @@ export function getKnownCounterSignatory(state: TobGameState): string | null {
 
 /** The chime, the quest, the audit on arrival, the name and the seals. Runs with every quest check. */
 function advanceAct3(state: TobGameState): void {
+  keepLedgerTerms(state);
   if (!state.sump) return;
   if (!state.sump.charted && state.turn >= state.sump.chimeAt) {
     // No free ground (every tile walked): the chime waits for the map to change, which it will not; never fires.
@@ -9114,7 +9314,7 @@ function advanceAct3(state: TobGameState): void {
       {
         id: ACT3_QUEST_ID,
         title: ACT3_QUEST_TITLE,
-        giver: isFloodRun(state) ? FLOOD_ACT3_WORDS.giver : 'the chime',
+        giver: isFloodRun(state) ? FLOOD_ACT3_WORDS.giver : state.fugitive ? BREACH_ACT3_WORDS.giver : 'the chime',
         description: describeAct3Step(ACT3_STEP.REACH, getSumpSeals(state)),
         kind: 'act3',
         placeX: t.x,
@@ -9127,12 +9327,22 @@ function advanceAct3(state: TobGameState): void {
         completed: false,
       },
     ];
-    const words = isFloodRun(state) ? FLOOD_ACT3_WORDS : ACT3_WORDS;
+    const words = isFloodRun(state) ? FLOOD_ACT3_WORDS : state.fugitive ? BREACH_ACT3_WORDS : ACT3_WORDS;
     pushLog(state, words.chime, 'crit');
     pushLog(state, words.start, 'water');
     if (isFloodRun(state)) declareAnathema(state);
     pushLog(state, `Act III begun: ${ACT3_QUEST_TITLE}. The Deep Sump is charted at (${t.x}, ${t.y}) (J for your journal).`, 'loot');
     state.pendingAudio.push('mutation');
+  }
+  if (state.fugitive && state.sump.verdict && isInDeepSump(state) && state.enemies.some((e) => (e.auditTruce || e.purge) && e.hp > 0)) {
+    state.enemies = state.enemies.filter((e) => !e.auditTruce && !e.purge);
+    pushLog(
+      state,
+      state.sump.verdict === 'usurp'
+        ? 'The cordon’s drones dip their lenses as you pass. The bailiff has put in for a transfer, and gone.'
+        : 'The cordon is gone. There is a neat square of flattened ground where the bailiff’s desk stood, and a receipt under a stone.',
+      'info'
+    );
   }
   if (state.sump.verdict === 'shatter' && isInDeepSump(state) && state.enemies.some((e) => e.auditTruce && e.hp > 0)) {
     // The audit's charter is slag: the band packs up and goes (after Act III is closed, too).
@@ -9169,7 +9379,7 @@ function advanceAct3(state: TobGameState): void {
   let progress = q.progress;
   if (progress === ACT3_STEP.REACH && here) {
     progress = ACT3_STEP.SEALS;
-    pushLog(state, isFloodRun(state) ? FLOOD_ACT3_WORDS.seals : ACT3_WORDS.seals, 'water');
+    pushLog(state, isFloodRun(state) ? FLOOD_ACT3_WORDS.seals : state.fugitive ? BREACH_ACT3_WORDS.seals : ACT3_WORDS.seals, 'water');
   }
   const seals = getSumpSeals(state);
   if (progress === ACT3_STEP.SEALS && seals.plugOpen && seals.drained && seals.gateOpen) {
@@ -9597,7 +9807,7 @@ export function getVerdictLedger(state: TobGameState): SumpLedger {
 
 /** Which of Act III's endings verdict `v` is (or was) in this run. Render-safe. */
 export function getVerdictOutcomeOf(state: TobGameState, v: SumpVerdict): VerdictOutcome {
-  return getVerdictOutcome(v, state.sump?.ledger ?? getVerdictLedger(state), isFloodRun(state));
+  return getVerdictOutcome(v, state.sump?.ledger ?? getVerdictLedger(state), isFloodRun(state), Boolean(state.fugitive));
 }
 
 /** Why a verdict cannot be given now, or null. Render-safe. */
@@ -9605,6 +9815,8 @@ export function getVerdictRefusal(state: TobGameState, v: SumpVerdict): string |
   const s = state.sump;
   if (!s?.mindSilenced) return 'The Cistern-Mind still holds the console';
   if (s.verdict) return 'The lease has had its answer';
+  if (v === 'ratify' && state.fugitive) return FUGITIVE_VERDICT_PROMPT.ratify;
+  if (v === 'usurp' && !state.fugitive) return USURP_REFUSAL;
   if (v === 'ratify' && !s.nameKnown) return VERDICT_PROMPT.ratifyNeedsName;
   return null;
 }
@@ -9641,7 +9853,14 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     return state;
   }
   const moves: Partial<Record<FactionId, number>> = {};
-  if (v === 'ratify') {
+  const settled = state.fugitive && v !== 'ratify' ? getFugitiveVerdictRep(v, state.factionRep) : null;
+  if (v === 'usurp') {
+    patchSump(state, { verdict: 'usurp' });
+    const mark = findBoundPart(state);
+    if (mark?.equipped) mark.equipped = { ...mark.equipped, ...SIGNATORY_SEAL };
+    pushLog(state, VERDICT_SUMMARY.usurped, 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SIGNATORY', color: '#fde047' });
+  } else if (v === 'ratify') {
     const ledger = getVerdictLedger(state);
     patchSump(state, { verdict: 'ratify', ledger });
     Object.assign(moves, VERDICT_STANDING[ledger]);
@@ -9649,14 +9868,18 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEASE RATIFIED', color: '#4ade80' });
   } else {
     patchSump(state, { verdict: 'shatter' });
-    const outcome = isFloodRun(state) ? 'ebb' : 'shatter';
-    Object.assign(moves, VERDICT_STANDING[outcome]);
+    const outcome = isFloodRun(state) ? 'ebb' : state.fugitive ? 'voided' : 'shatter';
+    if (outcome === 'voided') {
+      const mark = findBoundPart(state);
+      if (mark?.equipped) mark.equipped = { ...mark.equipped, bound: 'spent', description: SPENT_SHARD_TEXT };
+    } else Object.assign(moves, VERDICT_STANDING[outcome]);
     state.cherubBroken = true;
     // Anything of the audit still standing here leaves with its charter.
     if (isInDeepSump(state)) state.enemies = state.enemies.filter((e) => !e.auditTruce);
     pushLog(state, VERDICT_SUMMARY[outcome], 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEDGER SHATTERED', color: '#38bdf8' });
   }
+  for (const [f, to] of Object.entries(settled ?? {}) as Array<[FactionId, number]>) moves[f] = to - (state.factionRep[f] ?? 0);
   for (const [f, d] of Object.entries(moves) as Array<[FactionId, number]>) {
     state.factionRep[f] = (state.factionRep[f] ?? 0) + d;
     const label = FACTION_LABELS[f as Exclude<FactionId, 'player'>] ?? f;
@@ -9665,9 +9888,10 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
   // The sanctum goes quiet at once.
   for (let i = 0; i < state.tiles.length; i++) {
     const t = state.tiles[i];
-    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v === 'ratify' ? { kind: isFloodRun(state) ? 'brackish_water' : 'water', drams: 8 } : null };
+    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v !== 'shatter' ? { kind: isFloodRun(state) ? 'brackish_water' : 'water', drams: 8 } : null };
     if ((t.mistTurns ?? 0) > 0) state.tiles[i] = { ...state.tiles[i], mistTurns: 0 };
   }
+  keepLedgerTerms(state);
   state.player.xp += VERDICT_XP;
   state.quests = state.quests.map((q) => (q.kind === 'act3' && !q.completed ? completeQuest(state, { ...q, rewardRep: 0 }) : q));
   settleLevelUps(state);
@@ -9768,7 +9992,7 @@ function placeSumpAudit(state: TobGameState): void {
         }
     return null;
   };
-  const audit = (p: { x: number; y: number }, name?: string, carry?: { id: string; name: string; description: string }, lead = false): void => {
+  const audit = (p: { x: number; y: number }, name?: string, carry?: { id: string; name: string; description: string }, lead = false, also?: typeof KEY_ROD): void => {
     const at = near(p);
     if (!tpl || !at) return;
     const a = buildTemplateEnemy(state, tpl, at.x, at.y, 2);
@@ -9781,17 +10005,37 @@ function placeSumpAudit(state: TobGameState): void {
       a.baseAV += 1;
       a.color = '#fde047';
     }
-    if (carry) {
+    for (const thing of [carry, also]) {
+      if (!thing) continue;
       a.inventory = [
         ...(a.inventory ?? []),
-        { id: carry.id, name: carry.name, kind: 'relic', glyph: '~', color: '#e2e8f0', weight: 0.5, valueDrams: 0, questId: ACT3_QUEST_ID, description: carry.description },
+        { id: thing.id, name: thing.name, kind: 'relic', glyph: '~', color: '#e2e8f0', weight: 0.5, valueDrams: 0, questId: ACT3_QUEST_ID, description: thing.description },
       ];
     }
     state.enemies.push(a);
   };
-  audit(SUMP_LAYOUT.lead, LEAD_AUDITOR_NAME, isItemInWorld(state, LEASE_FOLIO_ID) ? undefined : LEASE_FOLIO, true);
-  audit(SUMP_LAYOUT.engineer, AUDIT_ENGINEER_NAME, isItemInWorld(state, KEY_ROD_ID) ? undefined : KEY_ROD);
-  for (const post of SUMP_LAYOUT.posts) audit(post);
+  const folio = isItemInWorld(state, LEASE_FOLIO_ID) ? undefined : LEASE_FOLIO;
+  const rod = isItemInWorld(state, KEY_ROD_ID) ? undefined : KEY_ROD;
+  if (state.fugitive) {
+    // The Purge Cordon: machines that shoot, and one living bailiff at their head with everything that needs a pocket.
+    patchSump(state, { cleared: true });
+    audit(SUMP_LAYOUT.lead, BAILIFF_NAME, folio, true, rod);
+    for (const e of state.enemies) if (e.name === BAILIFF_NAME) e.npcQuote = BAILIFF_QUOTE;
+    const drone = ENEMY_TEMPLATES.find((t) => t.name === 'Cracked Survey Drone');
+    for (const post of [SUMP_LAYOUT.engineer, ...SUMP_LAYOUT.posts]) {
+      const at = near(post);
+      if (!drone || !at) continue;
+      const d = buildHashedEnemy(state, drone, idxOf(at.x, at.y), 0);
+      Object.assign(d, { name: PURGE_DRONE_NAME, hp: CORDON_DRONE.hp, maxHp: CORDON_DRONE.hp, baseAV: CORDON_DRONE.av, level: CORDON_DRONE.level, xpReward: CORDON_DRONE.xpReward, bolt: CORDON_DRONE.bolt, rangedRange: 7 });
+      d.holds = { post: idxOf(at.x, at.y), watch: true };
+      d.purge = 'heard';
+      state.enemies.push(d);
+    }
+  } else {
+    audit(SUMP_LAYOUT.lead, LEAD_AUDITOR_NAME, folio, true);
+    audit(SUMP_LAYOUT.engineer, AUDIT_ENGINEER_NAME, rod);
+    for (const post of SUMP_LAYOUT.posts) audit(post);
+  }
   // The plug's keeper, shut in the collar with it: whoever opens the throat meets it.
   const keeperTpl = ENEMY_TEMPLATES.find((t) => t.name === 'Mycelial Stalker');
   const kAt = state.tiles.some((t) => t.feature === 'bio_plug') ? near(SUMP_LAYOUT.keeper) : null;
@@ -9800,7 +10044,8 @@ function placeSumpAudit(state: TobGameState): void {
     k.name = 'Sump-Keeper (Mycelial Stalker)';
     state.enemies.push(k);
   }
-  pushLog(state, `A Chrome Templar audit has staked the Sump: survey flags, a folding desk, and ${LEAD_AUDITOR_NAME} with a ledger open.`, 'info');
+  if (state.fugitive) pushLog(state, CORDON_ARRIVAL, 'damage');
+  else pushLog(state, `A Chrome Templar audit has staked the Sump: survey flags, a folding desk, and ${LEAD_AUDITOR_NAME} with a ledger open.`, 'info');
 }
 
 /** The Flood's tenants: Kiln Zealots in the drowned audit's camp, and the brood in the throat. */
@@ -10521,12 +10766,18 @@ export function createInitialTobState(
   const consulBonus = caste === 'consul' ? 100 : 0;
   const factionRep: Record<FactionId, number> = buildInitialFactionRep(playMode, consulBonus);
   if (caste === 'hydrarch') factionRep.merchants = (factionRep.merchants ?? 0) + 100;
+  if (build.fugitive) {
+    Object.assign(factionRep, FUGITIVE_START_REP);
+    const beside = player.bodyParts.find((bp) => bp.slot === 'floating');
+    if (beside) beside.equipped = { ...UNINDEXED_SHARD };
+  }
 
   const state: TobGameState = {
     seed: actualSeed,
     rngState: rng.rngState,
     turn: 1,
     playMode,
+    ...(build.fugitive ? { fugitive: true } : {}),
     startingVillage: village,
     visitedZoneKeys: [`${owX}:${owY}:${depth}`],
     viewMode: 'local',
@@ -10583,6 +10834,7 @@ export function createInitialTobState(
   } else if (playMode === 'wander') {
     pushLog(state, 'Wander mode active: wild factions hold peace and new discoveries award XP.', 'mutation');
   }
+  if (state.fugitive) pushLog(state, FUGITIVE_ARRIVAL, 'damage');
   offerFirstErrand(state);
   layerLaterDeeds(state);
   return state;
@@ -11568,6 +11820,10 @@ function followRoutine(state: TobGameState, npc: TobActor): void {
 function settleOnArrival(state: TobGameState): void {
   settleRoutines(state);
   placeCherubConduit(state);
+  if (state.enemies.some((e) => e.purge === 'new')) {
+    for (const e of state.enemies) if (e.purge === 'new') e.purge = 'heard';
+    pushLog(state, PURGE_HEARD, 'damage');
+  }
 }
 
 function settleRoutines(state: TobGameState): void {
@@ -13404,7 +13660,7 @@ function easeGrudges(state: TobGameState, prevTurn: number): void {
   const days = Math.floor(state.turn / TURNS_PER_DAY) - Math.floor(prevTurn / TURNS_PER_DAY);
   if (days <= 0 || isPlayerOathbreaker(state)) return;
   const before = state.factionRep;
-  state.factionRep = fadeFactionGrudges(before, state.playMode ?? 'classic', days);
+  state.factionRep = fadeFactionGrudges(before, state.playMode ?? 'classic', days, isEvicted(state) ? FUGITIVE_START_REP : undefined);
   for (const f of ALL_NON_PLAYER_FACTIONS) {
     if (before[f] <= PATROL_HATRED_THRESHOLD && state.factionRep[f] > PATROL_HATRED_THRESHOLD) {
       pushLog(state, `${getFactionDisplayName(f, state.sultans)} war-bands give up your trail.`, 'system');
@@ -14957,6 +15213,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
           bTile.kind = 'rubble';
         }
         const victim = getActorAt(state, bx, by);
+        // A sworn machine's salvo is addressed: it does not land on the signatory or theirs.
+        if (npc.ledgerSworn && (victim?.isPlayer || victim?.isFollower)) continue;
         if (victim && victim.id !== npc.id) {
           if ((victim.forceBubbleTurns ?? 0) > 0) {
             state.recentPopups.push({ x: bx, y: by, text: 'BUBBLE', color: '#22d3ee' });
@@ -16285,7 +16543,8 @@ export function performPickup(prev: TobGameState): TobGameState {
       const state = cloneForMutation(prev);
       const tIdx = idxOf(x, y);
       const lKind = cell.liquid.kind;
-      if (lKind === 'water') {
+      const purified = lKind === 'brackish_water' && bearsSeal(state);
+      if (lKind === 'water' || purified) {
         // Water rejoins the hydration/currency ledger; the whole (possibly mixed) pool is scooped.
         const scooped = cell.liquid.drams;
         const isTownWater = Boolean(cell.civicWater);
@@ -16298,7 +16557,7 @@ export function performPickup(prev: TobGameState): TobGameState {
           pushLog(state, 'No one sees you dip into the town water.', 'info');
         }
         state.player.waterDrams += scooped;
-        pushLog(state, `You collect ${scooped} drams of fresh water from the pool.`, 'water');
+        pushLog(state, purified ? `The brine runs clear as you draw it: ${scooped} drams of fresh water.` : `You collect ${scooped} drams of fresh water from the pool.`, 'water');
       } else {
         // Anything else needs a vessel that can safely hold it; the rest stays on the ground.
         const avail = normalizeMixture(cell.liquid)[lKind] ?? 0;
@@ -16813,6 +17072,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       pushLog(state, `You have no intact ${item.slot} to equip ${item.name}!`, 'damage');
       return state;
     }
+    if (item.slot === 'floating' && intactMatching.every((bp) => bp.equipped?.bound)) {
+      pushLog(state, `There is no room beside you for ${item.name}. ${BOUND_LINE}`, 'info');
+      return state;
+    }
     const targetPart =
       (targetPartId ? intactMatching.find((bp) => bp.id === targetPartId) : undefined) ??
       intactMatching.find((bp) => !bp.equipped) ??
@@ -16822,6 +17085,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.player.inventory.push(targetPart.equipped);
     }
     targetPart.equipped = item;
+    if (item.disguiseFaction === 'robots' && isEvicted(state)) pushLog(state, MASK_LINE, 'info');
     const syncRes = syncActorDynamicAnatomy(state.player);
     pushLog(state, `Equipped ${item.name} on ${targetPart.label}.`, 'system');
     if (syncRes.addedLabels.length > 0) {
@@ -16871,6 +17135,10 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   const part = state.player.bodyParts.find((bp) => bp.id === partId);
   if (!part || !part.equipped) return prev;
   const removed = part.equipped;
+  if (removed.bound) {
+    pushLog(state, BOUND_LINE, 'info');
+    return state;
+  }
   part.equipped = null;
   state.player.inventory.push(removed);
   const syncRes = syncActorDynamicAnatomy(state.player);
@@ -18428,7 +18696,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   }
   layerLaterDeeds(s);
   // Act III: a Weir or Flood run saved before its branch existed hears the news an hour after it loads.
-  if ((s.pylonEnding === 'weir' || s.pylonEnding === 'flood') && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
+  if ((s.pylonEnding === 'weir' || s.pylonEnding === 'flood' || s.pylonEnding === 'breach') && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
   // Act III step 3 added steps after the descent.
   if (Array.isArray(s.quests)) s.quests = s.quests.map((q: TobQuest) => (q.kind === 'act3' && q.targetCount < ACT3_STEP.DONE ? { ...q, targetCount: ACT3_STEP.DONE } : q));
   if (!Array.isArray(s.quests)) s.quests = [];
@@ -19729,7 +19997,7 @@ function applyLiquidImpact(
         const cloneId = `clone_${nextId()}`;
         const clonedParts = src.bodyParts.map((bp) => ({
           ...bp,
-          equipped: bp.equipped ? cloneItemDeep(bp.equipped, nextId) : null,
+          equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextId) : null,
         }));
         const clonedInventory = src.inventory.map((it) => cloneItemDeep(it, nextId));
         const clonedStock = src.shopStock
@@ -20055,8 +20323,12 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
       const idx = idxOf(x, y);
       const cell = state.tiles[idx];
       if (!cell.liquid || cell.liquid.drams <= 0) continue;
-      const kind = heldKind ?? cell.liquid.kind;
-      const avail = normalizeMixture(cell.liquid)[kind] ?? 0;
+      // The Signatory Seal draws brackish water as fresh, into anything that would hold fresh water.
+      const mix = normalizeMixture(cell.liquid);
+      const purify = bearsSeal(state) && (heldKind === null ? cell.liquid.kind === 'brackish_water' : heldKind === 'water' && !(mix.water ?? 0) && (mix.brackish_water ?? 0) > 0);
+      const kind = purify ? 'water' : heldKind ?? cell.liquid.kind;
+      const drawn: LiquidKind = purify ? 'brackish_water' : kind;
+      const avail = mix[drawn] ?? 0;
       if (avail <= 0) {
         refusal = refusal ?? `There is no ${LIQUID_DEFS[kind]?.label.toLowerCase() ?? kind} here to top up the ${vLabel}.`;
         continue;
@@ -20071,7 +20343,7 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
       const townName = state.overworld[owIdxOf(state.owX, state.owY)]?.name ?? 'the settlement';
       const scene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${roundDrams(want)} drams of cistern water` };
       if (isTownWater && warnBeforeTheft(state, 'water', scene, townName)) return state;
-      const { taken, remaining } = takeLiquidFromPool(cell.liquid, kind, want);
+      const { taken, remaining } = takeLiquidFromPool(cell.liquid, drawn, want);
       state.tiles[idx] = { ...cell, liquid: remaining };
       if (isTownWater && reportCrime(state, 'water_theft', scene) === 0) {
         pushLog(state, 'No one sees you dip into the town water.', 'info');
@@ -20204,6 +20476,8 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
         state,
         p.mutations.includes('brine_gills')
           ? `Your brine gills sieve the salt out. The ${v.name} gives you a clean dram.`
+          : bearsSeal(state)
+          ? `The Seal turns once at your shoulder, and the salt is struck from the record. The ${v.name} gives you a clean dram.`
           : `Since the Flood, salt sits in your blood like a native's. The ${v.name} gives you a clean dram.`,
         'water'
       );
@@ -21501,6 +21775,8 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     pushLog(state, `${PYLON_DEAF_LINE} (Missing: ${missing.join(', ')}.)`, 'info');
     return state;
   }
+  // The Pylon offers the Fugitive the breach and nothing else, and offers it to no one else.
+  if ((choice === 'breach') !== Boolean(state.fugitive)) return prev;
 
   // Every ending spends the hardware: fitted into the weir, burned to ride the beam, or lost in the breach.
   const consumed = new Set(['act2-regulator', 'act2-filter-heart', 'act2-fourth-slate']);
@@ -21517,6 +21793,12 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     if (!state.sump) state.sump = { chimeAt: state.turn + SUMP_CHIME_TURNS };
     pushLog(state, 'THE WEIR HOLDS! Sweet water surges back up the Spindle shaft!', 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WEIR RESTORED!', color: '#4ade80' });
+  } else if (choice === 'breach') {
+    state.victorySummary = BREACH_SUMMARY;
+    // Act III at once: the Pylon itself reads the notice.
+    state.sump = { ...(state.sump ?? {}), chimeAt: state.turn };
+    pushLog(state, BREACH_SUMMARY, 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BREACH', color: '#a78bfa' });
   } else if (choice === 'ascend') {
     state.victorySummary = buildAscensionEpitaph(getEpitaphInput(state));
     pushLog(state, 'ASCENSION! The Spindle Pylon locks onto your signal and lifts you into the upper firmament!', 'crit');
@@ -21529,8 +21811,9 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'COUNTERWEIGHT SHATTERED!', color: '#38bdf8' });
   }
   state.quests = state.quests.map((q) =>
-    q.kind === 'act2' && !q.completed ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE }) : q
+    q.kind === 'act2' && !q.completed ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE, ...(choice === 'breach' ? { rewardRep: 0 } : {}) }) : q
   );
+  if (choice === 'breach') advanceAct3(state);
   settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;

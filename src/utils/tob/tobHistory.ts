@@ -1,3 +1,4 @@
+import { EVICTED_ROBOT_CAP, type LedgerMark } from './tobFugitive';
 import type { FactionId } from './tobFactions';
 import type { LiquidKind } from './tobLiquids';
 
@@ -139,7 +140,7 @@ export function buildEffectiveFactionRep(
   baseRep: Record<FactionId, number>,
   actor: {
     inventory?: Array<{ sultanIdx?: number }>;
-    bodyParts?: Array<{ equipped?: { sultanIdx?: number; disguiseFaction?: FactionId } | null }>;
+    bodyParts?: Array<{ equipped?: { sultanIdx?: number; disguiseFaction?: FactionId; bound?: LedgerMark } | null }>;
   },
   sultans: HistorySultanLike[] | undefined
 ): Record<FactionId, number> {
@@ -157,7 +158,9 @@ export function buildEffectiveFactionRep(
       disguises.add(bp.equipped.disguiseFaction);
     }
   }
-  if (seenSultans.size === 0 && disguises.size === 0) return baseRep;
+  // The Fugitive's shard: Eater machines read the ledger, so no disguise or relic moves them past their orders.
+  const evicted = (actor.bodyParts ?? []).some((bp) => bp.equipped?.bound === 'shard');
+  if (seenSultans.size === 0 && disguises.size === 0 && !evicted) return baseRep;
 
   const effective: Record<FactionId, number> = { ...baseRep };
   for (const df of disguises) {
@@ -169,5 +172,6 @@ export function buildEffectiveFactionRep(
       effective[sultan.faction] = (effective[sultan.faction] ?? 0) + 100;
     }
   }
+  if (evicted) effective.robots = Math.min(baseRep.robots ?? 0, EVICTED_ROBOT_CAP);
   return effective;
 }

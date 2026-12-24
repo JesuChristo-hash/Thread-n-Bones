@@ -200,6 +200,7 @@ import {
   performDismissVerdictCard,
   performResolveVerdict,
   getVerdictOutcomeOf,
+  bearsSeal,
   isFloodRun,
   getVerdictRefusal,
   performResolvePylon,
@@ -349,7 +350,9 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
-import { FLOOD_VERDICT_PROMPT, getAct3StepsDone, VERDICT_CONSEQUENCES, VERDICT_PROMPT, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
+import { FLOOD_VERDICT_PROMPT, getAct3StepsDone, VERDICT_CONSEQUENCES, VERDICT_PROMPT, VERDICT_SUMMARY, VERDICT_TITLES, type SumpVerdict } from '../utils/tob/tobSump';
+import { BREACH_PROMPT, FUGITIVE_BLURB, FUGITIVE_BODY, FUGITIVE_LOCKED, FUGITIVE_NAME, FUGITIVE_VERDICT_PROMPT } from '../utils/tob/tobFugitive';
+import { readTobUnlocks, unlockFugitive } from '../utils/tob/tobUnlocks';
 import { ACT2_STEP, ACT2_STEP_DONE, CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, PylonEnding, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
@@ -783,6 +786,15 @@ const CHAR_TABS: ReadonlyArray<{ id: CharTab; label: string; panel: TobPanelId; 
   { id: 'log', label: 'Message Log', panel: 'log', accent: '#7fa4ad' },
 ];
 
+/** The two verdicts the console shows this pilgrim, in key order. */
+const getVerdictChoices = (game: TobGameState): SumpVerdict[] => (game.fugitive ? ['shatter', 'usurp'] : ['ratify', 'shatter']);
+
+const VERDICT_TONES: Record<SumpVerdict, { label: string; box: string; list: string }> = {
+  ratify: { label: 'Ratify the Lease', box: 'bg-[#0b241b] hover:bg-[#12382b] border-[#4ade80] text-[#bbf7d0]', list: 'text-[#9fd8b8]' },
+  shatter: { label: 'Shatter the Ledger', box: 'bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd]', list: 'text-[#8cc4e0]' },
+  usurp: { label: 'Usurp the Ledger', box: 'bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a]', list: 'text-[#dccf8a]' },
+};
+
 type CcRow = {
   key: string;
   kind: 'header' | 'option' | 'adjust' | 'input' | 'action';
@@ -1174,7 +1186,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const logContainerRef = useRef<HTMLDivElement | null>(null);
 
   const startRunWithBuild = useCallback((cfg: CharacterBuildConfig) => {
-    const initial = createInitialTobState(undefined, cfg);
+    // The Fugitive origin is offered only once it is unlocked (tobUnlocks); the engine does not ask.
+    const initial = createInitialTobState(undefined, { ...cfg, fugitive: Boolean(cfg.fugitive) && readTobUnlocks().fugitiveUnlocked });
     setGame(initial);
     setLookCursor(null);
     setTargetingAbility(null);
@@ -1318,6 +1331,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     } catch {}
   }, []);
 
+
+  // Rising from the Pylon once, on any seed, opens the Fugitive origin for good.
+  useEffect(() => {
+    if (phase === 'PLAYING' && game.pylonEnding === 'ascend') unlockFugitive();
+  }, [phase, game.pylonEnding]);
 
   // Auto-save active run; checkpoint settlements in Roleplay mode
   useEffect(() => {
@@ -1964,8 +1982,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (game.verdictPromptOpen) {
         e.preventDefault();
         if (e.key === 'Escape') applyUpdate((prev) => performDismissVerdictPrompt(prev));
-        else if (e.key === '1' && !getVerdictRefusal(game, 'ratify')) applyUpdate((prev) => performResolveVerdict(prev, 'ratify'));
-        else if (e.key === '2' && !getVerdictRefusal(game, 'shatter')) applyUpdate((prev) => performResolveVerdict(prev, 'shatter'));
+        const v = getVerdictChoices(game)[Number(e.key) - 1];
+        if (v && !getVerdictRefusal(game, v)) applyUpdate((prev) => performResolveVerdict(prev, v));
         return;
       }
 
@@ -3802,6 +3820,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           inspect: { title: def.name, subtitle: 'Play Mode', body: def.summary },
         });
       }
+      const fugitiveOpen = readTobUnlocks().fugitiveUnlocked;
+      rows.push({ key: 'h-origin', kind: 'header', label: 'Origin' });
+      rows.push({
+        key: 'origin-fugitive',
+        kind: 'option',
+        marker: 'check',
+        accent: '#a78bfa',
+        label: FUGITIVE_NAME,
+        blurb: fugitiveOpen ? FUGITIVE_BLURB : FUGITIVE_LOCKED,
+        selected: fugitiveOpen && Boolean(build.fugitive),
+        disabled: !fugitiveOpen,
+        onActivate: () => fugitiveOpen && setBuild((prev) => ({ ...prev, fugitive: !prev.fugitive })),
+        inspect: { title: FUGITIVE_NAME, subtitle: 'Origin · any build', body: fugitiveOpen ? FUGITIVE_BODY : FUGITIVE_LOCKED },
+      });
       rows.push({ key: 'h-pre', kind: 'header', label: 'Pregenerated Pilgrims' });
       for (const pr of CHARACTER_PRESETS) {
         rows.push({
@@ -3811,7 +3843,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           blurb: pr.subtitle,
           right: <span className="text-[#5e8089]">jump to summary &rsaquo;</span>,
           onActivate: () => {
-            setBuild({ ...pr.build, playMode, customSeed: build.customSeed });
+            setBuild({ ...pr.build, playMode, customSeed: build.customSeed, fugitive: build.fugitive });
             setCcStep('summary');
           },
           inspect: { title: pr.title, subtitle: 'Pregenerated Pilgrim', body: pr.subtitle },
@@ -4416,6 +4448,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       .
                     </>
                   )}
+                  {build.fugitive && <span className="text-[#c4b5fd]"> The ledger has them down as an error.</span>}
                 </div>
               )}
             </div>
@@ -5716,7 +5749,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
                       : inspectCardData.tile.liquid
                         ? inspectCardData.tile.liquid.kind === 'brackish_water'
-                          ? p.mutations.includes('brine_gills')
+                          ? bearsSeal(game)
+                            ? 'Brackish Water — runs fresh as you draw it'
+                            : p.mutations.includes('brine_gills')
                             ? 'Brackish Water — your gills can drink it'
                             : 'Brackish Water — undrinkable'
                           : LIQUID_DEFS[inspectCardData.tile.liquid.kind]?.label ?? 'Pool'
@@ -5956,7 +5991,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       const def = LIQUID_DEFS[lq.kind];
                       const verdict =
                         lq.kind === 'brackish_water'
-                          ? p.mutations.includes('brine_gills')
+                          ? bearsSeal(game)
+                            ? 'fresh once drawn'
+                            : p.mutations.includes('brine_gills')
                             ? 'drinkable with gills'
                             : 'undrinkable'
                           : lq.kind === 'water'
@@ -6408,6 +6445,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       {PYLON_DEAF_LINE} Missing: {pylonMissing.join(', ')}.
                     </p>
                   )}
+                  {game.fugitive ? (
+                    <button
+                      type="button"
+                      disabled={!canWeir}
+                      onClick={() => choose('breach')}
+                      className={`w-full text-left p-2.5 border ${canWeir ? 'bg-[#1a1230] hover:bg-[#271b47] border-[#a78bfa] text-[#ddd6fe] cursor-pointer' : 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'}`}
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">{BREACH_PROMPT.title}</div>
+                      <div className="text-[11px] mt-0.5">{canWeir ? BREACH_PROMPT.text : BREACH_PROMPT.needs}</div>
+                    </button>
+                  ) : (
                   <div className="space-y-2">
                     <button
                       type="button"
@@ -6449,15 +6497,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       </div>
                     </button>
                   </div>
+                  )}
                 </div>
               </div>
             );
           })()}
 
           {game.verdictPromptOpen && !game.gameOver && (() => {
-            const ratifyWhy = getVerdictRefusal(game, 'ratify');
-            const words = isFloodRun(game) ? FLOOD_VERDICT_PROMPT : VERDICT_PROMPT;
-            const choose = (v: 'ratify' | 'shatter') => applyUpdate((prev) => performResolveVerdict(prev, v));
+            const verdicts = getVerdictChoices(game);
+            const words = game.fugitive ? FUGITIVE_VERDICT_PROMPT : isFloodRun(game) ? FLOOD_VERDICT_PROMPT : VERDICT_PROMPT;
+            const texts: Record<SumpVerdict, string> = { ratify: words.ratify, shatter: words.shatter, usurp: FUGITIVE_VERDICT_PROMPT.usurp };
+            const choose = (v: SumpVerdict) => applyUpdate((prev) => performResolveVerdict(prev, v));
             return (
               <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
                 <div className="w-[540px] bg-[#08151a] border-2 border-[#38bdf8] shadow-2xl">
@@ -6473,42 +6523,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   </div>
                   <div className="p-4 space-y-3">
                     <p className="text-xs text-[#cfe3e8] leading-relaxed">{words.intro}</p>
-                    <button
-                      type="button"
-                      disabled={Boolean(ratifyWhy)}
-                      onClick={() => choose('ratify')}
-                      className={`w-full text-left p-2.5 border ${
-                        ratifyWhy
-                          ? 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'
-                          : 'bg-[#0b241b] hover:bg-[#12382b] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
-                      }`}
-                    >
-                      <div className="text-xs font-bold uppercase tracking-wider">1. Ratify the Lease</div>
-                      <div className="text-[11px] mt-0.5">{ratifyWhy ?? words.ratify}</div>
-                      {!ratifyWhy && (
-                        <ul className="text-[10px] mt-1 space-y-0.5 text-[#9fd8b8]">
-                          {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, 'ratify')].map((line) => (
-                            <li key={line}>· {line}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => choose('shatter')}
-                      className="w-full text-left p-2.5 border bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer"
-                    >
-                      <div className="text-xs font-bold uppercase tracking-wider">2. Shatter the Ledger</div>
-                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">{words.shatter}</div>
-                      <ul className="text-[10px] mt-1 space-y-0.5 text-[#8cc4e0]">
-                        {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, 'shatter')].map((line) => (
-                          <li key={line}>· {line}</li>
-                        ))}
-                      </ul>
-                    </button>
+                    {verdicts.map((v, n) => {
+                      const why = getVerdictRefusal(game, v);
+                      const tone = VERDICT_TONES[v];
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          disabled={Boolean(why)}
+                          onClick={() => choose(v)}
+                          className={`w-full text-left p-2.5 border ${why ? 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed' : `${tone.box} cursor-pointer`}`}
+                        >
+                          <div className="text-xs font-bold uppercase tracking-wider">
+                            {n + 1}. {tone.label}
+                          </div>
+                          <div className="text-[11px] mt-0.5">{why ?? texts[v]}</div>
+                          {!why && (
+                            <ul className={`text-[10px] mt-1 space-y-0.5 ${tone.list}`}>
+                              {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, v)].map((line) => (
+                                <li key={line}>· {line}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="px-3 py-1.5 border-t border-[#1f444f] text-[10px] text-[#6e929c]">
-                    [1] Ratify · [2] Shatter · [ESC] Step back (no time passes)
+                    {verdicts.map((v, n) => `[${n + 1}] ${v[0].toUpperCase()}${v.slice(1)}`).join(' · ')} · [ESC] Step back (no time passes)
                   </div>
                 </div>
               </div>
@@ -6558,6 +6600,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="text-xs tracking-[0.28em] text-[#fde047] uppercase mb-1">
                   {game.pylonEnding === 'weir'
                     ? 'The Souring Tide · Restored'
+                    : game.pylonEnding === 'breach'
+                      ? 'The Souring Tide · Overruled'
                     : game.pylonEnding === 'flood'
                       ? 'The Souring Tide · Unbound'
                       : game.pylonEnding === 'ascend' || game.victorySummary?.includes('Ascension Pylon')
@@ -6567,6 +6611,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
                   {game.pylonEnding === 'weir'
                     ? 'THE WEIR HOLDS'
+                    : game.pylonEnding === 'breach'
+                      ? 'THE BREACH IS FORCED'
                     : game.pylonEnding === 'flood'
                       ? 'THE DEEP FLOOD'
                       : game.pylonEnding === 'ascend' || game.victorySummary?.includes('Ascension Pylon')
@@ -7878,7 +7924,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                   Act III{act3.completed ? ' · done' : ''}
                                 </span>
                               </div>
-                              {getAct3StepsDone(act3.progress, isFloodRun(game)).map((line) => (
+                              {getAct3StepsDone(act3.progress, isFloodRun(game) || Boolean(game.fugitive)).map((line) => (
                                 <div key={line} className="text-[10px] leading-snug text-[#7aa89e] mt-1">✓ {line}</div>
                               ))}
                               <div className="text-[11px] leading-snug text-[#e2f1f8] mt-1">{getQuestTask(game, act3)}</div>

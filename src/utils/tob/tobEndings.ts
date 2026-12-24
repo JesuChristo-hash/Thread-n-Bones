@@ -28,6 +28,10 @@ export const ENDING_CONSEQUENCES: Record<PylonEnding, readonly string[]> = {
     'Word travels: within the hour the Kiln Zealots call you anathema, and the towns go cold on you.',
   ],
   ascend: ['You leave Tob behind. The run ends here, and your epitaph is written.'],
+  breach: [
+    'The surface water is as you found it: nothing was turned, for good or ill.',
+    'The Sump’s alarm is ringing, and the Deep Sump is charted on your map.',
+  ],
 };
 
 /** Surface creatures after the Flood, as a factor of the usual count. */

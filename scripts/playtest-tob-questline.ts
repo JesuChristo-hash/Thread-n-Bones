@@ -1,6 +1,6 @@
 /**
  * Plays the main questline end to end with the engine-level pilgrim (scripts/tob-pilgrim-bot.ts).
- * Run: npx tsx scripts/playtest-tob-questline.ts [seed] [preset] [honest]
+ * Run: npx tsx scripts/playtest-tob-questline.ts [seed] [preset|default] [honest|assisted] [fugitive]
  */
 import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
@@ -8,7 +8,7 @@ import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
 
 export function runMainline(
   bot: Pilgrim,
-  ending: "weir" | "ascend" | "flood" = "weir",
+  ending: "weir" | "ascend" | "flood" | "breach" = "weir",
 ): void {
   const main = () => bot.quest("main")!;
   const act2 = () => bot.quest("act2");
@@ -221,6 +221,7 @@ function playOnce(
   seed: string,
   presetId: string | undefined,
   honest: boolean,
+  fugitive = false,
 ): { bot: Pilgrim; outcome: string } {
   const preset = presetId
     ? E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build
@@ -229,14 +230,14 @@ function playOnce(
     E.createInitialTobState(
       seed,
       preset
-        ? { ...preset, playMode: "roleplay" }
-        : { ...E.DEFAULT_BUILD, playMode: "roleplay" },
+        ? { ...preset, playMode: "roleplay", fugitive }
+        : { ...E.DEFAULT_BUILD, playMode: "roleplay", fugitive },
     ),
     { assist: !honest },
   );
   let outcome = "complete";
   try {
-    runMainline(bot);
+    runMainline(bot, fugitive ? "breach" : "weir");
   } catch (err) {
     outcome =
       err instanceof PilgrimDied
@@ -250,20 +251,21 @@ function playOnce(
 
 const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
 if (isMain && process.argv[2] === "bench") {
-  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset]
+  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset|default] [fugitive]
   const runs = Number(process.argv[3] ?? 8);
-  const presetId = process.argv[4];
+  const presetId = process.argv[4] === "default" ? undefined : process.argv[4];
   console.log("seed | preset | result | turns | level | AV/DV | cause");
   for (let i = 1; i <= runs; i++) {
     const seed = `BENCH-${i}`;
-    const { bot, outcome } = playOnce(seed, presetId, true);
+    const { bot, outcome } = playOnce(seed, presetId, true, process.argv[5] === "fugitive");
     console.log(benchLine(bot, seed, presetId ?? "default", outcome));
   }
 } else if (isMain) {
   const seed = process.argv[2] ?? "QUESTLINE-1";
-  const presetId = process.argv[3];
+  const presetId = process.argv[3] === "default" ? undefined : process.argv[3];
   const honest = process.argv[4] === "honest";
-  const { bot, outcome } = playOnce(seed, presetId, honest);
+  const fugitive = process.argv.includes("fugitive");
+  const { bot, outcome } = playOnce(seed, presetId, honest, fugitive);
   console.log(
     `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
   );
