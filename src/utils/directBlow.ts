@@ -10,15 +10,15 @@ export interface DirectBlow {
   lane: number;
   /** 1 a jab, 2 a solid hit, 3 a heavy one, 4 a finisher */
   weight: 1 | 2 | 3 | 4;
-  /** How long everything hangs at the moment of contact, ms */
+  /** How long the attacker hangs at the moment of contact, ms */
   hold: number;
 }
 
-/** Everything stops dead for this long at contact, by weight */
-const HOLD_MS = [0, 70, 95, 120, 155];
+/** The attacker hangs this long at contact, by weight. Past about 70ms it reads as lag, not as weight. */
+const HOLD_MS = [0, 30, 40, 50, 65];
 /** Then this long to feel it before the gauge moves, by weight */
-const REEL_ON_PLAYER_MS = [0, 80, 95, 110, 130];
-const REEL_ON_FOE_MS = [0, 70, 80, 92, 110];
+const REEL_ON_PLAYER_MS = [0, 120, 150, 180, 220];
+const REEL_ON_FOE_MS = [0, 110, 135, 162, 200];
 
 export function weighBlow(power: number, isLethal: boolean): DirectBlow['weight'] {
   return isLethal || power >= 5 ? 4 : power >= 3 ? 3 : power === 2 ? 2 : 1;

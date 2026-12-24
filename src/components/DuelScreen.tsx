@@ -257,6 +257,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             backgroundBlendMode: 'normal',
+            // Covers the edge bared when a direct blow knocks the table (DirectBlowLayer)
+            boxShadow: '0 0 0 32px #0a0706',
             transition: bossState.bgTransitionDuration > 0 ? `background-color ${bossState.bgTransitionDuration}s ease-in-out` : 'background-color 1.5s ease-in-out',
           }}
           className={`flex-1 flex flex-col justify-between p-2 sm:p-4 relative overflow-hidden transition-colors duration-700 ${
