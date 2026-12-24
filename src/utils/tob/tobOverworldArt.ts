@@ -309,41 +309,50 @@ function drawGlass(ctx: Ctx, { r }: MotifInput): void {
 }
 
 function drawReef(ctx: Ctx, { r }: MotifInput): void {
-  const px = 8 + r(0) * 8;
-  const py = 17.5 + (r(1) - 0.5) * 2;
-  // Terraced brine basin with crisp crystalline salt rim
-  blob(ctx, '#092e36', px, py, 8.2, 4.2);
-  ring(ctx, '#4fd6c4', 1.0, px, py, 8.0, 4.0);
-  blob(ctx, '#114d56', px - 0.6, py + 0.2, 5.4, 2.4);
-  ring(ctx, '#8ef5e8', 0.65, px - 0.8, py - 0.2, 3.2, 1.3);
+  const px = 8.5 + r(0) * 7;
+  const py = 17.5 + (r(1) - 0.5) * 1.8;
 
-  // Scalloped calcareous coral shelf & crystal salt teeth
+  // Irregular rocky reef mounds with organic coral heads (no flat horizontal dome cut)
   const coralCluster = (cx: number, base: number, k: number) => {
-    dome(ctx, '#7d3a3a', cx, base, 5.2 * k, 4.6 * k);
-    dome(ctx, '#c46b5e', cx - 1.4 * k, base - 0.4 * k, 3.0 * k, 3.4 * k);
-    dome(ctx, '#c46b5e', cx + 1.8 * k, base - 0.2 * k, 2.6 * k, 2.8 * k);
-    dome(ctx, '#f2b8a2', cx - 1.5 * k, base - 1.2 * k, 1.8 * k, 1.6 * k);
-    dome(ctx, '#f2b8a2', cx + 1.6 * k, base - 0.9 * k, 1.4 * k, 1.3 * k);
+    poly(ctx, '#16353a', [
+      [cx - 5.4 * k, base + 0.8 * k],
+      [cx - 3.6 * k, base - 2.6 * k],
+      [cx + 0.4 * k, base - 3.2 * k],
+      [cx + 4.4 * k, base - 1.8 * k],
+      [cx + 5.2 * k, base + 1.0 * k],
+      [cx + 1.2 * k, base + 1.8 * k],
+      [cx - 2.8 * k, base + 1.5 * k],
+    ]);
+    blob(ctx, '#7d3a3a', cx, base - 1.6 * k, 4.4 * k, 2.8 * k);
+    blob(ctx, '#c46b5e', cx - 1.8 * k, base - 2.4 * k, 2.4 * k, 2.1 * k);
+    blob(ctx, '#c46b5e', cx + 1.9 * k, base - 2.0 * k, 2.2 * k, 1.8 * k);
+    blob(ctx, '#f2b8a2', cx - 2.0 * k, base - 3.1 * k, 1.3 * k, 1.0 * k);
+    blob(ctx, '#f2b8a2', cx + 1.7 * k, base - 2.6 * k, 1.1 * k, 0.9 * k);
     poly(ctx, '#c8faf2', [
-      [cx - 3.6 * k, base],
-      [cx - 4.4 * k, base - 4.8 * k],
-      [cx - 2.3 * k, base],
+      [cx - 3.8 * k, base - 0.2 * k],
+      [cx - 4.8 * k, base - 5.0 * k],
+      [cx - 2.4 * k, base - 0.6 * k],
     ]);
     poly(ctx, '#7ce8da', [
-      [cx + 3.0 * k, base],
-      [cx + 4.2 * k, base - 4.0 * k],
-      [cx + 1.8 * k, base],
+      [cx + 3.0 * k, base - 0.2 * k],
+      [cx + 4.4 * k, base - 4.2 * k],
+      [cx + 1.8 * k, base - 0.6 * k],
     ]);
   };
 
   const flip = px > 12 ? 1 : -1;
-  coralCluster(flip > 0 ? 7.5 : 16.5, 11.5 + r(2) * 2, 1.0);
+  coralCluster(flip > 0 ? 7.5 : 16.5, 11.8 + r(2) * 1.6, 1.0);
   if (r(3) < 0.65) {
-    coralCluster(flip > 0 ? 17.5 : 6.5, 9.0 + r(4) * 2, 0.68);
+    coralCluster(flip > 0 ? 17.2 : 6.8, 9.2 + r(4) * 1.8, 0.7);
   }
-  // Bright salt crust flecks along the basin edge
-  box(ctx, '#dffcf7', px - 5.2, py - 2.2, 1.2, 1.0);
-  box(ctx, '#dffcf7', px + 4.4, py + 1.4, 1.1, 1.0);
+
+  // Terraced brine basin seated in front of the coral shelf
+  blob(ctx, '#092e36', px, py, 8.2, 4.1);
+  ring(ctx, '#4fd6c4', 1.0, px, py, 8.0, 3.9);
+  blob(ctx, '#114d56', px - 0.5, py + 0.2, 5.4, 2.3);
+  ring(ctx, '#8ef5e8', 0.65, px - 0.7, py - 0.2, 3.1, 1.2);
+  box(ctx, '#dffcf7', px - 5.0, py - 2.0, 1.2, 1.0);
+  box(ctx, '#dffcf7', px + 4.2, py + 1.3, 1.1, 1.0);
 }
 
 function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
