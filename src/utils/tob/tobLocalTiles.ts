@@ -1453,131 +1453,158 @@ export const GROUND_ITEM_SPRITES: Record<string, readonly string[]> = {
   weapon: [
     '...........33.',
     '..........323.',
-    '.........322..',
-    '........322...',
-    '.......322....',
-    '......322.....',
-    '.....322......',
-    '..4.322.......',
-    '...422........',
-    '...244........',
-    '..22.4........',
-    '.42...........',
+    '.........32.3.',
+    '........32.2..',
+    '.......32.2...',
+    '......32.2....',
+    '..4..32.2.....',
+    '...432.2......',
+    '....422.......',
+    '...2.44.......',
+    '..22..4.......',
+    '.43...........',
   ],
   ranged: [
     '..............',
-    '..............',
-    '....333333333.',
-    '..22222222243.',
-    '.22200222.....',
-    '.22....20.....',
-    '.2.....2......',
-    '..............',
+    '.........4....',
+    '...3333333333.',
+    '..22220022243.',
+    '.222.22222....',
+    '.22....2.2....',
+    '.22....22.....',
+    '.2............',
   ],
   armor: [
-    '..222....222..',
-    '.233222222332.',
-    '.222233332222.',
-    '..2222222222..',
-    '...22244222...',
+    '..322....223..',
+    '.32222..22223.',
+    '.22.233332.22.',
+    '..2.22..22.2..',
+    '...22.44.22...',
+    '...22.00.22...',
     '...22222222...',
-    '...22222222...',
-    '...22322322...',
+    '...22.22.22...',
+    '...322..223...',
     '....222222....',
   ],
   consumable: [
-    '.....3333.....',
-    '......22......',
-    '.....2322.....',
-    '....232222....',
-    '...23222222...',
-    '...22222222...',
-    '...22222222...',
-    '....222222....',
-    '.....2222.....',
+    '....4444....',
+    '.....33.....',
+    '.....22.....',
+    '....3..2....',
+    '...3.00.2...',
+    '...322222...',
+    '..32322222..',
+    '..32222222..',
+    '..22222222..',
+    '...222222...',
+    '....3333....',
   ],
   waterskin: [
-    '......44......',
-    '.....3223.....',
-    '....223322....',
-    '...22322222...',
-    '...22322222...',
-    '...22222222...',
-    '....222222....',
-    '.....2222.....',
+    '....33333.....',
+    '...3.....3.44.',
+    '..3.....224...',
+    '..3...2222....',
+    '..3..23..22...',
+    '..3.23.22.22..',
+    '...22..22..2..',
+    '...222....22..',
+    '....2222222...',
+    '.....22222....',
   ],
   grenade: [
-    '......44......',
-    '.....33.......',
-    '....22222.....',
-    '...2322222....',
-    '...2224422....',
-    '...2222222....',
-    '....22222.....',
+    '....33334...',
+    '...3..3.44..',
+    '...3.222....',
+    '...322222...',
+    '...023.22...',
+    '....24442...',
+    '....22022...',
+    '....22222...',
+    '....24442...',
+    '.....222....',
   ],
   relic: [
     '......44......',
-    '.....4334.....',
-    '....432234....',
-    '...43244234...',
-    '....432234....',
-    '.....4334.....',
-    '......44......',
+    '.....4..4.....',
+    '....333333....',
+    '..332....233..',
+    '.432..44..234.',
+    '.42..4334..24.',
+    '.432..44..234.',
+    '..332....233..',
+    '....333333....',
+    '.....2..2.....',
+    '....444444....',
   ],
   unidentified: [
-    '....33333.....',
-    '...3222223....',
-    '...32...23....',
-    '.......23.....',
-    '......23......',
-    '......22......',
-    '..............',
-    '......44......',
+    '..4.........',
+    '...333333...',
+    '..322..223..',
+    '..22....23..',
+    '.......23...',
+    '......23....',
+    '.....23.....',
+    '.....22.....',
+    '............',
+    '.....44.....',
+    '.....44.....',
   ],
   ammo: [
-    '..............',
-    '..33..33..33..',
-    '..44..44..44..',
-    '..22..22..22..',
-    '..22..22..22..',
-    '..22..22..22..',
-    '..44..44..44..',
+    '..3...3...3.',
+    '.33..33..33.',
+    '.44..44..44.',
+    '.23..23..23.',
+    '.22..22..22.',
+    '.22..22..22.',
+    '.22..22..22.',
+    '.44..44..44.',
+    '............',
   ],
   ingredient: [
-    '......333.....',
-    '....322223....',
-    '...22322222...',
-    '...22222222...',
-    '....222222....',
-    '.....4444.....',
-    '......44......',
+    '.........33...',
+    '...33...3223..',
+    '..3223..223...',
+    '...222.22.....',
+    '.....222..33..',
+    '.....22..3223.',
+    '....4444.22...',
+    '....22222.....',
+    '...2.22.......',
+    '..2..2........',
   ],
   recoiler: [
-    '......4.......',
-    '......3.......',
-    '...3333333....',
-    '..322222223...',
-    '..324424423...',
-    '..322222223...',
-    '...3333333....',
+    '........4...',
+    '.......3....',
+    '.......3....',
+    '..33333333..',
+    '.3220000223.',
+    '.32.4..4.23.',
+    '.3220000223.',
+    '.3224224223.',
+    '.3222222223.',
+    '..33333333..',
   ],
   implant: [
-    '....4...4.....',
-    '...3333333....',
-    '..432444234...',
-    '...3243423....',
-    '..432444234...',
-    '...3333333....',
-    '....4...4.....',
+    '...4......4...',
+    '....333333....',
+    '.4.322..223.4.',
+    '..32.4334.23..',
+    '..32.3443.23..',
+    '..32.4334.23..',
+    '.4.322..223.4.',
+    '....333333....',
+    '...4......4...',
   ],
   limb: [
     '..33..........',
-    '.3322.........',
-    '..2222........',
-    '....222.......',
-    '.....2222.....',
-    '......2233....',
-    '.......33.....',
+    '.3233.........',
+    '..3222........',
+    '....2.22......',
+    '.....2.22.....',
+    '......2.22....',
+    '.......2223...',
+    '........3323..',
+    '.........33...',
   ],
 };
 
@@ -2092,6 +2119,7 @@ function drawAutotiledWall(
 
   pxRect(ctx, c(bp.ground, vis), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
 
+  const ink = LOCAL_INK_COLOR;
   const core = c(wp.core, vis);
   const seam = c(wp.seam, vis);
   const hi = c(wp.hi, vis);
@@ -2099,86 +2127,134 @@ function drawAutotiledWall(
   const low = c(wp.low, vis);
 
   const x0 = mW ? 0 : 1;
-  const y0 = mN ? 0 : 1;
   const x1 = mE ? LOCAL_TILE_W : LOCAL_TILE_W - 1;
-  const y1 = mS ? LOCAL_TILE_H : LOCAL_TILE_H - 1;
+  const y0 = mN ? 0 : 1;
+  const capY1 = mS ? LOCAL_TILE_H : 19;
 
-  pxRect(ctx, core, x0, y0, x1 - x0, y1 - y0);
-
+  // 1. Top cap — 1px checkerboard dither (phase-locked across even 22x26 tile edges)
+  pxRect(ctx, core, x0, y0, x1 - x0, capY1 - y0);
   if (wp.style === 'chrome') {
-    pxRect(ctx, seam, x0, 12, x1 - x0, 1);
-    pxRect(ctx, seam, 10, y0, 1, y1 - y0);
-    pxRect(ctx, mid, 4, 4, 2, 1);
-    pxRect(ctx, mid, 16, 4, 2, 1);
-    pxRect(ctx, mid, 4, 20, 2, 1);
-    pxRect(ctx, mid, 16, 20, 2, 1);
-    if ((variant & 3) === 0) {
-      pxRect(ctx, hi, 6, 7, 3, 1);
+    for (let py = y0; py < capY1; py++) {
+      for (let px = x0; px < x1; px++) {
+        if (((px + py) & 1) === 0) {
+          pxRect(ctx, (py % 4 === 0 || px % 6 === 0) ? seam : mid, px, py, 1, 1);
+        }
+      }
     }
-  } else if (wp.style === 'salt') {
-    const off = (variant & 3) * 2;
-    pxRect(ctx, seam, x0 + 1, 7, x1 - x0 - 2, 1);
-    pxRect(ctx, seam, x0 + 1, 15, x1 - x0 - 2, 1);
-    pxRect(ctx, seam, x0 + 1, 21, x1 - x0 - 2, 1);
-    pxRect(ctx, mid, 3 + off, 10, 6, 1);
-    pxRect(ctx, hi, 5 + off, 9, 2, 1);
-    pxRect(ctx, low, 11 - (off >> 1), 18, 6, 1);
-  } else if (wp.style === 'sanctum') {
-    pxRect(ctx, seam, x0, 8, x1 - x0, 1);
-    pxRect(ctx, seam, x0, 17, x1 - x0, 1);
-    pxRect(ctx, mid, 4, 11, 14, 1);
-    pxRect(ctx, hi, 9, 10, 4, 3);
-    pxRect(ctx, core, 10, 11, 2, 1);
+    if ((variant & 1) === 0) {
+      pxRect(ctx, hi, 6, 7, 2, 1);
+      pxRect(ctx, hi, 14, 13, 2, 1);
+    }
   } else {
-    const shift = (variant & 1) * 5;
-    pxRect(ctx, seam, x0, 8, x1 - x0, 1);
-    pxRect(ctx, seam, x0, 17, x1 - x0, 1);
-    pxRect(ctx, seam, 6 + shift, y0, 1, 8 - y0);
-    pxRect(ctx, seam, 14 - shift, 9, 1, 8);
-    pxRect(ctx, seam, 9 + (shift >> 1), 18, 1, y1 - 18);
-    pxRect(ctx, low, 3 + shift, 4, 5, 1);
-    pxRect(ctx, low, 11 - shift, 13, 6, 1);
-    if ((variant & 3) === 2) {
-      pxRect(ctx, mid, 5, 11, 3, 1);
+    ctx.fillStyle = mid;
+    for (let py = y0; py < capY1; py++) {
+      for (let px = x0; px < x1; px++) {
+        if (((px + py) & 1) === 0) ctx.fillRect(px, py, 1, 1);
+      }
+    }
+    if (wp.style === 'salt') {
+      const off = (variant & 3) * 2;
+      pxRect(ctx, hi, 4 + off, 7, 3, 1);
+      pxRect(ctx, hi, 13 - (off >> 1), 13, 2, 1);
+    } else if (wp.style === 'sanctum') {
+      pxRect(ctx, core, 8, 7, 6, 6);
+      pxRect(ctx, hi, 10, 8, 2, 4);
+      pxRect(ctx, hi, 9, 9, 4, 2);
+    } else if ((variant & 3) === 2) {
+      pxRect(ctx, seam, 6, 9, 4, 1);
+      pxRect(ctx, seam, 12, 14, 3, 1);
     }
   }
 
-  if (!mN) {
-    pxRect(ctx, LOCAL_INK_COLOR, x0, 0, x1 - x0, 1);
-    pxRect(ctx, hi, x0, 1, x1 - x0, 2);
-    pxRect(ctx, mid, x0, 3, x1 - x0, 1);
-  }
+  // 2. South-facing vertical facade whenever southern tile is open (!mS)
   if (!mS) {
-    pxRect(ctx, LOCAL_INK_COLOR, x0, LOCAL_TILE_H - 1, x1 - x0, 1);
-    pxRect(ctx, low, x0, LOCAL_TILE_H - 3, x1 - x0, 2);
-    pxRect(ctx, mid, x0, LOCAL_TILE_H - 4, x1 - x0, 1);
-  }
-  if (!mW) {
-    pxRect(ctx, LOCAL_INK_COLOR, 0, y0, 1, y1 - y0);
-    pxRect(ctx, hi, 1, y0, 2, y1 - y0);
-    pxRect(ctx, mid, 3, y0, 1, y1 - y0);
-  }
-  if (!mE) {
-    pxRect(ctx, LOCAL_INK_COLOR, LOCAL_TILE_W - 1, y0, 1, y1 - y0);
-    pxRect(ctx, low, LOCAL_TILE_W - 3, y0, 2, y1 - y0);
-    pxRect(ctx, mid, LOCAL_TILE_W - 4, y0, 1, y1 - y0);
+    pxRect(ctx, low, x0, 19, x1 - x0, 6);
+    pxRect(ctx, mid, x0, 19, x1 - x0, 1);
+    pxRect(ctx, ink, x0, LOCAL_TILE_H - 1, x1 - x0, 1);
+
+    if (wp.style === 'chrome') {
+      pxRect(ctx, core, x0, 20, x1 - x0, 4);
+      pxRect(ctx, seam, x0, 22, x1 - x0, 1);
+      // Diagonal glass/chrome sheen slashes
+      for (let bx = 3; bx < 18; bx += 7) {
+        if (bx + 2 < x1) {
+          pxRect(ctx, hi, bx + 2, 20, 1, 1);
+          pxRect(ctx, hi, bx + 1, 21, 1, 1);
+          pxRect(ctx, mid, bx, 22, 1, 1);
+          pxRect(ctx, mid, bx + 3, 23, 1, 1);
+        }
+      }
+    } else if (wp.style === 'salt') {
+      pxRect(ctx, mid, x0, 21, x1 - x0, 1);
+      pxRect(ctx, seam, x0, 22, x1 - x0, 1);
+      pxRect(ctx, mid, x0, 23, x1 - x0, 1);
+      pxRect(ctx, hi, 4 + (variant & 3) * 3, 20, 4, 1);
+      pxRect(ctx, hi, 13 - (variant & 1) * 3, 23, 3, 1);
+    } else if (wp.style === 'sanctum') {
+      pxRect(ctx, seam, x0, 20, x1 - x0, 4);
+      for (let bx = 4; bx < 19; bx += 4) {
+        pxRect(ctx, mid, bx, 20, 2, 4);
+        pxRect(ctx, hi, bx, 20, 1, 3);
+      }
+    } else {
+      // Ashlar stone courses with crisp mortar breaks
+      const off = (variant & 1) * 4;
+      pxRect(ctx, mid, x0, 20, x1 - x0, 2);
+      pxRect(ctx, seam, x0, 22, x1 - x0, 1);
+      pxRect(ctx, seam, 6 + off, 20, 1, 2);
+      pxRect(ctx, seam, 15 - off, 20, 1, 2);
+      pxRect(ctx, seam, 10 + (off >> 1), 23, 1, 2);
+      pxRect(ctx, hi, 3 + (off >> 1), 20, 2, 1);
+      pxRect(ctx, hi, 12, 20, 2, 1);
+    }
+
+    if (!mW) {
+      pxRect(ctx, ink, 0, 19, 1, LOCAL_TILE_H - 19);
+      pxRect(ctx, hi, 1, 19, 1, 6);
+      pxRect(ctx, ink, 2, 19, 1, 6);
+    }
+    if (!mE) {
+      pxRect(ctx, ink, LOCAL_TILE_W - 1, 19, 1, LOCAL_TILE_H - 19);
+      pxRect(ctx, mid, LOCAL_TILE_W - 2, 19, 1, 6);
+      pxRect(ctx, ink, LOCAL_TILE_W - 3, 19, 1, 6);
+    }
   }
 
+  // 3. Crisp double-bordered Qud outer cap rims (inner ink -> bright rim -> outer ink)
+  if (!mN) pxRect(ctx, ink, x0, 2, x1 - x0, 1);
+  if (!mS) pxRect(ctx, ink, x0, 17, x1 - x0, 1);
+  if (!mW) pxRect(ctx, ink, 2, y0, 1, capY1 - y0);
+  if (!mE) pxRect(ctx, ink, LOCAL_TILE_W - 3, y0, 1, capY1 - y0);
+
+  if (!mN) pxRect(ctx, hi, x0, 1, x1 - x0, 1);
+  if (!mS) pxRect(ctx, hi, x0, 18, x1 - x0, 1);
+  if (!mW) pxRect(ctx, hi, 1, y0, 1, capY1 - y0);
+  if (!mE) pxRect(ctx, hi, LOCAL_TILE_W - 2, y0, 1, capY1 - y0);
+
+  if (!mN) pxRect(ctx, ink, 0, 0, LOCAL_TILE_W, 1);
+  if (!mW) pxRect(ctx, ink, 0, mN ? 0 : 1, 1, capY1 - (mN ? 0 : 1));
+  if (!mE) pxRect(ctx, ink, LOCAL_TILE_W - 1, mN ? 0 : 1, 1, capY1 - (mN ? 0 : 1));
+
+  // 4. Inner diagonal corner turns (edge-locked to neighboring caps & south facades)
   if (mN && mW && !(diag & DIAG_NW)) {
-    pxRect(ctx, low, 0, 0, 3, 3);
-    pxRect(ctx, hi, 2, 2, 1, 1);
+    pxRect(ctx, ink, 0, 0, 3, 3);
+    pxRect(ctx, hi, 0, 1, 2, 1);
+    pxRect(ctx, hi, 1, 0, 1, 2);
   }
   if (mN && mE && !(diag & DIAG_NE)) {
-    pxRect(ctx, low, LOCAL_TILE_W - 3, 0, 3, 3);
-    pxRect(ctx, mid, LOCAL_TILE_W - 3, 2, 1, 1);
+    pxRect(ctx, ink, LOCAL_TILE_W - 3, 0, 3, 3);
+    pxRect(ctx, hi, LOCAL_TILE_W - 2, 1, 2, 1);
+    pxRect(ctx, hi, LOCAL_TILE_W - 2, 0, 1, 2);
   }
   if (mS && mW && !(diag & DIAG_SW)) {
-    pxRect(ctx, hi, 0, LOCAL_TILE_H - 3, 3, 3);
-    pxRect(ctx, mid, 2, LOCAL_TILE_H - 3, 1, 1);
+    pxRect(ctx, ink, 0, 17, 3, LOCAL_TILE_H - 17);
+    pxRect(ctx, hi, 0, 18, 2, 1);
+    pxRect(ctx, hi, 1, 18, 1, LOCAL_TILE_H - 18);
   }
   if (mS && mE && !(diag & DIAG_SE)) {
-    pxRect(ctx, low, LOCAL_TILE_W - 3, LOCAL_TILE_H - 3, 3, 3);
-    pxRect(ctx, mid, LOCAL_TILE_W - 3, LOCAL_TILE_H - 3, 1, 1);
+    pxRect(ctx, ink, LOCAL_TILE_W - 3, 17, 3, LOCAL_TILE_H - 17);
+    pxRect(ctx, hi, LOCAL_TILE_W - 2, 18, 2, 1);
+    pxRect(ctx, hi, LOCAL_TILE_W - 2, 18, 1, LOCAL_TILE_H - 18);
   }
 }
 
@@ -2268,8 +2344,8 @@ function drawAutotiledFence(
   pxRect(ctx, c(bp.ground, vis), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
   const ink = LOCAL_INK_COLOR;
   const dark = c('#4a2810', vis);
-  const rail = c('#8c5323', vis);
-  const hi = c('#c78d4a', vis);
+  const rail = c('#9c6b3b', vis);
+  const hi = c('#dfd3b8', vis);
 
   const mN = (mask & DIR_N) !== 0;
   const mE = (mask & DIR_E) !== 0;
@@ -2277,39 +2353,43 @@ function drawAutotiledFence(
   const mW = (mask & DIR_W) !== 0;
 
   if (mW) {
-    pxRect(ctx, ink, 0, 7, 10, 4);
-    pxRect(ctx, rail, 0, 8, 10, 2);
-    pxRect(ctx, hi, 0, 8, 10, 1);
-    pxRect(ctx, ink, 0, 15, 10, 4);
-    pxRect(ctx, rail, 0, 16, 10, 2);
-    pxRect(ctx, hi, 0, 16, 10, 1);
+    pxRect(ctx, rail, 0, 8, 10, 1);
+    pxRect(ctx, rail, 0, 17, 10, 1);
+    for (const px of [2, 5, 8]) {
+      pxRect(ctx, hi, px, 6, 1, 13);
+      pxRect(ctx, dark, px + 1, 9, 1, 8);
+    }
+    pxRect(ctx, hi, 3, 12, 2, 1);
+    pxRect(ctx, hi, 6, 13, 2, 1);
   }
   if (mE) {
-    pxRect(ctx, ink, 12, 7, LOCAL_TILE_W - 12, 4);
-    pxRect(ctx, rail, 12, 8, LOCAL_TILE_W - 12, 2);
-    pxRect(ctx, hi, 12, 8, LOCAL_TILE_W - 12, 1);
-    pxRect(ctx, ink, 12, 15, LOCAL_TILE_W - 12, 4);
-    pxRect(ctx, rail, 12, 16, LOCAL_TILE_W - 12, 2);
-    pxRect(ctx, hi, 12, 16, LOCAL_TILE_W - 12, 1);
+    pxRect(ctx, rail, 12, 8, LOCAL_TILE_W - 12, 1);
+    pxRect(ctx, rail, 12, 17, LOCAL_TILE_W - 12, 1);
+    for (const px of [14, 17, 20]) {
+      pxRect(ctx, hi, px, 6, 1, 13);
+      pxRect(ctx, dark, px - 1, 9, 1, 8);
+    }
+    pxRect(ctx, hi, 15, 13, 2, 1);
+    pxRect(ctx, hi, 18, 12, 2, 1);
   }
   if (mN) {
-    pxRect(ctx, ink, 8, 0, 6, 9);
-    pxRect(ctx, dark, 9, 0, 4, 9);
-    pxRect(ctx, rail, 9, 0, 3, 9);
-    pxRect(ctx, hi, 9, 0, 1, 9);
+    pxRect(ctx, hi, 9, 0, 1, 8);
+    pxRect(ctx, rail, 12, 0, 1, 8);
+    pxRect(ctx, dark, 10, 2, 2, 1);
+    pxRect(ctx, hi, 10, 5, 2, 1);
   }
   if (mS) {
-    pxRect(ctx, ink, 8, 18, 6, LOCAL_TILE_H - 18);
-    pxRect(ctx, dark, 9, 18, 4, LOCAL_TILE_H - 18);
-    pxRect(ctx, rail, 9, 18, 3, LOCAL_TILE_H - 18);
-    pxRect(ctx, hi, 9, 18, 1, LOCAL_TILE_H - 18);
+    pxRect(ctx, hi, 9, 19, 1, LOCAL_TILE_H - 19);
+    pxRect(ctx, rail, 12, 19, 1, LOCAL_TILE_H - 19);
+    pxRect(ctx, hi, 10, 21, 2, 1);
+    pxRect(ctx, dark, 10, 24, 2, 1);
   }
 
-  pxRect(ctx, ink, 8, 5, 6, 16);
-  pxRect(ctx, dark, 9, 6, 4, 14);
-  pxRect(ctx, rail, 9, 6, 3, 13);
-  pxRect(ctx, hi, 9, 6, 3, 2);
-  pxRect(ctx, hi, 9, 8, 1, 10);
+  // Anchoring center post
+  pxRect(ctx, ink, 9, 4, 4, 17);
+  pxRect(ctx, hi, 10, 5, 1, 15);
+  pxRect(ctx, rail, 11, 5, 1, 15);
+  pxRect(ctx, hi, 10, 5, 2, 1);
 }
 
 function drawAutotiledHedge(
@@ -2958,20 +3038,38 @@ export function drawOpenDoorwayOnCanvas(
 ): void {
   const wallMask = computeCardinalMask(tiles, x, y, cols, rows, isStructuralWallForDoor);
   const vertical = (wallMask & (DIR_N | DIR_S)) !== 0 && (wallMask & (DIR_E | DIR_W)) === 0;
+  const sx = tileW / LOCAL_TILE_W;
+  const sy = tileH / LOCAL_TILE_H;
+  const rect = (color: string, rx: number, ry: number, rw: number, rh: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(
+      Math.round(px + rx * sx),
+      Math.round(py + ry * sy),
+      Math.max(1, Math.round(rw * sx)),
+      Math.max(1, Math.round(rh * sy))
+    );
+  };
+
+  const ink = LOCAL_INK_COLOR;
   const jamb = c('#7c4519', isVisible);
-  const hi = c('#c78542', isVisible);
+  const hi = c('#dfd3b8', isVisible);
+
   if (vertical) {
-    ctx.fillStyle = jamb;
-    ctx.fillRect(px + 6, py, 10, 2);
-    ctx.fillRect(px + 6, py + tileH - 2, 10, 2);
-    ctx.fillStyle = hi;
-    ctx.fillRect(px + 7, py + 2, 3, 5);
+    rect(ink, 6, 0, 10, 3);
+    rect(jamb, 7, 0, 8, 2);
+    rect(ink, 6, LOCAL_TILE_H - 3, 10, 3);
+    rect(jamb, 7, LOCAL_TILE_H - 2, 8, 2);
+    rect(ink, 6, 2, 5, 6);
+    rect(jamb, 7, 2, 3, 5);
+    rect(hi, 7, 2, 1, 5);
   } else {
-    ctx.fillStyle = jamb;
-    ctx.fillRect(px, py + 5, 2, tileH - 10);
-    ctx.fillRect(px + tileW - 2, py + 5, 2, tileH - 10);
-    ctx.fillStyle = hi;
-    ctx.fillRect(px + 2, py + 5, 5, 2);
+    rect(ink, 0, 4, 3, LOCAL_TILE_H - 8);
+    rect(jamb, 0, 5, 2, LOCAL_TILE_H - 10);
+    rect(ink, LOCAL_TILE_W - 3, 4, 3, LOCAL_TILE_H - 8);
+    rect(jamb, LOCAL_TILE_W - 2, 5, 2, LOCAL_TILE_H - 10);
+    rect(ink, 2, 4, 6, 4);
+    rect(jamb, 2, 5, 5, 2);
+    rect(hi, 2, 5, 5, 1);
   }
 }
 

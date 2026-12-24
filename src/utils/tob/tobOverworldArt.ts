@@ -309,53 +309,77 @@ function drawGlass(ctx: Ctx, { r }: MotifInput): void {
 }
 
 function drawReef(ctx: Ctx, { r }: MotifInput): void {
-  const px = 7 + r(0) * 9;
-  blob(ctx, '#0c3136', px, 18, 6.5, 3.2);
-  ring(ctx, '#2b8a86', 0.9, px, 18, 6.5, 3.2);
-  ring(ctx, '#1a5a5b', 0.7, px, 18, 3.6, 1.7);
-  const spire = (x: number, base: number, h: number, flip: number) => {
-    line(ctx, '#a35e58', 1.6, [
-      [x, base],
-      [x + flip * 0.6, base - h],
+  const px = 8 + r(0) * 8;
+  const py = 17.5 + (r(1) - 0.5) * 2;
+  // Terraced brine basin with crisp crystalline salt rim
+  blob(ctx, '#092e36', px, py, 8.2, 4.2);
+  ring(ctx, '#4fd6c4', 1.0, px, py, 8.0, 4.0);
+  blob(ctx, '#114d56', px - 0.6, py + 0.2, 5.4, 2.4);
+  ring(ctx, '#8ef5e8', 0.65, px - 0.8, py - 0.2, 3.2, 1.3);
+
+  // Scalloped calcareous coral shelf & crystal salt teeth
+  const coralCluster = (cx: number, base: number, k: number) => {
+    dome(ctx, '#7d3a3a', cx, base, 5.2 * k, 4.6 * k);
+    dome(ctx, '#c46b5e', cx - 1.4 * k, base - 0.4 * k, 3.0 * k, 3.4 * k);
+    dome(ctx, '#c46b5e', cx + 1.8 * k, base - 0.2 * k, 2.6 * k, 2.8 * k);
+    dome(ctx, '#f2b8a2', cx - 1.5 * k, base - 1.2 * k, 1.8 * k, 1.6 * k);
+    dome(ctx, '#f2b8a2', cx + 1.6 * k, base - 0.9 * k, 1.4 * k, 1.3 * k);
+    poly(ctx, '#c8faf2', [
+      [cx - 3.6 * k, base],
+      [cx - 4.4 * k, base - 4.8 * k],
+      [cx - 2.3 * k, base],
     ]);
-    line(ctx, '#a35e58', 1.2, [
-      [x + flip * 0.2, base - h * 0.35],
-      [x + flip * 3.2, base - h * 0.62],
-      [x + flip * 3.4, base - h * 0.95],
+    poly(ctx, '#7ce8da', [
+      [cx + 3.0 * k, base],
+      [cx + 4.2 * k, base - 4.0 * k],
+      [cx + 1.8 * k, base],
     ]);
-    line(ctx, '#7d403f', 1.2, [
-      [x + flip * 0.3, base - h * 0.5],
-      [x - flip * 2.6, base - h * 0.78],
-      [x - flip * 2.8, base - h * 1.02],
-    ]);
-    box(ctx, '#f0b8a6', x + flip * 0.6 - 0.7, base - h - 0.8, 1.4, 1.4);
-    box(ctx, '#f0b8a6', x + flip * 3.4 - 0.6, base - h * 0.95 - 0.6, 1.2, 1.2);
   };
-  const flip = r(1) < 0.5 ? 1 : -1;
-  spire(px > 11.5 ? 6.5 : 17, 15, 10 + r(2) * 2, flip);
-  if (r(3) < 0.5) spire(px > 11.5 ? 16 : 7, 12, 6, -flip);
+
+  const flip = px > 12 ? 1 : -1;
+  coralCluster(flip > 0 ? 7.5 : 16.5, 11.5 + r(2) * 2, 1.0);
+  if (r(3) < 0.65) {
+    coralCluster(flip > 0 ? 17.5 : 6.5, 9.0 + r(4) * 2, 0.68);
+  }
+  // Bright salt crust flecks along the basin edge
+  box(ctx, '#dffcf7', px - 5.2, py - 2.2, 1.2, 1.0);
+  box(ctx, '#dffcf7', px + 4.4, py + 1.4, 1.1, 1.0);
 }
 
 function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
   const s = r(0) * 4 - 2;
-  blob(ctx, '#133324', 12 + s, 8, 9, 5.5);
-  blob(ctx, '#1d4a33', 7 + s + r(1) * 2, 7.5, 5, 3.6);
-  blob(ctx, '#1d4a33', 17 + s - r(2) * 2, 9, 4.6, 3.4);
-  const bough = (x: number, base: number, k: number, flip: number) => {
-    const bone = '#b9bfa6';
-    curve(ctx, bone, 1.8 * k, [x, base], [x - flip * 1.6 * k, base - 6 * k], [x + flip * 0.6 * k, base - 10 * k]);
-    curve(ctx, bone, 1.2 * k, [x - flip * 0.6 * k, base - 6 * k], [x + flip * 3 * k, base - 8 * k], [x + flip * 5.2 * k, base - 13 * k]);
-    curve(ctx, bone, 1.1 * k, [x, base - 9 * k], [x - flip * 2.6 * k, base - 11 * k], [x - flip * 4.8 * k, base - 12 * k]);
-    curve(ctx, '#e2e4cf', 0.8 * k, [x + flip * 0.6 * k, base - 10 * k], [x + flip * 0.8 * k, base - 13 * k], [x - flip * 0.6 * k, base - 15.5 * k]);
+  const flip = r(1) < 0.5 ? 1 : -1;
+
+  // Layered sunlit foliage canopy (high enough value to separate cleanly from dark ground)
+  blob(ctx, '#123b26', 12 + s * 0.6, 9.5, 9.6, 5.8);
+  blob(ctx, '#1f5e3b', 7.5 + s * 0.5, 8.2, 5.6, 4.0);
+  blob(ctx, '#1f5e3b', 16.5 + s * 0.4, 9.4, 5.2, 3.8);
+  blob(ctx, '#2f7f51', 12 + s * 0.5, 6.4, 5.8, 3.0);
+  curve(ctx, '#68c788', 1.0, [5.5 + s * 0.4, 7.2], [11.5 + s * 0.5, 3.2], [17.5 + s * 0.4, 6.8]);
+  curve(ctx, '#68c788', 0.8, [4 + s * 0.3, 10.6], [7.5 + s * 0.4, 8.4], [11 + s * 0.4, 9.6]);
+
+  // Curved ossuary rib-arches and ivory boughs rising through the canopy
+  const ribTree = (cx: number, base: number, k: number, dir: number) => {
+    const ivory = '#d6dac4';
+    const bright = '#f3f4e6';
+    curve(ctx, ivory, 2.0 * k, [cx, base], [cx - dir * 2.2 * k, base - 5.5 * k], [cx + dir * 0.8 * k, base - 10.5 * k]);
+    curve(ctx, bright, 1.1 * k, [cx - dir * 0.4 * k, base - 1.5 * k], [cx - dir * 1.9 * k, base - 5.8 * k], [cx + dir * 0.6 * k, base - 10.2 * k]);
+    // Rib-arch spurs piercing the crown
+    curve(ctx, ivory, 1.3 * k, [cx - dir * 0.8 * k, base - 6.2 * k], [cx + dir * 3.8 * k, base - 7.8 * k], [cx + dir * 5.2 * k, base - 12.2 * k]);
+    curve(ctx, bright, 1.1 * k, [cx + dir * 0.4 * k, base - 8.8 * k], [cx - dir * 3.4 * k, base - 10.4 * k], [cx - dir * 4.8 * k, base - 13.6 * k]);
+    curve(ctx, bright, 0.9 * k, [cx + dir * 0.8 * k, base - 10.5 * k], [cx + dir * 1.6 * k, base - 13.2 * k], [cx - dir * 0.4 * k, base - 15.2 * k]);
   };
-  const flip = r(3) < 0.5 ? 1 : -1;
-  if (r(4) < 0.6) bough(12 + s, 22, 1.1, flip);
-  else {
-    bough(7.5 + s * 0.5, 21, 0.82, flip);
-    bough(17 + s * 0.5, 22.5, 0.72, -flip);
+
+  if (r(2) < 0.55) {
+    ribTree(12 + s * 0.7, 22, 1.08, flip);
+  } else {
+    ribTree(8 + s * 0.5, 21.5, 0.86, flip);
+    ribTree(16.8 + s * 0.4, 22.5, 0.76, -flip);
   }
-  box(ctx, '#2c6a49', 3 + r(5) * 4, 20.5, 2.4, 1);
-  box(ctx, '#2c6a49', 17 + r(6) * 4, 21, 2, 1);
+
+  // Undergrowth fern chevrons at the base
+  line(ctx, '#3b9661', 0.9, [[3, 21.5], [5.2, 19.6], [7.2, 21.5]]);
+  line(ctx, '#3b9661', 0.9, [[16.8, 21.8], [19, 19.8], [21.2, 21.8]]);
 }
 
 function drawBananas(ctx: Ctx, { r }: MotifInput): void {
@@ -469,33 +493,71 @@ export function ridgeEdgeHeight(edgeX: number, y: number, seed: number): number 
 const MOUNTAIN_SLOPE = '#141b21';
 
 function drawMountains(ctx: Ctx, { x, y, seed, mask, r }: MotifInput): void {
-  if (mask & DIR_N) box(ctx, MOUNTAIN_SLOPE, 0, 0, 24, 24); // the slope of the range behind shows through
-  const base = mask & DIR_S ? 24 : 21;
-  const eW = mask & DIR_W ? ridgeEdgeHeight(x, y, seed) : base;
-  const eE = mask & DIR_E ? ridgeEdgeHeight(x + 1, y, seed) : base;
+  const mN = (mask & DIR_N) !== 0;
+  const mE = (mask & DIR_E) !== 0;
+  const mS = (mask & DIR_S) !== 0;
+  const mW = (mask & DIR_W) !== 0;
+
+  if (mN) {
+    box(ctx, MOUNTAIN_SLOPE, 0, 0, 24, 24);
+    // Distant secondary range shoulders peeking behind the main ridge
+    const b1x = 4 + r(3) * 5;
+    const b2x = 15 + r(4) * 5;
+    poly(ctx, '#26323b', [[0, 12], [b1x, 2 + r(5) * 2.5], [b1x + 7, 13], [0, 13]]);
+    poly(ctx, '#1b242c', [[b1x, 2 + r(5) * 2.5], [b1x + 7, 13], [b1x + 1, 13]]);
+    poly(ctx, '#26323b', [[b2x - 7, 13], [b2x, 2.5 + r(6) * 2.5], [24, 12], [24, 13]]);
+    poly(ctx, '#1b242c', [[b2x, 2.5 + r(6) * 2.5], [24, 12], [b2x + 0.5, 13]]);
+  }
+
+  const base = mS ? 24 : 21.5;
+  const eW = mW ? ridgeEdgeHeight(x, y, seed) : base;
+  const eE = mE ? ridgeEdgeHeight(x + 1, y, seed) : base;
   const px = 8.5 + r(0) * 7;
-  const py = 2 + r(1) * 5;
-  const lw: Pt = [px * 0.5, (eW + py) / 2 + 1.4];
-  const re: Pt = [px + (24 - px) * 0.45, (eE + py) / 2 + 1];
-  const foot: Pt = [px + 1.5, base];
-  poly(ctx, '#46545f', [[0, eW], lw, [px, py], foot, [0, base]]);
-  poly(ctx, '#232d35', [[px, py], re, [24, eE], [24, base], foot, [px - 0.6, (py + base) / 2]]);
-  poly(ctx, '#2d3841', [
-    [px * 0.35, base],
-    [px * 0.62, (py + base) / 2 + 2],
-    [px * 0.8, base],
+  const py = (mS ? 2.2 : 3.2) + r(1) * 4.2;
+  const lw: Pt = [px * 0.48, (eW + py) * 0.5 + 1.2];
+  const re: Pt = [px + (24 - px) * 0.48, (eE + py) * 0.5 + 0.9];
+  const spine: Pt = [px - 0.5, (py + base) * 0.52];
+  const foot: Pt = [px + 1.6, base];
+
+  // Main faceted peak (lit west face / dark east face)
+  poly(ctx, '#4f606e', [[0, eW], lw, [px, py], spine, foot, [0, base]]);
+  poly(ctx, '#202a33', [[px, py], re, [24, eE], [24, base], foot, spine]);
+  // Angular facet shadow on the lit flank
+  poly(ctx, '#323f4a', [
+    [px * 0.28, base],
+    [px * 0.58, (py + base) * 0.5 + 1.8],
+    [px * 0.86, base],
   ]);
-  const cap = 2.6 + r(2) * 1.8;
-  poly(ctx, '#d4dde4', [
+
+  // Stark Qud-style jagged snow crown
+  const cap = 2.8 + r(2) * 1.9;
+  poly(ctx, '#e2ebf0', [
     [px, py],
-    [px - cap * 0.8, py + cap],
-    [px - cap * 0.2, py + cap * 0.75],
-    [px + cap * 0.1, py + cap * 1.25],
-    [px + cap * 0.6, py + cap * 0.8],
+    [px - cap * 0.85, py + cap],
+    [px - cap * 0.25, py + cap * 0.72],
+    [px + cap * 0.08, py + cap * 1.3],
+    [px + cap * 0.65, py + cap * 0.82],
   ]);
-  line(ctx, '#8c9ba7', 0.8, [[0, eW], lw, [px, py], re, [24, eE]]);
-  if (!(mask & DIR_S)) {
-    for (let i = 0; i < 4; i++) box(ctx, '#35414a', 2 + i * 5.4 + r(5 + i) * 2.5, 21.6 + r(9 + i) * 1.1, 1.6, 0.9);
+  poly(ctx, '#9bb0bf', [
+    [px, py],
+    [px + cap * 0.65, py + cap * 0.82],
+    [px + cap * 0.08, py + cap * 1.3],
+  ]);
+
+  // Continuous shared-edge ridgeline
+  line(ctx, '#a4b5c2', 0.9, [[0, eW], lw, [px, py], re, [24, eE]]);
+
+  if (mS) {
+    // Foreground foothill spur overlapping the lower edge into the southern tile
+    const sx = px > 12 ? 4.5 + r(7) * 4.5 : 15 + r(7) * 4.5;
+    const sy = 14.5 + r(8) * 2.5;
+    poly(ctx, '#384652', [[sx - 6, 24], [sx, sy], [sx + 1, 24]]);
+    poly(ctx, MOUNTAIN_SLOPE, [[sx, sy], [sx + 6.5, 24], [sx + 0.6, 24]]);
+    line(ctx, '#738594', 0.7, [[sx - 6, 24], [sx, sy], [sx + 6.5, 24]]);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      box(ctx, '#3f4d59', 2 + i * 5.4 + r(5 + i) * 2.4, 22 + r(9 + i) * 1.0, 1.8, 0.9);
+    }
   }
 }
 
@@ -857,7 +919,7 @@ export interface OverworldArtView {
 }
 
 /** Shade laid over overworld tiles the pilgrim has not walked. Terrain shows through; nothing secret is drawn. */
-export const UNWALKED_WASH = 'rgba(4, 7, 9, 0.34)';
+export const UNWALKED_WASH = 'rgba(4, 7, 9, 0.26)';
 
 /** True once a Sultan site has been charted or walked; until then it must not show on the map. */
 export function isSiteCharted(t: OverworldTile): boolean {
@@ -1044,11 +1106,12 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.lineJoin = 'miter';
   // Knock terrain back one value step so roads, towns, landmarks and sites read first.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = 'rgba(4, 7, 9, 0.3)';
+  ctx.fillStyle = 'rgba(4, 7, 9, 0.22)';
   ctx.fillRect(0, 0, v.width, v.height);
   drawCaravanTracks(ctx, v);
 
   // Ground not yet walked sits a further step back. Sultan sites stay off the map until charted (isSiteCharted).
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // the tracks leave the canvas moved to their last tile
   ctx.fillStyle = UNWALKED_WASH;
   for (const t of v.tiles) {
     if (t.visited) continue;
@@ -1121,15 +1184,39 @@ export function drawOverworldMarkers(
     drawCornerTicks(ctx, '#5eead4', 1.8, 7);
   }
   enterTile(ctx, v, here.x, here.y);
-  box(ctx, 'rgba(6, 8, 8, 0.74)', 0, 0, ART_UNITS, ART_UNITS);
-  box(ctx, 'rgba(253, 224, 71, 0.16)', 0, 0, ART_UNITS, ART_UNITS);
+  box(ctx, 'rgba(6, 8, 8, 0.78)', 0, 0, ART_UNITS, ART_UNITS);
+  box(ctx, 'rgba(253, 224, 71, 0.14)', 0, 0, ART_UNITS, ART_UNITS);
   ctx.strokeStyle = '#fde047';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, ART_UNITS - 2, ART_UNITS - 2);
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('@', 12, 12.6);
+  // Vector pilgrim crest: compass ticks + hooded silhouette + bright lantern core
+  line(ctx, '#ca8a04', 1.2, [[12, 2.2], [12, 4.8]]);
+  line(ctx, '#ca8a04', 1.2, [[12, 19.2], [12, 21.8]]);
+  line(ctx, '#ca8a04', 1.2, [[2.2, 12], [4.8, 12]]);
+  line(ctx, '#ca8a04', 1.2, [[19.2, 12], [21.8, 12]]);
+  poly(ctx, '#fde047', [
+    [12, 4.4],
+    [15.4, 8.6],
+    [14.2, 11.4],
+    [17.8, 19.2],
+    [13.4, 17.4],
+    [12, 19.4],
+    [10.6, 17.4],
+    [6.2, 19.2],
+    [9.8, 11.4],
+    [8.6, 8.6],
+  ]);
+  poly(ctx, '#070c10', [
+    [12, 6.8],
+    [13.7, 9.2],
+    [12, 11.2],
+    [10.3, 9.2],
+  ]);
+  poly(ctx, '#fefce8', [
+    [12, 7.7],
+    [13.0, 9.2],
+    [12, 10.4],
+    [11.0, 9.2],
+  ]);
   ctx.restore();
 }

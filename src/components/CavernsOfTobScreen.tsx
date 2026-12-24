@@ -2677,7 +2677,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const steps = Math.max(Math.abs(dx), Math.abs(dy));
     const status =
       steps === 0
-        ? `HERE · Enter/Click @ to descend${(game.roadCalm ?? 0) > 0 ? ` · road quiet for ${game.roadCalm} legs` : ''}`
+        ? `HERE · Enter or click to descend${(game.roadCalm ?? 0) > 0 ? ` · road quiet for ${game.roadCalm} legs` : ''}`
         : `${steps} ${steps === 1 ? 'tile' : 'tiles'}${focusOw.visited ? ' (walked)' : ''}`;
     for (const m of getQuestMarkers(game)) if (m.x === focusOw.x && m.y === focusOw.y) tags.push(`QUEST: ${m.title}`);
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
