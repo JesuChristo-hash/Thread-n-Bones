@@ -37,7 +37,7 @@ The user asked for the main quest to be tested from start to finish. **The bot h
 | apostle_static | 11/12 | 10/12 |
 
 - **Fixed: the towns' grudge.** Every elder is Water Guild. Killing one legendary the Guild loves costs 100 standing; a Fugitive has about 75 after the errand, so every town turned hostile at once with no word why. The log and the journal (on the steps that need an elder) now say so and how long it lasts (`getTownGrudgeDays`, `describeTownGrudge`). The rule itself is unchanged. The bot now waits it out (`waitOutTownGrudge`) instead of killing the elder.
-- **Open, for the user: Glimmer Assassins.** 10 of the 29 deaths, 9 of them Mind Scribes. The bot never retreats, so judge by hand before tuning.
+- Glimmer Assassins made 10 of the 29 deaths, 9 of them Mind Scribes, but that bot never used a power: see "What carries a run".
 - Not looked at in the browser.
 
 **All three acts: result** (honest, the same 168 runs at `d7fdbb46`; each run that reaches the Pylon then plays every ending open to it: seven plain, two Fugitive)
@@ -69,7 +69,42 @@ The user asked for the main quest to be tested from start to finish. **The bot h
 - **Fixed in the game: Blinking Tic** could throw the pilgrim through rock into a sealed pocket (about one stratum in nine has one), with no way out without a pickaxe. It keeps to ground they could walk to (`getTicGround`).
 - **Fixed in the game: hunters** more than 6 steps off froze behind a single pillar or chest (`findDetourStep`).
 - **Fixed in the bot:** it missed a town's shrine at night and went to the Pylon without the Fourth Name; it waited for ever on a foe sealed behind the Sump's plug, or in a walled room. A Pylon that refuses is now a `STUCK`, not a silent pass.
-- **Open, for the user:** Glimmer Assassins against Mind Scribes, plain Gunwing before the Pylon, and Pyramid salvos. The bot never retreats, so judge by hand before tuning.
+- These runs used no active power and spent no mutation point, so the table compares gear, not classes: see "What carries a run".
+
+**What carries a run** (honest, Acts I and II, plain, seeds BENCH-1 to 8 or 12)
+
+An honest bot now ranks up and uses its powers (`PILGRIM_POWERS=0` for the old one). `PILGRIM_WITHOUT=gear,points,tonics,shots` takes a crutch away.
+
+| Bot | Finish |
+| --- | --- |
+| Powers on: mind_scribe, gunwing, apostle_static | 11/12, 12/12, 9/12 |
+| Powers off: the same three | 7/12, 7/12, 11/12 |
+| Powers off: default, salt_taur | 8/8, 8/8 |
+| default, no healing tonics | 8/8 |
+| default, no attribute points spent | 6/8 |
+| default, no shooting | 6/8 |
+| default, never changes its starting gear | **0/8** |
+| salt_taur, never changes its starting gear | **0/8** |
+
+- **Armour found on the floor is the build.** Builds start at AV 2 to 8 and three sampled runs all ended at 16 to 24, every one in a Chrome Plate Harness. They ended with 24 to 29 skill points and 17 to 18 mutation points unspent.
+- The Mind Scribe's Assassin filter was mostly the old bot: with powers, 1 death in 12, and not to an Assassin. No class was retuned. Small samples: a run or two either way is noise.
+- **Open, for the user:** make builds matter (agreed as the problem, not yet designed).
+
+**Unusual routes** (`scripts/playtest-tob-oddroutes.ts [route|all] [seed] [honest]`, seeds ODD-1 and 2, assisted: 20 of 20 finish)
+
+| Route | What happens |
+| --- | --- |
+| `beeline` | No errand, no tombs, no slate: Cherub first, a stranger's elder, two water-bonds. About T8,400 against 13,000; 4 of 4 honest runs finish |
+| `mind-vortexed` | One Space-Time Vortex removes the Cistern-Mind, and the verdict is free. Working; the user's call |
+| `cherub-vortexed` | Another Cherub unfolds at once: it must be broken |
+| `oathbreaker` | Shut out of every town for good, unless a legendary the Guild hates dies. The journal now says so |
+| `no-elders` | Was a soft-lock. A town now seats a new elder when the pilgrim walks back in (`seatNewElder`) |
+| `part-swallowed` | An Act II part can now be set down again at every step of the act |
+| `pylon-as-ape`, `verdict-as-ape`, `usurp-as-ape` | A dominated ape can do all three |
+| `sump-gently` | Clearance bought, console overridden, no auditor hurt |
+
+- **Fixed in the game: followers doubled** on every arrival in fresh ground (one thrall became 54). `populateStratum` no longer keeps them; its callers place them. Old saves shed the doubles in `hydrateTobPayload`.
+- **Fixed in the game:** a click-walk no longer goes through the Pylon, which reopened its question and stopped the walk.
 
 **Known going in**
 
@@ -114,7 +149,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 57, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 63, 27, 59, 84.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.

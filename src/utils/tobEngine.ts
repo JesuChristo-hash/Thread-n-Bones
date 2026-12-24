@@ -1836,6 +1836,8 @@ export interface TobActor {
   waterBonded?: boolean;
   ritualLoreTraded?: boolean;
   oathbreaker?: boolean;
+  /** Speaks for this town since its elder died (see seatNewElder). */
+  tookElderSeat?: boolean;
   /** A 'decoy' is made of light: it stands where it was cast and never strikes. */
   aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss' | 'decoy';
   /** Phase 17: what a skirmisher looses, if not the zealots' sun-bolt. */
@@ -6097,19 +6099,10 @@ function populateStratum(
 ): void {
   applyEndingToFreshZone(state, spawn);
   const occupied = new Set<number>([idxOf(spawn.x, spawn.y)]);
-  const existingFollowers = state.enemies.filter((e) => e.isFollower);
+  // Every caller brings its own followers along (placeRetinueNearPlayer). Keeping them here as well doubled the
+  // retinue on each arrival in fresh ground.
   state.enemies = [];
   state.groundItems = [];
-
-  for (const f of existingFollowers) {
-    const adj = floorCoords.find(
-      (pt) => !occupied.has(idxOf(pt.x, pt.y)) && Math.hypot(pt.x - spawn.x, pt.y - spawn.y) <= 3
-    );
-    if (adj) {
-      occupied.add(idxOf(adj.x, adj.y));
-      state.enemies.push({ ...f, x: adj.x, y: adj.y });
-    }
-  }
 
   // Settlement surface: unique town roster, themed merchants, warden, and local errand
   if (state.depth === 0 && biome === 'settlement') {
@@ -6833,7 +6826,35 @@ function chartNextTomb(state: TobGameState): SultanRecord | undefined {
 export function isTownElder(state: TobGameState, npc: TobActor): boolean {
   if (state.viewMode !== 'local' || state.depth !== 0) return false;
   if (state.overworld[owIdxOf(state.owX, state.owY)]?.biome !== 'settlement') return false;
-  return npc.id.startsWith('mayor-') || npc.name === 'Elder Mehmed';
+  return npc.id.startsWith('mayor-') || npc.name === 'Elder Mehmed' || Boolean(npc.tookElderSeat);
+}
+
+/**
+ * A town whose elder is dead has chosen another by the time the pilgrim walks back in; one with nobody left is
+ * settled by someone off the road. Only an elder can open or close Act I, so without this four murders ended the
+ * main quest. Touches the RNG only for the stranger.
+ */
+function seatNewElder(state: TobGameState): void {
+  if (state.viewMode !== 'local' || state.depth !== 0 || (state.subX ?? 1) !== 1 || (state.subY ?? 1) !== 1) return;
+  const town = state.overworld[owIdxOf(state.owX, state.owY)];
+  if (town?.biome !== 'settlement' || state.enemies.some((e) => e.hp > 0 && isTownElder(state, e))) return;
+  const folk = state.enemies.filter(
+    (e) => e.hp > 0 && e.faction === 'merchants' && e.isMerchant && !e.isFollower && !e.isDormantBody && !e.isTemporalClone && !e.animated && !isWardenLike(e)
+  );
+  // Someone with no quarrel with the pilgrim, if there is anyone.
+  let heir = folk.find((e) => !e.provoked && !e.bondBroken) ?? folk[0];
+  if (heir) {
+    heir.tookElderSeat = true;
+    pushLog(state, `${town.name} has buried its elder. ${heir.name} speaks for the town now.`, 'info');
+    return;
+  }
+  const at = getReachableFloor(state, state.player, new Set(state.enemies.map((e) => idxOf(e.x, e.y))))[8];
+  if (at === undefined) return;
+  heir = createMerchantActor(state, at % MAP_W, Math.floor(at / MAP_W), 'Reeve Tamsin of the Empty House');
+  heir.tookElderSeat = true;
+  heir.npcQuote = 'Nobody left to ask, so I moved in. If you did this, do not tell me.';
+  state.enemies.push(heir);
+  pushLog(state, `${town.name} stood empty, and someone off the road has swept a doorstep and called it an office: ${heir.name}.`, 'info');
 }
 
 /** Post-Cherub Act II main quest: The Souring Tide. */
@@ -7442,7 +7463,9 @@ function isItemInWorld(state: TobGameState, id: string): boolean {
  */
 function placeAct2Parts(state: TobGameState): void {
   if (state.viewMode !== 'local' || state.depth < 2) return;
-  const act2 = state.quests.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
+  // At every step, not only while they are being gathered: a part lost later (in a borrowed body a Vortex took) must
+  // still have somewhere to be found, or the Pylon could never be answered.
+  const act2 = state.quests.find((q) => q.kind === 'act2' && !q.completed);
   if (!act2) return;
   const lm = state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId;
   const part = ACT2_PARTS.find((p) => p.landmark === lm && p.depth === state.depth);
@@ -11880,6 +11903,7 @@ function followRoutine(state: TobGameState, npc: TobActor): void {
  */
 /** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
 function settleOnArrival(state: TobGameState): void {
+  seatNewElder(state);
   settleRoutines(state);
   placeCherubConduit(state);
   if (state.enemies.some((e) => e.purge === 'new')) {
@@ -18814,8 +18838,13 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     ...(a.isBoss && !a.bossId ? { bossId: 'cherub' as BossId } : {}),
   });
   s.player = hydrateActor(s.player);
-  s.enemies = (s.enemies || []).map(hydrateActor);
-  s.retinue = (s.retinue || []).map(hydrateActor);
+  // Saves from before the retinue stopped doubling hold the same follower many times over: keep one of each.
+  const oneEach = (list: TobActor[]): TobActor[] => {
+    const seen = new Set<string>();
+    return list.filter((a) => !a.isFollower || (!seen.has(a.id) && Boolean(seen.add(a.id))));
+  };
+  s.enemies = oneEach((s.enemies || []).map(hydrateActor));
+  s.retinue = oneEach((s.retinue || []).map(hydrateActor));
   s.groundItems = (s.groundItems || []).map(settle);
   s.tiles = settleTiles(s.tiles);
   s.subX = typeof s.subX === 'number' ? s.subX : 1;
@@ -23836,6 +23865,8 @@ export function getClickWalkPath(
       if (!tile) return false;
       // Plain doors open on a bump; the walker simply takes the same step again.
       if (tile.kind === 'door') return (tile.forceWallTurns ?? 0) <= 0;
+      // The Pylon answers a bump with its question, every time: walk to it, never through it.
+      if (tile.isAscensionPylon && tile !== state.tiles[idxOf(goalX, goalY)]) return false;
       return isZoneTileWalkable(tile);
     },
     (tile) => {

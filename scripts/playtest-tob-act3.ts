@@ -125,7 +125,7 @@ function takeFrom(bot: Pilgrim, itemId: string, polite: boolean): void {
 }
 
 /** Lets the news come, then opens the collar's three seals. */
-function openCollar(bot: Pilgrim, route: Act3Route): void {
+export function openCollar(bot: Pilgrim, route: Act3Route): void {
   const q = () => E.getAct3Quest(bot.s);
   if (bot.s.victory && !bot.s.victoryDismissed) bot.act(E.performDismissVictory);
   for (let i = 0; i < 120 && !q(); i++) {
@@ -223,7 +223,7 @@ function breakGovernor(bot: Pilgrim): void {
 }
 
 /** The three strata, the Mind, the verdict, and the way home. */
-function answerLease(bot: Pilgrim, route: Act3Route): void {
+export function answerLease(bot: Pilgrim, route: Act3Route): void {
   const q = () => bot.quest("act3");
   bot.stairs("down");
   bot.mark(`${bot.s.zoneName}`);

@@ -824,6 +824,57 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
   check("An Oathbreaker is promised nothing", at(-25, WORD, true).days === Infinity && !/cools/.test(at(-25, WORD, true).task));
 }
 
+// ── 6c. A dead elder is replaced: four murders must not end the main quest ─────────
+{
+  const s = E.createInitialTobState("QUESTLINE-ELDER", { ...E.DEFAULT_BUILD, playMode: "roleplay" });
+  const reenter = (from: E.TobGameState) => E.performEnterZone(E.performExitToOverworld(from));
+  const elders = (t: E.TobGameState) => t.enemies.filter((e) => E.isTownElder(t, e));
+  const old = elders(s)[0]!;
+  check("A living elder keeps the seat", elders(reenter(s)).map((e) => e.id).join() === old.id);
+  const heir = reenter({ ...s, enemies: s.enemies.filter((e) => e.id !== old.id) });
+  check("With the elder dead, someone else speaks for the town", elders(heir).length === 1 && elders(heir)[0].id !== old.id, elders(heir)[0]?.name);
+  const asked = E.performAskElder(heir, elders(heir)[0]?.id ?? "");
+  const main = (t: E.TobGameState) => t.quests.find((q) => q.kind === "main")!;
+  check("...and hears the main quest", asked !== heir && asked.logs.length > heir.logs.length && main(asked).progress >= main(heir).progress);
+  const empty = reenter({ ...s, enemies: [] });
+  check("An emptied town gets one off the road", elders(empty).length === 1, elders(empty)[0]?.name);
+  check("...once", elders(reenter(empty)).length === 1);
+}
+
+// ── 6d. Followers arrive once each, and old saves shed their doubles ───────────────
+{
+  const s0 = E.createInitialTobState("QUESTLINE-RETINUE", { ...E.DEFAULT_BUILD, playMode: "roleplay" });
+  const pal = { ...s0.enemies[0], id: "pal-1", isFollower: true, name: "Salt Hound" };
+  let s: E.TobGameState = { ...s0, enemies: [pal] };
+  const pals = (t: E.TobGameState) => t.enemies.filter((e) => e.id === "pal-1").length;
+  const down = s.tiles.findIndex((t) => t.kind === "stairs_down");
+  const { w } = E.getMapDims(s);
+  const below = E.performStairs({ ...s, player: { ...s.player, x: down % w, y: Math.floor(down / w) } }, "down");
+  check("One follower goes down new stairs, one arrives", below.depth === 1 && pals(below) === 1, `${pals(below)}`);
+  s = E.performExitToOverworld(s);
+  s = E.performEnterZone({ ...s, owX: s.owX + (s.owX > 1 ? -1 : 1) });
+  check("...and one arrives on new ground from the world map", s.viewMode === "local" && pals(s) === 1, `${pals(s)}`);
+  const loaded = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload({ ...below, enemies: [...below.enemies, pal, pal] }).payload)))!;
+  check("A save full of doubles loads with one of each", pals(loaded) === 1, `${pals(loaded)}`);
+}
+
+// ── 6e. A walk goes to the Pylon or round it, never through it ─────────────────────
+{
+  const s0 = E.createInitialTobState("QUESTLINE-WALK", { ...E.DEFAULT_BUILD, playMode: "roleplay" });
+  const { w } = E.getMapDims(s0);
+  const at = (x: number, y: number) => y * w + x;
+  const tiles = s0.tiles.map((t, i) => {
+    const x = i % w;
+    const y = Math.floor(i / w);
+    if (x < 5 || x > 11 || y < 5 || y > 9) return t;
+    return { kind: "floor" as const, isAscensionPylon: x === 8 && y === 7 };
+  });
+  const s = { ...s0, tiles, enemies: [], explored: new Uint8Array(s0.explored.length).fill(1), player: { ...s0.player, x: 6, y: 7 } } as E.TobGameState;
+  const past = E.getClickWalkPath(s, 10, 7);
+  check("A walk past the Pylon goes round it", past.length > 0 && !past.some((p) => at(p.x, p.y) === at(8, 7)), `${past.length} steps`);
+  check("...and a walk to it still arrives", E.getClickWalkPath(s, 8, 7).some((p) => p.x === 8 && p.y === 7));
+}
+
 // ── 7. One whole run, start to finish, with real actions ─────────────────────────
 {
   const bot = new Pilgrim(

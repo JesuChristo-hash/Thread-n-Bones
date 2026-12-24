@@ -29,6 +29,11 @@ export class PilgrimStuck extends Error {}
 
 export interface BotOptions {
   assist: boolean;
+  /**
+   * Spend mutation points and use the body's active powers in a fight (lances, discharge, Beguiling, a blink out of
+   * trouble). On by default for an honest pilgrim, off for an assisted one; PILGRIM_POWERS=0 turns it off everywhere.
+   */
+  powers?: boolean;
   /** Hard cap on actions for one run. */
   maxActions?: number;
   /**
@@ -48,6 +53,18 @@ const DIRS: Array<[number, number]> = [
   [1, 1],
   [-1, 1],
   [-1, -1],
+];
+
+/** Ranked first with mutation points, best first: what a fighter leans on. */
+const POWER_ORDER: E.MutationId[] = [
+  "carapace",
+  "force_bubble",
+  "light_manipulation",
+  "beguiling",
+  "electrical_generation",
+  "regeneration",
+  "horns",
+  "teleportation",
 ];
 
 export class Pilgrim {
@@ -73,6 +90,9 @@ export class Pilgrim {
     actions: number;
   }> = [];
   private readonly maxActions: number;
+  /** Powers used, by id. */
+  readonly powersUsed: Record<string, number> = {};
+  private readonly powered: boolean;
 
   constructor(
     s: E.TobGameState,
@@ -80,6 +100,7 @@ export class Pilgrim {
   ) {
     this.s = s;
     this.maxActions = opts.maxActions ?? 250_000;
+    this.powered = (opts.powers ?? !opts.assist) && process.env.PILGRIM_POWERS !== "0";
   }
 
   note(line: string): void {
@@ -170,9 +191,19 @@ export class Pilgrim {
   }
 
   /** Attribute points go to toughness and strength in turn, the plain fighter's spread. */
+  /** PILGRIM_WITHOUT=gear,tonics,points,shots takes a crutch away, to see which one is carrying a run. */
+  private without(what: "gear" | "tonics" | "points" | "shots"): boolean {
+    return (process.env.PILGRIM_WITHOUT ?? "").split(",").includes(what);
+  }
   private spendPoints(): void {
     const p = this.s.player;
-    if ((p.attributePoints ?? 0) <= 0) return;
+    if (this.powered && (p.mutationPoints ?? 0) > 0 && !this.s.domination) {
+      // What wins fights first, then whatever else the body has: ranks only, nothing new manifested.
+      const order = [...POWER_ORDER, ...p.mutations.filter((m) => !POWER_ORDER.includes(m))];
+      const next = order.find((m) => p.mutations.includes(m) && E.getBaseMutationRank(p, m) < 5);
+      if (next) this.s = E.performUpgradeOrLearnMutation(this.s, next);
+    }
+    if ((p.attributePoints ?? 0) <= 0 || this.without("points")) return;
     const key: keyof E.Attributes =
       (p.attributePoints ?? 0) % 2 === 0 ? "tou" : "str";
     this.s = E.performSpendAttribute(this.s, key);
@@ -332,7 +363,9 @@ export class Pilgrim {
    */
   combatBeat(huntOnly = false): boolean {
     if (this.dodge()) return true;
+    if (this.blinkAway()) return true;
     if (this.triage()) return true;
+    if (this.usePower()) return true;
     if (!huntOnly && this.shoot()) return true;
     return false;
   }
@@ -370,6 +403,64 @@ export class Pilgrim {
     return this.raiseBubble();
   }
 
+  /** An active power that is off cooldown and charged. */
+  private ready(id: E.MutationId): boolean {
+    if (!this.powered || this.s.domination) return false;
+    const ab = this.s.player.abilities.find((a) => a.id === id);
+    return Boolean(ab && ab.cooldownLeft <= 0 && (ab.maxCharges <= 0 || ab.charges > 0));
+  }
+
+  /** Uses a power; true only when it cost time (a refusal is free, and the beat goes to something else). */
+  private spendPower(id: E.MutationId, x: number, y: number): boolean {
+    const turn = this.s.turn;
+    const energy = this.s.player.energy;
+    this.act((s) => E.performUseAbility(s, id, x, y));
+    if (this.s.turn === turn && this.s.player.energy === energy) return false;
+    this.powersUsed[id] = (this.powersUsed[id] ?? 0) + 1;
+    return true;
+  }
+
+  /** Badly hurt with a foe at arm's length: blink to the furthest dry ground in sight. */
+  blinkAway(): boolean {
+    const p = this.s.player;
+    if (p.hp > p.maxHp * 0.4 || !this.ready("teleportation")) return false;
+    const foes = this.visibleHostiles();
+    const gap = (x: number, y: number) => Math.min(...foes.map((e) => Math.max(Math.abs(e.x - x), Math.abs(e.y - y))));
+    if (foes.length === 0 || gap(p.x, p.y) > 1) return false;
+    const { w } = E.getMapDims(this.s);
+    let best = -1;
+    let bestGap = 3;
+    this.s.tiles.forEach((t, i) => {
+      if (this.s.visible[i] !== 1 || t.kind !== "floor" || t.liquid) return;
+      const g = gap(i % w, Math.floor(i / w));
+      if (g > bestGap && !this.s.enemies.some((e) => e.y * w + e.x === i)) [best, bestGap] = [i, g];
+    });
+    return best >= 0 && this.spendPower("teleportation", best % w, Math.floor(best / w));
+  }
+
+  /** The body's own weapons: a thrall first, then the discharge at close quarters, then a lance or a sundered mind. */
+  usePower(): boolean {
+    const foes = this.visibleHostiles();
+    if (foes.length === 0) return false;
+    const p = this.s.player;
+    const reach = (e: E.TobActor) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+    if (this.ready("beguiling") && !this.s.enemies.some((e) => e.isFollower && e.beguiled)) {
+      const mark = foes
+        .filter((e) => !e.isBoss && !e.isGuardian && !e.isMerchant && e.aiRole !== "turret" && !e.animated?.rooted)
+        .sort((a, b) => b.level - a.level)[0];
+      if (mark && this.spendPower("beguiling", mark.x, mark.y)) return true;
+    }
+    if (this.ready("electrical_generation") && foes.some((e) => reach(e) <= 2)) {
+      if (this.spendPower("electrical_generation", p.x, p.y)) return true;
+    }
+    if (this.ready("sunder_mind") && this.spendPower("sunder_mind", foes[0].x, foes[0].y)) return true;
+    if (this.ready("light_manipulation")) {
+      const mark = foes.find((e) => ["clear", "foe"].includes(E.checkShot(this.s, p, e.x, e.y, "beam").verdict));
+      if (mark && this.spendPower("light_manipulation", mark.x, mark.y)) return true;
+    }
+    return false;
+  }
+
   private raiseBubble(): boolean {
     const ab = this.s.player.abilities.find((a) => a.id === "force_bubble");
     if (!ab || ab.cooldownLeft > 0 || (this.s.player.forceBubbleTurns ?? 0) > 0)
@@ -393,7 +484,7 @@ export class Pilgrim {
       maxHp: p.maxHp,
       reserveDrams: p.waterDrams,
       hostilesVisible: this.hostileInSight(),
-      hasHealTonic: Boolean(tonic),
+      hasHealTonic: Boolean(tonic) && !this.without("tonics"),
       canForceBubble: Boolean(
         bubble && bubble.cooldownLeft <= 0 && (p.forceBubbleTurns ?? 0) <= 0,
       ),
@@ -418,6 +509,7 @@ export class Pilgrim {
       foes.some((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1)
     )
       return false;
+    if (this.without("shots")) return false;
     const target = pickRangedTarget(
       p,
       foes.map((e) => ({
@@ -449,7 +541,7 @@ export class Pilgrim {
 
   /** Puts on strict upgrades from the pack, slot by slot (never quest goods). */
   upgradeGear(): void {
-    if (!this.local || this.hostileInSight()) return;
+    if (!this.local || this.hostileInSight() || this.without("gear")) return;
     const slots = [
       ...new Set(
         this.s.player.bodyParts
