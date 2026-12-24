@@ -283,7 +283,7 @@ const standAt = (s: S, x: number, y: number, extra: Partial<E.TobActor> = {}): S
   check('...and Act III moves on to its verdict', E.getAct3Quest(kill)?.progress === ACT3_STEP.VERDICT);
   const k2 = standAt(kill, k.x - 1, k.y);
   const late = E.performMoveOrAttack(k2, 1, 0);
-  check('The console then waits for the verdicts (a later build)', /later build/.test(late.logs[late.logs.length - 1].text) && late.turn === k2.turn);
+  check('The console then offers the verdict, at no cost in time', Boolean(late.verdictPromptOpen) && late.turn === k2.turn);
 }
 
 // ── 5. The console: the pacifist's way ──────────────────────────────────────

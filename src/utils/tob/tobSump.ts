@@ -51,7 +51,7 @@ export function describeAct3Step(step: number, s: SumpSeals): string {
     case ACT3_STEP.SANCTUM:
       return 'Silence the Cistern-Mind: break it (its strikes are marked two turns ahead; the Null Name strips its ward), or override it at the console on the far rim (the Null Name, a tinker’s or telepath’s mind, and several turns of work under its sweeps).';
     case ACT3_STEP.VERDICT:
-      return 'The Cistern-Mind is silent. Its console waits for a verdict on the lease (the verdicts open in a later build).';
+      return 'The Cistern-Mind is silent. Its console on the far rim of the sanctum waits for your verdict on the lease: ratify it (sign as its other party, with the Null Name) or shatter the ledger.';
     default:
       return 'The aquifer has had its answer.';
   }
@@ -458,4 +458,71 @@ export const SUMP_STRATA_LORE = {
     'The Manifold Governor: a squat chrome regulator of dials and bleed-valves that sets the heat of every vent below it. Smash it or let acid at it, and the vents go cold.',
   verdict_console:
     'The verdict console: a lectern of chrome and glass wired into the sanctum’s rim. It answers to the lease’s administrator, and to anyone who can sign as one.',
+};
+
+// ----------------------------------------------------------------------------
+// Step 4: the verdict on the lease, given at the Verdict Console once the Mind is silent.
+// ----------------------------------------------------------------------------
+export type SumpVerdict = 'ratify' | 'shatter';
+/** Who holds the ledger of a ratified lease: the Chrome Templars by charter, or the towns through the Guild. */
+export type SumpLedger = 'charter' | 'guild';
+
+/** Templar standing (effective, with relics and disguises) at or above this keeps the ledger under charter. */
+export const CHARTER_STANDING = 0;
+
+/** Standing moved by each verdict. */
+export const VERDICT_STANDING = {
+  charter: { chrome_zealots: 100, merchants: -40 },
+  guild: { merchants: 100, chrome_zealots: -100 },
+  shatter: { chrome_zealots: -100, merchants: -50 },
+} as const;
+
+/** XP for the verdict itself (the Act III quest's own reward comes on top). */
+export const VERDICT_XP = 500;
+
+export function getLedgerHolder(templarStanding: number): SumpLedger {
+  return templarStanding >= CHARTER_STANDING ? 'charter' : 'guild';
+}
+
+export const VERDICT_TITLES: Record<SumpVerdict, string> = {
+  ratify: 'THE LEASE RATIFIED',
+  shatter: 'THE LEDGER SHATTERED',
+};
+
+export const VERDICT_PROMPT = {
+  intro:
+    'The console’s verdict panel is lit: two lines of the lease, the Fourth Sultan’s mark on one and a blank on the other where the Counter-Signatory signs. Under it, a second panel offers to burn the whole ledger to slag.',
+  ratify: 'Sign the lease as its other party. Tob keeps its metered water for good, and someone keeps the meter.',
+  shatter: 'Overload the console. Tob’s water goes back to being only rock and rain: no lease, no meter, no machinery owed anything.',
+  ratifyNeedsName: 'Ratifying needs the Null Name: you sign as the Counter-Signatory, or not at all.',
+};
+
+export const VERDICT_SUMMARY: Record<SumpVerdict | SumpLedger, string> = {
+  ratify: '',
+  charter:
+    'You signed the lease in the Counter-Signatory’s name. The Chrome Templars hold the ledger under charter now, and every cistern in Tob reads their meter.',
+  guild:
+    'You signed the lease in the Counter-Signatory’s name and gave the ledger to the towns. The Water Guild keeps the meter; the Templars’ audit is void.',
+  shatter:
+    'You burned the ledger to slag at its own console. Tob owes its water to no one now, and the Sultans’ machinery under it has nothing left to collect.',
+};
+
+/** What each verdict changes, in the words the Act III card shows. Only what the rules really do. */
+export const VERDICT_CONSEQUENCES: Record<SumpLedger | 'shatter', readonly string[]> = {
+  charter: [
+    'The Weir holds for good: wild pools in places you have not yet walked keep running fresh.',
+    'The Chrome Templars hold the ledger under charter (+100 standing); the Water Guild pays their meter (-40).',
+    'The Sump’s machinery settles: its vents and sluices go still.',
+  ],
+  guild: [
+    'The Weir holds for good: wild pools in places you have not yet walked keep running fresh.',
+    'The towns hold the ledger through the Water Guild (+100 standing); the Templars’ audit is void (-100).',
+    'The Sump’s machinery settles: its vents and sluices go still.',
+  ],
+  shatter: [
+    'Wild pools in places you have not yet walked are only what the rock makes them: the Weir no longer sweetens them.',
+    'No Chrome Pyramid wakes in any place you have not yet walked, and no Cherub will ever rise again.',
+    'The Chrome Templars lose their charter and hold it against you (-100); the Water Guild’s meters run dry (-50).',
+    'The audit at the Deep Sump packs up and goes, and the Sump’s machinery goes still.',
+  ],
 };

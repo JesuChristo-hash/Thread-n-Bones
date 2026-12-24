@@ -196,6 +196,11 @@ import {
   isActorThermallyDetected,
   performDismissVictory,
   performDismissPylonPrompt,
+  performDismissVerdictPrompt,
+  performDismissVerdictCard,
+  performResolveVerdict,
+  getVerdictLedger,
+  getVerdictRefusal,
   performResolvePylon,
   getPylonMissing,
   PYLON_DEAF_LINE,
@@ -343,7 +348,7 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
-import { ACT3_STEP_DONE } from '../utils/tob/tobSump';
+import { ACT3_STEP_DONE, VERDICT_CONSEQUENCES, VERDICT_PROMPT, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
 import { ACT2_STEP, ACT2_STEP_DONE, CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, PylonEnding, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
@@ -1955,6 +1960,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      if (game.verdictPromptOpen) {
+        e.preventDefault();
+        if (e.key === 'Escape') applyUpdate((prev) => performDismissVerdictPrompt(prev));
+        else if (e.key === '1' && !getVerdictRefusal(game, 'ratify')) applyUpdate((prev) => performResolveVerdict(prev, 'ratify'));
+        else if (e.key === '2' && !getVerdictRefusal(game, 'shatter')) applyUpdate((prev) => performResolveVerdict(prev, 'shatter'));
+        return;
+      }
+
       if (showControlsGuide) return;
 
       if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook) {
@@ -2505,7 +2518,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       Boolean(game.activeTalkNpcId) ||
       Boolean(game.activeTradeNpcId) ||
       Boolean(game.openContainer) ||
-      Boolean(game.pylonPromptOpen);
+      Boolean(game.pylonPromptOpen) ||
+      Boolean(game.verdictPromptOpen);
     if (!anyModal && document.activeElement instanceof HTMLButtonElement) {
       document.activeElement.blur();
     }
@@ -2528,6 +2542,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     game.activeTradeNpcId,
     game.openContainer,
     game.pylonPromptOpen,
+    game.verdictPromptOpen,
   ]);
 
   /** How the thing being aimed flies, or null when nothing that flies is being aimed. */
@@ -6437,6 +6452,103 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </div>
             );
           })()}
+
+          {game.verdictPromptOpen && !game.gameOver && (() => {
+            const ratifyWhy = getVerdictRefusal(game, 'ratify');
+            const ledger = getVerdictLedger(game);
+            const choose = (v: 'ratify' | 'shatter') => applyUpdate((prev) => performResolveVerdict(prev, v));
+            return (
+              <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
+                <div className="w-[540px] bg-[#08151a] border-2 border-[#38bdf8] shadow-2xl">
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#1f444f]">
+                    <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">Verdict Console · The Cistern Sanctum</span>
+                    <button
+                      type="button"
+                      onClick={() => applyUpdate((prev) => performDismissVerdictPrompt(prev))}
+                      className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC]
+                    </button>
+                  </div>
+                  <div className="p-4 space-y-3">
+                    <p className="text-xs text-[#cfe3e8] leading-relaxed">{VERDICT_PROMPT.intro}</p>
+                    <button
+                      type="button"
+                      disabled={Boolean(ratifyWhy)}
+                      onClick={() => choose('ratify')}
+                      className={`w-full text-left p-2.5 border ${
+                        ratifyWhy
+                          ? 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'
+                          : 'bg-[#0b241b] hover:bg-[#12382b] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
+                      }`}
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">1. Ratify the Lease</div>
+                      <div className="text-[11px] mt-0.5">{ratifyWhy ?? VERDICT_PROMPT.ratify}</div>
+                      {!ratifyWhy && (
+                        <ul className="text-[10px] mt-1 space-y-0.5 text-[#9fd8b8]">
+                          {VERDICT_CONSEQUENCES[ledger].map((line) => (
+                            <li key={line}>· {line}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => choose('shatter')}
+                      className="w-full text-left p-2.5 border bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer"
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">2. Shatter the Ledger</div>
+                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">{VERDICT_PROMPT.shatter}</div>
+                      <ul className="text-[10px] mt-1 space-y-0.5 text-[#8cc4e0]">
+                        {VERDICT_CONSEQUENCES.shatter.map((line) => (
+                          <li key={line}>· {line}</li>
+                        ))}
+                      </ul>
+                    </button>
+                  </div>
+                  <div className="px-3 py-1.5 border-t border-[#1f444f] text-[10px] text-[#6e929c]">
+                    [1] Ratify · [2] Shatter · [ESC] Step back (no time passes)
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {game.sump?.verdict && !game.sump.verdictCardClosed && !game.gameOver && !game.verdictPromptOpen && (
+            <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
+              <div className="w-[500px] bg-[#09161b] border-2 border-[#38bdf8] p-6 text-center shadow-2xl">
+                <div className="text-xs tracking-[0.28em] text-[#7dd3fc] uppercase mb-1">Act III · The Aquifer’s Reply</div>
+                <div className="text-2xl font-bold text-[#e0f2fe] tracking-[0.12em] mb-3">{VERDICT_TITLES[game.sump.verdict]}</div>
+                <div className="text-sm text-[#e4f1f3] mb-4">
+                  {VERDICT_SUMMARY[game.sump.verdict === 'shatter' ? 'shatter' : game.sump.ledger ?? 'charter']}
+                </div>
+                <ul className="text-[11px] text-left text-[#bfe3ea] mb-4 space-y-1 border-t border-[#1f444f] pt-2">
+                  {VERDICT_CONSEQUENCES[game.sump.verdict === 'shatter' ? 'shatter' : game.sump.ledger ?? 'charter'].map((line) => (
+                    <li key={line}>· {line}</li>
+                  ))}
+                </ul>
+                <div className="text-xs text-[#92b8c2] mb-5">
+                  Level {p.level} &middot; Turn {game.turn} &middot; Water: {p.waterDrams}$
+                </div>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => applyUpdate((prev) => performDismissVerdictCard(prev))}
+                    className="px-4 py-2 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[#bbf7d0] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Continue Delving
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhase('CHARGEN')}
+                    className="px-4 py-2 bg-[#2b220c] hover:bg-[#403212] border border-[#facc15] text-[#fef08a] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    New Pilgrim
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Death Overlay */}
           {game.victory && !game.victoryDismissed && !game.gameOver && (

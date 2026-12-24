@@ -166,6 +166,13 @@ import {
   isMistTurn,
   isVentTurn,
   type SumpStratum,
+  VERDICT_PROMPT,
+  VERDICT_STANDING,
+  VERDICT_SUMMARY,
+  VERDICT_XP,
+  getLedgerHolder,
+  type SumpLedger,
+  type SumpVerdict,
 } from './tob/tobSump';
 import type { FeudDef } from './tob/tobFeuds';
 import {
@@ -1925,6 +1932,12 @@ export interface SumpState {
   consoleWorkTurn?: number;
   /** How the Cistern-Mind was silenced. */
   mindSilenced?: 'broken' | 'override';
+  // Step 4: the verdict on the lease.
+  verdict?: SumpVerdict;
+  /** Who holds a ratified lease's ledger. */
+  ledger?: SumpLedger;
+  /** The Act III card has been closed. */
+  verdictCardClosed?: boolean;
 }
 
 export interface TobQuest {
@@ -2046,6 +2059,8 @@ export interface TobGameState {
   conduitBroken?: boolean;
   /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
   pylonPromptOpen?: boolean;
+  /** Act III: the Verdict Console's choice is on screen. */
+  verdictPromptOpen?: boolean;
   /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
   pylonEnding?: PylonEnding | null;
   /** Act III (tobSump): the Deep Sump's chime, audit and seals. Copy-on-write: replace, never mutate. */
@@ -5128,6 +5143,8 @@ export function drinksBrineClean(state: TobGameState): boolean {
 function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: number }): void {
   if (state.depth !== 0 || !state.pylonEnding) return;
   if (state.pylonEnding === 'weir') {
+    // Act III: a shattered ledger leaves the water to the rock.
+    if (state.sump?.verdict === 'shatter') return;
     state.tiles.forEach((t, i) => {
       if (t.liquid?.kind === 'brackish_water') state.tiles[i] = { ...t, liquid: { ...t.liquid, kind: 'water' } };
     });
@@ -6213,8 +6230,15 @@ function populateStratum(
   // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
   // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
   // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
+  // Act III: once the ledger is shattered, no Sultanate machine of this kind wakes again.
   const pyramidCap =
-    sumpKind === 'spillway' ? 0 : sumpKind === 'manifold' ? 1 : state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire' ? 1 : 2;
+    sumpKind === 'spillway' || state.sump?.verdict === 'shatter'
+      ? 0
+      : sumpKind === 'manifold'
+        ? 1
+        : state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire'
+          ? 1
+          : 2;
   let pyramids = 0;
   const notPyramid = pool.filter((t) => !isChromePyramid(t));
 
@@ -7581,7 +7605,11 @@ export function performSellToFence(prev: TobGameState, npcId: string): TobGameSt
 
 export function getQuestTask(state: TobGameState, q: TobQuest): string {
   if (q.kind === 'main') return describeMainStep(q.progress, getKnownNames(state).length);
-  if (q.kind === 'act3') return describeAct3Step(q.progress, getSumpSeals(state));
+  if (q.kind === 'act3') {
+    const v = state.sump?.verdict;
+    if (q.completed && v) return VERDICT_SUMMARY[v === 'shatter' ? 'shatter' : state.sump?.ledger ?? 'charter'];
+    return describeAct3Step(q.progress, getSumpSeals(state));
+  }
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
     const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
@@ -9017,6 +9045,11 @@ function advanceAct3(state: TobGameState): void {
     pushLog(state, `Act III begun: ${ACT3_QUEST_TITLE}. The Deep Sump is charted at (${t.x}, ${t.y}) (J for your journal).`, 'loot');
     state.pendingAudio.push('mutation');
   }
+  if (state.sump.verdict === 'shatter' && isInDeepSump(state) && state.enemies.some((e) => e.auditTruce && e.hp > 0)) {
+    // The audit's charter is slag: the band packs up and goes (after Act III is closed, too).
+    state.enemies = state.enemies.filter((e) => !e.auditTruce);
+    pushLog(state, 'The audit’s camp is struck: flags down, desk folded, and the Templars gone up the road with their ledger’s ashes.', 'info');
+  }
   const q = getAct3Quest(state);
   if (!q) return;
   const here = isInDeepSump(state);
@@ -9211,7 +9244,7 @@ function spawnCisternMind(state: TobGameState, x: number, y: number): TobActor {
 function tickSumpHazards(state: TobGameState): void {
   if (state.viewMode !== 'local') return;
   const kind = getSumpStratumHere(state);
-  if (!kind) return;
+  if (!kind || state.sump?.verdict) return;
   const broken = Boolean(state.sump?.governorBroken);
   for (const t of state.tiles) if ((t.mistTurns ?? 0) > 0) t.mistTurns = (t.mistTurns ?? 1) - 1;
   const living = [state.player, ...state.enemies].filter((a) => a.hp > 0);
@@ -9453,6 +9486,91 @@ function advanceSumpStrata(state: TobGameState, kind: SumpStratum): void {
   }
 }
 
+// ----------------------------------------------------------------------------
+// Act III, step 4: the verdict on the lease (words and numbers in tobSump)
+// ----------------------------------------------------------------------------
+
+/** Who would hold the ledger if the pilgrim ratified now. Render-safe. */
+export function getVerdictLedger(state: TobGameState): SumpLedger {
+  const eff = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+  return getLedgerHolder(eff.chrome_zealots ?? 0);
+}
+
+/** Why a verdict cannot be given now, or null. Render-safe. */
+export function getVerdictRefusal(state: TobGameState, v: SumpVerdict): string | null {
+  const s = state.sump;
+  if (!s?.mindSilenced) return 'The Cistern-Mind still holds the console';
+  if (s.verdict) return 'The lease has had its answer';
+  if (v === 'ratify' && !s.nameKnown) return VERDICT_PROMPT.ratifyNeedsName;
+  return null;
+}
+
+export function performDismissVerdictPrompt(prev: TobGameState): TobGameState {
+  if (!prev.verdictPromptOpen) return prev;
+  const state = cloneForMutation(prev);
+  state.verdictPromptOpen = false;
+  pushLog(state, 'You step back from the console. It waits.', 'info');
+  return state;
+}
+
+export function performDismissVerdictCard(prev: TobGameState): TobGameState {
+  if (!prev.sump?.verdict || prev.sump.verdictCardClosed) return prev;
+  const state = cloneForMutation(prev);
+  patchSump(state, { verdictCardClosed: true });
+  return state;
+}
+
+/**
+ * Gives the verdict. Ratify signs the lease as its other party (the Null Name): the Weir holds for good and
+ * the ledger goes to the Templars by charter or to the towns through the Guild, by Templar standing. Shatter
+ * burns the ledger: fresh ground is no longer sweetened, no Chrome Pyramid or Cherub wakes again, and the audit
+ * leaves. Either settles the Sump's machinery and closes Act III. One action.
+ */
+export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGameState {
+  if (prev.gameOver) return prev;
+  const why = getVerdictRefusal(prev, v);
+  const state = cloneForMutation(prev);
+  state.verdictPromptOpen = false;
+  if (why) {
+    pushLog(state, `${why}.`, 'info');
+    return state;
+  }
+  const moves: Partial<Record<FactionId, number>> = {};
+  if (v === 'ratify') {
+    const ledger = getVerdictLedger(state);
+    patchSump(state, { verdict: 'ratify', ledger });
+    Object.assign(moves, VERDICT_STANDING[ledger]);
+    pushLog(state, VERDICT_SUMMARY[ledger], 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEASE RATIFIED', color: '#4ade80' });
+  } else {
+    patchSump(state, { verdict: 'shatter' });
+    Object.assign(moves, VERDICT_STANDING.shatter);
+    state.cherubBroken = true;
+    // Anything of the audit still standing here leaves with its charter.
+    if (isInDeepSump(state)) state.enemies = state.enemies.filter((e) => !e.auditTruce);
+    pushLog(state, VERDICT_SUMMARY.shatter, 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEDGER SHATTERED', color: '#38bdf8' });
+  }
+  for (const [f, d] of Object.entries(moves) as Array<[FactionId, number]>) {
+    state.factionRep[f] = (state.factionRep[f] ?? 0) + d;
+    const label = FACTION_LABELS[f as Exclude<FactionId, 'player'>] ?? f;
+    pushLog(state, `${label}: ${d >= 0 ? '+' : ''}${d} standing.`, d >= 0 ? 'loot' : 'damage');
+  }
+  // The sanctum goes quiet at once.
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v === 'ratify' ? { kind: 'water', drams: 8 } : null };
+    if ((t.mistTurns ?? 0) > 0) state.tiles[i] = { ...state.tiles[i], mistTurns: 0 };
+  }
+  state.player.xp += VERDICT_XP;
+  state.quests = state.quests.map((q) => (q.kind === 'act3' && !q.completed ? completeQuest(state, { ...q, rewardRep: 0 }) : q));
+  settleLevelUps(state);
+  state.pendingAudio.push('mutation');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
 /** Puts the name together once the pilgrim has enough of it: three fragments, two for a cipher-reading mind, or the folio. */
 function resolveCounterSignatory(state: TobGameState): void {
   if (!state.sump || state.sump.nameKnown || !state.lease) return;
@@ -9678,7 +9796,13 @@ function workSumpSeal(state: TobGameState, nx: number, ny: number): TobGameState
   if (tile.feature === 'verdict_console') {
     const mind = state.enemies.find((e) => e.bossId === 'cistern_mind' && e.hp > 0);
     if (state.sump?.mindSilenced || !mind) {
-      pushLog(state, 'The console’s verdict panel lights for you: ratify the lease, or break it. (The verdicts open in a later build.)', 'info');
+      if (!state.sump?.mindSilenced) patchSump(state, { mindSilenced: 'broken' });
+      if (state.sump?.verdict) {
+        pushLog(state, 'The console is dark. The lease has had its answer.', 'info');
+        return state;
+      }
+      // The choice costs no time until it is made.
+      state.verdictPromptOpen = true;
       return state;
     }
     const why = getConsoleRefusal({
