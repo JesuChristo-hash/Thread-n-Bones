@@ -128,7 +128,46 @@ import {
   getClearanceRefusal,
   isInCordon,
   type SumpSeals,
+  CISTERN_MIND_NAME,
+  CONSOLE_LAPSE,
+  CONSOLE_SETBACK,
+  CONSOLE_WORK,
+  GOVERNOR_ACID_DAMAGE,
+  GOVERNOR_HP,
+  GOVERNOR_SCALD_HEAT,
+  MIND_BLAST_COOLDOWN,
+  MIND_BLAST_DAMAGE,
+  MIND_BLAST_RANGE,
+  MIND_MEND,
+  MIND_STATS,
+  MIND_SWEEP_COOLDOWN,
+  MIND_SWEEP_DAMAGE,
+  MIND_SWEEP_REACH,
+  MIND_WARD_PERIOD,
+  MIND_WARD_TURNS,
+  MIND_WINDUP_TURNS,
+  MIST_RADIUS,
+  MIST_TURNS,
+  SPILLWAY_FEUD,
+  SUMP_DEPTH_OFFSET,
+  SUMP_CROWD_FACTOR,
+  SUMP_PLAN_H,
+  SUMP_PLAN_W,
+  SUMP_STRATA,
+  SUMP_STRATUM_NAMES,
+  VENT_HEAT,
+  VENT_PERIOD,
+  findInPlan,
+  getBlastTiles,
+  getConsoleRefusal,
+  getSluicePhase,
+  getSumpPlan,
+  getSweepTiles,
+  isMistTurn,
+  isVentTurn,
+  type SumpStratum,
 } from './tob/tobSump';
+import type { FeudDef } from './tob/tobFeuds';
 import {
   SettlementId,
   SettlementNpcSpec,
@@ -642,7 +681,11 @@ export type TileFeature =
   | 'flotsam'
   | 'bio_plug'
   | 'lease_stone'
-  | 'pressure_gate';
+  | 'pressure_gate'
+  | 'heat_vent'
+  | 'rust_vent'
+  | 'manifold_governor'
+  | 'verdict_console';
 
 export type OverworldBiome =
   | 'salt_dunes'
@@ -1478,6 +1521,10 @@ export interface TileCell {
   gasDmg?: number;
   /** Quirk batch 5: steam from water meeting fire or lava. Blocks sight (isSightBlocked), never steps or shots. */
   steamTurns?: number;
+  /** Act III: rust mist from a vent under the Sump. Hides nothing; eats unkept steel. */
+  mistTurns?: number;
+  /** Act III: a sanctum floor tile the Cistern-Mind floods and drains on its cycle. */
+  sluice?: boolean;
   glyphVariant: number;
   shrineSultanIdx?: number;
   shrineInspected?: boolean;
@@ -1793,7 +1840,7 @@ export interface TobActor {
   blamesHost?: string;
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
   /** A telegraphed blow: raised on `turn`, lands on `firesAt` (read `getStrikeTurn`; missing means turn + 1). */
-  windup?: { turn: number; tiles: number[]; firesAt?: number } | null;
+  windup?: { turn: number; tiles: number[]; firesAt?: number; kind?: 'blast' | 'sweep' } | null;
   /** Cherub turns until it can raise the Gilded Reaping again. */
   reapCooldown?: number;
   isTemporalClone?: boolean;
@@ -1864,6 +1911,20 @@ export interface SumpState {
   /** The lease-stone heard the name: the shaft is drained. */
   drained?: boolean;
   gateOpen?: boolean;
+  // Step 3: the strata under the Sump.
+  /** The side of the Spillway's feud the pilgrim last fought for, and whether its survivors now hold the stairs. */
+  spillwaySide?: FactionId;
+  spillwayHeld?: boolean;
+  governorHp?: number;
+  /** The Manifold Governor is broken: the vents go cold and the sanctum's mist and sluices slow. */
+  governorBroken?: boolean;
+  /** The Null Name was spoken in the Cistern-Mind's sight: its ward is gone. */
+  nameSpoken?: boolean;
+  /** Turns of work at the console, and the turn of the last. */
+  consoleWork?: number;
+  consoleWorkTurn?: number;
+  /** How the Cistern-Mind was silenced. */
+  mindSilenced?: 'broken' | 'override';
 }
 
 export interface TobQuest {
@@ -5785,7 +5846,7 @@ function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, 
     baseDV: tpl.dv,
     quickness: tpl.quickness,
     energy: randInt(state, 0, 75),
-    level: Math.max(1, state.depth),
+    level: Math.max(1, getSpawnDepth(state)),
     xp: 0,
     xpReward: tpl.xp + depthScale * 10,
     glyph: tpl.glyph,
@@ -6132,19 +6193,28 @@ function populateStratum(
     depth: state.depth,
     landmarkId: owTileNow?.landmarkId,
   };
+  // Act III: under the Sump, creatures are drawn as if several strata deeper (the same depth everywhere else).
+  const sumpKind = getSumpStratumHere(state);
+  const spawnDepth = getSpawnDepth(state);
   // In the deadliest country, natives of the first stratum also hunt under the open sky.
   const climbsUp = (e: EnemyTemplate) =>
     state.depth === 0 && e.minDepth === 1 && getOverworldHazardTier(place.biome) >= 4 && isRoadNative(e, place.biome);
   const eligibleEnemies = ENEMY_TEMPLATES.filter(
-    (e) => (state.depth >= e.minDepth && state.depth <= e.maxDepth) || climbsUp(e)
+    (e) => (spawnDepth >= e.minDepth && spawnDepth <= e.maxDepth) || climbsUp(e)
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
   const floodWild = state.depth === 0 && state.pylonEnding === 'flood' ? FLOOD_SPAWN_FACTOR : 1;
-  const enemyCount = scaleForZoneSize(Math.round(Math.min(18, 6 + state.depth * 2) * floodWild));
+  // Act III: the sanctum holds the Cistern-Mind alone.
+  // Act III: the sanctum holds the Cistern-Mind alone; the strata above it are deep-hard but not packed.
+  const enemyCount =
+    sumpKind === 'sanctum'
+      ? 0
+      : scaleForZoneSize(Math.round(Math.min(18, 6 + spawnDepth * 2) * floodWild * (sumpKind ? SUMP_CROWD_FACTOR : 1)));
   // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
   // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
   // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
-  const pyramidCap = state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire' ? 1 : 2;
+  const pyramidCap =
+    sumpKind === 'spillway' ? 0 : sumpKind === 'manifold' ? 1 : state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire' ? 1 : 2;
   let pyramids = 0;
   const notPyramid = pool.filter((t) => !isChromePyramid(t));
 
@@ -6162,7 +6232,7 @@ function populateStratum(
         tpl = weightedPick(notPyramid, weigh, () => nextRand(state)) ?? tpl;
       }
       if (isChromePyramid(tpl)) pyramids++;
-      const depthScale = Math.max(0, state.depth - tpl.minDepth);
+      const depthScale = Math.max(0, spawnDepth - tpl.minDepth);
       const spawnedEnemy = buildTemplateEnemy(state, tpl, pt.x, pt.y, depthScale);
       state.enemies.push(spawnedEnemy);
       placed = true;
@@ -6227,9 +6297,10 @@ function populateStratum(
     state.enemies = state.enemies.filter(
       (e) => !isHostileToPlayer(state, e) || !tooMuch.has(getThreatRating(state, e)?.label ?? '')
     );
-  } else if (state.depth >= 1 && !isSpireSanctum) {
+  } else if (state.depth >= 1 && !isSpireSanctum && sumpKind !== 'sanctum') {
     maybePromoteLegendaryEnemy(state);
-    placeFeud(state, spawn, occupied);
+    // Act III: the Spillway's feud is always fought.
+    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? SPILLWAY_FEUD : undefined);
   }
 
   if (isSpireSanctum) {
@@ -6287,6 +6358,7 @@ function populateStratum(
     }
   }
   applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
+  if (sumpKind) furnishSumpStratum(state, sumpKind, occupied);
 }
 
 /**
@@ -6917,12 +6989,13 @@ function createQuestItem(state: TobGameState, q: TobQuest, at?: { x: number; y: 
  * Two rival bands already at war on this stratum (tobFeuds), set within sight of each other and well away
  * from the pilgrim's arrival. Hash-chosen: no RNG, so the rest of the zone is as it would have been.
  */
-function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>, forced?: FeudDef): void {
+  const depth = getSpawnDepth(state);
   const fighters = (f: FactionId) =>
     ENEMY_TEMPLATES.filter(
-      (t) => t.faction === f && !t.isBoss && t.aiRole !== 'turret' && !isChromePyramid(t) && state.depth >= t.minDepth && state.depth <= t.maxDepth
+      (t) => t.faction === f && !t.isBoss && t.aiRole !== 'turret' && !isChromePyramid(t) && depth >= t.minDepth && depth <= t.maxDepth
     );
-  const feud = pickFeud(state.seed, state.owX, state.owY, state.depth, (f) => fighters(f).length > 0);
+  const feud = forced ?? pickFeud(state.seed, state.owX, state.owY, state.depth, (f) => fighters(f).length > 0);
   if (!feud) return;
   const roll = (salt: string) => feudRoll(state.seed, state.owX, state.owY, state.depth, salt);
   const reach = getReachableFloor(state, spawn, occupied).filter(
@@ -6965,7 +7038,7 @@ function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupie
     for (let k = 0; k < Math.min(size, spots.length); k++) {
       const tpl = pool[roll(`member-${side}-${k}`) % pool.length];
       const p = at(spots[k]);
-      const fighter = buildTemplateEnemy(state, tpl, p.x, p.y, Math.max(0, state.depth - tpl.minDepth));
+      const fighter = buildTemplateEnemy(state, tpl, p.x, p.y, Math.max(0, depth - tpl.minDepth));
       fighter.aiState = 'hunting';
       fighter.lastSeenPlayer = { x: facing.x, y: facing.y };
       fighter.feud = { rival, key, waiting: true };
@@ -7275,7 +7348,7 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
   };
   if (q.kind === 'act3') {
     const sump = state.overworld.find((o) => o.landmarkId === 'deep_sump');
-    return sump ? at(sump.x, sump.y) : null;
+    return sump ? at(sump.x, sump.y, q.progress >= ACT3_STEP.DESCEND ? 3 : 0) : null;
   }
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
@@ -8967,6 +9040,8 @@ function advanceAct3(state: TobGameState): void {
       for (const e of state.enemies) if (e.auditTruce && !e.provoked) provokeActor(state, e);
     }
   }
+  const sumpKind = state.viewMode === 'local' ? getSumpStratumHere(state) : null;
+  if (sumpKind) advanceSumpStrata(state, sumpKind);
   let progress = q.progress;
   if (progress === ACT3_STEP.REACH && here) {
     progress = ACT3_STEP.SEALS;
@@ -8980,8 +9055,401 @@ function advanceAct3(state: TobGameState): void {
     state.pendingAudio.push('mutation');
     settleLevelUps(state);
   }
+  if (progress === ACT3_STEP.DESCEND && sumpKind === 'sanctum') {
+    progress = ACT3_STEP.SANCTUM;
+    pushLog(state, 'The sanctum of the Cistern-Mind: a great oval floor ringed in chrome, sluice-channels across it, and on the far rim a console that still glows.', 'water');
+  }
+  if (progress === ACT3_STEP.SANCTUM && state.sump.mindSilenced) {
+    progress = ACT3_STEP.VERDICT;
+    state.player.xp += 300;
+    settleLevelUps(state);
+  }
   if (progress !== q.progress || q.description !== describeAct3Step(progress, seals)) {
     updateQuest(state, q.id, { progress, description: describeAct3Step(progress, seals) });
+  }
+}
+
+// ============================================================================
+// Act III, step 3: the strata under the Sump (plans, hazards and numbers in tobSump)
+// ============================================================================
+
+/** Which Sump stratum this state's map is, or null. Read at generation too, so it asks no view mode. */
+export function getSumpStratumHere(state: TobGameState): SumpStratum | null {
+  if (state.depth < 1) return null;
+  if (state.overworld?.[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'deep_sump') return null;
+  return SUMP_STRATA[state.depth] ?? null;
+}
+
+/** The depth creatures are drawn for: deeper under the Sump, the stratum itself everywhere else. */
+function getSpawnDepth(state: TobGameState): number {
+  return getSumpStratumHere(state) ? state.depth + SUMP_DEPTH_OFFSET : state.depth;
+}
+
+/** Lays a Sump stratum down from its plan. The Governor's room is left out of the spawn floor (it is sealed). */
+function buildSumpStratum(
+  tiles: TileCell[],
+  depth: number,
+  biome: OverworldBiome,
+  kind: SumpStratum
+): { spawn: { x: number; y: number }; stairsDown: { x: number; y: number }; stairsUp: { x: number; y: number }; floorCoords: Array<{ x: number; y: number }> } {
+  const plan = getSumpPlan(kind);
+  const materials = new Map<number, WallMaterial>();
+  const gov = findInPlan(plan, 'G');
+  const floors: Array<{ x: number; y: number }> = [];
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      const ch = plan[y][x];
+      const i = idxOf(x, y);
+      const cell: TileCell = { kind: 'floor', liquid: null, glyphVariant: (x * 7 + y * 3) % 4 };
+      if (ch === '#' || ch === 'C') {
+        cell.kind = 'wall';
+        materials.set(i, ch === 'C' ? 'chrome' : 'stone');
+      } else if (ch === 'P') cell.kind = 'pillar';
+      else if (ch === '~') cell.liquid = { kind: 'water', drams: 12 };
+      else if (ch === ',') cell.liquid = { kind: 'brackish_water', drams: 12 };
+      else if (ch === '^') cell.feature = 'heat_vent';
+      else if (ch === '*') cell.feature = 'rust_vent';
+      else if (ch === 'S') cell.sluice = true;
+      else if (ch === 'G') {
+        cell.kind = 'furniture';
+        cell.feature = 'manifold_governor';
+      } else if (ch === 'K') {
+        cell.kind = 'furniture';
+        cell.feature = 'verdict_console';
+      } else if (ch === 'V') cell.kind = 'vault_door';
+      else if (ch === '<') cell.kind = 'stairs_up';
+      else if (ch === '>') cell.kind = 'stairs_down';
+      tiles[i] = cell;
+      const inGovernorRoom = gov && Math.abs(x - gov.x) <= 2 && Math.abs(y - gov.y) <= 2;
+      if (cell.kind === 'floor' && !cell.feature && !inGovernorRoom) floors.push({ x, y });
+    }
+  }
+  assignWallMaterials(tiles, depth, biome);
+  for (const [i, m] of materials) tiles[i].material = m;
+  const up = findInPlan(plan, '<')!;
+  const down = findInPlan(plan, '>') ?? findInPlan(plan, 'M')!;
+  return { spawn: { x: up.x + 1, y: up.y }, stairsDown: { ...down }, stairsUp: { ...up }, floorCoords: floors };
+}
+
+/** What each Sump stratum holds beyond its creatures: the Governor's cache, and the Cistern-Mind. */
+function furnishSumpStratum(state: TobGameState, kind: SumpStratum, occupied: Set<number>): void {
+  const plan = getSumpPlan(kind);
+  if (kind === 'manifold') {
+    // The Governor's room is sealed: whatever wandered into it at generation was never there.
+    const g = findInPlan(plan, 'G')!;
+    state.enemies = state.enemies.filter((e) => e.isFollower || Math.max(Math.abs(e.x - g.x), Math.abs(e.y - g.y)) > 2);
+    const tpl = pickWeightedItemTemplate(state, { depth: getSpawnDepth(state), biome: 'fungal_marshes', mode: 'cache' });
+    if (tpl) {
+      const it = createItemFromTemplate(state, tpl, g.x, g.y + 1);
+      it.unidentified = false;
+      state.groundItems.push(it);
+    }
+  }
+  if (kind === 'sanctum') {
+    // Only the Mind keeps the sanctum; it waits on the rim before its console.
+    state.enemies = state.enemies.filter((e) => e.isFollower);
+    if (!state.sump?.mindSilenced) {
+      const m = findInPlan(plan, 'M')!;
+      occupied.add(idxOf(m.x, m.y));
+      state.enemies.push(spawnCisternMind(state, m.x, m.y));
+    }
+  }
+}
+
+function spawnCisternMind(state: TobGameState, x: number, y: number): TobActor {
+  return {
+    id: `mind-${state.nextId++}`,
+    name: CISTERN_MIND_NAME,
+    isPlayer: false,
+    isFollower: false,
+    isBoss: true,
+    bossId: 'cistern_mind',
+    aiRole: 'melee',
+    faction: 'robots',
+    mutations: [],
+    cybernetic: null,
+    abilities: [],
+    bodyParts: buildBodyParts(false),
+    x,
+    y,
+    hp: MIND_STATS.hp,
+    maxHp: MIND_STATS.hp,
+    attrs: { str: 26, agi: 18, tou: 26, int: 24, wil: 24, ego: 22 },
+    baseAV: MIND_STATS.av,
+    baseDV: MIND_STATS.dv,
+    quickness: 100,
+    energy: 0,
+    level: MIND_STATS.level,
+    xp: 0,
+    xpReward: MIND_STATS.xpReward,
+    glyph: 'Ψ',
+    color: '#67e8f9',
+    naturalWeapon: { name: 'sluice-arms', diceCount: 3, diceSides: 6, basePV: 14, maxPV: 20 },
+    inventory: [],
+    waterDrams: 0,
+    thirst: 0,
+    bleedTurns: 0,
+    ammo: 0,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    bits: 0,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+  };
+}
+
+/** Per turn under the Sump: the vents breathe heat, the rust vents breathe mist, and the sanctum's sluices turn. */
+function tickSumpHazards(state: TobGameState): void {
+  if (state.viewMode !== 'local') return;
+  const kind = getSumpStratumHere(state);
+  if (!kind) return;
+  const broken = Boolean(state.sump?.governorBroken);
+  for (const t of state.tiles) if ((t.mistTurns ?? 0) > 0) t.mistTurns = (t.mistTurns ?? 1) - 1;
+  const living = [state.player, ...state.enemies].filter((a) => a.hp > 0);
+  const actorAt = (i: number) => living.find((a) => idxOf(a.x, a.y) === i);
+  if (kind !== 'spillway') {
+    const vent = isVentTurn(state.turn, broken);
+    const warn = !broken && (state.turn + 1) % VENT_PERIOD === 0;
+    const mist = isMistTurn(state.turn, broken);
+    let warned = false;
+    let scalded = false;
+    for (let i = 0; i < state.tiles.length; i++) {
+      const f = state.tiles[i].feature;
+      if (f !== 'heat_vent' && f !== 'rust_vent') continue;
+      const vx = i % MAP_W;
+      const vy = Math.floor(i / MAP_W);
+      if (f === 'heat_vent' && (vent || warn)) {
+        for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const tx = vx + dx;
+          const ty = vy + dy;
+          if (!inBounds(tx, ty)) continue;
+          const a = actorAt(idxOf(tx, ty));
+          if (!a) continue;
+          if (warn && a.isPlayer && !warned) {
+            warned = true;
+            pushLog(state, 'The vent beside you shudders: it breathes next turn. Step off it and its four neighbours.', 'damage');
+          }
+          // Bosses keep their own heat (no ground hazard touches them).
+          if (vent && !a.isBoss) {
+            a.temp = Math.min(BODY_TEMP_MAX, a.temp + VENT_HEAT);
+            if (state.visible[idxOf(tx, ty)] === 1) state.recentPopups.push({ x: tx, y: ty, text: 'SCALD', color: '#fb923c' });
+            if (a.isPlayer) scalded = true;
+          }
+        }
+        if (vent && state.visible[i] === 1) state.recentPopups.push({ x: vx, y: vy, text: 'HISS', color: '#fdba74' });
+      }
+      if (f === 'rust_vent' && mist) {
+        for (let dy = -MIST_RADIUS; dy <= MIST_RADIUS; dy++)
+          for (let dx = -MIST_RADIUS; dx <= MIST_RADIUS; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) > MIST_RADIUS) continue;
+            const tx = vx + dx;
+            const ty = vy + dy;
+            if (!inBounds(tx, ty)) continue;
+            const t = state.tiles[idxOf(tx, ty)];
+            if (isOpaqueTile(t.kind) || t.kind === 'pillar') continue;
+            t.mistTurns = Math.max(t.mistTurns ?? 0, MIST_TURNS);
+          }
+      }
+    }
+    if (scalded) pushLog(state, 'The vent breathes: scalding air rolls over you.', 'damage');
+    // The Cistern-Mind draws on the Manifold's heat while the Governor runs it.
+    if (vent) {
+      for (const m of state.enemies) {
+        if (m.bossId !== 'cistern_mind' || m.hp <= 0 || m.hp >= m.maxHp) continue;
+        m.hp = Math.min(m.maxHp, m.hp + MIND_MEND);
+        if (state.visible[idxOf(m.x, m.y)] === 1) state.recentPopups.push({ x: m.x, y: m.y, text: `+${MIND_MEND}`, color: '#4ade80' });
+      }
+    }
+    // Whoever stands in the mist risks their steel (Rustless Hand, as ever, keeps it).
+    for (const a of living) {
+      if ((state.tiles[idxOf(a.x, a.y)].mistTurns ?? 0) > 0 && !a.isBoss) {
+        rustActorGear(state, a, 0.2, ['hand', 'body', 'arm', 'head', 'feet'], 'The rust mist');
+      }
+    }
+  }
+  if (kind === 'sanctum') {
+    const phase = getSluicePhase(state.turn, broken);
+    if (phase !== getSluicePhase(state.turn - 1, broken) && !state.sump?.mindSilenced) {
+      let doused = 0;
+      for (let i = 0; i < state.tiles.length; i++) {
+        const t = state.tiles[i];
+        if (!t.sluice || t.kind !== 'floor') continue;
+        if (phase === 0) t.liquid = null;
+        else {
+          t.liquid = { kind: phase === 1 ? 'water' : 'brackish_water', drams: 8 };
+          // Water on a fire puts it out and throws up steam (which hides, but stops nothing).
+          if ((t.fireTurns ?? 0) > 0) {
+            t.fireTurns = 0;
+            t.fireBy = undefined;
+            raiseSteam(state, i % MAP_W, Math.floor(i / MAP_W));
+            doused++;
+          }
+        }
+      }
+      const words =
+        phase === 0
+          ? 'The sanctum’s sluices drain with a long gargle: the channels stand dry.'
+          : phase === 1
+            ? 'The sluices open: fresh water sheets across the sanctum floor.'
+            : 'The sluices turn: the water in the channels goes brackish.';
+      pushLog(state, doused > 0 ? `${words} Fire hisses out into steam.` : words, 'water');
+    }
+  }
+}
+
+/** Damage to the Manifold Governor, from blows or acid. At nothing, it breaks: the vents below go cold. */
+function damageGovernor(state: TobGameState, x: number, y: number, dmg: number, how: string): void {
+  if (!state.sump || state.sump.governorBroken) return;
+  const left = Math.max(0, (state.sump.governorHp ?? GOVERNOR_HP) - dmg);
+  patchSump(state, { governorHp: left });
+  state.recentPopups.push({ x, y, text: `-${dmg}`, color: '#fb923c' });
+  if (left > 0) {
+    pushLog(state, `${how} (-${dmg}, ${left} left).`, 'combat');
+    return;
+  }
+  const i = idxOf(x, y);
+  state.tiles[i] = { ...state.tiles[i], kind: 'floor', feature: undefined, scorched: true };
+  patchSump(state, { governorBroken: true });
+  state.player.xp += 120;
+  pushLog(
+    state,
+    'The Manifold Governor bursts its bleed-valves and dies with a long sigh of steam. Every vent below it goes cold, and somewhere under your feet the sanctum’s cycle falters and slows (+120 XP).',
+    'crit'
+  );
+  state.pendingAudio.push('clang');
+  settleLevelUps(state);
+}
+
+/**
+ * The Cistern-Mind's turn: its ward, and its two strikes. Both are marked two turns ahead (a full two-turn
+ * window to get clear) and land on whatever still stands on the marked tiles: the pressure blast on the 3x3
+ * round its mark, the ring sweep on everything two or three tiles out. True when it spent its action here.
+ */
+function runCisternMind(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
+  const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
+  if (!state.sump?.nameSpoken && state.turn % MIND_WARD_PERIOD === 0 && (npc.forceBubbleTurns ?? 0) <= 0) {
+    npc.forceBubbleTurns = MIND_WARD_TURNS;
+    if (seen) {
+      pushLog(state, `The Cistern-Mind’s administrative ward closes round it: nothing touches it for ${MIND_WARD_TURNS} turns.`, 'crit');
+      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WARD', color: '#22d3ee' });
+    }
+  }
+  if (!npc.windup) {
+    if ((npc.specialCooldown ?? 0) > 0) npc.specialCooldown = (npc.specialCooldown ?? 1) - 1;
+    if ((npc.reapCooldown ?? 0) > 0) npc.reapCooldown = (npc.reapCooldown ?? 1) - 1;
+  }
+  if (npc.windup) {
+    const strike = getStrikeTurn(npc.windup);
+    if (state.turn > strike + 2) {
+      npc.windup = null;
+      return false;
+    }
+    if (state.turn < strike) {
+      npc.energy -= 100;
+      return true;
+    }
+    const sweep = npc.windup.kind === 'sweep';
+    const tiles = new Set(npc.windup.tiles);
+    npc.windup = null;
+    if (sweep) npc.reapCooldown = MIND_SWEEP_COOLDOWN;
+    else npc.specialCooldown = MIND_BLAST_COOLDOWN;
+    const [lo, hi] = sweep ? MIND_SWEEP_DAMAGE : MIND_BLAST_DAMAGE;
+    if (seen || [...tiles].some((i) => state.visible[i] === 1)) {
+      pushLog(state, sweep ? 'The Cistern-Mind sweeps its sluice-arms round in a ring of pressure!' : 'The marked ground bursts with a column of pressure!', 'crit');
+    }
+    const struck = [state.player, ...state.enemies].filter((a) => a.id !== npc.id && a.hp > 0 && tiles.has(idxOf(a.x, a.y)));
+    for (const v of struck) {
+      if ((v.forceBubbleTurns ?? 0) > 0) {
+        state.recentPopups.push({ x: v.x, y: v.y, text: 'BUBBLE', color: '#22d3ee' });
+        continue;
+      }
+      const dmg = Math.max(8, randInt(state, lo, hi) - getActorAV(v));
+      v.hp -= dmg;
+      v.hitFlash = 1;
+      state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} ${sweep ? 'SWEEP' : 'BLAST'}`, color: '#67e8f9' });
+      if (v.isPlayer) {
+        pushLog(state, `The pressure catches you for ${dmg} damage!`, 'damage');
+        if ((state.sump?.consoleWork ?? 0) > 0) {
+          patchSump(state, { consoleWork: Math.max(0, (state.sump?.consoleWork ?? 0) - CONSOLE_SETBACK) });
+          pushLog(state, 'The blow knocks your hands off the console: the session drops back.', 'damage');
+        }
+        if (v.hp <= 0) killPlayer(state, 'Crushed by the Cistern-Mind’s pressure');
+      } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
+      else if (!v.isFollower && !v.isBoss && !v.isDormantBody && v.grudgeId !== npc.id) {
+        // Whatever the pressure caught and left standing turns on the Mind.
+        v.grudgeId = npc.id;
+        v.aiState = 'hunting';
+        v.lastSeenPlayer = { x: npc.x, y: npc.y };
+      }
+    }
+    state.pendingAudio.push('clang');
+    npc.energy -= 100;
+    return true;
+  }
+  if (!target || !sees) return false;
+  if (dist >= 2 && dist <= MIND_SWEEP_REACH && (npc.reapCooldown ?? 0) <= 0) {
+    npc.windup = { turn: state.turn, tiles: getSweepTiles(npc.x, npc.y, MAP_W, MAP_H), firesAt: state.turn + MIND_WINDUP_TURNS, kind: 'sweep' };
+    pushLog(state, 'The Cistern-Mind spreads its sluice-arms: the ring two and three tiles round it is marked. Step in close, or get clear!', 'crit');
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SWEEP', color: '#67e8f9' });
+    npc.energy -= 100;
+    return true;
+  }
+  if (dist >= 2 && dist <= MIND_BLAST_RANGE && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, target.x, target.y, 'lob').verdict !== 'wall') {
+    npc.windup = { turn: state.turn, tiles: getBlastTiles(target.x, target.y, MAP_W, MAP_H), firesAt: state.turn + MIND_WINDUP_TURNS, kind: 'blast' };
+    pushLog(state, `The Cistern-Mind marks the ground ${target.isPlayer ? 'under you' : `under the ${target.name}`}: pressure builds there. Get clear!`, 'crit');
+    state.recentPopups.push({ x: target.x, y: target.y, text: 'MARKED', color: '#67e8f9' });
+    npc.energy -= 100;
+    return true;
+  }
+  return false;
+}
+
+/** Act III, the sanctum and the strata above it: the Null Name, the Spillway's payoff and the steps. */
+function advanceSumpStrata(state: TobGameState, kind: SumpStratum): void {
+  if (!state.sump) return;
+  if (kind === 'sanctum' && state.sump.nameKnown && !state.sump.nameSpoken && state.lease) {
+    const mind = state.enemies.find((e) => e.bossId === 'cistern_mind' && e.hp > 0 && state.visible[idxOf(e.x, e.y)] === 1);
+    if (mind) {
+      patchSump(state, { nameSpoken: true });
+      mind.baseAV = Math.ceil(mind.baseAV / 2);
+      mind.forceBubbleTurns = 0;
+      pushLog(state, `You speak the Null Name: ${getCounterSignatory(state.lease)}. The Cistern-Mind falters, hearing the other party to its own lease. Its ward falls away and does not close again (AV halved).`, 'crit');
+      state.recentPopups.push({ x: mind.x, y: mind.y, text: 'WARD BROKEN', color: '#fde047' });
+      state.pendingAudio.push('mutation');
+    }
+  }
+  if (kind === 'spillway' && state.sump.spillwaySide && !state.sump.spillwayHeld) {
+    const key = `${state.owX},${state.owY},${state.depth}`;
+    const band = state.enemies.filter((e) => e.hp > 0 && e.feud?.key === key);
+    const winners = band.filter((e) => e.faction === state.sump!.spillwaySide && !e.provoked);
+    if (winners.length > 0 && band.every((e) => e.faction === state.sump!.spillwaySide)) {
+      const up = state.tiles.findIndex((t) => t.kind === 'stairs_up');
+      const ux = up % MAP_W;
+      const uy = Math.floor(up / MAP_W);
+      const posts = getReachableFloor(state, { x: ux, y: uy }, new Set([up]))
+        .filter((i) => Math.max(Math.abs((i % MAP_W) - ux), Math.abs(Math.floor(i / MAP_W) - uy)) <= 3)
+        .slice(0, winners.length);
+      winners.forEach((w, n) => {
+        w.feud = undefined;
+        w.auditTruce = true;
+        w.provoked = false;
+        w.aiState = 'idle';
+        w.lastSeenPlayer = null;
+        if (posts[n] !== undefined) w.post = posts[n];
+      });
+      patchSump(state, { spillwayHeld: true });
+      const side = getFactionDisplayName(state.sump.spillwaySide, state.sultans);
+      pushLog(state, `The last of the other band goes down. The ${side} you fought beside take the stairs up and say they will hold them behind you.`, 'loot');
+    }
   }
 }
 
@@ -9194,6 +9662,49 @@ function workSumpSeal(state: TobGameState, nx: number, ny: number): TobGameState
     pushLog(state, `You speak ${getCounterSignatory(state.lease)} to the lease-stone. The second panel lights, and somewhere below the collar a great volume of water goes down a drain it has waited a dynasty to use (+150 XP).`, 'crit');
     state.pendingAudio.push('mutation');
     settleLevelUps(state);
+    return spend();
+  }
+  if (tile.feature === 'manifold_governor') {
+    const w = getActorWeapons(state.player)[0];
+    let dmg = w ? w.dmgBonus : 0;
+    for (let d = 0; d < (w?.diceCount ?? 1); d++) dmg += randInt(state, 1, w?.diceSides ?? 3);
+    damageGovernor(state, nx, ny, Math.max(1, dmg), 'You smash at the Manifold Governor');
+    if (state.tiles[i].feature === 'manifold_governor') {
+      state.player.temp = Math.min(BODY_TEMP_MAX, state.player.temp + GOVERNOR_SCALD_HEAT);
+      pushLog(state, 'A bleed-valve spits scalding steam at you.', 'damage');
+    }
+    return spend();
+  }
+  if (tile.feature === 'verdict_console') {
+    const mind = state.enemies.find((e) => e.bossId === 'cistern_mind' && e.hp > 0);
+    if (state.sump?.mindSilenced || !mind) {
+      pushLog(state, 'The console’s verdict panel lights for you: ratify the lease, or break it. (The verdicts open in a later build.)', 'info');
+      return state;
+    }
+    const why = getConsoleRefusal({
+      nameKnown: Boolean(state.sump?.nameKnown),
+      int: getActorEffectiveInt(state.player),
+      telepath: readsMinds(state.player.mutations),
+    });
+    if (why) {
+      pushLog(state, `${why}.`, 'info');
+      return state;
+    }
+    const lapsed = state.sump?.consoleWorkTurn !== undefined && state.turn - state.sump.consoleWorkTurn > CONSOLE_LAPSE;
+    const work = (lapsed ? 0 : state.sump?.consoleWork ?? 0) + 1;
+    if (lapsed && (state.sump?.consoleWork ?? 0) > 0) pushLog(state, 'The console has timed your session out. You start again.', 'info');
+    patchSump(state, { consoleWork: work, consoleWorkTurn: state.turn });
+    if (work >= CONSOLE_WORK) {
+      // Administrative hold: the Mind folds itself down into the sluice and is gone. Not a kill.
+      state.enemies = state.enemies.filter((e) => e.id !== mind.id);
+      patchSump(state, { mindSilenced: 'override', consoleWork: 0 });
+      state.player.xp += 600;
+      pushLog(state, `You countersign as the lease’s other party and order an administrative hold. The Cistern-Mind stops mid-motion, folds its sluice-arms, and sinks into the channel beneath it (+600 XP).`, 'crit');
+      state.pendingAudio.push('mutation');
+      settleLevelUps(state);
+    } else {
+      pushLog(state, `You work the console, countersigning line by line (${work}/${CONSOLE_WORK}). The Mind knows what you are doing.`, 'mutation');
+    }
     return spend();
   }
   if (tile.feature === 'pressure_gate') {
@@ -11293,6 +11804,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     const earned = state.feudAid?.[key] ?? 0;
     const aid = getFeudAid(earned);
     const witnesses = state.enemies.some((e) => e.hp > 0 && e.faction === rival && e.feud?.key === key);
+    if (getSumpStratumHere(state) === 'spillway' && state.sump) patchSump(state, { spillwaySide: rival });
     if (aid > 0 && witnesses) {
       state.factionRep[rival] = (state.factionRep[rival] ?? 0) + aid;
       state.feudAid = { ...(state.feudAid ?? {}), [key]: earned + aid };
@@ -11407,6 +11919,11 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     return;
   }
 
+  if (enemy.bossId === 'cistern_mind' && state.sump && !state.sump.mindSilenced) {
+    patchSump(state, { mindSilenced: 'broken' });
+    pushLog(state, 'The Cistern-Mind comes apart along its seams. Its sluice-arms fall still, and every sluice in the sanctum stops mid-cycle. The console on the rim goes on glowing.', 'crit');
+    state.pendingAudio.push('mutation');
+  }
   if (isCherub(enemy)) {
     const sultanName = state.sultans[0]?.name || 'the Ancient Sultan';
     const mythicBlade: TobItem = {
@@ -14104,6 +14621,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   }
 
   if (isCherub(npc) && runCherubReaping(state, npc, targetActor, seesTarget, dist)) return;
+  if (npc.bossId === 'cistern_mind' && runCisternMind(state, npc, targetActor, seesTarget, dist)) return;
 
   const bossMinDist = (npc.bossPhase ?? 1) >= 2 ? 1 : 2;
   if (targetActor && isCherub(npc) && npc.aiRole === 'boss' && seesTarget && dist >= bossMinDist && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
@@ -14255,6 +14773,10 @@ function raiseSteam(state: TobGameState, x: number, y: number): void {
 function corrodeWithAcid(state: TobGameState, x: number, y: number, potency: number): void {
   const i = idxOf(x, y);
   const tile = state.tiles[i];
+  if (tile.feature === 'manifold_governor') {
+    damageGovernor(state, x, y, Math.max(1, Math.round(GOVERNOR_ACID_DAMAGE * Math.max(0.25, Math.min(3, potency)))), 'The acid eats into the Governor');
+    return;
+  }
   if (tile.kind === 'door') {
     state.tiles[i] = { ...tile, kind: 'rubble', liquid: { kind: 'acid', drams: 1 } };
     pushLog(state, 'The acid eats the door off its hinges.', 'combat');
@@ -14268,6 +14790,7 @@ function corrodeWithAcid(state: TobGameState, x: number, y: number, potency: num
 
 function tickChemistryAndStatuses(state: TobGameState): void {
   ensureBecomingNook(state);
+  tickSumpHazards(state);
   const undergrowth = isUndergrowthHere(state);
 
   // 1. Spread fire across oil (at once) and anything else that burns (on a clock), tick down burning tiles
@@ -16498,9 +17021,11 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
     installZoneMap(state, map.tiles, map.mapW, map.mapH);
     state.explored = new Uint8Array(MAP_W * MAP_H);
     state.zoneName =
-      nextDepth >= 6
-        ? `${owTile.name}${subTag} — Endless Abyss (Stratum -${nextDepth})`
-        : `${owTile.name}${subTag} — Stratum -${nextDepth}`;
+      owTile.landmarkId === 'deep_sump' && SUMP_STRATA[nextDepth]
+        ? `${owTile.name} — ${SUMP_STRATUM_NAMES[SUMP_STRATA[nextDepth]]} (Stratum -${nextDepth})`
+        : nextDepth >= 6
+          ? `${owTile.name}${subTag} — Endless Abyss (Stratum -${nextDepth})`
+          : `${owTile.name}${subTag} — Stratum -${nextDepth}`;
     state.biomeTint = owTile.color;
     state.player.x = map.spawn.x;
     state.player.y = map.spawn.y;
@@ -16552,16 +17077,10 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
     }
   }
 
-  // Act III: the Sump's shaft is the end of this road for now.
-  if (direction === 'down' && isInDeepSump(prev)) {
+  // Act III: the Sump's shaft stays flooded until the lease-stone hears the name.
+  if (direction === 'down' && isInDeepSump(prev) && !prev.sump?.drained) {
     const s = cloneForMutation(prev);
-    pushLog(
-      s,
-      prev.sump?.drained
-        ? 'The drained shaft drops into a dark that breathes. There is no way down it yet: the Deep Sump’s strata open in a later build.'
-        : 'Black water stands in the shaft to the lip. The collar holds it there until the lease-stone hears the other party’s name.',
-      'info'
-    );
+    pushLog(s, 'Black water stands in the shaft to the lip. The collar holds it there until the lease-stone hears the other party’s name.', 'info');
     return s;
   }
 
@@ -16654,7 +17173,9 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
     state.zoneName =
       nextDepth === 0
         ? `${owTile.name}${subTag} (Surface)`
-        : nextDepth >= 6
+        : owTile.landmarkId === 'deep_sump' && SUMP_STRATA[nextDepth]
+          ? `${owTile.name} — ${SUMP_STRATUM_NAMES[SUMP_STRATA[nextDepth]]} (Stratum -${nextDepth})`
+          : nextDepth >= 6
           ? `${owTile.name}${subTag} — Endless Abyss (Stratum -${nextDepth})`
           : `${owTile.name}${subTag} — Stratum -${nextDepth}`;
     state.biomeTint = owTile.color;
@@ -16698,6 +17219,8 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   }
   announceFeud(state);
   settleOnArrival(state);
+  // Act III: arriving under the Sump can move the quest on (the sanctum) at once.
+  if (getSumpStratumHere(state)) checkQuestProgress(state);
   state.pendingAudio.push('stairs');
   return state;
 }
@@ -17026,6 +17549,10 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     bio_plug: 'Bio-Plug (bump to cut at it; it burns)',
     lease_stone: 'Lease-Stone (bump to speak a name)',
     pressure_gate: 'Pressure Gate (bump to work the valve)',
+    heat_vent: 'Heat Vent',
+    rust_vent: 'Rust Vent',
+    manifold_governor: 'Manifold Governor (bump to smash; acid eats it)',
+    verdict_console: 'Verdict Console (bump to work it)',
     witchwood_tree: `${HARVEST_DEFS.witchwood_tree.label} (G to harvest)`,
     glowcap_patch: `${HARVEST_DEFS.glowcap_patch.label} (G to harvest)`,
     brine_crust: `${HARVEST_DEFS.brine_crust.label} (G to harvest)`,
@@ -17543,6 +18070,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   layerLaterDeeds(s);
   // Act III: a Weir run saved before it existed hears the chime an hour after it loads.
   if (s.pylonEnding === 'weir' && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
+  // Act III step 3 added steps after the descent.
+  if (Array.isArray(s.quests)) s.quests = s.quests.map((q: TobQuest) => (q.kind === 'act3' && q.targetCount < ACT3_STEP.DONE ? { ...q, targetCount: ACT3_STEP.DONE } : q));
   if (!Array.isArray(s.quests)) s.quests = [];
   if (Array.isArray(s.overworld)) migrateQuests(s);
   if (!Array.isArray(s.discoveredLoreIds)) {
@@ -19020,7 +19549,8 @@ export function performPourLiquid(
   const tile = state.tiles[idxOf(targetX, targetY)];
   const interior = targetX > 0 && targetY > 0 && targetX < MAP_W - 1 && targetY < MAP_H - 1;
   // Quirk batch 5: acid is a key for anything a pickaxe would open, and for a door.
-  const corrodes = liquid === 'acid' && interior && (tile.kind === 'wall' || tile.kind === 'vault_door' || tile.kind === 'door');
+  const corrodes =
+    liquid === 'acid' && interior && (tile.kind === 'wall' || tile.kind === 'vault_door' || tile.kind === 'door' || tile.feature === 'manifold_governor');
   if (!corrodes && (tile.kind === 'wall' || tile.kind === 'pillar' || tile.kind === 'vault_door')) {
     pushLog(state, 'You cannot pour liquid into solid stone.', 'info');
     return state;
@@ -20158,6 +20688,11 @@ function applyArchitecturalSetPieces(
       }
     }
     return { spawn, stairsDown: newDown, stairsUp, floorCoords: rebuilt };
+  }
+
+  // Act III: the strata under the Deep Sump are drawn from fixed plans (tobSump).
+  if (depth >= 1 && ctx?.landmarkId === 'deep_sump' && SUMP_STRATA[depth] && MAP_W === SUMP_PLAN_W && MAP_H === SUMP_PLAN_H) {
+    return buildSumpStratum(tiles, depth, biome, SUMP_STRATA[depth]);
   }
 
   // 2. Stratum -5: Grand Sultan Sanctum Boss Vault

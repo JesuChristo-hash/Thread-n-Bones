@@ -146,6 +146,7 @@ export type ActorSpriteId =
   | 'enemy_kiln_penitent'
   // Bosses & Special Actors
   | 'boss_chrome_cherub'
+  | 'boss_cistern_mind'
   | 'enemy_glimmer_assassin'
   | 'special_hologram_decoy'
   | 'special_animated_wall'
@@ -2128,6 +2129,34 @@ export const ACTOR_SPRITES: Record<ActorSpriteId, ActorSpriteDef> = {
       '................',
     ],
   },
+  // Act III: the Cistern-Mind, a cistern-head hung over its sluice-arms, water running off both.
+  boss_cistern_mind: {
+    id: 'boss_cistern_mind',
+    category: 'boss',
+    palette: { 1: '#155e75', 2: '#22d3ee', 3: '#ecfeff', 4: '#b45309', 5: '#67e8f9' },
+    grid: [
+      '......4444......',
+      '....44222244....',
+      '...4233333324...',
+      '...2300330032...',
+      '...2333553332...',
+      '....22333322....',
+      '.11..122221..11.',
+      '1221.112211.1221',
+      '12...122221...21',
+      '12..12233221..21',
+      '.2..12255221..2.',
+      '.5..12233221..5.',
+      '.5...122221...5.',
+      '.5....1221....5.',
+      '.5.....11.....5.',
+      '.5............5.',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
   enemy_glimmer_assassin: {
     id: 'enemy_glimmer_assassin',
     category: 'enemy',
@@ -2377,6 +2406,7 @@ export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
   if (lower.includes('animated basalt wall') || actor.faction === 'newly_sentient') {
     return 'special_animated_wall';
   }
+  if (actor.bossId === 'cistern_mind' || lower === 'the cistern-mind') return 'boss_cistern_mind';
   // Only the Cherub draws as the Cherub: another boss falls through to a silhouette of its own name or slug.
   if ((actor.isBoss && (actor.bossId ?? 'cherub') === 'cherub') || id.startsWith('boss-') || lower.includes('chrome cherub') || actor.spriteSlug === 'cherub') {
     return 'boss_chrome_cherub';

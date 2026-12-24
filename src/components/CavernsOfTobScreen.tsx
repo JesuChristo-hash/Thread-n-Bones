@@ -5905,6 +5905,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const hasHaz =
                   (inspectCardData.tile.fireTurns ?? 0) > 0 ||
                   (inspectCardData.tile.steamTurns ?? 0) > 0 ||
+                  (inspectCardData.tile.mistTurns ?? 0) > 0 ||
                   (inspectCardData.tile.normalityTurns ?? 0) > 0 ||
                   (inspectCardData.tile.forceWallTurns ?? 0) > 0 ||
                   (inspectCardData.tile.gasTurns ?? 0) > 0 ||
@@ -5918,6 +5919,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     )}
                     {(inspectCardData.tile.steamTurns ?? 0) > 0 && (
                       <span className="text-[#e2e8f0] font-bold">STEAM ({inspectCardData.tile.steamTurns}t)</span>
+                    )}
+                    {(inspectCardData.tile.mistTurns ?? 0) > 0 && (
+                      <span className="text-[#fb923c] font-bold">RUST MIST ({inspectCardData.tile.mistTurns}t)</span>
                     )}
                     {(inspectCardData.tile.normalityTurns ?? 0) > 0 && (
                       <span className="text-[#cbd5e1] font-bold">NORMALITY ({inspectCardData.tile.normalityTurns}t)</span>

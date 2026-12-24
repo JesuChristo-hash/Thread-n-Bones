@@ -16,7 +16,7 @@
 // ----------------------------------------------------------------------------
 export const ACT3_QUEST_ID = 'main-aquifers-reply';
 export const ACT3_QUEST_TITLE = 'The Aquifer’s Reply';
-export const ACT3_STEP = { REACH: 0, SEALS: 1, DESCEND: 2, DONE: 3 } as const;
+export const ACT3_STEP = { REACH: 0, SEALS: 1, DESCEND: 2, SANCTUM: 3, VERDICT: 4, DONE: 5 } as const;
 
 /** Turns after the Weir is re-keyed before the chime: about an hour of the Tob clock. */
 export const SUMP_CHIME_TURNS = 50;
@@ -47,7 +47,11 @@ export function describeAct3Step(step: number, s: SumpSeals): string {
       return left.length > 0 ? `Open the collar: ${left.join('; ')}.` : 'The collar is open.';
     }
     case ACT3_STEP.DESCEND:
-      return 'The shaft below the Pressure Gate is open and drained. What waits under it is not yet reachable.';
+      return 'Go down the drained shaft: through the Spillway (Stratum -1) and the Thermal Manifold (Stratum -2) to the sanctum at Stratum -3. A Manifold Governor somewhere on -2 runs the heat below; breaking it quiets the vents and slows the sanctum.';
+    case ACT3_STEP.SANCTUM:
+      return 'Silence the Cistern-Mind: break it (its strikes are marked two turns ahead; the Null Name strips its ward), or override it at the console on the far rim (the Null Name, a tinker’s or telepath’s mind, and several turns of work under its sweeps).';
+    case ACT3_STEP.VERDICT:
+      return 'The Cistern-Mind is silent. Its console waits for a verdict on the lease (the verdicts open in a later build).';
     default:
       return 'The aquifer has had its answer.';
   }
@@ -56,7 +60,9 @@ export function describeAct3Step(step: number, s: SumpSeals): string {
 export const ACT3_STEP_DONE = [
   'You found the Deep Sump and the audit holding it.',
   'You opened the collar’s three seals.',
-  'You went down into the Sump.',
+  'You found the way down.',
+  'You reached the Cistern-Mind’s sanctum.',
+  'You silenced the Cistern-Mind.',
 ];
 
 export interface SumpSeals {
@@ -185,4 +191,271 @@ export const SUMP_LORE = {
     'A lease-stone, waist-high, cut with two signature-panels. The first bears the Fourth Sultan’s seal. The second is blank, polished by hands that pressed it and spoke nothing it accepted.',
   pressure_gate:
     'A chrome bulkhead over the shaft, studded with a valve housing that takes a hexagonal key. It is sealed against water, not thieves: the walls either side are only stone.',
+};
+
+// ----------------------------------------------------------------------------
+// Step 3: the strata under the Sump. Plans are drawn at the stratum size (56x36) as character grids, so a
+// layout is a fact anyone can read: the engine lays the tiles down from them and nothing else.
+//   #  stone wall      C  chrome wall (pipe masses, the sanctum's rim)
+//   .  floor           P  pillar
+//   ~  fresh water     ,  brackish water
+//   ^  heat vent       *  rust vent
+//   S  sluice (floor that the sanctum floods and drains on a cycle)
+//   G  Manifold Governor     V  vault door (the Governor's bulkhead)
+//   K  verdict console       M  where the Cistern-Mind waits
+//   <  stairs up       >  stairs down
+// ----------------------------------------------------------------------------
+export type SumpStratum = 'spillway' | 'manifold' | 'sanctum';
+
+export const SUMP_STRATA: Record<number, SumpStratum> = { 1: 'spillway', 2: 'manifold', 3: 'sanctum' };
+export const SUMP_STRATUM_NAMES: Record<SumpStratum, string> = {
+  spillway: 'The Spillway',
+  manifold: 'The Thermal Manifold',
+  sanctum: 'The Cistern Sanctum',
+};
+/** Creatures under the Sump are drawn as if this many strata deeper: Act III is where the difficulty climbs. */
+export const SUMP_DEPTH_OFFSET = 5;
+/** ...but they come in smaller numbers than at that depth: the Sump's floors are open ground. */
+export const SUMP_CROWD_FACTOR = 0.6;
+
+export const SUMP_PLAN_W = 56;
+export const SUMP_PLAN_H = 36;
+
+function blankPlan(fill: string): string[][] {
+  return Array.from({ length: SUMP_PLAN_H }, (_, y) =>
+    Array.from({ length: SUMP_PLAN_W }, (_, x) => (x === 0 || y === 0 || x === SUMP_PLAN_W - 1 || y === SUMP_PLAN_H - 1 ? '#' : fill))
+  );
+}
+
+function rect(g: string[][], x0: number, y0: number, x1: number, y1: number, ch: string): void {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = ch;
+}
+
+/** -1: four sluice channels, fresh and brackish by turns, behind stone levees broken only at their crossings. */
+function planSpillway(): string[][] {
+  const g = blankPlan('.');
+  const channels: Array<{ x: number; liquid: string; crossings: number[] }> = [
+    { x: 12, liquid: '~', crossings: [8, 27] },
+    { x: 23, liquid: ',', crossings: [17, 18] },
+    { x: 33, liquid: '~', crossings: [5, 30] },
+    { x: 43, liquid: ',', crossings: [12, 23] },
+  ];
+  for (const c of channels) {
+    for (let y = 1; y < SUMP_PLAN_H - 1; y++) {
+      const crossing = c.crossings.some((r) => Math.abs(y - r) <= 1);
+      g[y][c.x] = c.liquid;
+      g[y][c.x + 1] = c.liquid;
+      // The levees: one gap at each crossing, so the channels are crossed where the old engineers meant.
+      g[y][c.x - 1] = crossing ? '.' : '#';
+      g[y][c.x + 2] = crossing ? '.' : '#';
+      if (crossing) g[y][c.x] = g[y][c.x + 1] = '.';
+    }
+  }
+  for (const [x, y] of [
+    [6, 8], [6, 27], [17, 5], [18, 30], [28, 10], [28, 25], [38, 7], [38, 28], [49, 9], [49, 26],
+  ]) g[y][x] = 'P';
+  g[18][3] = '<';
+  g[18][52] = '>';
+  return g;
+}
+
+/** -2: galleries between chrome pipe masses, vents along them, and the Governor's room off the middle shaft. */
+function planManifold(): string[][] {
+  const g = blankPlan('C');
+  for (const y of [4, 16, 28]) rect(g, 2, y, SUMP_PLAN_W - 3, y + 2, '.');
+  for (const x of [8, 26, 44]) rect(g, x, 4, x + 2, 30, '.');
+  // The Governor's room: chrome on three sides with a vault door onto the middle gallery, and a west wall of
+  // plain stone hard against the middle shaft (two pours of acid, or a pickaxe, against five for chrome).
+  rect(g, 29, 9, 35, 15, 'C');
+  rect(g, 30, 10, 34, 14, '.');
+  for (let y = 9; y <= 15; y++) g[y][29] = '#';
+  g[15][32] = 'V';
+  g[12][32] = 'G';
+  for (const [x, y] of [
+    [14, 17], [20, 5], [32, 29], [38, 17], [50, 5], [27, 11], [9, 24], [45, 23], [18, 29], [36, 5],
+  ]) g[y][x] = '^';
+  for (const [x, y] of [
+    [22, 17], [40, 29], [12, 5], [45, 11],
+  ]) g[y][x] = '*';
+  g[17][3] = '<';
+  g[29][52] = '>';
+  return g;
+}
+
+/** -3: an antechamber, a passage, and the oval sanctum with its sluices, vents and the console on the far rim. */
+function planSanctum(): string[][] {
+  const g = blankPlan('#');
+  rect(g, 2, 14, 10, 21, '.');
+  rect(g, 11, 16, 15, 19, '.');
+  for (let y = 1; y < SUMP_PLAN_H - 1; y++) {
+    for (let x = 14; x < SUMP_PLAN_W - 1; x++) {
+      const dx = (x - 34.5) / 19;
+      const dy = (y - 17.5) / 14;
+      const inside = dx * dx + dy * dy <= 1;
+      if (inside) g[y][x] = '.';
+      else if (g[y][x] === '#') {
+        // The rim is chrome where it touches the sanctum floor.
+        let rim = false;
+        for (let oy = -1; oy <= 1; oy++)
+          for (let ox = -1; ox <= 1; ox++) {
+            const ex = (x + ox - 34.5) / 19;
+            const ey = (y + oy - 17.5) / 14;
+            if (ex * ex + ey * ey <= 1) rim = true;
+          }
+        if (rim) g[y][x] = 'C';
+      }
+    }
+  }
+  for (let y = 16; y <= 19; y++) for (let x = 11; x <= 16; x++) g[y][x] = '.';
+  for (const sx of [21, 29, 37]) for (let y = 6; y <= 29; y++) if (g[y][sx] === '.') g[y][sx] = 'S';
+  for (const [x, y] of [
+    [24, 10], [24, 25], [32, 8], [32, 27], [41, 11], [41, 24],
+  ]) g[y][x] = 'P';
+  for (const [x, y] of [
+    [27, 17], [35, 12], [35, 23], [43, 17], [19, 14], [19, 21],
+  ]) g[y][x] = '^';
+  for (const [x, y] of [
+    [31, 22], [39, 13],
+  ]) g[y][x] = '*';
+  g[17][51] = 'K';
+  g[17][47] = 'M';
+  g[17][3] = '<';
+  return g;
+}
+
+/** The plan of a Sump stratum, row by row. Pure and fixed: every run's Sump is built the same. */
+export function getSumpPlan(kind: SumpStratum): string[] {
+  const g = kind === 'spillway' ? planSpillway() : kind === 'manifold' ? planManifold() : planSanctum();
+  return g.map((row) => row.join(''));
+}
+
+/** Where a character first appears in a plan. */
+export function findInPlan(plan: readonly string[], ch: string): { x: number; y: number } | null {
+  for (let y = 0; y < plan.length; y++) {
+    const x = plan[y].indexOf(ch);
+    if (x >= 0) return { x, y };
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------------------
+// Hazards: the vents, the mist and the sluices. Every cycle is the turn counter, so nothing is stored.
+// ----------------------------------------------------------------------------
+/** A heat vent breathes on this cycle, on itself and the four tiles round it. */
+export const VENT_PERIOD = 8;
+export const VENT_HEAT = 70;
+/** A rust vent breathes mist this often, over a diamond this wide, that hangs this long. */
+export const MIST_PERIOD = 6;
+export const MIST_RADIUS = 2;
+export const MIST_TURNS = 4;
+/** The sanctum's sluices change this often: dry, then fresh water, then brackish, then dry again. */
+export const SLUICE_PERIOD = 10;
+/** Breaking the Governor stops the vents and slows the sanctum's mist and sluices by this factor. */
+export const GOVERNOR_SLOWDOWN = 2;
+export const GOVERNOR_HP = 45;
+export const GOVERNOR_ACID_DAMAGE = 14;
+export const GOVERNOR_SCALD_HEAT = 35;
+
+/** Whether vents breathe this turn (never once the Governor is broken). */
+export function isVentTurn(turn: number, governorBroken: boolean): boolean {
+  return !governorBroken && turn % VENT_PERIOD === 0;
+}
+/** Turns until the vents next breathe, for the Look card; null when they never will. */
+export function getVentCountdown(turn: number, governorBroken: boolean): number | null {
+  if (governorBroken) return null;
+  const left = (VENT_PERIOD - (turn % VENT_PERIOD)) % VENT_PERIOD;
+  return left;
+}
+export function isMistTurn(turn: number, governorBroken: boolean): boolean {
+  return turn % (MIST_PERIOD * (governorBroken ? GOVERNOR_SLOWDOWN : 1)) === 0;
+}
+/** What the sluices hold this turn: 0 dry, 1 fresh, 2 brackish. */
+export function getSluicePhase(turn: number, governorBroken: boolean): 0 | 1 | 2 {
+  const period = SLUICE_PERIOD * (governorBroken ? GOVERNOR_SLOWDOWN : 1);
+  return (Math.floor(turn / period) % 3) as 0 | 1 | 2;
+}
+
+// ----------------------------------------------------------------------------
+// The Cistern-Mind
+// ----------------------------------------------------------------------------
+export const CISTERN_MIND_NAME = 'The Cistern-Mind';
+export const MIND_STATS = {
+  hp: 400,
+  /** Its administrative ward: half of it goes when the Null Name is spoken. */
+  av: 14,
+  dv: 6,
+  level: 12,
+  xpReward: 900,
+};
+/** While the Manifold Governor runs, the Mind draws on its heat: it mends this much at every vent pulse. */
+export const MIND_MEND = 10;
+/** Every strike lands two turns after it is marked: a full two-turn window to get clear. */
+export const MIND_WINDUP_TURNS = 2;
+/** The pressure blast: the 3x3 round its mark. */
+export const MIND_BLAST_RANGE = 8;
+export const MIND_BLAST_DAMAGE: readonly [number, number] = [46, 64];
+export const MIND_BLAST_COOLDOWN = 3;
+/** The ring sweep: everything two or three tiles out. Standing next to it, or four out, is safe. */
+export const MIND_SWEEP_REACH = 3;
+export const MIND_SWEEP_DAMAGE: readonly [number, number] = [38, 52];
+export const MIND_SWEEP_COOLDOWN = 5;
+/** Its ward closes this often for this long (a force field) until the Null Name is spoken. */
+export const MIND_WARD_PERIOD = 14;
+export const MIND_WARD_TURNS = 3;
+
+export function getBlastTiles(x: number, y: number, w: number, h: number): number[] {
+  const out: number[] = [];
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (tx > 0 && ty > 0 && tx < w - 1 && ty < h - 1) out.push(ty * w + tx);
+    }
+  return out;
+}
+
+export function getSweepTiles(x: number, y: number, w: number, h: number): number[] {
+  const out: number[] = [];
+  for (let dy = -MIND_SWEEP_REACH; dy <= MIND_SWEEP_REACH; dy++)
+    for (let dx = -MIND_SWEEP_REACH; dx <= MIND_SWEEP_REACH; dx++) {
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      const tx = x + dx;
+      const ty = y + dy;
+      if (d >= 2 && tx > 0 && ty > 0 && tx < w - 1 && ty < h - 1) out.push(ty * w + tx);
+    }
+  return out;
+}
+
+// The console: the pacifist's way, and a hard one.
+/** Turns of work at the console to put the Mind under administrative hold. */
+export const CONSOLE_WORK = 16;
+/** Work is lost if this many turns pass without a hand on the console. */
+export const CONSOLE_LAPSE = 6;
+/** Work lost when one of the Mind's strikes lands on the one working. */
+export const CONSOLE_SETBACK = 3;
+/** The mind it takes: a tinker's Intelligence, or a telepath's ear. */
+export const CONSOLE_INT = 20;
+
+export function getConsoleRefusal(i: { nameKnown: boolean; int: number; telepath: boolean }): string | null {
+  if (!i.nameKnown) return 'The console wants an administrator’s countersignature: the Null Name';
+  if (i.int < CONSOLE_INT && !i.telepath) return `The console’s logic is past you: it needs INT ${CONSOLE_INT}, or a telepath’s ear for the Mind’s own thoughts`;
+  return null;
+}
+
+// Stratum -1: the feud of the Spillway, always fought here, and what winning it buys.
+export const SPILLWAY_FEUD = {
+  id: 'sump_spillway',
+  a: 'chrome_zealots' as const,
+  b: 'robots' as const,
+  minDepth: 1,
+  heard: 'Hammer and lase-fire over the water: {A} are stripping {B} off the old sluice-works, and the machines do not agree to go.',
+};
+
+export const SUMP_STRATA_LORE = {
+  heat_vent: 'A heat vent grilled into the floor. It breathes scalding air on a slow count, onto itself and the four tiles round it.',
+  rust_vent: 'A rust vent, crusted orange. On its count it breathes a mist that eats unkept steel.',
+  manifold_governor:
+    'The Manifold Governor: a squat chrome regulator of dials and bleed-valves that sets the heat of every vent below it. Smash it or let acid at it, and the vents go cold.',
+  verdict_console:
+    'The verdict console: a lectern of chrome and glass wired into the sanctum’s rim. It answers to the lease’s administrator, and to anyone who can sign as one.',
 };

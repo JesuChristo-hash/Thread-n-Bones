@@ -1,4 +1,4 @@
-import { SUMP_LORE } from './tobSump';
+import { SUMP_LORE, SUMP_STRATA_LORE } from './tobSump';
 
 export interface LoreEntry {
   title?: string;
@@ -799,6 +799,10 @@ const FEATURE_LORE: Record<string, string[]> = {
   bio_plug: [SUMP_LORE.bio_plug],
   lease_stone: [SUMP_LORE.lease_stone],
   pressure_gate: [SUMP_LORE.pressure_gate],
+  heat_vent: [SUMP_STRATA_LORE.heat_vent],
+  rust_vent: [SUMP_STRATA_LORE.rust_vent],
+  manifold_governor: [SUMP_STRATA_LORE.manifold_governor],
+  verdict_console: [SUMP_STRATA_LORE.verdict_console],
 };
 
 export function getTerrainLore(ctx: TerrainLoreContext): string {

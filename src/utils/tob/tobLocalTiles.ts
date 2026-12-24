@@ -83,6 +83,10 @@ export const ALL_TILE_FEATURES: readonly TileFeature[] = [
   'bio_plug',
   'lease_stone',
   'pressure_gate',
+  'heat_vent',
+  'rust_vent',
+  'manifold_governor',
+  'verdict_console',
 ];
 
 export const ALL_WALL_MATERIALS: readonly WallMaterial[] = ['salt', 'stone', 'chrome'];
@@ -114,6 +118,7 @@ export type LocalTileLike = Pick<
   | 'isAscensionPylon'
   | 'fireTurns'
   | 'steamTurns'
+  | 'mistTurns'
   | 'iceTurns'
   | 'scorched'
 >;
@@ -647,7 +652,43 @@ const CROP_VARIANTS: readonly (readonly string[])[] = [
   ],
 ];
 
-const HARVEST_SPRITES: Record<'witchwood_tree' | 'glowcap_patch' | 'brine_crust' | 'flotsam', readonly StampSpec[]> = {
+// Act III: the vents of the Sump's lower strata, grilled into the floor.
+const HEAT_VENT_STAMP: StampSpec = {
+  halo: false,
+  palette: { 1: '#1f1410', 2: '#5c3a26', 3: '#b45309', 4: '#fb923c', 5: '#fde68a' },
+  grid: [
+    '................',
+    '...2222222222...',
+    '..211111111112..',
+    '..214343434312..',
+    '..211111111112..',
+    '..213434345312..',
+    '..211111111112..',
+    '..214343434312..',
+    '..211111111112..',
+    '...2222222222...',
+  ],
+};
+const RUST_VENT_STAMP: StampSpec = {
+  halo: false,
+  palette: { 1: '#1c1310', 2: '#6b3a1f', 3: '#a5532b', 4: '#d97745', 5: '#fdba74' },
+  grid: [
+    '.....4....5.....',
+    '...2222222222...',
+    '..211111111112..',
+    '..213131313112..',
+    '..211111111112..',
+    '..213134313112..',
+    '..211111111112..',
+    '..213131313112..',
+    '..211111111112..',
+    '...2222222222...',
+  ],
+};
+
+const HARVEST_SPRITES: Record<'witchwood_tree' | 'glowcap_patch' | 'brine_crust' | 'flotsam' | 'heat_vent' | 'rust_vent', readonly StampSpec[]> = {
+  heat_vent: [HEAT_VENT_STAMP, HEAT_VENT_STAMP],
+  rust_vent: [RUST_VENT_STAMP, RUST_VENT_STAMP],
   // Act III: dry flood-wrack heaped against the Sump's collar (it burns).
   flotsam: [
     {
@@ -987,9 +1028,57 @@ const CONTAINER_SPRITES: Record<'chest' | 'locker' | 'scav_pack' | 'urn' | 'shel
 export const CONTAINER_SPRITE_IDS = Object.keys(CONTAINER_SPRITES) as Array<keyof typeof CONTAINER_SPRITES>;
 
 const FURNITURE_SPRITES: Record<
-  'bed' | 'table' | 'hearth' | 'workbench' | 'stall' | 'torch' | 'standing_stone' | 'conduit' | 'bio_plug' | 'lease_stone' | 'pressure_gate',
+  | 'bed'
+  | 'table'
+  | 'hearth'
+  | 'workbench'
+  | 'stall'
+  | 'torch'
+  | 'standing_stone'
+  | 'conduit'
+  | 'bio_plug'
+  | 'lease_stone'
+  | 'pressure_gate'
+  | 'manifold_governor'
+  | 'verdict_console',
   StampSpec
 > = {
+  // Act III: the Governor that heats the vents, and the console on the sanctum's rim.
+  manifold_governor: {
+    halo: true,
+    palette: { 1: '#334155', 2: '#64748b', 3: '#cbd5e1', 4: '#fb923c', 5: '#fde68a', 6: '#0f172a' },
+    grid: [
+      '....33....33....',
+      '....22....22....',
+      '..222222222222..',
+      '.23333333333332.',
+      '.23664366436632.',
+      '.23645366453632.',
+      '.23664366436632.',
+      '.23333333333332.',
+      '.22222222222222.',
+      '.21212121212121.',
+      '.22222222222222.',
+      '..66........66..',
+    ],
+  },
+  verdict_console: {
+    halo: true,
+    palette: { 1: '#164e63', 2: '#0e7490', 3: '#67e8f9', 4: '#cffafe', 5: '#94a3b8', 6: '#334155' },
+    grid: [
+      '..555555555555..',
+      '..511111111115..',
+      '..513343343315..',
+      '..514434434415..',
+      '..513343343315..',
+      '..511111111115..',
+      '..555555555555..',
+      '......6556......',
+      '......6556......',
+      '.....665566.....',
+      '....66666666....',
+    ],
+  },
   // Act III: the Deep Sump's three seals.
   bio_plug: {
     halo: true,
@@ -1304,6 +1393,11 @@ const LANDMARK_SPRITES: Record<'shrine' | 'shrine_done' | 'nook' | 'pylon' | 'ol
 };
 
 /** Quirk batch 5: a cloud of steam, pale and thick enough to hide what lies behind it. */
+const MIST_PALETTE = { 1: '#7c2d12', 2: '#c2410c', 3: '#ea580c', 4: '#fdba74' };
+// Defined after STEAM_STAMPS below (hoisted through the getter).
+let mistStamps: StampSpec[] | null = null;
+const MIST_STAMPS_PROXY = (): StampSpec[] => (mistStamps ??= STEAM_STAMPS.map((st) => ({ ...st, palette: MIST_PALETTE })));
+
 const STEAM_STAMPS: StampSpec[] = [
   {
     halo: false,
@@ -2525,6 +2619,9 @@ export function resolveLocalTileDescriptor(
   if ((tile.steamTurns ?? 0) > 0) {
     return { cacheKey: `steam|${strataKey}|${variant & 1}|${visBit}`, category: 'steam', mask: 0, diag: 0, variant: variant & 1 };
   }
+  if ((tile.mistTurns ?? 0) > 0) {
+    return { cacheKey: `mist|${strataKey}|${variant & 1}|${visBit}`, category: 'mist', mask: 0, diag: 0, variant: variant & 1 };
+  }
   if ((tile.fireTurns ?? 0) > 0) {
     return { cacheKey: `fire|${strataKey}|${variant & 3}|${visBit}`, category: 'fire', mask: 0, diag: 0, variant: variant & 3 };
   }
@@ -2572,7 +2669,9 @@ export function resolveLocalTileDescriptor(
     tile.feature === 'witchwood_tree' ||
     tile.feature === 'glowcap_patch' ||
     tile.feature === 'brine_crust' ||
-    tile.feature === 'flotsam'
+    tile.feature === 'flotsam' ||
+    tile.feature === 'heat_vent' ||
+    tile.feature === 'rust_vent'
   ) {
     return {
       cacheKey: `harv|${strataKey}|${tile.feature}|${variant & 1}|${visBit}`,
@@ -2682,7 +2781,9 @@ function rasterizeTileCanvas(
       feat === 'conduit' ||
       feat === 'bio_plug' ||
       feat === 'lease_stone' ||
-      feat === 'pressure_gate'
+      feat === 'pressure_gate' ||
+      feat === 'manifold_governor' ||
+      feat === 'verdict_console'
     ) {
       drawStamp(ctx, FURNITURE_SPRITES[feat], isVisible);
     } else {
@@ -2699,6 +2800,12 @@ function rasterizeTileCanvas(
   if ((tile.steamTurns ?? 0) > 0) {
     pxRect(ctx, c('#1b2228', isVisible), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
     drawStamp(ctx, STEAM_STAMPS[desc.variant & 1], isVisible);
+    return off;
+  }
+  if ((tile.mistTurns ?? 0) > 0) {
+    // Act III: rust mist. It hides nothing, so the ground shows through, washed orange.
+    drawGroundBase(ctx, bp, desc.variant, isVisible);
+    drawStamp(ctx, MIST_STAMPS_PROXY()[desc.variant & 1], isVisible);
     return off;
   }
 
@@ -2775,7 +2882,9 @@ function rasterizeTileCanvas(
     tile.feature === 'witchwood_tree' ||
     tile.feature === 'glowcap_patch' ||
     tile.feature === 'brine_crust' ||
-    tile.feature === 'flotsam'
+    tile.feature === 'flotsam' ||
+    tile.feature === 'heat_vent' ||
+    tile.feature === 'rust_vent'
   ) {
     drawGroundBase(ctx, bp, desc.variant, isVisible);
     const variants = HARVEST_SPRITES[tile.feature];

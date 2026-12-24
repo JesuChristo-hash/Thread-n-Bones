@@ -71,6 +71,11 @@ export const FEATURE_ANIMATION: Record<TileFeature, AnimateRule> = {
   bio_plug: refuse('The plug is alive already, after its fashion. It closes round the slurry and goes on growing.'),
   lease_stone: refuse('The lease-stone answers to a signature, not to slurry. The panels stay blank.'),
   pressure_gate: refuse('Chrome bulkhead: the slurry beads on it and runs off. The stone either side is another matter.'),
+  // Act III: the strata under the Sump.
+  heat_vent: refuse('The slurry hisses on the grille and cooks to a crust before it can take hold.'),
+  rust_vent: refuse('The vent breathes the slurry back out as orange mist.'),
+  manifold_governor: refuse('The Governor already thinks, in its narrow way, about heat. It has no room for anything else.'),
+  verdict_console: refuse('The console answers to a signature, not to slurry: it reads the spray as a malformed request and ignores it.'),
 };
 
 /** Bare tiles, read when the tile carries no feature. */

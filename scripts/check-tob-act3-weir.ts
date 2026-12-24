@@ -225,7 +225,7 @@ const stoneSide = at({ x: SUMP_LAYOUT.leaseStone.x, y: SUMP_LAYOUT.leaseStone.y 
   const spoke = E.performMoveOrAttack(three, 0, -1);
   check('Speaking the name drains the shaft', spoke.sump?.drained === true && spoke.logs.some((l) => /second panel lights/.test(l.text)));
   const drainedStairs = E.performStairs(standAt(spoke, at(SUMP_LAYOUT.shaft)), 'down');
-  check('...and the shaft is no longer flooded (still closed until the strata are built)', drainedStairs.depth === 0 && drainedStairs.logs.some((l) => /drained shaft/.test(l.text)));
+  check('...and the drained shaft can be climbed down (step 3: the strata)', drainedStairs.depth === 1 && /The Spillway/.test(drainedStairs.zoneName));
 }
 
 // ── 6. Seal 3: the Pressure Gate ─────────────────────────────────────────────
