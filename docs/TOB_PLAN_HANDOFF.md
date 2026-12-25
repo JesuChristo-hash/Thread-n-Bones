@@ -127,7 +127,7 @@ Gemini is reworking `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldAr
 
 ### Redrawing the classes (in progress)
 
-Done: all seven mutant callings and the Praetorian (the user finds the Nomad, Apothecary and Praetorian only partly in the style). To do: Artifex, Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
+Done: all seven mutant callings, the Praetorian and the Artifex. To do: Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
 
 How a round goes: Claude and Gemini each redraw the sprite from the same written brief (the current grid, what to keep, what to rebuild), without seeing the other's. Both go side by side with the current one, usually with a blend, and the user picks. Nothing goes in the game before that. The user's own Marauder is the style reference.
 
@@ -136,6 +136,7 @@ What the user has taught us:
 - Draw for 16x20 from the start; never shrink a realistic figure. Head about a third of the height, with an outline no other class has.
 - Give each class its own body. Do not fall back on the sloping cloak.
 - The Marauder, Pilgrim, Gunslinger, Warden and Tinker are the standard. All five: turned three-quarters to the right, one solid slab on the near side, the far arm and leg only a few loose cells, a dark face with a little accent colour, proper boots. New sprites go beside those five before anyone judges them.
+- Carve a dark pocket into the shape (behind a lantern, a gun hand, a flask), not just gaps around it.
 - The slab need not be a cloak: a pack, a shield or a machine arm does the job.
 - Two ways to miss, both tried: every part filled in with thin gutters between them (the Praetorian), and no slab at all, only scattered bits.
 - Judge sprites on the game's own near-black ground, never with an outline on teal, which flatters thin gaps.
