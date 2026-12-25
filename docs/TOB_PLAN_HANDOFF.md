@@ -127,7 +127,7 @@ Gemini is reworking `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldAr
 
 ### Redrawing the classes (in progress)
 
-Done: all seven mutant callings and the Praetorian. To do: Artifex, Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
+Done: all seven mutant callings and the Praetorian (the Praetorian and the Warden are too solid and may be redone). To do: Artifex, Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
 
 How a round goes: Claude and Gemini each redraw the sprite from the same written brief (the current grid, what to keep, what to rebuild), without seeing the other's. Both go side by side with the current one, usually with a blend, and the user picks. Nothing goes in the game before that. The user's own Marauder is the style reference.
 
@@ -135,8 +135,10 @@ What the user has taught us:
 
 - Draw for 16x20 from the start; never shrink a realistic figure. Head about a third of the height, with an outline no other class has.
 - Give each class its own body. Do not fall back on the sloping cloak.
-- Let empty space draw folds and separate the parts. No solid lumps.
-- Limbs are short, straight, joined to the body and at least two cells thick. No noodle arms or bowed legs.
+- The dark is the body, not a seam between blocks. Leave whole parts out and paint only what light catches: a brow, a shoulder, a bent knee, a hem.
+- At most one solid mass (the gunslinger's coat). Everything else is a rim, a hollow prop or a few loose cells, in clearly different sizes.
+- Boots may float a cell or two clear of the body. Never require closed, joined or thick limbs: that rule produced block-men with thin gutters. A long unbroken one-cell limb still reads as a noodle, so break it.
+- Judge sprites on the game's own near-black ground, never with an outline on teal, which flatters thin gaps.
 - A beak, crest or visor is a separate shape attached to a real head, not the head stretched.
 - Dark holes in a hat or wrap read as eyes. Dots and dashes on a flat shape read as a face.
 - Exaggerate one thing until it is nearly silly (the gunslinger's hat).
