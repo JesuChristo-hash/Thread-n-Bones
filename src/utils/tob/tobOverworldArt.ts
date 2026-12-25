@@ -272,10 +272,10 @@ function drawGlass(ctx: Ctx, { r }: MotifInput): void {
 }
 
 function drawReef(ctx: Ctx, { r }: MotifInput): void {
-  // Distributed tide ripples and branching coral polyps spanning the whole cell
+  // Varied tide ripples and asynchronous coral polyps so coastal shelves don't line up in rows
   const ripple = (cx: number, cy: number, rx: number, ry: number) => {
     ring(ctx, '#2dd4bf', 1.1, cx, cy, rx, ry);
-    ring(ctx, '#99f6e4', 0.7, cx - 0.3, cy - 0.1, rx * 0.52, ry * 0.5);
+    ring(ctx, '#99f6e4', 0.7, cx - 0.3, cy - 0.1, rx * 0.52, ry * 0.48);
   };
   const polyp = (x: number, y: number, h: number, flip: number) => {
     line(ctx, '#e07a68', 1.5, [[x, y], [x + flip * 0.6, y - h]]);
@@ -284,41 +284,90 @@ function drawReef(ctx: Ctx, { r }: MotifInput): void {
     box(ctx, '#ffd2c4', x + flip * 0.6 - 0.7, y - h - 0.7, 1.4, 1.3);
     box(ctx, '#ffd2c4', x + flip * 2.8 - 0.6, y - h * 0.78 - 0.6, 1.2, 1.2);
   };
-  const s = (r(0) - 0.5) * 3.0;
-  const flip = r(1) < 0.5 ? 1 : -1;
-  ripple(7.0 + s * 0.5, 18.2, 5.4, 2.5);
-  ripple(17.8 - s * 0.5, 9.2 + r(2) * 1.6, 4.6, 2.2);
-  polyp(6.6 - s * 0.4, 10.6 + r(3) * 1.5, 6.6, flip);
-  polyp(17.2 + s * 0.4, 21.4, 6.2, -flip);
-  box(ctx, '#99f6e4', 11.4 + s * 0.5, 13.4, 1.3, 1.1);
-  box(ctx, '#5eead4', 3.2 + r(4) * 3, 13.6, 1.2, 1.0);
+  const flip = r(0) < 0.5 ? 1 : -1;
+  const rx1 = 5.0 + r(1) * 14.0;
+  const ry1 = 13.5 + r(2) * 7.5;
+  ripple(rx1, ry1, 4.6 + r(3) * 2.2, 2.0 + r(4) * 1.0);
+  if (r(5) < 0.68) {
+    const rx2 = rx1 > 12 ? 4.5 + r(6) * 6.5 : 13.0 + r(6) * 6.5;
+    ripple(rx2, 4.5 + r(7) * 6.0, 3.6 + r(8) * 1.6, 1.7 + r(9) * 0.7);
+  }
+  const px1 = rx1 > 12 ? 4.5 + r(10) * 6.0 : 13.5 + r(10) * 6.0;
+  polyp(px1, 9.5 + r(11) * 5.0, 5.8 + r(12) * 2.0, flip);
+  if (r(13) < 0.6) {
+    polyp(4.5 + r(14) * 15.0, 17.5 + r(15) * 4.5, 4.8 + r(16) * 1.8, -flip);
+  }
+  box(ctx, '#99f6e4', 3 + r(17) * 18, 3 + r(18) * 18, 1.2, 1.1);
 }
 
 function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
-  // Dense interlocking Qud-style jungle canopy clusters pierced by ivory bone-boughs
-  const canopy = (cx: number, cy: number, k: number, bright: boolean) => {
-    blob(ctx, '#12542b', cx, cy + 1.0 * k, 4.8 * k, 3.0 * k);
-    blob(ctx, bright ? '#2aa34c' : '#1e823b', cx - 1.2 * k, cy - 0.4 * k, 3.4 * k, 2.4 * k);
-    blob(ctx, bright ? '#2aa34c' : '#1e823b', cx + 1.6 * k, cy - 0.1 * k, 3.0 * k, 2.1 * k);
-    curve(ctx, bright ? '#6ee787' : '#40bf65', 1.0, [cx - 3.0 * k, cy - 1.2 * k], [cx, cy - 3.2 * k], [cx + 3.0 * k, cy - 0.8 * k]);
+  // Fewer, larger foliage masses pierced by tall, unmistakable ivory rib-arches
+  const canopy = (cx: number, cy: number, rx: number, ry: number, bright: boolean) => {
+    blob(ctx, '#0d4724', cx, cy + ry * 0.25, rx, ry * 0.88);
+    blob(ctx, bright ? '#238c42' : '#196e33', cx - rx * 0.24, cy - ry * 0.12, rx * 0.68, ry * 0.72);
+    blob(ctx, bright ? '#238c42' : '#196e33', cx + rx * 0.28, cy - ry * 0.04, rx * 0.6, ry * 0.64);
+    curve(
+      ctx,
+      bright ? '#5fd97c' : '#38ab5a',
+      1.1,
+      [cx - rx * 0.62, cy - ry * 0.3],
+      [cx, cy - ry * 0.92],
+      [cx + rx * 0.62, cy - ry * 0.24]
+    );
   };
-  const rib = (x: number, y: number, k: number, flip: number) => {
-    curve(ctx, '#e2e8d5', 1.4 * k, [x, y], [x - flip * 1.4 * k, y - 3.4 * k], [x + flip * 0.8 * k, y - 6.2 * k]);
-    curve(ctx, '#c4ccb6', 1.0 * k, [x - flip * 0.4 * k, y - 3.2 * k], [x + flip * 2.2 * k, y - 4.4 * k], [x + flip * 3.4 * k, y - 6.8 * k]);
+  const ribArch = (x: number, base: number, h: number, flip: number) => {
+    const topX = x + flip * h * 0.16;
+    const topY = base - h;
+    // Main curved calcified trunk / rib spine
+    curve(ctx, '#cfd6c1', 2.2, [x, base], [x - flip * h * 0.24, base - h * 0.54], [topX, topY]);
+    curve(ctx, '#f2f4e6', 1.1, [x - flip * 0.4, base - 0.8], [x - flip * h * 0.22, base - h * 0.56], [topX, topY]);
+    // Sweeping upper rib-tines breaking cleanly above the dark green crown
+    curve(
+      ctx,
+      '#e8ecda',
+      1.5,
+      [x - flip * h * 0.1, base - h * 0.46],
+      [x + flip * h * 0.34, base - h * 0.66],
+      [x + flip * h * 0.46, base - h * 1.04]
+    );
+    curve(
+      ctx,
+      '#f5f7ec',
+      1.3,
+      [x + flip * h * 0.02, base - h * 0.68],
+      [x - flip * h * 0.32, base - h * 0.84],
+      [x - flip * h * 0.42, base - h * 1.12]
+    );
+    box(ctx, '#ffffff', topX - 0.6, topY - 0.6, 1.2, 1.2);
   };
-  const s = (r(0) - 0.5) * 2.8;
-  const flip = r(1) < 0.5 ? 1 : -1;
-  canopy(5.6 + s * 0.5, 5.6 + r(2) * 1.4, 0.92, true);
-  canopy(17.8 - s * 0.5, 6.8 + r(3) * 1.4, 0.86, false);
-  canopy(12.2 + s * 0.4, 13.4 + r(4) * 1.4, 1.02, true);
-  canopy(5.4 - s * 0.4, 19.6, 0.86, false);
-  canopy(18.4 + s * 0.4, 20.0, 0.9, true);
-  rib(11.8 + s * 0.4, 17.0, 0.95, flip);
-  if (r(5) < 0.65) rib(18.0 - s * 0.4, 11.4, 0.72, -flip);
+
+  const flip = r(0) < 0.5 ? 1 : -1;
+  const diag = r(1) < 0.5;
+  // Two primary broad canopy masses offset asymmetrically across the tile
+  const c1x = (diag ? 6.5 : 15.5) + (r(2) - 0.5) * 4.4;
+  const c1y = 7.4 + (r(3) - 0.5) * 4.2;
+  const c2x = (diag ? 15.8 : 7.2) + (r(4) - 0.5) * 4.6;
+  const c2y = 16.4 + (r(5) - 0.5) * 4.2;
+
+  canopy(c1x, c1y, 5.6 + r(6) * 2.0, 3.6 + r(7) * 1.2, true);
+  canopy(c2x, c2y, 5.8 + r(8) * 2.2, 3.8 + r(9) * 1.2, false);
+  if (r(10) < 0.58) {
+    const c3x = (diag ? 17.6 : 6.0) + (r(11) - 0.5) * 3.8;
+    const c3y = 6.2 + r(12) * 4.8;
+    canopy(c3x, c3y, 4.4 + r(13) * 1.4, 3.0 + r(14) * 0.9, true);
+  }
+
+  // Tall ivory rib-boughs rising through the canopy so "bone" reads at a glance
+  const bx1 = c2x + (r(15) - 0.5) * 2.6;
+  ribArch(bx1, Math.min(22.4, c2y + 4.4), 10.5 + r(16) * 3.0, flip);
+  if (r(17) < 0.65) {
+    const bx2 = c1x + (r(18) - 0.5) * 2.4;
+    ribArch(bx2, c1y + 3.8, 7.6 + r(19) * 2.4, -flip);
+  }
 }
 
 function drawBananas(ctx: Ctx, { r }: MotifInput): void {
-  // Overlapping sunlit palm-frond crowns with bright golden fruit clusters across tile edges
+  // Varied 2-3 palm crowns with wide positional shift to avoid row repetition
   const crown = (cx: number, cy: number, k: number, flip: number) => {
     curve(ctx, '#735a28', 1.3 * k, [cx - flip * 1.0 * k, cy + 5.2 * k], [cx - flip * 0.4 * k, cy + 2.4 * k], [cx, cy]);
     const fronds: ReadonlyArray<readonly [number, number, string]> = [
@@ -334,15 +383,17 @@ function drawBananas(ctx: Ctx, { r }: MotifInput): void {
     box(ctx, '#fde047', cx - 1.0 * k, cy + 0.6 * k, 1.4 * k, 2.2 * k);
     box(ctx, '#eab308', cx + 0.5 * k, cy + 0.9 * k, 1.1 * k, 1.8 * k);
   };
-  const s = (r(0) - 0.5) * 2.6;
-  const flip = r(1) < 0.5 ? 1 : -1;
-  crown(6.4 + s * 0.5, 6.2 + r(2) * 1.4, 0.84, flip);
-  crown(18.0 - s * 0.5, 8.6 + r(3) * 1.4, 0.8, -flip);
-  crown(11.4 + s * 0.4, 16.8 + r(4) * 1.2, 0.94, flip);
+  const flip = r(0) < 0.5 ? 1 : -1;
+  const diag = r(1) < 0.5;
+  crown((diag ? 6.8 : 16.4) + (r(2) - 0.5) * 4.4, 6.8 + (r(3) - 0.5) * 3.8, 0.78 + r(4) * 0.24, flip);
+  crown((diag ? 15.8 : 7.4) + (r(5) - 0.5) * 4.6, 15.8 + (r(6) - 0.5) * 4.2, 0.82 + r(7) * 0.24, -flip);
+  if (r(8) < 0.55) {
+    crown(5.0 + r(9) * 14.0, 10.0 + r(10) * 6.5, 0.7 + r(11) * 0.2, flip);
+  }
 }
 
 function drawMarsh(ctx: Ctx, { r }: MotifInput): void {
-  // Staggered luminous fungal caps on bare slate ground (no dark puddle ovals)
+  // Organic clusters of 2-4 fungal caps with wide jitter and occasional open clearings
   const cap = (cx: number, base: number, k: number, hue: 'violet' | 'magenta' | 'teal') => {
     const body = hue === 'violet' ? '#8b5cf6' : hue === 'magenta' ? '#d946ef' : '#2dd4bf';
     const hi = hue === 'violet' ? '#c4b5fd' : hue === 'magenta' ? '#f5d0fe' : '#99f6e4';
@@ -351,94 +402,171 @@ function drawMarsh(ctx: Ctx, { r }: MotifInput): void {
     dome(ctx, hi, cx - 0.8 * k, base - 4.0 * k, 2.3 * k, 2.1 * k);
     box(ctx, '#faf5ff', cx + 1.2 * k, base - 5.1 * k, 1.0 * k, 1.0 * k);
   };
-  const s = (r(0) - 0.5) * 2.6;
-  cap(6.2 + s * 0.5, 8.8 + r(1) * 1.6, 0.82, 'violet');
-  cap(17.8 - s * 0.5, 10.2 + r(2) * 1.6, 0.78, 'magenta');
-  cap(11.6 + s * 0.4, 17.8 + r(3) * 1.2, 0.96, r(4) < 0.7 ? 'violet' : 'magenta');
-  cap(19.0 + s * 0.3, 21.8, 0.66, r(5) < 0.4 ? 'teal' : 'violet');
-  box(ctx, '#e879f9', 3.4 + r(6) * 3, 18.8, 1.2, 1.2);
+  const pickHue = (roll: number): 'violet' | 'magenta' | 'teal' =>
+    roll < 0.54 ? 'violet' : roll < 0.88 ? 'magenta' : 'teal';
+
+  // Four loose quadrants; drop 1-2 per tile so caps never align into horizontal stripes
+  const slots: ReadonlyArray<readonly [number, number, number]> = [
+    [6.4, 8.6, 0.8],
+    [17.4, 9.6, 0.74],
+    [8.2, 18.8, 0.86],
+    [17.6, 19.8, 0.7],
+  ];
+  let drawn = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const [bx, by, chance] = slots[i];
+    if (r(i) > chance && !(i === 3 && drawn < 2)) continue;
+    const cx = Math.max(3.6, Math.min(20.4, bx + (r(4 + i) - 0.5) * 6.8));
+    const cy = Math.max(6.8, Math.min(22.6, by + (r(8 + i) - 0.5) * 6.0));
+    const k = 0.64 + r(12 + i) * 0.52;
+    cap(cx, cy, k, pickHue(r(16 + i)));
+    drawn++;
+  }
+  if (r(20) < 0.7) {
+    box(ctx, '#e879f9', 3 + r(21) * 18, 3 + r(22) * 18, 1.2, 1.2);
+  }
 }
 
 function drawKilns(ctx: Ctx, { r }: MotifInput): void {
-  // Sprawling shattered masonry stubs, broken arches, and live cinder sparks across the tile
+  // Asymmetric ruin compositions (2-3 pieces, wide jitter) instead of a repeating 2x2 masonry grid
   const pillar = (x: number, base: number, h: number) => {
     box(ctx, '#9e533e', x, base - h, 2.6, h);
     box(ctx, '#df9374', x, base - h, 0.9, h);
     box(ctx, '#471d16', x, base - h * 0.5, 2.6, 0.7);
   };
   const kiln = (cx: number, base: number, k: number) => {
-    dome(ctx, '#9e533e', cx, base, 4.4 * k, 6.2 * k);
-    dome(ctx, '#df9374', cx - 1.0 * k, base, 2.0 * k, 4.8 * k);
-    dome(ctx, '#0f2428', cx + 0.2 * k, base, 1.6 * k, 2.8 * k);
-    dome(ctx, '#fb923c', cx + 0.2 * k, base, 0.9 * k, 1.5 * k);
+    dome(ctx, '#9e533e', cx, base, 4.6 * k, 6.4 * k);
+    dome(ctx, '#df9374', cx - 1.0 * k, base, 2.1 * k, 5.0 * k);
+    dome(ctx, '#0f2428', cx + 0.2 * k, base, 1.7 * k, 2.9 * k);
+    dome(ctx, '#fb923c', cx + 0.2 * k, base, 1.0 * k, 1.6 * k);
   };
-  const s = (r(0) - 0.5) * 2.4;
-  if (r(1) < 0.5) {
-    kiln(7.4 + s * 0.5, 10.4 + r(2) * 1.4, 0.95);
-    pillar(16.2 - s * 0.4, 10.6, 6.6);
-    pillar(19.8 - s * 0.4, 10.6, 4.4);
-    pillar(4.2 + s * 0.3, 21.4, 6.8);
-    line(ctx, '#c97458', 1.6, [[4.2 + s * 0.3, 15.2], [10.4 + s * 0.3, 15.2]]);
-    kiln(17.2 + s * 0.4, 22.0, 0.84);
+  const arch = (x: number, base: number, span: number, h: number) => {
+    pillar(x, base, h);
+    pillar(x + span, base, h * (0.62 + r(14) * 0.36));
+    line(ctx, '#c97458', 1.8, [[x, base - h + 0.6], [x + span * 0.82, base - h + 0.6]]);
+    line(ctx, '#df9374', 0.8, [[x, base - h], [x + span * 0.78, base - h]]);
+  };
+
+  const layout = r(0);
+  const jx = (r(1) - 0.5) * 6.0;
+  const jy = (r(2) - 0.5) * 5.2;
+
+  if (layout < 0.28) {
+    // Dominant beehive kiln + optional flanking broken pillar
+    const kx = 11.5 + jx;
+    const ky = 15.5 + jy;
+    kiln(kx, ky, 1.0 + r(3) * 0.25);
+    if (r(4) < 0.68) {
+      const px = kx > 12 ? 3.5 + r(5) * 4.5 : 16.5 + r(5) * 4.0;
+      pillar(px, 10.0 + r(6) * 10.0, 4.8 + r(7) * 3.6);
+    }
+  } else if (layout < 0.56) {
+    // Shattered lintel archway + distant low kiln or rubble
+    const ax = 4.2 + r(3) * 7.5;
+    const ay = 10.5 + r(4) * 10.5;
+    arch(ax, ay, 5.6 + r(5) * 2.4, 6.4 + r(6) * 2.8);
+    if (r(7) < 0.62) {
+      const kx = ax > 8 ? 5.8 + r(8) * 3.0 : 17.2 + r(8) * 3.0;
+      kiln(kx, ay > 14 ? 8.8 + r(9) * 3.5 : 21.2 - r(9) * 3.0, 0.78 + r(10) * 0.22);
+    }
+  } else if (layout < 0.82) {
+    // Staggered trio of uneven kiln chimneys
+    const baseY = 14.0 + jy;
+    const x0 = 4.2 + r(3) * 5.0;
+    pillar(x0, baseY + (r(4) - 0.5) * 6.0, 5.2 + r(5) * 4.5);
+    pillar(x0 + 4.4 + r(6) * 2.4, baseY + (r(7) - 0.5) * 6.0, 6.2 + r(8) * 4.8);
+    if (r(9) < 0.72) {
+      pillar(Math.min(19.6, x0 + 9.2 + r(10) * 2.8), baseY + (r(11) - 0.5) * 5.5, 4.0 + r(12) * 3.6);
+    }
   } else {
-    pillar(4.6 + s * 0.4, 10.2, 7.2);
-    pillar(8.6 + s * 0.4, 10.2, 4.8);
-    kiln(17.4 - s * 0.5, 11.2, 0.9);
-    kiln(7.2 - s * 0.4, 21.8, 0.95);
-    pillar(16.0 + s * 0.4, 21.6, 6.0);
-    line(ctx, '#df9374', 1.3, [[14.6 + s * 0.4, 21.4], [21.6, 21.4]]);
+    // Twin offset kilns with low wall ruin
+    kiln(7.2 + (r(3) - 0.5) * 4.4, 11.2 + (r(4) - 0.5) * 3.8, 0.84 + r(5) * 0.24);
+    kiln(16.8 + (r(6) - 0.5) * 4.4, 19.6 + (r(7) - 0.5) * 3.8, 0.82 + r(8) * 0.22);
+    line(ctx, '#9e533e', 1.4, [[4 + r(9) * 4, 20.8], [10 + r(9) * 4, 20.8]]);
   }
-  box(ctx, '#fde047', 11.8 + r(3) * 4, 13.0 + r(4) * 4, 1.1, 1.1);
+  if (r(15) < 0.65) {
+    box(ctx, '#fde047', 4 + r(16) * 16, 5 + r(17) * 15, 1.1, 1.1);
+  }
 }
 
 function drawMountains(ctx: Ctx, { mask, r }: MotifInput): void {
-  // Qud-style interlocking stark snow-capped chevron peaks directly on the shared slate ground
+  // Shaded slate mass carries the range; crisp snow caps sit only on the upper peaks so landmarks pop
   const mN = (mask & DIR_N) !== 0;
   const mE = (mask & DIR_E) !== 0;
   const mS = (mask & DIR_S) !== 0;
   const mW = (mask & DIR_W) !== 0;
 
-  const peak = (cx: number, base: number, half: number, h: number, high: boolean) => {
+  const peak = (cx: number, base: number, half: number, h: number, capped: boolean, prominent: boolean) => {
     const top = base - h;
-    // Subtle dark slate interior flank fading smoothly into the shared canvas
-    poly(ctx, '#1b343b', [
+    // Shaded eastern slope and weathered blue-grey lit western flank
+    poly(ctx, '#16282e', [
       [cx - half, base],
       [cx, top],
       [cx + half, base],
     ]);
-    poly(ctx, '#47626e', [
+    poly(ctx, prominent ? '#425d6b' : '#314954', [
       [cx - half, base],
       [cx, top],
-      [cx - half * 0.08, base],
+      [cx - half * 0.06, base],
     ]);
-    // Stark crisp snow chevron (bright white on high range peaks, cool pale grey on foothills)
-    const capH = h * (high ? 0.58 : 0.42);
-    const capW = half * (high ? 0.58 : 0.46);
-    poly(ctx, high ? '#f1f5f9' : '#b8cad4', [
-      [cx, top],
-      [cx - capW, top + capH],
-      [cx - capW * 0.35, top + capH * 0.72],
-      [cx + capW * 0.08, top + capH * 1.12],
-      [cx + capW * 0.62, top + capH * 0.72],
-      [cx + capW, top + capH],
-    ]);
-    line(ctx, high ? '#ffffff' : '#d5e3eb', high ? 1.1 : 0.9, [
+    // Mid-slope ridge shadow bevel
+    line(ctx, '#20353e', 0.9, [[cx, top + h * 0.34], [cx - half * 0.06, base]]);
+    // Restrained slate outline along lower slopes (never blinding white edge-to-edge)
+    line(ctx, prominent ? '#688494' : '#4e6875', 0.95, [
       [cx - half, base],
       [cx, top],
       [cx + half, base],
     ]);
+    if (capped) {
+      const capH = h * (prominent ? 0.38 : 0.3);
+      const capW = half * (prominent ? 0.38 : 0.3);
+      poly(ctx, prominent ? '#d8e4ec' : '#a8bcc9', [
+        [cx, top],
+        [cx - capW, top + capH],
+        [cx - capW * 0.3, top + capH * 0.72],
+        [cx + capW * 0.06, top + capH * 1.08],
+        [cx + capW * 0.52, top + capH * 0.74],
+        [cx + capW, top + capH],
+      ]);
+      // Shadowed east facet of the snow cap so one-sided lighting never breaks
+      poly(ctx, '#7f99a8', [
+        [cx, top],
+        [cx + capW * 0.06, top + capH * 1.08],
+        [cx + capW * 0.52, top + capH * 0.74],
+        [cx + capW, top + capH],
+      ]);
+      // Crisp lit snow edge on the west crest only
+      line(ctx, prominent ? '#eef5fa' : '#c8d8e3', 0.9, [
+        [cx - capW, top + capH],
+        [cx, top],
+      ]);
+    }
   };
 
-  const s = (r(0) - 0.5) * 2.2;
   const inner = (mN || mS) && (mE || mW);
-  // Top row peaks (crowd the northern edge when continuing north)
-  peak(6.4 + s * 0.5, mN ? 9.8 : 11.4, 6.2, mN ? 8.2 : 6.6, mN || mW);
-  peak(17.8 - s * 0.5, mN ? 10.2 : 11.8, 6.2, mN ? 8.4 : 6.4, mN || mE);
-  // Mid-center interlocking peak
-  peak(12.0 + s * 0.4, 16.4, 7.0, inner ? 9.6 : 8.4, true);
-  // Lower shoulder peaks (crowd southern edge when continuing south, taper to foothills at range edge)
-  peak(5.8 - s * 0.4, mS ? 23.4 : 21.8, 5.8, mS ? 7.8 : 5.4, mS || mW);
-  peak(18.2 + s * 0.4, mS ? 23.4 : 21.6, 5.8, mS ? 7.6 : 5.4, mS || mE);
+  const shift = (r(0) - 0.5) * 4.4;
+
+  // Back ridge shoulder (varied placement; omitted occasionally on outer fringes)
+  if (mN || r(1) < 0.78) {
+    const bx = (shift > 0 ? 7.2 : 16.8) + (r(2) - 0.5) * 4.2;
+    peak(bx, 11.4 + (r(3) - 0.5) * 2.6, 6.2 + r(4) * 1.8, 7.2 + r(5) * 2.8, inner && r(6) < 0.55, false);
+  }
+  if (mN && r(7) < 0.65) {
+    const bx2 = (shift > 0 ? 17.6 : 6.4) + (r(8) - 0.5) * 3.6;
+    peak(bx2, 10.6 + (r(9) - 0.5) * 2.2, 5.6 + r(10) * 1.4, 6.8 + r(11) * 2.2, false, false);
+  }
+
+  // Primary peak — carries the snow cap and strong west-lit / east-shaded relief
+  const px = 12.0 + shift;
+  const pBase = (mS ? 21.8 : 19.6) + (r(12) - 0.5) * 2.6;
+  const pH = (inner ? 10.8 : 9.0) + r(13) * 3.4;
+  peak(px, pBase, 7.2 + r(14) * 2.2, pH, inner || r(15) < 0.72, true);
+
+  // Foreground foothill spur — darker un-capped slate to break any repeating row rhythm
+  if (mS || r(16) < 0.75) {
+    const fx = (px > 12 ? 6.2 : 17.8) + (r(17) - 0.5) * 4.2;
+    peak(fx, (mS ? 23.6 : 22.0) + (r(18) - 0.5) * 1.4, 5.4 + r(19) * 1.8, 5.6 + r(20) * 2.6, false, false);
+  }
 }
 
 function drawRiverbank(ctx: Ctx, { r }: MotifInput): void {
@@ -943,7 +1071,11 @@ function drawCaravanTracks(ctx: Ctx, v: OverworldArtView): void {
         const f = s / 5;
         if (!walkable(f < 0.5 ? a : b)) continue;
         enterTile(ctx, v, a.x, a.y);
-        box(ctx, '#e0c780', 11.1 + (b.x - a.x) * 24 * f, 11.1 + (b.y - a.y) * 24 * f, 1.8, 1.8);
+        const px = 11.0 + (b.x - a.x) * 24 * f;
+        const py = 11.0 + (b.y - a.y) * 24 * f;
+        // Dark casing keeps the dotted road legible across emerald jungle and terracotta kilns
+        box(ctx, '#061114', px - 0.9, py - 0.9, 3.8, 3.8);
+        box(ctx, '#ebd48c', px, py, 2.0, 2.0);
       }
     }
   }
