@@ -123,7 +123,7 @@ Gemini is reworking `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldAr
 - **To hand work over:** push it to its own branch on GitHub, or paste the changed files whole.
 - **To take it in:** bring in only those three files, compare the exported names with what the game imports, then run `tsc`, the suites and the export.
 - **To see it:** `node scripts/export-tob-sprites.mjs [outDir]` writes raw sheets, a coordinate map, labelled sheets and notes. It draws with the game's own code, lists sprites from the art files, and exits 1 if one is blank. It needs Playwright with a Chromium.
-- New overlays (a mutation, an implant) are listed by hand in `scripts/sprites/sheets.ts`.
+- Mutations and implants are not drawn on the pilgrim: no shared art fits twelve different bodies. The Look card names them.
 
 ### Redrawing the classes (in progress)
 

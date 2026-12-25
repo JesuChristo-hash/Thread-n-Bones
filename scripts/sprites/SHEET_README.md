@@ -12,7 +12,6 @@ Rendered by the game's own drawing code. Sprites are not image files in the game
 - Each sprite is 20 strings of 16 characters plus up to five colours: `.` clear, `0` ink (#070c10), `1` main, `2` second, `3` highlight, `4` accent (eyes, blades), `5` second accent (optional).
 - Transparent background, one frame, no animation.
 - Status tints recolour slots 1-5, so keep to those slots or tints will break.
-- Overlays (wings, horns, implants) are painted at fixed pixel positions on top of all 12 player bodies. If the bodies change pose or proportions, the overlays must move too.
 - Keep the sprite ids.
 
 ## Local tiles and ground items: `src/utils/tob/tobLocalTiles.ts`

@@ -9,7 +9,7 @@
 //   '2' = secondary form / fold / trim hue
 //   '3' = crisp high-value highlight (bone-white, pale steel, specular edge)
 //   '4' = focal accent 1 (eyes, visor, energy core, blade gleam, lantern, venom)
-//   '5' = focal accent 2 (mutation/cybernetic/psychic/ceremonial contrast)
+//   '5' = focal accent 2 (psychic/ceremonial contrast)
 
 export const ACTOR_GRID_W = 16;
 export const ACTOR_GRID_H = 20;
@@ -51,12 +51,9 @@ export interface ActorSpriteInput {
   merchantSpecialty?: string;
   npcService?: string;
   genotype?: 'mutant' | 'truekin';
-  morphotype?: 'standard' | 'chimera' | 'esper';
   calling?: string;
   caste?: string;
-  mutations?: readonly string[];
   cybernetic?: string | null;
-  installedCybernetics?: readonly string[];
   hitFlash?: number;
   freezeTurns?: number;
   burnTurns?: number;
@@ -2505,195 +2502,15 @@ export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
 }
 
 // ============================================================================
-// OVERLAY & STATUS COMPOSITOR (Player Mutations, Cybernetics, Morphotypes, FX)
+// STATUS COMPOSITOR (legendary crown, status tints)
+// Mutations and implants are not drawn on the body: every class has its own shape,
+// so no shared art fits them all. The Look card lists them in words.
 // ============================================================================
-
-function getActiveCybernetics(actor: ActorSpriteInput): string[] {
-  const out: string[] = [];
-  if (actor.cybernetic) out.push(actor.cybernetic);
-  if (Array.isArray(actor.installedCybernetics)) {
-    for (const c of actor.installedCybernetics) {
-      if (c && !out.includes(c)) out.push(c);
-    }
-  }
-  return out;
-}
 
 function setCell(rows: string[][], r: number, c: number, ch: string, onlyEmpty = false): void {
   if (r < 0 || r >= ACTOR_GRID_H || c < 0 || c >= ACTOR_GRID_W) return;
   if (onlyEmpty && rows[r][c] !== '.') return;
   rows[r][c] = ch;
-}
-
-/** Where a body's parts are, as [row, col] in the 16x20 grid. Overlays hang from these. */
-export interface PlayerSpriteAnchors {
-  headTop: readonly [number, number];
-  eye: readonly [number, number];
-  backShoulder: readonly [number, number];
-  frontShoulder: readonly [number, number];
-  frontHand: readonly [number, number];
-  hip: readonly [number, number];
-  tailBase: readonly [number, number];
-}
-
-export const PLAYER_SPRITE_ANCHORS: Partial<Record<ActorSpriteId, PlayerSpriteAnchors>> = {
-  player_marauder: { headTop: [1, 11], eye: [4, 11], backShoulder: [8, 5], frontShoulder: [9, 11], frontHand: [7, 14], hip: [14, 6], tailBase: [14, 2] },
-  player_gunslinger: { headTop: [1, 9], eye: [6, 10], backShoulder: [10, 4], frontShoulder: [10, 11], frontHand: [13, 13], hip: [15, 4], tailBase: [16, 0] },
-  player_warden: { headTop: [1, 9], eye: [5, 9], backShoulder: [8, 4], frontShoulder: [8, 8], frontHand: [11, 13], hip: [16, 4], tailBase: [16, 1] },
-  player_pilgrim: { headTop: [1, 8], eye: [5, 9], backShoulder: [9, 4], frontShoulder: [9, 10], frontHand: [11, 14], hip: [15, 5], tailBase: [15, 1] },
-  player_tinker: { headTop: [2, 10], eye: [6, 11], backShoulder: [8, 6], frontShoulder: [9, 10], frontHand: [10, 14], hip: [15, 6], tailBase: [16, 5] },
-  player_nomad: { headTop: [1, 7], eye: [3, 8], backShoulder: [8, 4], frontShoulder: [8, 10], frontHand: [10, 12], hip: [14, 4], tailBase: [13, 2] },
-  player_apothecary: { headTop: [1, 5], eye: [4, 7], backShoulder: [10, 3], frontShoulder: [10, 8], frontHand: [11, 11], hip: [16, 3], tailBase: [15, 1] },
-  player_praetorian: { headTop: [1, 7], eye: [6, 9], backShoulder: [11, 3], frontShoulder: [11, 9], frontHand: [12, 11], hip: [16, 5], tailBase: [15, 2] },
-  player_artifex: { headTop: [1, 7], eye: [4, 9], backShoulder: [8, 3], frontShoulder: [10, 11], frontHand: [12, 13], hip: [15, 8], tailBase: [16, 6] },
-  player_syzygyrior: { headTop: [3, 8], eye: [5, 9], backShoulder: [8, 4], frontShoulder: [9, 10], frontHand: [10, 11], hip: [12, 7], tailBase: [12, 3] },
-  player_consul: { headTop: [1, 6], eye: [4, 8], backShoulder: [7, 6], frontShoulder: [8, 9], frontHand: [9, 12], hip: [12, 7], tailBase: [12, 4] },
-  player_hydrarch: { headTop: [1, 5], eye: [3, 6], backShoulder: [7, 5], frontShoulder: [8, 10], frontHand: [9, 12], hip: [11, 7], tailBase: [11, 3] },
-};
-
-/** For a pilgrim-like actor whose sprite has no row above. */
-const DEFAULT_SPRITE_ANCHORS: PlayerSpriteAnchors = {
-  headTop: [1, 7], eye: [3, 8], backShoulder: [6, 4], frontShoulder: [7, 9], frontHand: [8, 12], hip: [12, 6], tailBase: [12, 3],
-};
-
-/**
- * One piece of a mutation or implant. `at` is the art's top-left corner as
- * [rows down, cols right] from the anchor; art that would leave the grid is
- * slid back inside it (so a huge `down` sits on the ground). In the art `.` leaves the body alone and `-` cuts a gap.
- * `behind` art goes only on empty ground and stops one pixel short of the body,
- * so the halo parts the two and no cut in the body is ever filled in.
- */
-interface OverlayStamp {
-  anchor: keyof PlayerSpriteAnchors;
-  at: readonly [number, number];
-  art: readonly string[];
-  behind?: boolean;
-}
-
-/** Colours an overlay changes on the whole body. */
-const OVERLAY_PALETTES: Record<string, Record<string, string>> = {
-  'm:ember_blood': { 4: '#fb923c', 5: '#fde047' },
-  'm:photosynthetic_skin': { 2: '#4ade80', 3: '#d9f99d' },
-  'c:nocturnal_thermograph': { V: '#fb923c' },
-  'c:optical_bioscanner': { V: '#67e8f9' },
-  'c:night_vision': { V: '#38bdf8' },
-};
-
-const OVERLAY_STAMPS: Record<string, readonly OverlayStamp[]> = {
-  'morph:esper': [{ anchor: 'headTop', at: [-1, -3], art: ['.E3E3E.', 'E.....E', 'E.....E'] }],
-  'morph:chimera': [
-    { anchor: 'headTop', at: [-1, -4], art: ['HH..', '.HH.', '..H.'] },
-    { anchor: 'backShoulder', at: [-2, -3], art: ['H.p.', 'HpPp', 'pPAP', 'HpP.', '.H..'] },
-  ],
-  'm:wings': [
-    { anchor: 'backShoulder', at: [-7, -5], art: ['W.W.-', 'WWWW-', 'WwWW-', 'WWwW-', 'wWWwW', '.wWWW', '-.wWW', '.--wW'] },
-  ],
-  'm:horns': [{ anchor: 'headTop', at: [-1, -4], art: ['H.......H', 'HH.....HH', '.HH...HH.'] }],
-  'm:multiple_arms': [
-    { anchor: 'backShoulder', at: [-3, -4], art: ['22..', '233.', '.-33', '..-3'] },
-    { anchor: 'frontShoulder', at: [2, 0], art: ['33---', '-333-', '--332', '...22'] },
-  ],
-  'm:multiple_legs': [
-    { anchor: 'tailBase', at: [1, -4], art: ['...3', '.33.', '33..', '33..', '22..'] },
-    { anchor: 'hip', at: [2, 6], art: ['3...', '.33.', '..33', '..33', '..22'] },
-  ],
-  'm:carapace': [
-    { anchor: 'backShoulder', at: [-1, -2], art: ['.ppP..', 'pppP-.', 'pPPpP.', '.PPpPP', '..PPP.'] },
-  ],
-  'm:two_headed': [
-    { anchor: 'headTop', at: [0, -6], art: ['.222-', '2333-', 'Y-33-', '3333-', '.-33-'] },
-  ],
-  'm:prehensile_tail': [
-    { anchor: 'tailBase', at: [-1, -4], art: ['22...', '2....', '2..22', '2222.', '.22..'] },
-  ],
-  'm:lantern_eyes': [{ anchor: 'eye', at: [-1, 0], art: ['...Y.Y', 'YYY.YY', '...Y.Y'] }],
-  'm:brine_gills': [{ anchor: 'eye', at: [0, -4], art: ['G.G.', '.GVG', 'G.VG', '.GG.'] }],
-  'm:ember_blood': [{ anchor: 'backShoulder', at: [1, 1], art: ['5....', '45...', '.45..', '..54.', '...45'] }],
-  'm:photosynthetic_skin': [{ anchor: 'headTop', at: [-2, -1], art: ['A.A', 'AAA', '.A.'] }],
-  'm:cryo_glands': [{ anchor: 'backShoulder', at: [-4, -3], art: ['..3..', '3.3V.', '3V.V.', '.VV3V', '..VV.'] }],
-  'm:corrosive_gas': [
-    { anchor: 'backShoulder', at: [-5, -5], art: ['.AAA.', 'AApAA', 'ApppA', 'AApA.', '.AA..'], behind: true },
-    { anchor: 'frontShoulder', at: [-4, 1], art: ['.AA.', 'AApA', 'AppA', '.AA.'], behind: true },
-  ],
-  'c:nocturnal_thermograph': [{ anchor: 'eye', at: [0, -2], art: ['VVYV'] }],
-  'c:optical_bioscanner': [{ anchor: 'eye', at: [-1, -2], art: ['....Y', 'VVVVV'] }],
-  'c:night_vision': [{ anchor: 'eye', at: [0, -2], art: ['V3VV'] }],
-  'c:biodynamic_power_plant': [{ anchor: 'backShoulder', at: [1, 1], art: ['-G-', 'G3G', '-G-'] }],
-  'c:cranial_faraday_lattice': [{ anchor: 'headTop', at: [-2, -3], art: ['.3EEE3.', '3.....3', '3.....3'] }],
-  'c:equipment_rack': [{ anchor: 'backShoulder', at: [-4, -4], art: ['V33.', '3..3', '33V-', '.33-'] }],
-  'c:carbide_hand_bones': [{ anchor: 'frontHand', at: [-1, -1], art: ['.V3', '3V3', '.3.'] }],
-  'c:hydraulic_treads': [
-    { anchor: 'hip', at: [ACTOR_GRID_H, -6], art: ['.3V311...113V3..', '.31313...31313..', '..131.....131...'] },
-  ],
-  'c:subdermal_aegis_weave': [{ anchor: 'backShoulder', at: [1, 0], art: ['V3.3V', '.V3V.', 'V3.3V'] }],
-};
-
-function placeStamp(
-  rows: string[][],
-  bare: string[][],
-  anchors: PlayerSpriteAnchors,
-  { anchor, at, art, behind }: OverlayStamp,
-): void {
-  const [ar, ac] = anchors[anchor];
-  const top = Math.max(0, Math.min(ACTOR_GRID_H - art.length, ar + at[0]));
-  const left = Math.max(0, Math.min(ACTOR_GRID_W - art[0].length, ac + at[1]));
-  const taken = (r: number, c: number) => (bare[r]?.[c] ?? '.') !== '.';
-  art.forEach((line, dr) => {
-    for (let dc = 0; dc < line.length; dc++) {
-      if (line[dc] === '.') continue;
-      const r = top + dr;
-      const c = left + dc;
-      if (behind && (taken(r, c) || taken(r - 1, c) || taken(r + 1, c) || taken(r, c - 1) || taken(r, c + 1))) continue;
-      setCell(rows, r, c, line[dc] === '-' ? '.' : line[dc], behind);
-    }
-  });
-}
-
-function getOverlayFlags(actor: ActorSpriteInput, isPilgrim: boolean): string[] {
-  const flags: string[] = [];
-  if (isPilgrim) {
-    const isTrueKin = actor.genotype ? actor.genotype === 'truekin' : Boolean(actor.cybernetic);
-    if (!isTrueKin && actor.morphotype && actor.morphotype !== 'standard') {
-      flags.push(`morph:${actor.morphotype}`);
-    }
-    const muts = actor.mutations ?? [];
-    for (const m of [
-      'wings',
-      'horns',
-      'multiple_arms',
-      'multiple_legs',
-      'carapace',
-      'two_headed',
-      'prehensile_tail',
-      'lantern_eyes',
-      'brine_gills',
-      'ember_blood',
-      'photosynthetic_skin',
-      'cryo_glands',
-      'corrosive_gas',
-    ]) {
-      if (muts.includes(m)) flags.push(`m:${m}`);
-    }
-    if (isTrueKin) {
-      const cybs = getActiveCybernetics(actor);
-      for (const c of [
-        'night_vision',
-        'optical_bioscanner',
-        'nocturnal_thermograph',
-        'biodynamic_power_plant',
-        'carbide_hand_bones',
-        'cranial_faraday_lattice',
-        'equipment_rack',
-        'hydraulic_treads',
-        'subdermal_aegis_weave',
-      ]) {
-        if (cybs.includes(c)) flags.push(`c:${c}`);
-      }
-    }
-  } else if (actor.isLegendary && !actor.isBoss) {
-    flags.push('legendary');
-  }
-  return flags;
 }
 
 function getStatusKey(actor: ActorSpriteInput, spriteId: ActorSpriteId): string {
@@ -2708,32 +2525,18 @@ function getStatusKey(actor: ActorSpriteInput, spriteId: ActorSpriteId): string 
   return 'normal';
 }
 
-function tintOverlayTokens(
-  pal: Record<string, string>,
-  dark: string,
-  mid: string,
-  bright: string,
-  accent: string
-): void {
-  pal['w'] = dark;
-  pal['P'] = dark;
-  pal['W'] = mid;
-  pal['p'] = mid;
-  pal['G'] = accent;
-  pal['A'] = accent;
-  pal['V'] = accent;
+/** The legendary crown's two colours, under a status tint. */
+function tintCrown(pal: Record<string, string>, bright: string, accent: string): void {
   pal['E'] = accent;
-  pal['H'] = bright;
   pal['Y'] = bright;
 }
 
 export function resolveActorVisual(actor: ActorSpriteInput): ResolvedActorVisual {
   const spriteId = resolveActorSpriteId(actor);
   const def = ACTOR_SPRITES[spriteId];
-  const isPilgrim = isPilgrimActor(actor);
-  const flags = getOverlayFlags(actor, isPilgrim);
+  const crowned = Boolean(actor.isLegendary && !actor.isBoss && !isPilgrimActor(actor));
   const status = getStatusKey(actor, spriteId);
-  const cacheKey = `${spriteId}|${flags.join(',')}|${status}`;
+  const cacheKey = `${spriteId}|${crowned ? 'legendary' : ''}|${status}`;
 
   const rows = def.grid.map((line) => line.split(''));
   const pal: Record<string, string> = {
@@ -2743,40 +2546,19 @@ export function resolveActorVisual(actor: ActorSpriteInput): ResolvedActorVisual
     3: def.palette[3],
     4: def.palette[4],
     5: def.palette[5] ?? def.palette[4],
-    H: '#f5f0e1', // horns / bone
-    W: '#a78bfa', // salt wing pinion highlight
-    w: '#4c1d95', // salt wing membrane shadow
-    P: '#2d5a3c', // chitin carapace plate
-    p: '#6ee7b7', // chitin carapace bevel
-    A: '#a3e635', // corrosive acid vent / sprout
-    G: '#5eead4', // gills / bio-reactor teal
-    Y: '#fef08a', // lantern eyes / radiant gold
-    V: '#38bdf8', // chrome optic / arcology visor
-    E: '#e879f9', // esper / faraday / legendary crown
+    Y: '#fef08a', // legendary crown, gold
+    E: '#e879f9', // legendary crown, violet
   };
 
-  const hasFlag = (f: string) => flags.includes(f);
-
-  // Mutations and implants, hung from this body's own anchors
-  const anchors = PLAYER_SPRITE_ANCHORS[spriteId] ?? DEFAULT_SPRITE_ANCHORS;
-  const bare = rows.map((line) => line.slice());
-  for (const flag of flags) {
-    Object.assign(pal, OVERLAY_PALETTES[flag]);
-    if (flag === 'c:hydraulic_treads') {
-      for (let r = 16; r < ACTOR_GRID_H; r++) rows[r].fill('.');
-    }
-    for (const stamp of OVERLAY_STAMPS[flag] ?? []) placeStamp(rows, bare, anchors, stamp);
-  }
-
   // Legendary Enemy Crown Accent
-  if (hasFlag('legendary')) {
+  if (crowned) {
     setCell(rows, 0, 6, 'E', true);
     setCell(rows, 0, 9, 'E', true);
     setCell(rows, 1, 7, 'Y', true);
     setCell(rows, 1, 8, 'Y', true);
   }
 
-  // Live Status Palette Treatments (includes overlay tokens so mutations tint cleanly)
+  // Live Status Palette Treatments
   let alpha = 1;
   let scanlines = false;
 
@@ -2791,7 +2573,7 @@ export function resolveActorVisual(actor: ActorSpriteInput): ResolvedActorVisual
     pal['3'] = '#e0f2fe';
     pal['4'] = '#67e8f9';
     pal['5'] = '#bae6fd';
-    tintOverlayTokens(pal, '#0284c7', '#38bdf8', '#e0f2fe', '#67e8f9');
+    tintCrown(pal, '#e0f2fe', '#67e8f9');
     alpha = 0.82;
     scanlines = true;
   } else if (status === 'frozen') {
@@ -2800,32 +2582,32 @@ export function resolveActorVisual(actor: ActorSpriteInput): ResolvedActorVisual
     pal['3'] = '#ecfeff';
     pal['4'] = '#67e8f9';
     pal['5'] = '#bae6fd';
-    tintOverlayTokens(pal, '#0e7490', '#22d3ee', '#ecfeff', '#67e8f9');
+    tintCrown(pal, '#ecfeff', '#67e8f9');
   } else if (status === 'burning') {
     pal['1'] = '#9a3412';
     pal['2'] = '#fb923c';
     pal['3'] = '#fef08a';
     pal['4'] = '#ef4444';
     pal['5'] = '#facc15';
-    tintOverlayTokens(pal, '#9a3412', '#fb923c', '#fef08a', '#ef4444');
+    tintCrown(pal, '#fef08a', '#ef4444');
   } else if (status === 'phased') {
     pal['1'] = '#6b21a8';
     pal['2'] = '#c084fc';
     pal['3'] = '#f5d0fe';
     pal['4'] = '#e879f9';
-    tintOverlayTokens(pal, '#6b21a8', '#c084fc', '#f5d0fe', '#e879f9');
+    tintCrown(pal, '#f5d0fe', '#e879f9');
     alpha = 0.62;
   } else if (status === 'dormant') {
     pal['1'] = '#475569';
     pal['2'] = '#94a3b8';
     pal['3'] = '#cbd5e1';
     pal['4'] = '#e879f9';
-    tintOverlayTokens(pal, '#475569', '#94a3b8', '#cbd5e1', '#94a3b8');
+    tintCrown(pal, '#cbd5e1', '#94a3b8');
     alpha = 0.62;
   } else if (status === 'fugue') {
     pal['2'] = '#a78bfa';
     pal['4'] = '#22d3ee';
-    tintOverlayTokens(pal, '#4c1d95', '#a78bfa', '#e0f2fe', '#22d3ee');
+    tintCrown(pal, '#e0f2fe', '#22d3ee');
     alpha = 0.78;
     scanlines = true;
   } else if (status === 'glowcrust') {

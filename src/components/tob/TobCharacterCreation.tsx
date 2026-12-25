@@ -909,11 +909,9 @@ export function TobCharacterCreation({
                   <PilgrimPortrait
                     actor={{
                       genotype: build.genotype,
-                      morphotype,
                       calling,
                       caste,
                       cybernetic: build.genotype === 'truekin' ? build.cybernetic : null,
-                      mutations: build.genotype === 'truekin' ? [] : build.mutations,
                     }}
                     size={72}
                   />

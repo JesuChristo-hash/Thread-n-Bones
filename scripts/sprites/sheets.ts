@@ -1,7 +1,6 @@
 /**
  * The page behind scripts/export-tob-sprites.mjs: draws every Tob sprite with the game's own art files.
  * It reads the actor, tile and emblem lists from those files, so a new one shows up by itself.
- * Overlays (mutations, implants) are listed by hand below: add a new one there.
  */
 import * as A from '../../src/utils/tob/tobActorSprites';
 import * as L from '../../src/utils/tob/tobLocalTiles';
@@ -14,15 +13,11 @@ const base=(id:any):Cell=>({name:id,draw:c=>{const d=A.ACTOR_SPRITES[id as A.Act
  for(const r of A.buildActorPortraitRects({spriteId:id,grid:[...d.grid],palette:p,alpha:1,scanlines:false,cacheKey:id})){c.globalAlpha=1;c.fillStyle=r.fill;c.fillRect(r.x,r.y,1,1)}}});
 const act=(name:string,a:any):Cell=>({name,draw:c=>A.drawActorSpriteOnCanvas(c,a,0,0,AW,AH+1)});
 const ids=Object.keys(A.ACTOR_SPRITES);
-const mut={id:'player',isPlayer:true,genotype:'mutant',calling:'pilgrim',morphotype:'standard'};
-const tk={id:'player',isPlayer:true,genotype:'truekin',caste:'praetorian'};
+const mut={id:'player',isPlayer:true,genotype:'mutant',calling:'pilgrim'};
 const by=(p:string)=>ids.filter(i=>i.startsWith(p)).map(base);
 const actors:Group[]=[
  {title:'PLAYER - CALLINGS & CASTES',cells:by('player_')},{title:'TOWNSFOLK & ROAD',cells:by('npc_')},{title:'CREATURES',cells:by('enemy_')},{title:'BOSSES & SPECIAL',cells:[...by('boss_'),...by('special_')]},
- {title:'OVERLAYS (painted over the player sprite)',cells:[act('mutant, plain',mut),...['esper','chimera'].map(m=>act('morph:'+m,{...mut,morphotype:m})),
- ...['wings','horns','multiple_arms','multiple_legs','carapace','two_headed','prehensile_tail','lantern_eyes','brine_gills','ember_blood','photosynthetic_skin','cryo_glands','corrosive_gas'].map(m=>act(m,{...mut,mutations:[m]})),
- act('true kin, plain',tk),...['night_vision','optical_bioscanner','nocturnal_thermograph','biodynamic_power_plant','carbide_hand_bones','cranial_faraday_lattice','equipment_rack','hydraulic_treads','subdermal_aegis_weave'].map(m=>act(m,{...tk,installedCybernetics:[m]})),
- act('legendary crown',{name:'Cave Rat',isLegendary:true})]},
+ {title:'LEGENDARY (crown over the sprite)',cells:[act('legendary crown',{name:'Cave Rat',isLegendary:true})]},
  {title:'STATUS TINTS (palette swaps only)',cells:([['hit','hitFlash'],['frozen','freezeTurns'],['burning','burnTurns'],['phased','phaseTurns'],['dormant','isDormantBody'],['fugue clone','isTemporalClone'],['glowcrust','glowcrust']] as any).map(([n,k]:any)=>act(n,{...mut,[k]:1}))}];
 // ---- local tiles
 const errs:string[]=[];
