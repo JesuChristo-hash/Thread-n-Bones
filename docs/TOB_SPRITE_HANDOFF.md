@@ -12,8 +12,8 @@ For a new window carrying on the class sprites. Read this and `CLAUDE.md`; nothi
 | Townsfolk: farmer, herder, weaver, scavenger, lensgrinder, mayor | done (Gemini's batch 2, with Claude's loom, lens and mayor's chain) |
 | Townsfolk: caravaneer, warden, chrome_warden, bounty_warden, and a second armorsmith | done (Claude's; Ken turned down Gemini's batch 3 as drifted: upright, evenly filled bodies, small heads, no near-side slab) |
 | Townsfolk: dromad | done (Fusion-1: Tob diagonal slab + Qud open camel head, wavy sash and staff) |
-| Creatures (Batches 1–3: 18 of 48) | done (`cave_rat`, `dune_skitter`, `sand_adder`, `mud_stilt_heron`, `brine_crab`, `weeping_jelly`, `glassback_tick`, `survey_drone`, `cliff_vulture`, `scree_ram`, `tile_sweeper`, `sporeling`, `rib_crawler`, `kiln_penitent`, `worker_ant`, `skeletal_thrall`, `salt_coyote`, `cave_scorpion`) |
-| Creatures (remaining 30) and bosses/specials | **next**, in batches of 6 using the fusion formula |
+| Creatures (Batches 1–5: 30 of 48) | done (`cave_rat` through `mycelial_stalker`) |
+| Creatures (remaining 18) and bosses/specials | **next**, in batches of 6 using the fusion formula |
 
 The Consul is an envoy, not a king: Ken turned down every crown and cape, and picked a gold sunburst collar.
 
@@ -49,7 +49,7 @@ Ways we got it wrong, so nobody repeats them:
 3. **Open calligraphic head / core** (Qud's airiness): top-lit brow/snout/rim opening into `#090908` with at most a 2–3px floating cheek, jaw, or visor mark — never a 1px black pupil or nostril dot inside a solid pale block.
 4. **1px dark air-gaps at joints:** disconnect head/neck, far limbs, props, and grounded boots with clean dark channels.
 5. **Thin 1–2px accent trim (`2`):** 25–35% of lit pixels as sash, staff, rim, venom, or 2-row grounded boots — avoid solid amorphous blobs.
-6. **Five creature archetypes:** Robed/Humanoid, Low Quadruped/Scurrier, Tall/Winged/Coiled, Amorphous/Fungal/Flora, Construct/Monolith/Boss.
+6. **Five creature archetypes:** Robed/Humanoid, Low Quadruped/Scurrier (always 4 distinct lean legs/paws, never 2 human boots), Tall/Winged/Coiled, Amorphous/Fungal/Flora, Construct/Monolith/Boss.
 
 ## How a round goes
 
