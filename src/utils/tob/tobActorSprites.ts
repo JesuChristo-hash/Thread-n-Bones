@@ -2525,6 +2525,130 @@ function setCell(rows: string[][], r: number, c: number, ch: string, onlyEmpty =
   rows[r][c] = ch;
 }
 
+/** Where a body's parts are, as [row, col] in the 16x20 grid. Overlays hang from these. */
+export interface PlayerSpriteAnchors {
+  headTop: readonly [number, number];
+  eye: readonly [number, number];
+  backShoulder: readonly [number, number];
+  frontShoulder: readonly [number, number];
+  frontHand: readonly [number, number];
+  hip: readonly [number, number];
+  tailBase: readonly [number, number];
+}
+
+export const PLAYER_SPRITE_ANCHORS: Partial<Record<ActorSpriteId, PlayerSpriteAnchors>> = {
+  player_marauder: { headTop: [2, 6], eye: [4, 7], backShoulder: [6, 3], frontShoulder: [8, 9], frontHand: [5, 10], hip: [12, 5], tailBase: [12, 2] },
+  player_gunslinger: { headTop: [1, 6], eye: [4, 8], backShoulder: [7, 2], frontShoulder: [7, 7], frontHand: [8, 11], hip: [11, 5], tailBase: [12, 1] },
+  player_warden: { headTop: [1, 8], eye: [3, 9], backShoulder: [6, 4], frontShoulder: [7, 9], frontHand: [9, 11], hip: [11, 7], tailBase: [11, 4] },
+  player_pilgrim: { headTop: [1, 7], eye: [3, 8], backShoulder: [6, 3], frontShoulder: [7, 8], frontHand: [6, 11], hip: [12, 5], tailBase: [13, 1] },
+  player_tinker: { headTop: [2, 7], eye: [3, 8], backShoulder: [7, 4], frontShoulder: [8, 10], frontHand: [9, 12], hip: [11, 7], tailBase: [11, 4] },
+  player_nomad: { headTop: [1, 7], eye: [3, 8], backShoulder: [7, 5], frontShoulder: [8, 10], frontHand: [10, 12], hip: [11, 7], tailBase: [11, 3] },
+  player_apothecary: { headTop: [1, 6], eye: [3, 7], backShoulder: [6, 3], frontShoulder: [7, 7], frontHand: [7, 13], hip: [12, 6], tailBase: [13, 2] },
+  player_praetorian: { headTop: [1, 6], eye: [4, 7], backShoulder: [7, 4], frontShoulder: [8, 9], frontHand: [10, 10], hip: [12, 6], tailBase: [12, 4] },
+  player_artifex: { headTop: [1, 7], eye: [3, 8], backShoulder: [7, 5], frontShoulder: [8, 9], frontHand: [8, 11], hip: [12, 6], tailBase: [12, 3] },
+  player_syzygyrior: { headTop: [3, 8], eye: [5, 9], backShoulder: [8, 4], frontShoulder: [9, 10], frontHand: [10, 11], hip: [12, 7], tailBase: [12, 3] },
+  player_consul: { headTop: [1, 6], eye: [4, 8], backShoulder: [7, 6], frontShoulder: [8, 10], frontHand: [9, 13], hip: [12, 8], tailBase: [12, 4] },
+  player_hydrarch: { headTop: [1, 6], eye: [3, 8], backShoulder: [7, 5], frontShoulder: [8, 10], frontHand: [8, 13], hip: [12, 7], tailBase: [11, 3] },
+};
+
+/** For a pilgrim-like actor whose sprite has no row above. */
+const DEFAULT_SPRITE_ANCHORS: PlayerSpriteAnchors = {
+  headTop: [1, 7], eye: [3, 8], backShoulder: [6, 4], frontShoulder: [7, 9], frontHand: [8, 12], hip: [12, 6], tailBase: [12, 3],
+};
+
+/**
+ * One piece of a mutation or implant. `at` is the art's top-left corner as
+ * [rows down, cols right] from the anchor; art that would leave the grid is
+ * slid back inside it (so a huge `down` sits on the ground). In the art `.` leaves the body alone and `-` cuts a gap.
+ * `behind` art goes only on empty ground and stops one pixel short of the body,
+ * so the halo parts the two and no cut in the body is ever filled in.
+ */
+interface OverlayStamp {
+  anchor: keyof PlayerSpriteAnchors;
+  at: readonly [number, number];
+  art: readonly string[];
+  behind?: boolean;
+}
+
+/** Colours an overlay changes on the whole body. */
+const OVERLAY_PALETTES: Record<string, Record<string, string>> = {
+  'm:ember_blood': { 4: '#fb923c', 5: '#fde047' },
+  'm:photosynthetic_skin': { 2: '#4ade80', 3: '#d9f99d' },
+  'c:nocturnal_thermograph': { V: '#fb923c' },
+  'c:optical_bioscanner': { V: '#67e8f9' },
+  'c:night_vision': { V: '#38bdf8' },
+};
+
+const OVERLAY_STAMPS: Record<string, readonly OverlayStamp[]> = {
+  'morph:esper': [{ anchor: 'headTop', at: [-1, -3], art: ['.E3E3E.', 'E.....E', 'E.....E'] }],
+  'morph:chimera': [
+    { anchor: 'headTop', at: [-1, -4], art: ['HH..', '.HH.', '..H.'] },
+    { anchor: 'backShoulder', at: [-2, -3], art: ['.Hp.', 'HpPp', 'pPAP', 'HpPp', '.Hp.'] },
+  ],
+  'm:wings': [
+    { anchor: 'backShoulder', at: [-7, -5], art: ['W.W.-', 'WWWW-', 'WwWW-', 'WWwW-', 'wWWwW', '.wWWW', '-.wWW', '.--wW'] },
+  ],
+  'm:horns': [{ anchor: 'headTop', at: [-1, -4], art: ['H.......H', 'HH.....HH', '.HH...HH.'] }],
+  'm:multiple_arms': [
+    { anchor: 'backShoulder', at: [-3, -3], art: ['22.', '33.', '-33', '.-3'] },
+    { anchor: 'frontShoulder', at: [2, 0], art: ['33---', '-333-', '--322', '...22'] },
+  ],
+  'm:multiple_legs': [
+    { anchor: 'tailBase', at: [0, -4], art: ['..3', '.33', '33.', '33.', '3..', '22.'] },
+    { anchor: 'hip', at: [0, 7], art: ['3..', '33.', '.33', '.33', '..3', '.22'] },
+  ],
+  'm:carapace': [
+    { anchor: 'backShoulder', at: [0, -1], art: ['.pppp.', 'ppPppP', 'pPppPP', 'ppPppP', '.PPPP.'] },
+  ],
+  'm:two_headed': [
+    { anchor: 'headTop', at: [0, -6], art: ['.222-', '2333-', 'Y-33-', '3333-', '.-33-'] },
+  ],
+  'm:prehensile_tail': [
+    { anchor: 'tailBase', at: [-1, -4], art: ['.22..', '2....', '2....', '22.22', '.222.'] },
+  ],
+  'm:lantern_eyes': [{ anchor: 'eye', at: [-1, 0], art: ['...YY', 'YYYYY', '...YY'] }],
+  'm:brine_gills': [{ anchor: 'eye', at: [-1, -6], art: ['G.G.', '.GVG', 'GGV.', '.GVG'] }],
+  'm:ember_blood': [{ anchor: 'backShoulder', at: [1, 1], art: ['5...', '45..', '.45.', '..4.', '..54'] }],
+  'm:photosynthetic_skin': [{ anchor: 'headTop', at: [-2, -1], art: ['A.A', 'AAA', '.A.'] }],
+  'm:cryo_glands': [{ anchor: 'backShoulder', at: [-3, -2], art: ['.V...', '.3.V.', 'V3V3.', '3VV3V'] }],
+  'm:corrosive_gas': [
+    { anchor: 'backShoulder', at: [-5, -4], art: ['..A..', '.ApA.', 'AppA.', 'ApppA', '.AA..'], behind: true },
+    { anchor: 'frontShoulder', at: [-3, 2], art: ['.A.', 'ApA', '.A.'], behind: true },
+  ],
+  'c:nocturnal_thermograph': [{ anchor: 'eye', at: [0, -2], art: ['VVYV'] }],
+  'c:optical_bioscanner': [{ anchor: 'eye', at: [-1, -2], art: ['....Y', 'VVVVV'] }],
+  'c:night_vision': [{ anchor: 'eye', at: [0, -2], art: ['V3VV'] }],
+  'c:biodynamic_power_plant': [{ anchor: 'backShoulder', at: [1, 1], art: ['-G-', 'G3G', '-G-'] }],
+  'c:cranial_faraday_lattice': [{ anchor: 'headTop', at: [-1, -3], art: ['E.E.E.E', '.EEEEE.'] }],
+  'c:equipment_rack': [{ anchor: 'backShoulder', at: [-4, -4], art: ['V33-', '33V-', 'V33-', '.33-'] }],
+  'c:carbide_hand_bones': [{ anchor: 'frontHand', at: [0, 0], art: ['V3', '3V'] }],
+  'c:hydraulic_treads': [
+    { anchor: 'hip', at: [ACTOR_GRID_H, -6], art: ['.3V311...113V3..', '.31313...31313..', '..131.....131...'] },
+  ],
+  'c:subdermal_aegis_weave': [{ anchor: 'backShoulder', at: [1, 0], art: ['V.V.V', '.V.V.', 'V.V.V'] }],
+};
+
+function placeStamp(
+  rows: string[][],
+  bare: string[][],
+  anchors: PlayerSpriteAnchors,
+  { anchor, at, art, behind }: OverlayStamp,
+): void {
+  const [ar, ac] = anchors[anchor];
+  const top = Math.max(0, Math.min(ACTOR_GRID_H - art.length, ar + at[0]));
+  const left = Math.max(0, Math.min(ACTOR_GRID_W - art[0].length, ac + at[1]));
+  const taken = (r: number, c: number) => (bare[r]?.[c] ?? '.') !== '.';
+  art.forEach((line, dr) => {
+    for (let dc = 0; dc < line.length; dc++) {
+      if (line[dc] === '.') continue;
+      const r = top + dr;
+      const c = left + dc;
+      if (behind && (taken(r, c) || taken(r - 1, c) || taken(r + 1, c) || taken(r, c - 1) || taken(r, c + 1))) continue;
+      setCell(rows, r, c, line[dc] === '-' ? '.' : line[dc], behind);
+    }
+  });
+}
+
 function getOverlayFlags(actor: ActorSpriteInput, isPilgrim: boolean): string[] {
   const flags: string[] = [];
   if (isPilgrim) {
@@ -2633,240 +2757,15 @@ export function resolveActorVisual(actor: ActorSpriteInput): ResolvedActorVisual
 
   const hasFlag = (f: string) => flags.includes(f);
 
-  // Morphotype silhouettes
-  if (hasFlag('morph:esper')) {
-    for (const [r, c, ch] of [
-      [0, 5, 'E'], [0, 6, '3'], [0, 7, 'E'], [0, 8, '3'], [0, 9, 'E'],
-      [2, 7, 'E'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
+  // Mutations and implants, hung from this body's own anchors
+  const anchors = PLAYER_SPRITE_ANCHORS[spriteId] ?? DEFAULT_SPRITE_ANCHORS;
+  const bare = rows.map((line) => line.slice());
+  for (const flag of flags) {
+    Object.assign(pal, OVERLAY_PALETTES[flag]);
+    if (flag === 'c:hydraulic_treads') {
+      for (let r = 16; r < ACTOR_GRID_H; r++) rows[r].fill('.');
     }
-    for (const [r, c] of [[1, 4], [1, 10], [2, 3], [2, 11]] as const) {
-      setCell(rows, r, c, 'E', true);
-    }
-  } else if (hasFlag('morph:chimera')) {
-    // Asymmetric left-brow bone horn + emerald chitin shoulder growth with pulsing mutant eye
-    for (const [r, c, ch] of [
-      [0, 2, 'H'], [0, 3, 'H'], [1, 3, 'H'], [1, 4, 'p'],
-      [4, 1, 'p'], [4, 2, 'P'],
-      [5, 0, 'H'], [5, 1, 'p'], [5, 2, 'A'],
-      [6, 0, 'p'], [6, 1, 'P'], [6, 2, 'p'],
-      [7, 0, 'H'], [7, 1, 'p'],
-      [8, 0, 'P'], [8, 1, 'H'],
-      [9, 0, 'H'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-
-  // Player Mutation Overlays — silhouette-breaking geometry keyed to the locked 3/4 frame
-  if (hasFlag('m:wings')) {
-    // Sweeping back-left pinion (outer edge forces through so gear never clips it)
-    for (const [r, c, ch, emptyOnly] of [
-      [2, 0, 'W', false], [2, 1, 'W', false], [3, 0, 'W', false], [3, 1, 'w', false],
-      [3, 2, 'W', true], [4, 0, 'w', false], [4, 1, 'w', false], [4, 2, 'w', true],
-      [5, 0, 'W', true], [5, 1, 'w', true], [5, 2, 'w', true],
-      [6, 1, 'w', true], [6, 2, 'w', true], [7, 1, 'W', true], [7, 2, 'w', true],
-      // Sweeping right pinion tucked behind forward weapon
-      [2, 14, 'W', true], [2, 15, 'W', true], [3, 13, 'W', true], [3, 14, 'w', true], [3, 15, 'W', true],
-      [4, 13, 'w', true], [4, 14, 'w', true], [4, 15, 'w', true],
-      [5, 13, 'w', true], [5, 14, 'W', true], [6, 13, 'w', true], [6, 14, 'w', true],
-    ] as const) {
-      setCell(rows, r, c, ch, emptyOnly);
-    }
-  }
-  if (hasFlag('m:horns')) {
-    for (const [r, c, ch] of [
-      [0, 3, 'H'], [0, 4, 'H'], [1, 4, 'H'], [2, 5, 'H'],
-      [0, 10, 'H'], [0, 11, 'H'], [1, 10, 'H'], [2, 9, 'H'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('m:two_headed')) {
-    // Distinct outward-facing twin head on rows 0-4 with a crisp 0-ink split from the primary head
-    for (const [r, c, ch] of [
-      [0, 1, '2'], [0, 2, '2'], [0, 3, '2'],
-      [1, 0, '2'], [1, 1, '3'], [1, 2, '3'], [1, 3, '3'], [1, 4, '0'],
-      [2, 0, '3'], [2, 1, 'Y'], [2, 2, '.'], [2, 3, '3'], [2, 4, '0'],
-      [3, 1, '3'], [3, 2, '3'], [3, 3, '2'], [3, 4, '0'],
-      [4, 2, '2'], [4, 3, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('m:multiple_arms')) {
-    for (const [r, c, ch, emptyOnly] of [
-      [9, 3, '2', true], [10, 2, '3', false], [10, 1, '3', false], [11, 0, '3', false], [11, 1, '4', false],
-      [9, 11, '2', true], [10, 12, '3', false], [10, 13, '3', false], [11, 14, '3', false], [11, 13, '4', false],
-    ] as const) {
-      setCell(rows, r, c, ch, emptyOnly);
-    }
-  }
-  if (hasFlag('m:carapace')) {
-    for (const [r, c, ch] of [
-      [5, 3, 'p'], [5, 4, 'p'], [6, 3, 'P'], [6, 4, 'p'],
-      [5, 9, 'p'], [5, 10, 'p'], [6, 9, 'P'],
-      [6, 6, 'p'], [6, 7, 'p'],
-      [7, 5, 'P'], [7, 6, 'p'], [7, 7, 'P'], [7, 8, 'P'],
-      [8, 6, 'P'], [8, 7, 'p'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('m:prehensile_tail')) {
-    // Sweeps behind the 3/4-right stance on the left flank, clear of forward weapons
-    for (const [r, c, ch, emptyOnly] of [
-      [11, 3, '2', true], [12, 2, '2', false], [13, 1, '2', false],
-      [14, 0, '3', false], [13, 0, '3', false], [12, 0, '3', false], [11, 1, '4', false],
-    ] as const) {
-      setCell(rows, r, c, ch, emptyOnly);
-    }
-  }
-  if (hasFlag('m:multiple_legs')) {
-    for (const [r, c, ch, emptyOnly] of [
-      [12, 2, '2', true], [13, 1, '3', false], [14, 1, '3', false],
-      [15, 0, '3', false], [16, 0, '3', false], [17, 0, '2', false],
-      [12, 12, '2', true], [13, 13, '3', false], [14, 13, '3', false],
-      [15, 14, '3', false], [16, 14, '3', false], [17, 14, '2', false], [17, 15, '2', false],
-    ] as const) {
-      setCell(rows, r, c, ch, emptyOnly);
-    }
-  }
-  if (hasFlag('m:brine_gills')) {
-    for (const [r, c, ch] of [
-      [3, 3, 'G'], [4, 2, 'G'], [4, 3, 'V'], [5, 3, 'G'],
-      [4, 10, 'V'], [4, 11, 'G'], [5, 10, 'G'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('m:lantern_eyes')) {
-    for (let r = 2; r <= 4; r++) {
-      for (let c = 5; c <= 10; c++) {
-        if (rows[r][c] === '4') rows[r][c] = 'Y';
-      }
-    }
-    setCell(rows, 3, 8, 'Y', false);
-    setCell(rows, 3, 9, 'Y', false);
-    setCell(rows, 3, 10, 'Y', true);
-    setCell(rows, 3, 11, 'Y', true);
-    setCell(rows, 2, 11, 'Y', true);
-  }
-  if (hasFlag('m:ember_blood')) {
-    pal['4'] = '#fb923c';
-    pal['5'] = '#fde047';
-    setCell(rows, 7, 6, '4', false);
-    for (const [r, c, ch] of [
-      [1, 3, 'Y'], [4, 12, '4'], [7, 4, '4'], [8, 9, 'Y'], [10, 4, '4'],
-    ] as const) {
-      setCell(rows, r, c, ch, true);
-    }
-  }
-  if (hasFlag('m:photosynthetic_skin')) {
-    pal['2'] = '#4ade80';
-    pal['3'] = '#d9f99d';
-    setCell(rows, 0, 7, 'A', true);
-    setCell(rows, 0, 8, '2', true);
-    setCell(rows, 5, 4, 'A', false);
-  }
-  if (hasFlag('m:cryo_glands')) {
-    for (const [r, c, ch] of [
-      [4, 2, '3'], [5, 2, 'V'], [5, 3, '3'], [6, 2, 'V'],
-      [4, 11, '3'], [5, 10, 'V'], [6, 10, 'V'], [7, 10, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('m:corrosive_gas')) {
-    setCell(rows, 7, 7, 'A', false);
-    for (const [r, c, ch] of [
-      [6, 1, 'A'], [7, 0, 'p'], [8, 1, 'A'], [9, 2, 'p'],
-      [6, 12, 'p'], [7, 13, 'A'], [8, 12, 'p'], [9, 13, 'A'],
-    ] as const) {
-      setCell(rows, r, c, ch, true);
-    }
-  }
-
-  // True Kin Cybernetic Overlays
-  if (hasFlag('c:nocturnal_thermograph')) {
-    pal['V'] = '#fb923c';
-    for (const c of [6, 7, 8, 9]) setCell(rows, 3, c, 'V', false);
-    setCell(rows, 3, 8, 'Y', false);
-    setCell(rows, 2, 10, 'V', true);
-  } else if (hasFlag('c:optical_bioscanner')) {
-    pal['V'] = '#67e8f9';
-    for (const c of [6, 7, 8, 9, 10]) setCell(rows, 3, c, 'V', false);
-    setCell(rows, 2, 10, 'Y', false);
-    setCell(rows, 4, 10, 'V', true);
-  } else if (hasFlag('c:night_vision')) {
-    pal['V'] = '#38bdf8';
-    for (const c of [6, 7, 8, 9]) setCell(rows, 3, c, 'V', false);
-    setCell(rows, 3, 7, '3', false);
-  }
-  if (hasFlag('c:biodynamic_power_plant')) {
-    for (const [r, c, ch] of [
-      [6, 5, '0'], [6, 6, 'G'], [6, 7, '3'],
-      [7, 5, '0'], [7, 6, 'G'], [7, 7, 'G'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-    setCell(rows, 6, 2, 'G', true);
-    setCell(rows, 7, 2, 'V', true);
-  }
-  if (hasFlag('c:cranial_faraday_lattice')) {
-    for (const [r, c, ch] of [
-      [0, 4, 'E'], [0, 5, '3'], [0, 6, '3'], [0, 7, '3'], [0, 8, '3'], [0, 9, '3'], [0, 10, 'E'],
-      [1, 4, '3'], [1, 10, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('c:equipment_rack')) {
-    for (const [r, c, ch] of [
-      [2, 1, 'V'], [2, 2, '3'], [3, 0, '3'], [4, 0, '3'],
-      [5, 0, 'V'], [5, 1, '3'], [6, 1, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('c:carbide_hand_bones')) {
-    const shielded = spriteId === 'player_praetorian' || spriteId === 'player_warden';
-    if (!shielded) {
-      for (const [r, c, ch] of [
-        [7, 1, '3'], [8, 1, 'V'], [8, 2, '3'], [9, 1, '3'],
-      ] as const) {
-        setCell(rows, r, c, ch, false);
-      }
-    }
-    for (const [r, c, ch] of [
-      [7, 11, '3'], [8, 11, 'V'], [8, 12, '3'], [8, 13, 'V'], [9, 12, '3'], [9, 13, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
-  }
-  if (hasFlag('c:hydraulic_treads')) {
-    for (let r = 16; r <= 18; r++) {
-      for (let c = 1; c <= 13; c++) setCell(rows, r, c, '.', false);
-    }
-    const treadRows: ReadonlyArray<readonly [number, string]> = [
-      [16, '.3V311...113V3..'],
-      [17, '.31313...31313..'],
-      [18, '..131.....131...'],
-    ];
-    for (const [r, pattern] of treadRows) {
-      for (let c = 0; c < ACTOR_GRID_W; c++) {
-        if (pattern[c] !== '.') setCell(rows, r, c, pattern[c], false);
-      }
-    }
-  }
-  if (hasFlag('c:subdermal_aegis_weave')) {
-    for (const [r, c, ch] of [
-      [5, 4, '3'], [5, 9, 'V'], [6, 5, 'V'], [7, 7, '3'], [8, 6, 'V'],
-      [12, 4, 'V'], [12, 10, 'V'], [14, 3, '3'], [14, 11, '3'],
-    ] as const) {
-      setCell(rows, r, c, ch, false);
-    }
+    for (const stamp of OVERLAY_STAMPS[flag] ?? []) placeStamp(rows, bare, anchors, stamp);
   }
 
   // Legendary Enemy Crown Accent
