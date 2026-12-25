@@ -8,8 +8,11 @@ For a new window carrying on the class sprites. Read this and `CLAUDE.md`; nothi
 | --- | --- |
 | Marauder (drawn by the user), Pilgrim, Gunslinger, Warden, Tinker | done, and the standard for all the others |
 | Nomad (Gemini's, reworked), Apothecary, Praetorian, Artifex, Syzygyrior, Hydrarch, Consul | done: all twelve classes are redrawn |
-| Townsfolk: exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder | **next** |
-| Townsfolk: dromad, caravaneer, warden, chrome_warden, bounty_warden, mayor | drawn before the house style was settled. The dromad's bale reads as a second head |
+| Townsfolk: exarch, elder, tinker, armssmith, armorsmith, apothecary | done (Gemini's batch 1, with Claude's hammer and apothecary head) |
+| Townsfolk: farmer, herder, weaver, scavenger, lensgrinder, mayor | done (Gemini's batch 2, with Claude's loom, lens and mayor's chain) |
+| Townsfolk: caravaneer, warden, chrome_warden, bounty_warden, and a second armorsmith | done (Claude's; Ken turned down Gemini's batch 3 as drifted: upright, evenly filled bodies, small heads, no near-side slab) |
+| Townsfolk: dromad | side-on stand-in; wants a three-quarter rework. A camel-headed mutant person in robes, not a pack animal |
+| Creatures (43) and bosses and special (5) | **next**, in batches with Gemini. Ken wants to move quickly and will touch up favourites himself |
 
 The Consul is an envoy, not a king: Ken turned down every crown and cape, and picked a gold sunburst collar.
 
