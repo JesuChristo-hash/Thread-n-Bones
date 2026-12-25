@@ -22,7 +22,9 @@ export const SURFACE_MAP_W = 64;
 export const SURFACE_MAP_H = 40;
 export const STRATUM_MAP_W = 56;
 export const STRATUM_MAP_H = 36;
-export const OW_W = 40;
+/** The world map. Its first LEGACY_OW_W columns are the old world, tile for tile; the rest is the far shore. */
+export const OW_W = 50;
+export const LEGACY_OW_W = 40;
 export const OW_H = 25;
 
 // ============================================================================

@@ -46,7 +46,7 @@ import {
 } from './core';
 import { SPRAY_A_BRAIN_TEXT } from './itemTemplates';
 import { applyClairvoyanceToFov, computeFov, firesCells, getStateFovRadius } from './stats';
-import { type ZoneGenContext, buildZoneGenContext, generateStratumMap } from './worldgen';
+import { type ZoneGenContext, addFarShore, buildZoneGenContext, generateStratumMap } from './worldgen';
 import { generateSultanHistory, layerLaterDeeds } from './sultans';
 import { migrateQuests } from './quests';
 import { isCherub } from './bosses';
@@ -413,6 +413,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     s.sultans = enrichSultanRecords(s.sultans, hRng);
   }
   if (Array.isArray(s.overworld) && s.overworld.length > 0) {
+    // Saves from before the far shore hold forty columns; the land beyond is worked out from the seed.
+    s.overworld = addFarShore(s.overworld, s.seed);
     stampHistoricSitesOnOverworld(s.overworld, s.sultans, owIdxOf);
   }
   layerLaterDeeds(s);

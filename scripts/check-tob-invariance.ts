@@ -2,7 +2,8 @@
  * Invariance gate: legacy 40x25 zone generation (two seeds, every overworld tile, some sub-screens and every
  * depth on a sample) and turn-1 start zones (rngState, creatures, loot, tiles, Sultans, overworld, and two
  * turns on) must stay byte-identical to the committed baseline. Later deeds are left out of the Sultans: they
- * are layered from their own stream (tobDeeds).
+ * are layered from their own stream (tobDeeds). The overworld here is the old forty columns: the far shore is
+ * hashed on afterwards and must not move them (check-tob-far-shore.ts covers the new land).
  * Run: npx tsx scripts/check-tob-invariance.ts          (compare)
  *      npx tsx scripts/check-tob-invariance.ts --write  (only when a change is meant to move generation)
  */
@@ -16,16 +17,17 @@ import { getSubScreenBiome } from '../src/utils/tob/tobZones';
 const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'tob-invariance-baseline.txt');
 const md5 = (x: unknown) => createHash('md5').update(JSON.stringify(x)).digest('hex');
 const lines: string[] = [];
+const oldWorld = (s: E.TobGameState) => s.overworld.filter((t) => t.x < E.LEGACY_OW_W);
 
 // 1. Legacy 40x25 generation.
 const legacy = { w: 40, h: 25 };
 for (const seed of ['FP-ALPHA', 'FP-BRAVO']) {
   const s = E.createInitialTobState(seed);
-  lines.push(`OW ${seed} ${md5(s.overworld)}`);
-  for (let i = 0; i < s.overworld.length; i++) {
-    const owX = i % E.OW_W;
-    const owY = Math.floor(i / E.OW_W);
-    const t = s.overworld[i];
+  lines.push(`OW ${seed} ${md5(oldWorld(s))}`);
+  for (let i = 0; i < oldWorld(s).length; i++) {
+    const t = oldWorld(s)[i];
+    const owX = t.x;
+    const owY = t.y;
     const subs = i % 7 === 0 ? [[1, 1], [0, 0], [2, 1], [1, 2]] : [[1, 1]];
     const depths = i % 13 === 0 ? [0, 1, 2, 3, 4, 5, 6] : [0];
     for (const [sx, sy] of subs)
@@ -46,7 +48,7 @@ for (const seed of ['DEEDS-A', 'DEEDS-B', 'BENCH-1', 'QUESTLINE-5']) {
     const s = E.createInitialTobState(seed, build as never);
     const after = E.performWait(E.performWait(s));
     lines.push(
-      ['START', seed, build ? 'rp' : 'def', s.rngState, md5(s.enemies), md5(s.groundItems), md5(s.tiles), md5(s.sultans.map(strip)), md5(s.overworld), after.rngState, md5(after.enemies)].join(' ')
+      ['START', seed, build ? 'rp' : 'def', s.rngState, md5(s.enemies), md5(s.groundItems), md5(s.tiles), md5(s.sultans.map(strip)), md5(oldWorld(s)), after.rngState, md5(after.enemies)].join(' ')
     );
   }
 }

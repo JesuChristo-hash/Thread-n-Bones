@@ -42,6 +42,7 @@ import type {
   TobQuest,
 } from './model';
 import {
+  LEGACY_OW_W,
   MAP_H,
   MAP_W,
   cloneForMutation,
@@ -530,7 +531,8 @@ export function placeArchiveRubbing(state: TobGameState): void {
   if (!isInSettlementTown(state)) return;
   const main = getMainQuest(state);
   if (main && (main.completed || main.progress > MAIN_STEP.NAMES)) return;
-  const towns = state.overworld.filter((t) => t.biome === 'settlement').map((t) => `${t.x},${t.y}`);
+  // The old world's four towns only: the far shore's hamlet keeps no archive, so the deal is the same in every save.
+  const towns = state.overworld.filter((t) => t.biome === 'settlement' && t.x < LEGACY_OW_W).map((t) => `${t.x},${t.y}`);
   const tombs = state.sultans.filter((s) => s.historicSiteCoords).map((s) => s.index);
   const idx = dealArchiveRubbings(state.seed, towns, tombs).get(`${state.owX},${state.owY}`);
   if (idx === undefined || (state.sultanNames ?? []).includes(idx)) return;

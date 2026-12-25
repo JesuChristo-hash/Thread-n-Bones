@@ -104,6 +104,7 @@ export type {
 export {
   LEGACY_MAP_H,
   LEGACY_MAP_W,
+  LEGACY_OW_W,
   MAP_H,
   MAP_W,
   OW_H,

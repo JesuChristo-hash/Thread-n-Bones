@@ -488,7 +488,7 @@ function feudStratum(): E.TobGameState | null {
 type Town = { s: E.TobGameState; w: number; at: (x: number, y: number) => number };
 function townOf(settlement: string, seed = 'QUIRKS-B5'): Town {
   const s0 = E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
-  const t = s0.overworld.find((o) => o.settlementId === settlement)!;
+  const t = s0.overworld.find((o) => o.settlementId === settlement && o.x < E.LEGACY_OW_W)!;
   const s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: t.x, owY: t.y } as E.TobGameState);
   const { w } = E.getMapDims(s);
   return { s, w, at: (x, y) => y * w + x };
@@ -1051,7 +1051,7 @@ function clearAround(s: E.TobGameState, r: number, far: number): E.TobGameState 
 {
   for (const seed of ['RUB-1', 'RUB-2', 'QUIRKS-B5']) {
     const s0 = E.createInitialTobState(seed);
-    const towns = s0.overworld.filter((t) => t.biome === 'settlement').map((t) => `${t.x},${t.y}`);
+    const towns = s0.overworld.filter((t) => t.biome === 'settlement' && t.x < E.LEGACY_OW_W).map((t) => `${t.x},${t.y}`);
     const tombs = s0.sultans.filter((x) => x.historicSiteCoords).map((x) => x.index);
     const deal = dealArchiveRubbings(seed, towns, tombs);
     const names = [...deal.values()];
@@ -1059,7 +1059,7 @@ function clearAround(s: E.TobGameState, r: number, far: number): E.TobGameState 
   }
   const found: number[] = [];
   let carried: E.TobGameState | null = null;
-  const allTowns = E.createInitialTobState('QUIRKS-B5').overworld.filter((o) => o.biome === 'settlement').map((o) => o.settlementId!);
+  const allTowns = E.createInitialTobState('QUIRKS-B5').overworld.filter((o) => o.biome === 'settlement' && o.x < E.LEGACY_OW_W).map((o) => o.settlementId!);
   for (const t of allTowns) {
     const town = townOf(t);
     const s = E.performWait(town.s);

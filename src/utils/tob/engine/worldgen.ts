@@ -5,6 +5,7 @@
 import { floodZoneSeed, getFloodBasins } from '../tobEndings';
 import type { SultanDomain } from '../tobHistory';
 import type { LiquidKind } from '../tobLiquids';
+import { hashUnit } from '../tobOverworldArt';
 import { FLOOD_LAYOUT, SUMP_LAYOUT } from '../tobSump';
 import {
   type FrontierOriginBiome,
@@ -32,8 +33,10 @@ import {
   STRATUM_MAP_W,
   SURFACE_MAP_H,
   SURFACE_MAP_W,
+  LEGACY_OW_W,
   bindMapDims,
   getZoneDims,
+  hashSeed,
   idxOf,
   inBounds,
   nextRand,
@@ -70,7 +73,7 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
 // ============================================================================
 // 7x7 Overworld Generator
 // ============================================================================
-export function generateOverworld(rng: { rngState: number }): OverworldTile[] {
+function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
   const tiles: OverworldTile[] = [];
   const riverX = new Int32Array(OW_H);
   let rx = 16 + randInt(rng, -2, 2);
@@ -98,7 +101,7 @@ export function generateOverworld(rng: { rngState: number }): OverworldTile[] {
   }
 
   for (let y = 0; y < OW_H; y++) {
-    for (let x = 0; x < OW_W; x++) {
+    for (let x = 0; x < LEGACY_OW_W; x++) {
       let biome: OverworldBiome;
       let customName: string | null = null;
       let landmarkId: LandmarkId | undefined;
@@ -185,7 +188,7 @@ export function generateOverworld(rng: { rngState: number }): OverworldTile[] {
     [9, 6], [34, 12], [19, 21],
   ];
   const frontierPool = tiles.filter((t) => {
-    if (t.x < 3 || t.x >= OW_W - 3 || t.y < 3 || t.y >= OW_H - 3) return false;
+    if (t.x < 3 || t.x >= LEGACY_OW_W - 3 || t.y < 3 || t.y >= OW_H - 3) return false;
     if (t.biome !== 'salt_dunes' && t.biome !== 'kiln_ruins' && t.biome !== 'fungal_marshes') return false;
     if (t.landmarkId || t.settlementId) return false;
     return reservedAnchors.every(([ax, ay]) => Math.hypot(t.x - ax, t.y - ay) >= 4.5);
@@ -221,6 +224,88 @@ export function generateOverworld(rng: { rngState: number }): OverworldTile[] {
   }
 
   return tiles;
+}
+
+/** The world a seed makes: the old forty columns, drawn from the run's RNG, and the far shore beyond them. */
+export function generateOverworld(rng: { rngState: number }, seed: string): OverworldTile[] {
+  return addFarShore(generateOldWorld(rng), seed);
+}
+
+/**
+ * The far shore: the columns east of the old world. Drawn from the seed by hash alone, never the run's RNG, so
+ * the old columns keep every tile and roll they had, and a save from before it gains the same land on load.
+ * Takes the old world's tiles and returns the whole map in row order; a map already whole comes back as it is.
+ */
+export function addFarShore(old: OverworldTile[], seed: string): OverworldTile[] {
+  if (old.length !== LEGACY_OW_W * OW_H) return old;
+  const salt = hashSeed(`${seed || 'tob'}:far-shore`);
+  const knot = (x: number, y: number, n: number) => hashUnit(x, y, salt ^ n);
+  // Smooth noise in -1..1, so regions meet in ragged edges rather than straight ones
+  const drift = (x: number, y: number, n: number) => {
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - x0, y - y0].map((t) => t * t * (3 - 2 * t));
+    const top = knot(x0, y0, n) * (1 - u) + knot(x0 + 1, y0, n) * u;
+    const low = knot(x0, y0 + 1, n) * (1 - u) + knot(x0 + 1, y0 + 1, n) * u;
+    return (top * (1 - v) + low * v) * 2 - 1;
+  };
+  const riverAt: number[] = [];
+  let rx = 44.5 + knot(0, 0, 1) * 2;
+  for (let y = 0; y < OW_H; y++) {
+    riverAt.push(Math.round(rx));
+    rx = Math.max(42.6, Math.min(47.4, rx + (knot(1, y, 2) - 0.5) * 2.2));
+  }
+  const grove = { x: 41.5 + knot(2, 0, 3) * 6, y: 19 + knot(2, 1, 3) * 3 };
+
+  const tileAt = (x: number, y: number): OverworldTile => {
+    const wx = x + drift(x * 0.33, y * 0.33, 11) * 2.6;
+    const wy = y + drift(x * 0.33, y * 0.33, 23) * 2.6;
+    let biome: OverworldBiome;
+    if (x === riverAt[y] && y >= 2) biome = 'river';
+    else if (y <= 2 || wy < 3.6 || (wx > 47.2 && wy < 14)) biome = 'mountains';
+    else if (wx < 41.4 + drift(7, y * 0.4, 31)) biome = 'fungal_marshes';
+    else if (wy < 13) biome = drift(x * 0.6, y * 0.6, 43) > 0.12 ? 'salt_canyons' : wy < 6.5 ? 'glass_steppe' : 'salt_dunes';
+    else if (Math.hypot(wx - grove.x, wy - grove.y) < 1.9) biome = 'banana_grove';
+    else biome = drift(x * 0.55, y * 0.55, 57) > 0.34 ? 'kiln_ruins' : 'bone_jungle';
+    const meta = BIOME_META[biome];
+    return {
+      x, y, biome,
+      settlementId: undefined, originBiome: undefined, landmarkId: undefined,
+      name: biome === 'river' ? 'Far Water' : meta.name,
+      glyph: meta.glyph, color: meta.color, visited: false,
+    };
+  };
+  const shore: OverworldTile[] = [];
+  for (let y = 0; y < OW_H; y++) for (let x = LEGACY_OW_W; x < OW_W; x++) shore.push(tileAt(x, y));
+
+  // One hamlet, on ground a frontier town can stand on, well out from the old world and off the map's rim
+  const oldTowns = old.filter((t) => t.biome === 'settlement');
+  const sites = shore.filter(
+    (t) =>
+      (t.biome === 'salt_dunes' || t.biome === 'kiln_ruins') &&
+      t.x >= LEGACY_OW_W + 2 && t.x < OW_W - 2 && t.y >= 6 && t.y < OW_H - 3 &&
+      oldTowns.every((o) => Math.hypot(t.x - o.x, t.y - o.y) >= 6)
+  );
+  if (sites.length > 0) {
+    const nameSeed = Math.floor(knot(3, 0, 5) * 4294967296) >>> 0;
+    const site = sites[nameSeed % sites.length];
+    site.originBiome = site.biome;
+    site.biome = 'settlement';
+    site.settlementId = 'frontier_village';
+    const taken = new Set(oldTowns.map((t) => t.name));
+    for (let k = 0; k < 8; k++) {
+      site.name = generateFrontierVillageName((nameSeed + k * 7919) >>> 0, site.originBiome as FrontierOriginBiome);
+      if (!taken.has(site.name)) break;
+    }
+    site.glyph = BIOME_META.settlement.glyph;
+    site.color = BIOME_META.settlement.color;
+  }
+
+  const whole: OverworldTile[] = [];
+  for (let y = 0; y < OW_H; y++) {
+    whole.push(...old.slice(y * LEGACY_OW_W, (y + 1) * LEGACY_OW_W));
+    whole.push(...shore.slice(y * (OW_W - LEGACY_OW_W), (y + 1) * (OW_W - LEGACY_OW_W)));
+  }
+  return whole;
 }
 
 /**

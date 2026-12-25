@@ -23,7 +23,7 @@ import type {
   TobGameState,
   TobItem,
 } from './model';
-import { OW_H, OW_W, attrMod, hashSeed, owIdxOf, pickOne, pushLog } from './core';
+import { LEGACY_OW_W, OW_H, attrMod, hashSeed, owIdxOf, pickOne, pushLog } from './core';
 import { MUTATION_DEFS, grantSkill } from './defs';
 import { ITEM_TEMPLATES } from './itemTemplates';
 import { DEFAULT_KNOWN_TINKER_RECIPES, buildBodyParts, computeFov, getPlayerFovRadius } from './stats';
@@ -55,7 +55,7 @@ export function createInitialTobState(
       ? getDailyTobSeed()
       : build.customSeed?.trim() || seed || `TOB-${Date.now().toString(36).toUpperCase()}`;
   const rng = { rngState: hashSeed(actualSeed) };
-  const overworld = generateOverworld(rng);
+  const overworld = generateOverworld(rng, actualSeed);
 
   const village: StartingVillageId = build.startingVillage ?? 'oakhaven';
   let owX = 18;
@@ -67,14 +67,14 @@ export function createInitialTobState(
     owX = 31;
     owY = 6;
   } else if (village === 'random_frontier') {
-    const frontierTown = overworld.find((t) => t.settlementId === 'frontier_village');
+    const frontierTown = overworld.find((t) => t.settlementId === 'frontier_village' && t.x < LEGACY_OW_W);
     if (frontierTown) {
       owX = frontierTown.x;
       owY = frontierTown.y;
     } else {
       const frontierCandidates: Array<{ x: number; y: number }> = [];
       for (let y = 2; y < OW_H - 2; y++) {
-        for (let x = 2; x < OW_W - 2; x++) {
+        for (let x = 2; x < LEGACY_OW_W - 2; x++) {
           const t = overworld[owIdxOf(x, y)];
           if (t.biome === 'salt_dunes' || t.biome === 'fungal_marshes' || t.biome === 'kiln_ruins') {
             frontierCandidates.push({ x, y });
