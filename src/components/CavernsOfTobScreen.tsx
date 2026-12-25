@@ -1117,7 +1117,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [lastLogId, game.logs.length, phase]);
+  }, [lastLogId, game.logs.length, phase, game.viewMode]);
 
   // Auto-explore interval loop
   useEffect(() => {
@@ -3294,12 +3294,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
         </div>
 
-        {/* RIGHT SIDEBAR (256px: Minimap + Nearby Objects + Message Log; the overworld is all log) */}
-        <TobSidebar
-          game={game} minimapRef={minimapRef} nearbyObjects={nearbyObjects}
-          setShowDestinations={setShowDestinations} travelTo={travelTo} openCharTab={openCharTab}
-          logContainerRef={logContainerRef}
-        />
+        {/* RIGHT SIDEBAR (256px: Minimap + Nearby Objects + Message Log). The overworld map takes the whole width. */}
+        {game.viewMode === 'local' && (
+          <TobSidebar
+            game={game} minimapRef={minimapRef} nearbyObjects={nearbyObjects}
+            setShowDestinations={setShowDestinations} travelTo={travelTo} openCharTab={openCharTab}
+            logContainerRef={logContainerRef}
+          />
+        )}
       </div>
 
       {/* =====================================================================

@@ -174,6 +174,8 @@ interface MotifInput {
   /** 4-bit same-biome cardinal mask. */
   mask: number;
   r: (n: number) => number;
+  /** Horizontal scale that keeps upright things their true shape on a tile wider than it is tall. */
+  squash: number;
 }
 
 type Motif = (ctx: Ctx, m: MotifInput) => void;
@@ -346,75 +348,60 @@ function drawReef(ctx: Ctx, { r }: MotifInput): void {
   box(ctx, '#99f6e4', 3 + r(17) * 18, 3 + r(18) * 18, 1.2, 1.1);
 }
 
-function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
-  // Fewer, larger foliage masses pierced by tall, unmistakable ivory rib-arches
-  const canopy = (cx: number, cy: number, rx: number, ry: number, bright: boolean) => {
-    blob(ctx, '#0d4724', cx, cy + ry * 0.25, rx, ry * 0.88);
-    blob(ctx, bright ? '#238c42' : '#196e33', cx - rx * 0.24, cy - ry * 0.12, rx * 0.68, ry * 0.72);
-    blob(ctx, bright ? '#238c42' : '#196e33', cx + rx * 0.28, cy - ry * 0.04, rx * 0.6, ry * 0.64);
-    curve(
-      ctx,
-      bright ? '#5fd97c' : '#38ab5a',
-      1.1,
-      [cx - rx * 0.62, cy - ry * 0.3],
-      [cx, cy - ry * 0.92],
-      [cx + rx * 0.62, cy - ry * 0.24]
-    );
-  };
-  const ribArch = (x: number, base: number, h: number, flip: number) => {
-    const topX = x + flip * h * 0.16;
-    const topY = base - h;
-    // Main curved calcified trunk / rib spine
-    curve(ctx, '#cfd6c1', 2.2, [x, base], [x - flip * h * 0.24, base - h * 0.54], [topX, topY]);
-    curve(ctx, '#f2f4e6', 1.1, [x - flip * 0.4, base - 0.8], [x - flip * h * 0.22, base - h * 0.56], [topX, topY]);
-    // Sweeping upper rib-tines breaking cleanly above the dark green crown
-    curve(
-      ctx,
-      '#e8ecda',
-      1.5,
-      [x - flip * h * 0.1, base - h * 0.46],
-      [x + flip * h * 0.34, base - h * 0.66],
-      [x + flip * h * 0.46, base - h * 1.04]
-    );
-    curve(
-      ctx,
-      '#f5f7ec',
-      1.3,
-      [x + flip * h * 0.02, base - h * 0.68],
-      [x - flip * h * 0.32, base - h * 0.84],
-      [x - flip * h * 0.42, base - h * 1.12]
-    );
-    box(ctx, '#ffffff', topX - 0.6, topY - 0.6, 1.2, 1.2);
-  };
-
-  const flip = r(0) < 0.5 ? 1 : -1;
-  const diag = r(1) < 0.5;
-  // Two primary broad canopy masses offset asymmetrically across the tile
-  const c1x = (diag ? 6.5 : 15.5) + (r(2) - 0.5) * 4.4;
-  const c1y = 7.4 + (r(3) - 0.5) * 4.2;
-  const c2x = (diag ? 15.8 : 7.2) + (r(4) - 0.5) * 4.6;
-  const c2y = 16.4 + (r(5) - 0.5) * 4.2;
-
-  canopy(c1x, c1y, 5.6 + r(6) * 2.0, 3.6 + r(7) * 1.2, true);
-  canopy(c2x, c2y, 5.8 + r(8) * 2.2, 3.8 + r(9) * 1.2, false);
-  if (r(10) < 0.58) {
-    const c3x = (diag ? 17.6 : 6.0) + (r(11) - 0.5) * 3.8;
-    const c3y = 6.2 + r(12) * 4.8;
-    canopy(c3x, c3y, 4.4 + r(13) * 1.4, 3.0 + r(14) * 0.9, true);
-  }
-
-  // Tall ivory rib-boughs rising through the canopy so "bone" reads at a glance
-  const bx1 = c2x + (r(15) - 0.5) * 2.6;
-  ribArch(bx1, Math.min(22.4, c2y + 4.4), 10.5 + r(16) * 3.0, flip);
-  if (r(17) < 0.65) {
-    const bx2 = c1x + (r(18) - 0.5) * 2.4;
-    ribArch(bx2, c1y + 3.8, 7.6 + r(19) * 2.4, -flip);
-  }
+/** Draws something upright about its own centre line, so a wide tile spaces things out without fattening them. */
+function upright(ctx: Ctx, squash: number, cx: number, draw: () => void): void {
+  ctx.save();
+  ctx.translate(cx, 0);
+  ctx.scale(squash, 1);
+  ctx.translate(-cx, 0);
+  draw();
+  ctx.restore();
 }
 
-function drawBananas(ctx: Ctx, { r }: MotifInput): void {
+/**
+ * One bone tree, painted from the ground up so it reads as a single thing: shaded undersides, then an ivory
+ * trunk forking into limbs, then a leaf crown seated over the end of every limb. No limb is painted after
+ * the leaves, so nothing ever floats behind or beside its own branches.
+ */
+function boneTree(ctx: Ctx, squash: number, x: number, base: number, h: number, lean: number, bright: boolean): void {
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.scale(squash, 1);
+  const forkX = lean * h * 0.08;
+  const forkY = -h * 0.4;
+  // Limb ends, and the leaf mass each one carries: left, right, then the crown over both
+  const crowns: ReadonlyArray<readonly [number, number, number, number]> = [
+    [forkX - h * 0.36, -h * 0.6, h * 0.33, h * 0.2],
+    [forkX + h * 0.37, -h * 0.64, h * 0.31, h * 0.2],
+    [forkX + lean * h * 0.06, -h * 0.84, h * 0.4, h * 0.25],
+  ];
+  blob(ctx, '#0a1a1c', 0, 0.2, h * 0.3, h * 0.07);
+  for (const [cx, cy, rx, ry] of crowns) blob(ctx, '#0d4724', cx, cy + ry * 0.4, rx, ry);
+  curve(ctx, '#cfd6c1', h * 0.15, [0, 0], [-lean * h * 0.07, forkY * 0.55], [forkX, forkY]);
+  for (const [cx, cy] of crowns) curve(ctx, '#e8ecda', h * 0.1, [forkX, forkY + h * 0.05], [(forkX + cx) / 2, cy + h * 0.17], [cx, cy]);
+  line(ctx, '#f5f7ec', h * 0.06, [[-h * 0.04, -0.4], [forkX - h * 0.04, forkY]]);
+  const leaf = bright ? '#2a9a49' : '#1c7a3a';
+  const lit = bright ? '#5fd97c' : '#38ab5a';
+  for (const [cx, cy, rx, ry] of crowns) {
+    blob(ctx, leaf, cx, cy - ry * 0.12, rx * 0.95, ry * 0.86);
+    blob(ctx, lit, cx - rx * 0.2, cy - ry * 0.45, rx * 0.5, ry * 0.32);
+  }
+  ctx.restore();
+}
+
+function drawBoneJungle(ctx: Ctx, { r, squash }: MotifInput): void {
+  // Two or three trees a tile, back to front, so nearer crowns overlap the trunks behind them
+  const side = r(0) < 0.5 ? 1 : -1;
+  const tree = (x: number, base: number, h: number, n: number) =>
+    boneTree(ctx, squash, x, base, h, r(n) < 0.5 ? 1 : -1, r(n + 1) < 0.6);
+  tree(12 - side * 5.6 + (r(1) - 0.5) * 3, 12.6 + r(2) * 1.6, 11.6 + r(3) * 1.8, 4);
+  if (squash < 0.85 || r(6) < 0.6) tree(12 + side * 6.4 + (r(7) - 0.5) * 2.4, 14.6 + r(8) * 2, 10 + r(9) * 1.6, 10);
+  tree(12 + side * 2 + (r(12) - 0.5) * 5, 22 + r(13) * 1.4, 13 + r(14) * 2, 15);
+}
+
+function drawBananas(ctx: Ctx, { r, squash }: MotifInput): void {
   // Varied 2-3 palm crowns with enforced minimum center spacing so fronds never blur into one bush
-  const crown = (cx: number, cy: number, k: number, flip: number) => {
+  const crown = (cx: number, cy: number, k: number, flip: number) => upright(ctx, squash, cx, () => {
     curve(ctx, '#735a28', 1.3 * k, [cx - flip * 1.0 * k, cy + 5.2 * k], [cx - flip * 0.4 * k, cy + 2.4 * k], [cx, cy]);
     const fronds: ReadonlyArray<readonly [number, number, string]> = [
       [-6.2, 1.8, '#58941e'],
@@ -428,7 +415,7 @@ function drawBananas(ctx: Ctx, { r }: MotifInput): void {
     }
     box(ctx, '#fde047', cx - 1.0 * k, cy + 0.6 * k, 1.4 * k, 2.2 * k);
     box(ctx, '#eab308', cx + 0.5 * k, cy + 0.9 * k, 1.1 * k, 1.8 * k);
-  };
+  });
 
   const MIN_GAP = 9.0;
   const placed: Array<readonly [number, number]> = [];
@@ -468,16 +455,16 @@ function drawBananas(ctx: Ctx, { r }: MotifInput): void {
   }
 }
 
-function drawMarsh(ctx: Ctx, { r }: MotifInput): void {
+function drawMarsh(ctx: Ctx, { r, squash }: MotifInput): void {
   // Organic clusters of 2-4 fungal caps with wide jitter and occasional open clearings
-  const cap = (cx: number, base: number, k: number, hue: 'violet' | 'magenta' | 'teal') => {
+  const cap = (cx: number, base: number, k: number, hue: 'violet' | 'magenta' | 'teal') => upright(ctx, squash, cx, () => {
     const body = hue === 'violet' ? '#8b5cf6' : hue === 'magenta' ? '#d946ef' : '#2dd4bf';
     const hi = hue === 'violet' ? '#c4b5fd' : hue === 'magenta' ? '#f5d0fe' : '#99f6e4';
     box(ctx, '#b8aec7', cx - 0.8 * k, base - 3.8 * k, 1.6 * k, 3.8 * k);
     dome(ctx, body, cx, base - 3.3 * k, 4.2 * k, 3.8 * k);
     dome(ctx, hi, cx - 0.8 * k, base - 4.0 * k, 2.3 * k, 2.1 * k);
     box(ctx, '#faf5ff', cx + 1.2 * k, base - 5.1 * k, 1.0 * k, 1.0 * k);
-  };
+  });
   const pickHue = (roll: number): 'violet' | 'magenta' | 'teal' =>
     roll < 0.54 ? 'violet' : roll < 0.88 ? 'magenta' : 'teal';
 
@@ -1039,6 +1026,11 @@ function enterTile(ctx: Ctx, v: OverworldArtView, x: number, y: number): void {
   ctx.setTransform(w / ART_UNITS, 0, 0, h / ART_UNITS, px, py);
 }
 
+/** Tile height over tile width: 1 on square tiles, less on the wide tiles of a full-width map. */
+function getTileSquash(v: OverworldArtView): number {
+  return (v.height / v.rows) / (v.width / v.cols);
+}
+
 function drawCornerTicks(ctx: Ctx, color: string, width: number, len: number): void {
   const a = 0.6;
   const b = ART_UNITS - 0.6;
@@ -1056,11 +1048,11 @@ function drawCornerTicks(ctx: Ctx, color: string, width: number, len: number): v
   }
 }
 
-function drawEmblem(ctx: Ctx, emblem: Emblem, charted: boolean): void {
+function drawEmblem(ctx: Ctx, emblem: Emblem, charted: boolean, squash: number): void {
   // Soft inset halo matching the shared slate canvas instead of a harsh black square cutout
   blob(ctx, 'rgba(7, 18, 22, 0.86)', 12, 12.2, 10.6, 10.6);
   ctx.globalAlpha = charted ? 1 : 0.84;
-  emblem.draw(ctx);
+  upright(ctx, squash, 12, () => emblem.draw(ctx));
   drawCornerTicks(ctx, emblem.accent, 1.2, 4.2);
   ctx.globalAlpha = 1;
 }
@@ -1172,9 +1164,11 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.fillStyle = QUD_MAP_GROUND;
   ctx.fillRect(0, 0, v.width, v.height);
 
+  const squash = getTileSquash(v);
   for (const t of v.tiles) {
     enterTile(ctx, v, t.x, t.y);
     BIOME_MOTIFS[t.biome](ctx, {
+      squash,
       x: t.x,
       y: t.y,
       seed: v.seed,
@@ -1207,7 +1201,7 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
           : null;
     if (!emblem) continue;
     enterTile(ctx, v, t.x, t.y);
-    drawEmblem(ctx, emblem, t.visited);
+    drawEmblem(ctx, emblem, t.visited, squash);
   }
 
   // Crisp survey frontier line wherever walked ground meets unwalked ground
@@ -1268,6 +1262,9 @@ export function drawOverworldMarkers(
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, ART_UNITS - 2, ART_UNITS - 2);
   // Vector pilgrim crest: compass ticks + hooded silhouette + bright lantern core
+  ctx.translate(12, 0);
+  ctx.scale(getTileSquash(v), 1);
+  ctx.translate(-12, 0);
   line(ctx, '#ca8a04', 1.2, [[12, 2.2], [12, 4.8]]);
   line(ctx, '#ca8a04', 1.2, [[12, 19.2], [12, 21.8]]);
   line(ctx, '#ca8a04', 1.2, [[2.2, 12], [4.8, 12]]);
