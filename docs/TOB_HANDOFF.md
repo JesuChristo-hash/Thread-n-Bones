@@ -1,6 +1,6 @@
 # Caverns of Tob: handoff for a new context window
 
-**What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
+**What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
 ## The main quest test: all three acts played by the bot
 

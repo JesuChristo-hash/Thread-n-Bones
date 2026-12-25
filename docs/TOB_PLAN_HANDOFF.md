@@ -6,9 +6,9 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 
 ## Where things stand
 
-- Branch `claude/gifted-edison-09yx52`, ahead of `main`. Not merged, not deployed. Each merge and each deploy needs the user's word.
+- `main` holds everything up to the nine redrawn classes. It has not been deployed since. Each merge and each deploy needs the user's word.
 - Step 1 is done, balance pass included. Steps 2 to 7 are not started.
-- Gemini's sprite work is in the repo. The playable classes are now being redrawn one at a time. See "Sprites" below.
+- Gemini's sprite work is in the repo. The playable classes are being redrawn one at a time: see `docs/TOB_SPRITE_HANDOFF.md`.
 - Never build or commit `dist/` in the cloud: the Supabase keys live only in the user's `.env.local`. The user deploys with `deploy.sh`.
 
 ## Rules for every step
@@ -127,25 +127,7 @@ Gemini is reworking `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldAr
 
 ### Redrawing the classes (in progress)
 
-Done: all seven mutant callings, the Praetorian and the Artifex. To do: Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
-
-How a round goes: Claude and Gemini each redraw the sprite from the same written brief (the current grid, what to keep, what to rebuild), without seeing the other's. Both go side by side with the current one, usually with a blend, and the user picks. Nothing goes in the game before that. The user's own Marauder is the style reference.
-
-What the user has taught us:
-
-- Draw for 16x20 from the start; never shrink a realistic figure. Head about a third of the height, with an outline no other class has.
-- Give each class its own body. Do not fall back on the sloping cloak.
-- The Marauder, Pilgrim, Gunslinger, Warden and Tinker are the standard. All five: turned three-quarters to the right, one solid slab on the near side, the far arm and leg only a few loose cells, a dark face with a little accent colour, proper boots. New sprites go beside those five before anyone judges them.
-- Carve a dark pocket into the shape (behind a lantern, a gun hand, a flask), not just gaps around it.
-- The slab need not be a cloak: a pack, a shield or a machine arm does the job.
-- Two ways to miss, both tried: every part filled in with thin gutters between them (the Praetorian), and no slab at all, only scattered bits.
-- Judge sprites on the game's own near-black ground, never with an outline on teal, which flatters thin gaps.
-- A beak, crest or visor is a separate shape attached to a real head, not the head stretched.
-- Dark holes in a hat or wrap read as eyes. Dots and dashes on a flat shape read as a face.
-- Exaggerate one thing until it is nearly silly (the gunslinger's hat).
-- Look at the sprite in the game first: the user may like half of it (the nomad's top half was kept).
-
-After changing a player grid, reset its `PLAYER_SPRITE_ANCHORS` row and look at it with every mutation or implant.
+Everything needed to carry on is in `docs/TOB_SPRITE_HANDOFF.md`: what is done, the house style, how a round goes and the tool.
 
 ## New names from this pass
 
