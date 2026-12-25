@@ -12,8 +12,7 @@ For a new window carrying on the class sprites. Read this and `CLAUDE.md`; nothi
 | Townsfolk: farmer, herder, weaver, scavenger, lensgrinder, mayor | done (Gemini's batch 2, with Claude's loom, lens and mayor's chain) |
 | Townsfolk: caravaneer, warden, chrome_warden, bounty_warden, and a second armorsmith | done (Claude's; Ken turned down Gemini's batch 3 as drifted: upright, evenly filled bodies, small heads, no near-side slab) |
 | Townsfolk: dromad | done (Fusion-1: Tob diagonal slab + Qud open camel head, wavy sash and staff) |
-| Creatures (Batches 1–6: 36 of 48) | done (`cave_rat` through `cult_3`) |
-| Creatures (Batch 7: 6) and bosses/specials (Batch 8: 6) | **next**, using the fusion formula |
+| Creatures (Batches 1–7: 42) and bosses/specials (Batch 8: 6) | done: all 77 actor sprites redrawn in the fusion style |
 
 The Consul is an envoy, not a king: Ken turned down every crown and cape, and picked a gold sunburst collar.
 
