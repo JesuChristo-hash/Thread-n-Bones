@@ -196,7 +196,7 @@ export const BIOME_GROUND: Record<OverworldBiome, string> = {
 };
 
 function drawDunes(ctx: Ctx, { r }: MotifInput): void {
-  // Endless wind-rippled salt waves staggered across the full cell so adjacent tiles weave seamlessly
+  // Loose, wind-drifted salt ripples with wide independent jitter and occasional gaps so rows dissolve
   const wave = (x: number, y: number, w: number, amp: number, bright: boolean) => {
     ctx.strokeStyle = bright ? '#dce3d6' : '#8d9b8f';
     ctx.lineWidth = bright ? 1.5 : 1.1;
@@ -206,20 +206,33 @@ function drawDunes(ctx: Ctx, { r }: MotifInput): void {
     ctx.quadraticCurveTo(x + w * 0.25, y + amp, x + w * 0.5, y);
     ctx.stroke();
   };
-  const jx = (r(0) - 0.5) * 3.2;
-  const jy = (r(1) - 0.5) * 1.8;
-  wave(6.5 + jx, 5.2 + jy, 9.2, 2.2, true);
-  wave(18.0 - jx * 0.6, 8.6 - jy * 0.5, 8.4, 2.0, false);
-  wave(11.5 - jx * 0.5, 14.0 + jy * 0.6, 10.4, 2.4, true);
-  wave(5.4 - jx * 0.4, 19.8 - jy * 0.5, 8.0, 1.9, false);
-  wave(18.2 + jx * 0.5, 20.6 + jy * 0.4, 8.8, 2.1, true);
-  for (let i = 0; i < 3; i++) {
-    box(ctx, '#b9c9be', 2 + r(10 + i) * 20, 2 + r(20 + i) * 20, 1.0, 1.0);
+
+  const slots: ReadonlyArray<readonly [number, number, number]> = [
+    [6.5, 5.2, 0.85],
+    [17.5, 7.2, 0.78],
+    [11.8, 12.6, 0.88],
+    [6.2, 18.8, 0.8],
+    [17.8, 19.6, 0.76],
+  ];
+  let drawn = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const [bx, by, chance] = slots[i];
+    if (r(i) > chance && !(i >= 3 && drawn < 3)) continue;
+    const cx = Math.max(2.6, Math.min(21.4, bx + (r(5 + i) - 0.5) * 8.2));
+    const cy = Math.max(3.2, Math.min(21.2, by + (r(10 + i) - 0.5) * 6.4));
+    const w = 6.6 + r(15 + i) * 5.6;
+    const amp = 1.5 + r(20 + i) * 1.2;
+    wave(cx, cy, w, amp, r(25 + i) < 0.56);
+    drawn++;
+  }
+  const flecks = 2 + (r(30) < 0.5 ? 1 : 0);
+  for (let i = 0; i < flecks; i++) {
+    box(ctx, '#b9c9be', 1.8 + r(31 + i) * 20.4, 1.8 + r(35 + i) * 20.4, 1.0, 1.0);
   }
 }
 
 function drawCanyons(ctx: Ctx, { r }: MotifInput): void {
-  // Staggered Qud-style flat-topped mesa brackets (_/‾\_) floating directly on the slate ground
+  // Staggered flat-topped mesa brackets with wide independent shifts and varied scale
   const mesa = (cx: number, y: number, w: number, h: number, lit: boolean) => {
     const top = w * 0.46;
     line(ctx, lit ? '#d98a56' : '#a86238', 1.4, [
@@ -237,16 +250,29 @@ function drawCanyons(ctx: Ctx, { r }: MotifInput): void {
       [cx + top * 0.4, y - h * 0.35],
     ]);
   };
-  const s = (r(0) - 0.5) * 3.0;
-  mesa(6.6 + s * 0.6, 7.6 + r(1) * 1.4, 9.6, 3.6, true);
-  mesa(17.8 - s * 0.5, 10.4 + r(2) * 1.4, 8.8, 3.4, false);
-  mesa(11.6 - s * 0.4, 16.4 + r(3) * 1.4, 10.6, 4.0, true);
-  mesa(5.6 - s * 0.4, 22.0, 8.4, 3.2, false);
-  mesa(18.4 + s * 0.5, 22.4, 8.8, 3.3, true);
+
+  const slots: ReadonlyArray<readonly [number, number, number]> = [
+    [6.8, 7.6, 0.84],
+    [17.4, 9.4, 0.78],
+    [11.6, 15.6, 0.86],
+    [6.4, 21.6, 0.76],
+    [17.8, 21.8, 0.74],
+  ];
+  let drawn = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const [bx, by, chance] = slots[i];
+    if (r(i) > chance && !(i >= 3 && drawn < 3)) continue;
+    const w = 7.4 + r(5 + i) * 4.4;
+    const h = 2.6 + r(10 + i) * 1.8;
+    const cx = Math.max(w * 0.42, Math.min(24 - w * 0.42, bx + (r(15 + i) - 0.5) * 7.6));
+    const cy = Math.max(h + 1.8, Math.min(22.8, by + (r(20 + i) - 0.5) * 6.0));
+    mesa(cx, cy, w, h, r(25 + i) < 0.55);
+    drawn++;
+  }
 }
 
 function drawGlass(ctx: Ctx, { r }: MotifInput): void {
-  // Directional crystalline prism streaks sweeping diagonally across tile borders
+  // Wind-swept crystalline prism streaks scattered freely across the tile without row alignment
   const slash = (x: number, y: number, len: number, color: string, core: string) => {
     line(ctx, color, 2.0, [
       [x - len * 0.5, y + len * 0.45],
@@ -257,18 +283,38 @@ function drawGlass(ctx: Ctx, { r }: MotifInput): void {
       [x + len * 0.48, y - len * 0.43],
     ]);
   };
-  const s = (r(0) - 0.5) * 2.6;
-  slash(6.2 + s, 6.8 + r(1) * 2, 7.2, '#2d9da8', '#a5f3fc');
-  slash(17.4 - s * 0.6, 7.2 + r(2) * 2, 6.8, '#d99b38', '#fef08a');
-  slash(11.8 + s * 0.4, 14.2 + r(3) * 1.6, 8.8, '#38bdf8', '#f0fdfa');
-  slash(5.4 - s * 0.5, 19.6 + r(4) * 1.4, 6.4, '#c4832b', '#fde68a');
-  slash(18.6 + s * 0.5, 19.2 + r(5) * 1.4, 7.0, '#2d9da8', '#cffafe');
-  // Star glint
-  const gx = 4 + r(6) * 16;
-  const gy = 3 + r(7) * 16;
-  const tint = r(8) < 0.5 ? '#a5f3fc' : '#fde68a';
-  line(ctx, tint, 0.8, [[gx - 2.0, gy], [gx + 2.0, gy]]);
-  line(ctx, tint, 0.8, [[gx, gy - 2.0], [gx, gy + 2.0]]);
+
+  const palettes: ReadonlyArray<readonly [string, string]> = [
+    ['#2d9da8', '#a5f3fc'],
+    ['#38bdf8', '#f0fdfa'],
+    ['#d99b38', '#fef08a'],
+    ['#c4832b', '#fde68a'],
+  ];
+  const slots: ReadonlyArray<readonly [number, number, number]> = [
+    [6.2, 6.4, 0.84],
+    [17.6, 7.0, 0.8],
+    [11.8, 13.6, 0.88],
+    [5.8, 19.2, 0.78],
+    [18.2, 18.8, 0.78],
+  ];
+  let drawn = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const [bx, by, chance] = slots[i];
+    if (r(i) > chance && !(i >= 3 && drawn < 3)) continue;
+    const cx = Math.max(3.0, Math.min(21.0, bx + (r(5 + i) - 0.5) * 7.8));
+    const cy = Math.max(3.2, Math.min(20.8, by + (r(10 + i) - 0.5) * 6.8));
+    const len = 5.2 + r(15 + i) * 4.8;
+    const [col, core] = palettes[Math.floor(r(20 + i) * palettes.length)];
+    slash(cx, cy, len, col, core);
+    drawn++;
+  }
+  if (r(26) < 0.78) {
+    const gx = 3.2 + r(27) * 17.6;
+    const gy = 3.2 + r(28) * 17.6;
+    const tint = r(29) < 0.5 ? '#a5f3fc' : '#fde68a';
+    line(ctx, tint, 0.8, [[gx - 2.0, gy], [gx + 2.0, gy]]);
+    line(ctx, tint, 0.8, [[gx, gy - 2.0], [gx, gy + 2.0]]);
+  }
 }
 
 function drawReef(ctx: Ctx, { r }: MotifInput): void {
@@ -367,7 +413,7 @@ function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
 }
 
 function drawBananas(ctx: Ctx, { r }: MotifInput): void {
-  // Varied 2-3 palm crowns with wide positional shift to avoid row repetition
+  // Varied 2-3 palm crowns with enforced minimum center spacing so fronds never blur into one bush
   const crown = (cx: number, cy: number, k: number, flip: number) => {
     curve(ctx, '#735a28', 1.3 * k, [cx - flip * 1.0 * k, cy + 5.2 * k], [cx - flip * 0.4 * k, cy + 2.4 * k], [cx, cy]);
     const fronds: ReadonlyArray<readonly [number, number, string]> = [
@@ -383,12 +429,42 @@ function drawBananas(ctx: Ctx, { r }: MotifInput): void {
     box(ctx, '#fde047', cx - 1.0 * k, cy + 0.6 * k, 1.4 * k, 2.2 * k);
     box(ctx, '#eab308', cx + 0.5 * k, cy + 0.9 * k, 1.1 * k, 1.8 * k);
   };
+
+  const MIN_GAP = 9.0;
+  const placed: Array<readonly [number, number]> = [];
+  const fits = (cx: number, cy: number) =>
+    placed.every(([px, py]) => Math.hypot(cx - px, cy - py) >= MIN_GAP);
+
   const flip = r(0) < 0.5 ? 1 : -1;
   const diag = r(1) < 0.5;
-  crown((diag ? 6.8 : 16.4) + (r(2) - 0.5) * 4.4, 6.8 + (r(3) - 0.5) * 3.8, 0.78 + r(4) * 0.24, flip);
-  crown((diag ? 15.8 : 7.4) + (r(5) - 0.5) * 4.6, 15.8 + (r(6) - 0.5) * 4.2, 0.82 + r(7) * 0.24, -flip);
-  if (r(8) < 0.55) {
-    crown(5.0 + r(9) * 14.0, 10.0 + r(10) * 6.5, 0.7 + r(11) * 0.2, flip);
+  const c1x = (diag ? 6.2 : 17.2) + (r(2) - 0.5) * 3.6;
+  const c1y = 6.6 + (r(3) - 0.5) * 3.0;
+  placed.push([c1x, c1y]);
+  crown(c1x, c1y, 0.78 + r(4) * 0.22, flip);
+
+  const c2x = (diag ? 17.0 : 6.6) + (r(5) - 0.5) * 3.6;
+  const c2y = 16.4 + (r(6) - 0.5) * 3.0;
+  if (fits(c2x, c2y)) {
+    placed.push([c2x, c2y]);
+    crown(c2x, c2y, 0.8 + r(7) * 0.22, -flip);
+  }
+
+  // Optional 3rd palm tries the two open quadrants and only lands if it clears MIN_GAP
+  if (r(8) < 0.62) {
+    const altCorners: ReadonlyArray<readonly [number, number]> = diag
+      ? [[17.6, 6.2], [6.2, 16.8]]
+      : [[6.2, 6.4], [17.4, 16.8]];
+    const start = r(9) < 0.5 ? 0 : 1;
+    for (let t = 0; t < 2; t++) {
+      const [bx, by] = altCorners[(start + t) & 1];
+      const cx = Math.max(4.4, Math.min(19.6, bx + (r(10 + t) - 0.5) * 3.4));
+      const cy = Math.max(4.6, Math.min(18.0, by + (r(12 + t) - 0.5) * 3.2));
+      if (fits(cx, cy)) {
+        placed.push([cx, cy]);
+        crown(cx, cy, 0.68 + r(14) * 0.16, t === 0 ? flip : -flip);
+        break;
+      }
+    }
   }
 }
 
@@ -428,64 +504,67 @@ function drawMarsh(ctx: Ctx, { r }: MotifInput): void {
 }
 
 function drawKilns(ctx: Ctx, { r }: MotifInput): void {
-  // Asymmetric ruin compositions (2-3 pieces, wide jitter) instead of a repeating 2x2 masonry grid
-  const pillar = (x: number, base: number, h: number) => {
-    box(ctx, '#9e533e', x, base - h, 2.6, h);
-    box(ctx, '#df9374', x, base - h, 0.9, h);
-    box(ctx, '#471d16', x, base - h * 0.5, 2.6, 0.7);
+  // Heavier brick-kiln silhouettes, stepped walls, and broken arches with loose asymmetric placement
+  const pillar = (x: number, base: number, h: number, w = 3.2) => {
+    box(ctx, '#9e533e', x, base - h, w, h);
+    box(ctx, '#df9374', x, base - h, 1.1, h);
+    box(ctx, '#471d16', x, base - h * 0.48, w, 0.8);
+    if (h > 6.5) box(ctx, '#471d16', x, base - h * 0.78, w, 0.7);
   };
   const kiln = (cx: number, base: number, k: number) => {
-    dome(ctx, '#9e533e', cx, base, 4.6 * k, 6.4 * k);
-    dome(ctx, '#df9374', cx - 1.0 * k, base, 2.1 * k, 5.0 * k);
-    dome(ctx, '#0f2428', cx + 0.2 * k, base, 1.7 * k, 2.9 * k);
-    dome(ctx, '#fb923c', cx + 0.2 * k, base, 1.0 * k, 1.6 * k);
+    dome(ctx, '#9e533e', cx, base, 5.4 * k, 7.6 * k);
+    dome(ctx, '#df9374', cx - 1.2 * k, base, 2.5 * k, 6.0 * k);
+    line(ctx, '#471d16', 0.8, [[cx - 4.2 * k, base - 3.6 * k], [cx + 4.2 * k, base - 3.6 * k]]);
+    dome(ctx, '#0f2428', cx + 0.2 * k, base, 2.0 * k, 3.4 * k);
+    dome(ctx, '#fb923c', cx + 0.2 * k, base, 1.2 * k, 1.9 * k);
   };
   const arch = (x: number, base: number, span: number, h: number) => {
-    pillar(x, base, h);
-    pillar(x + span, base, h * (0.62 + r(14) * 0.36));
-    line(ctx, '#c97458', 1.8, [[x, base - h + 0.6], [x + span * 0.82, base - h + 0.6]]);
-    line(ctx, '#df9374', 0.8, [[x, base - h], [x + span * 0.78, base - h]]);
+    pillar(x, base, h, 3.1);
+    pillar(x + span, base, h * (0.68 + r(14) * 0.28), 3.0);
+    box(ctx, '#9e533e', x, base - h, span + 1.8, 2.1);
+    box(ctx, '#df9374', x, base - h, span + 1.4, 0.8);
+  };
+  const wallStub = (x: number, base: number, w: number, h: number) => {
+    box(ctx, '#7d3d2c', x, base - h, w, h);
+    box(ctx, '#c97458', x, base - h, w * 0.7, 1.1);
+    box(ctx, '#471d16', x + w * 0.45, base - h, 0.8, h);
   };
 
   const layout = r(0);
-  const jx = (r(1) - 0.5) * 6.0;
-  const jy = (r(2) - 0.5) * 5.2;
+  const jx = (r(1) - 0.5) * 5.0;
+  const jy = (r(2) - 0.5) * 4.4;
 
   if (layout < 0.28) {
-    // Dominant beehive kiln + optional flanking broken pillar
-    const kx = 11.5 + jx;
-    const ky = 15.5 + jy;
-    kiln(kx, ky, 1.0 + r(3) * 0.25);
-    if (r(4) < 0.68) {
-      const px = kx > 12 ? 3.5 + r(5) * 4.5 : 16.5 + r(5) * 4.0;
-      pillar(px, 10.0 + r(6) * 10.0, 4.8 + r(7) * 3.6);
-    }
+    // Broad beehive kiln + flanking stepped wall and broken chimney
+    const kx = Math.max(6.2, Math.min(17.8, 10.4 + jx));
+    const ky = Math.max(12.0, Math.min(20.6, 15.8 + jy));
+    kiln(kx, ky, 1.05 + r(3) * 0.2);
+    const px = kx > 12 ? 2.8 + r(4) * 3.8 : 16.6 + r(4) * 3.6;
+    pillar(px, 11.2 + r(5) * 9.5, 6.4 + r(6) * 3.4);
+    wallStub(kx > 12 ? 3.2 + r(7) * 4.5 : 13.8 + r(7) * 4.2, ky > 15 ? 8.8 + r(8) * 2.5 : 22.0, 5.8, 2.8);
   } else if (layout < 0.56) {
-    // Shattered lintel archway + distant low kiln or rubble
-    const ax = 4.2 + r(3) * 7.5;
-    const ay = 10.5 + r(4) * 10.5;
-    arch(ax, ay, 5.6 + r(5) * 2.4, 6.4 + r(6) * 2.8);
-    if (r(7) < 0.62) {
-      const kx = ax > 8 ? 5.8 + r(8) * 3.0 : 17.2 + r(8) * 3.0;
-      kiln(kx, ay > 14 ? 8.8 + r(9) * 3.5 : 21.2 - r(9) * 3.0, 0.78 + r(10) * 0.22);
-    }
-  } else if (layout < 0.82) {
-    // Staggered trio of uneven kiln chimneys
-    const baseY = 14.0 + jy;
-    const x0 = 4.2 + r(3) * 5.0;
-    pillar(x0, baseY + (r(4) - 0.5) * 6.0, 5.2 + r(5) * 4.5);
-    pillar(x0 + 4.4 + r(6) * 2.4, baseY + (r(7) - 0.5) * 6.0, 6.2 + r(8) * 4.8);
-    if (r(9) < 0.72) {
-      pillar(Math.min(19.6, x0 + 9.2 + r(10) * 2.8), baseY + (r(11) - 0.5) * 5.5, 4.0 + r(12) * 3.6);
-    }
+    // Wide lintel archway + companion kiln dome
+    const ax = 3.2 + r(3) * 6.4;
+    const ay = 11.8 + r(4) * 9.4;
+    arch(ax, ay, 6.4 + r(5) * 2.4, 7.6 + r(6) * 2.8);
+    const kx = ax > 7 ? 6.2 + r(7) * 3.0 : 17.0 + r(7) * 2.8;
+    kiln(kx, ay > 15 ? 9.6 + r(8) * 3.0 : 21.8 - r(8) * 2.6, 0.88 + r(9) * 0.18);
+  } else if (layout < 0.8) {
+    // Clustered kiln chimneys over a ruined masonry plinth
+    const baseY = 16.0 + jy * 0.8;
+    const x0 = 3.0 + r(3) * 4.4;
+    wallStub(x0 - 0.6, baseY + 3.4, 13.4, 3.0);
+    pillar(x0, baseY + (r(4) - 0.5) * 3.6, 7.4 + r(5) * 4.2, 3.2);
+    pillar(x0 + 4.8 + r(6) * 1.8, baseY + (r(7) - 0.5) * 3.6, 8.6 + r(8) * 4.2, 3.4);
+    pillar(Math.min(19.4, x0 + 9.8 + r(9) * 2.0), baseY + (r(10) - 0.5) * 3.6, 5.8 + r(11) * 3.6, 3.0);
   } else {
-    // Twin offset kilns with low wall ruin
-    kiln(7.2 + (r(3) - 0.5) * 4.4, 11.2 + (r(4) - 0.5) * 3.8, 0.84 + r(5) * 0.24);
-    kiln(16.8 + (r(6) - 0.5) * 4.4, 19.6 + (r(7) - 0.5) * 3.8, 0.82 + r(8) * 0.22);
-    line(ctx, '#9e533e', 1.4, [[4 + r(9) * 4, 20.8], [10 + r(9) * 4, 20.8]]);
+    // Twin substantial kilns + cinder-lit rubble wall
+    kiln(7.4 + (r(3) - 0.5) * 3.6, 11.6 + (r(4) - 0.5) * 3.2, 0.94 + r(5) * 0.18);
+    kiln(16.6 + (r(6) - 0.5) * 3.6, 20.6 + (r(7) - 0.5) * 2.6, 0.92 + r(8) * 0.18);
+    wallStub(3.4 + r(9) * 4.0, 21.6, 6.4, 3.2);
   }
-  if (r(15) < 0.65) {
-    box(ctx, '#fde047', 4 + r(16) * 16, 5 + r(17) * 15, 1.1, 1.1);
+  if (r(15) < 0.72) {
+    box(ctx, '#fde047', 4 + r(16) * 16, 5 + r(17) * 15, 1.2, 1.2);
   }
 }
 
