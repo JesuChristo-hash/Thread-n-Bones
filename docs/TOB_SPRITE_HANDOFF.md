@@ -7,18 +7,13 @@ For a new window carrying on the class sprites. Read this and `CLAUDE.md`; nothi
 | Sprite | State |
 | --- | --- |
 | Marauder (drawn by the user), Pilgrim, Gunslinger, Warden, Tinker | done, and the standard for all the others |
-| Nomad, Apothecary, Praetorian, Artifex | done |
-| **Syzygyrior, Consul, Hydrarch** | **next, in that order**: still the old sprites. The Syzygyrior's and Hydrarch's legs float loose; the Consul stands square with no slab |
-| Townsfolk: exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder | after the classes |
+| Nomad (Gemini's, reworked), Apothecary, Praetorian, Artifex, Syzygyrior, Hydrarch, Consul | done: all twelve classes are redrawn |
+| Townsfolk: exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder | **next** |
 | Townsfolk: dromad, caravaneer, warden, chrome_warden, bounty_warden, mayor | drawn before the house style was settled. The dromad's bale reads as a second head |
 
-Ideas for the last three, not agreed with the user:
+The Consul is an envoy, not a king: Ken turned down every crown and cape, and picked a gold sunburst collar.
 
-- **Syzygyrior:** crouched and quiet, half a mask, two short blades. No crouching body on the roster yet.
-- **Consul:** vain, a tall crown, a sweeping cape. The one class that has earned a cape.
-- **Hydrarch:** slow and round, a giant diving helmet, an air tank as the slab. The current helmet is a good start.
-
-Heads already taken: open round hood, trailing hood, wide hat, tower top, goggles and wild hair, wrapped head with scarf, curling hood with a green face, crested helmet, flat-topped visor.
+Heads already taken: open round hood, trailing hood, wide hat, tower top, goggles and wild hair, domed turban with scarf, curling hood with a green face, crested helmet, flat-topped visor, crescent-moon mask, diving globe with water in the window, sunburst collar.
 
 ## The house style
 
@@ -60,11 +55,10 @@ Gemini has been stronger on bodies, stance and lean; Claude on props and silhoue
 ```bash
 npx tsx scripts/tob-sprite-try.ts only out.png "In the game now=player_consul" "Claude's=draft.txt:player_consul"
 npx tsx scripts/tob-sprite-try.ts lineup out.png "New consul=draft.txt:player_consul"
-npx tsx scripts/tob-sprite-try.ts set player_consul draft.txt "headTop: [1, 7], eye: [4, 9], backShoulder: [8, 3], frontShoulder: [10, 11], frontHand: [12, 13], hip: [15, 8], tailBase: [16, 6]"
-npx tsx scripts/tob-sprite-try.ts fit out.png consul
+npx tsx scripts/tob-sprite-try.ts set player_consul draft.txt
 ```
 
-`set` writes the grid and its row in `PLAYER_SPRITE_ANCHORS` (each `[row, column]`; where wings, eyes, tails and implants hang). Always look at `fit` after it. Known wart: extra arms cover the Warden's keyhole.
+`set` writes the grid. Mutations and implants are no longer drawn on the body (Ken's call): no shared art fits twelve different shapes.
 
 Then `npx tsc --noEmit`, a build, and every `scripts/check-tob-*.ts` (about two minutes with `xargs -P 3`), one commit per sprite.
 
