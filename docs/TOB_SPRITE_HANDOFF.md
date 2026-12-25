@@ -11,7 +11,7 @@ For a new window carrying on the class sprites. Read this and `CLAUDE.md`; nothi
 | Townsfolk: exarch, elder, tinker, armssmith, armorsmith, apothecary | done (Gemini's batch 1, with Claude's hammer and apothecary head) |
 | Townsfolk: farmer, herder, weaver, scavenger, lensgrinder, mayor | done (Gemini's batch 2, with Claude's loom, lens and mayor's chain) |
 | Townsfolk: caravaneer, warden, chrome_warden, bounty_warden, and a second armorsmith | done (Claude's; Ken turned down Gemini's batch 3 as drifted: upright, evenly filled bodies, small heads, no near-side slab) |
-| Townsfolk: dromad | side-on stand-in; wants a three-quarter rework. A camel-headed mutant person in robes, not a pack animal |
+| Townsfolk: dromad | done (Fusion-1: Tob diagonal slab + Qud open camel head, wavy sash and staff) |
 | Creatures (43) and bosses and special (5) | **next**, in batches with Gemini. Ken wants to move quickly and will touch up favourites himself |
 
 The Consul is an envoy, not a king: Ken turned down every crown and cape, and picked a gold sunburst collar.
@@ -40,6 +40,15 @@ Ways we got it wrong, so nobody repeats them:
 - Cloaks on everyone. The user noticed.
 - Judging a sprite alone, or on teal with a black outline. Both flatter it.
 - Counting cells to prove a sprite is good. The numbers matched and the sprite was still bad.
+
+### The fusion formula (for batching creatures)
+
+1. **Density:** 35–42% fill (~112–135 lit pixels on 16×20) for humanoids and tall actors; lower bounding box (rows 8–19) for small scurriers.
+2. **One solid near-side slab** (Tob's weight: diagonal cloak, carapace, mantle, or pack) so the silhouette holds at 1×.
+3. **Open calligraphic head / core** (Qud's airiness): top-lit brow/snout/rim opening into `#090908` with at most a 2–3px floating cheek, jaw, or visor mark — never a 1px black pupil or nostril dot inside a solid pale block.
+4. **1px dark air-gaps at joints:** disconnect head/neck, far limbs, props, and grounded boots with clean dark channels.
+5. **Thin 1–2px accent trim (`2`):** 25–35% of lit pixels as sash, staff, rim, venom, or 2-row grounded boots — avoid solid amorphous blobs.
+6. **Five creature archetypes:** Robed/Humanoid, Low Quadruped/Scurrier, Tall/Winged/Coiled, Amorphous/Fungal/Flora, Construct/Monolith/Boss.
 
 ## How a round goes
 
