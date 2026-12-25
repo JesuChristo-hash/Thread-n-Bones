@@ -8,7 +8,7 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 
 - Branch `claude/gifted-edison-09yx52`, ahead of `main`. Not merged, not deployed. Each merge and each deploy needs the user's word.
 - Step 1 is done, balance pass included. Steps 2 to 7 are not started.
-- Gemini's sprite work is **not in the repo**: no branch on GitHub holds it. See "Sprites" below.
+- Gemini's sprite work is in the repo. The playable classes are now being redrawn one at a time. See "Sprites" below.
 - Never build or commit `dist/` in the cloud: the Supabase keys live only in the user's `.env.local`. The user deploys with `deploy.sh`.
 
 ## Rules for every step
@@ -124,6 +124,25 @@ Gemini is reworking `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldAr
 - **To take it in:** bring in only those three files, compare the exported names with what the game imports, then run `tsc`, the suites and the export.
 - **To see it:** `node scripts/export-tob-sprites.mjs [outDir]` writes raw sheets, a coordinate map, labelled sheets and notes. It draws with the game's own code, lists sprites from the art files, and exits 1 if one is blank. It needs Playwright with a Chromium.
 - New overlays (a mutation, an implant) are listed by hand in `scripts/sprites/sheets.ts`.
+
+### Redrawing the classes (in progress)
+
+Done: all seven mutant callings and the Praetorian. To do: Artifex, Syzygyrior, Consul, Hydrarch, then the townsfolk not yet redone (exarch, elder, tinker, armssmith, armorsmith, apothecary, farmer, herder, weaver, scavenger, lensgrinder).
+
+How a round goes: Claude and Gemini each redraw the sprite from the same written brief (the current grid, what to keep, what to rebuild), without seeing the other's. Both go side by side with the current one, usually with a blend, and the user picks. Nothing goes in the game before that. The user's own Marauder is the style reference.
+
+What the user has taught us:
+
+- Draw for 16x20 from the start; never shrink a realistic figure. Head about a third of the height, with an outline no other class has.
+- Give each class its own body. Do not fall back on the sloping cloak.
+- Let empty space draw folds and separate the parts. No solid lumps.
+- Limbs are short, straight, joined to the body and at least two cells thick. No noodle arms or bowed legs.
+- A beak, crest or visor is a separate shape attached to a real head, not the head stretched.
+- Dark holes in a hat or wrap read as eyes. Dots and dashes on a flat shape read as a face.
+- Exaggerate one thing until it is nearly silly (the gunslinger's hat).
+- Look at the sprite in the game first: the user may like half of it (the nomad's top half was kept).
+
+After changing a player grid, reset its `PLAYER_SPRITE_ANCHORS` row and look at it with every mutation or implant.
 
 ## New names from this pass
 
