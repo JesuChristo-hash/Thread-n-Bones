@@ -7,6 +7,7 @@ import { isActorUnderNormality, stepSpaceTimeVortices, suppressAstralEffects } f
 import { ACID_WALL_DAMAGE, STEAM_TURNS, survivesAcid } from '../tobCollisions';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from '../tobFire';
 import { isWaterLike } from '../tobLiquids';
+import { STAIN_DURATION, canBurrowWall, getGasKind } from '../tobMatter';
 import { getElectricalProfile } from '../tobMutations';
 import { RUST_CHANCE } from '../tobRust';
 import { GOVERNOR_ACID_DAMAGE } from '../tobSump';
@@ -217,10 +218,40 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         t.forceWallTurns = (t.forceWallTurns ?? 1) - 1;
       }
       if ((t.gasTurns ?? 0) > 0) {
+        const gKind = getGasKind(t);
+        if (gKind === 'flammable') {
+          let nearFire = (t.fireTurns ?? 0) > 0;
+          if (!nearFire) {
+            for (const [fdx, fdy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+              const fx = x + fdx;
+              const fy = y + fdy;
+              if (inBounds(fx, fy) && (state.tiles[idxOf(fx, fy)].fireTurns ?? 0) > 0) {
+                nearFire = true;
+                break;
+              }
+            }
+          }
+          if (nearFire) {
+            t.fireTurns = Math.max(t.fireTurns ?? 0, 4);
+            t.gasTurns = 0;
+            t.gasDmg = 0;
+            t.gasKind = undefined;
+            continue;
+          }
+        } else if (gKind === 'corrosive' && (t.gasDmg ?? 0) >= 6) {
+          for (const [edx, edy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+            const ex = x + edx;
+            const ey = y + edy;
+            if (inBounds(ex, ey) && canBurrowWall(state.tiles[idxOf(ex, ey)], ex, ey, MAP_W, MAP_H)) {
+              damageWallTile(state, ex, ey, 3, 'Corrosive gas', false, false);
+            }
+          }
+        }
         t.gasTurns = (t.gasTurns ?? 1) - 1;
         if (t.gasTurns <= 0) {
           t.gasTurns = 0;
           t.gasDmg = 0;
+          t.gasKind = undefined;
         }
       }
     }
@@ -355,23 +386,56 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         }
       }
     }
+    const gKind = getGasKind(tile);
     if (
-      (tile.gasTurns ?? 0) > 0 &&
+      gKind !== null &&
       (a.phaseTurns ?? 0) <= 0 &&
       (a.forceBubbleTurns ?? 0) <= 0 &&
-      !a.mutations.includes('corrosive_gas') &&
       !hasCybernetic(a, 'filter_lung')
     ) {
-      const baseGas = tile.gasDmg ?? 3;
-      const gDmg = hasRespiratorGear(a) ? Math.max(1, Math.floor(baseGas / 2)) : baseGas;
-      const wasHostile = !a.isPlayer && isHostileToPlayer(state, a);
-      a.hp -= gDmg;
-      a.hitFlash = 1;
-      rustActorGear(state, a, RUST_CHANCE.gas, ['body', 'head', 'face', 'arm'], 'The corrosive cloud');
-      if (a.isPlayer) {
-        pushLog(state, hasRespiratorGear(a) ? `Respirator dampens the corrosive cloud (-${gDmg} HP).` : `Corrosive gas sears you (-${gDmg} HP)!`, 'damage');
-      } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
-        registerAssault(state, a);
+      if (gKind === 'corrosive' && !a.mutations.includes('corrosive_gas')) {
+        const baseGas = tile.gasDmg ?? 3;
+        const gDmg = hasRespiratorGear(a) ? Math.max(1, Math.floor(baseGas / 2)) : baseGas;
+        const wasHostile = !a.isPlayer && isHostileToPlayer(state, a);
+        a.hp -= gDmg;
+        a.hitFlash = 1;
+        rustActorGear(state, a, RUST_CHANCE.gas, ['body', 'head', 'face', 'arm'], 'The corrosive cloud');
+        if (a.isPlayer) {
+          pushLog(state, hasRespiratorGear(a) ? `Respirator dampens the corrosive cloud (-${gDmg} HP).` : `Corrosive gas sears you (-${gDmg} HP)!`, 'damage');
+        } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
+          registerAssault(state, a);
+        }
+      } else if (gKind === 'sleep') {
+        if (!rollToughnessSave(a, 14, () => nextRand(state)).success) {
+          a.stunTurns = Math.max(a.stunTurns ?? 0, 2);
+          if (a.isPlayer) pushLog(state, 'Sleep gas overwhelms you (stunned)!', 'damage');
+        }
+      } else if (gKind === 'poison') {
+        a.poisonTurns = Math.max(a.poisonTurns, 3);
+        a.hp -= 2;
+        a.hitFlash = 1;
+        if (a.isPlayer) pushLog(state, 'Toxic vapour chokes you (-2 HP, poisoned)!', 'damage');
+      }
+    }
+    if (!isFlying && tile.liquid && !tile.civicWater && tile.liquid.drams >= 2 && !(tile.iceTurns && tile.iceTurns > 0)) {
+      a.stain = { liquid: tile.liquid.kind, turns: STAIN_DURATION[tile.liquid.kind] ?? 10 };
+    } else if (a.stain) {
+      if (a.stain.liquid === 'oil' && a.burnTurns > 0) {
+        a.burnTurns += 2;
+        a.hp -= 2;
+        a.hitFlash = 1;
+        a.stain = undefined;
+        if (a.isPlayer) pushLog(state, 'Oil on your clothes flares into searing flame (-2 HP)!', 'damage');
+      } else if (isWaterLike(a.stain.liquid) && a.burnTurns > 0) {
+        a.burnTurns = 0;
+        if (a.isPlayer) pushLog(state, 'Water soaking your gear quenches the flames.', 'info');
+      } else if (a.stain.liquid === 'acid') {
+        a.hp -= 1;
+        if (a.isPlayer) pushLog(state, 'Acid soaking your gear stings (-1 HP).', 'damage');
+      }
+      if (a.stain) {
+        const nextTurns = a.stain.turns - 1;
+        a.stain = nextTurns > 0 ? { liquid: a.stain.liquid, turns: nextTurns } : undefined;
       }
     }
     if ((a.forceBubbleTurns ?? 0) > 0) {
@@ -392,6 +456,16 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         a.maPenaltyTurns = 0;
         a.maPenalty = 0;
       }
+    }
+    if ((a.tempEgoTurns ?? 0) > 0) {
+      a.tempEgoTurns = (a.tempEgoTurns ?? 1) - 1;
+      if (a.tempEgoTurns <= 0) {
+        a.tempEgoTurns = 0;
+        a.tempEgoBonus = 0;
+      }
+    }
+    if ((a.tempBeguileTurns ?? 0) > 0) {
+      a.tempBeguileTurns = (a.tempBeguileTurns ?? 1) - 1;
     }
     if ((a.phaseTurns ?? 0) > 0) {
       a.phaseTurns = (a.phaseTurns ?? 1) - 1;

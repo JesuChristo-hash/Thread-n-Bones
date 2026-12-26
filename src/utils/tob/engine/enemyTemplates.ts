@@ -3,8 +3,9 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { type CreatureBolt, PHASE7_BESTIARY } from '../tobBestiary';
+import type { BodyPlanId } from '../tobAnatomy';
 import type { FactionId } from '../tobFactions';
-import type { TobActor } from './model';
+import type { Genotype, TobActor } from './model';
 
 export interface EnemyTemplate {
   name: string;
@@ -31,6 +32,12 @@ export interface EnemyTemplate {
   rangedRange?: number;
   bolt?: CreatureBolt;
   isBoss?: boolean;
+  bodyPlan?: BodyPlanId;
+  genotype?: Genotype;
+  tou?: number;
+  int?: number;
+  wil?: number;
+  ego?: number;
 }
 
 export const ENEMY_TEMPLATES: EnemyTemplate[] = [

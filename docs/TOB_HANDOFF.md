@@ -2,6 +2,10 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
+## Steps 2 and 3A–7 (latest)
+
+All seven planned Qud-parity steps are implemented and gated (`check-tob-anatomy.ts`, `check-tob-body.ts`, `check-tob-matter.ts`, `check-tob-mind.ts`, `check-tob-wildcards.ts`, `check-tob-companion-arc.ts`, `check-tob-golem.ts`); all 29 `check-tob-*.ts` suites pass and `check-tob-invariance.ts` matches all 3,792 fingerprints.
+
 ## The main quest test: all three acts played by the bot
 
 The user asked for the main quest to be tested from start to finish. **The bot has now played all three acts, on every ending, with no `STUCK`** (results below). What it cannot judge is still open: nobody has walked the quest in a browser, and the balance questions below are the user's.

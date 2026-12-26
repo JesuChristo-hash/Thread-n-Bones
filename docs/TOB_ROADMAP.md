@@ -402,10 +402,11 @@ Each step's notes are in `docs/TOB_PLAN_HANDOFF.md`.
 
 1. Skills and attributes (done, above).
 2. The companion and the one good ending. Design it with the user before building anything.
-3. The body: wearable fungus, more diseases, hunger.
-4. Matter: mixing and staining liquids, more gases, burrowing.
-5. Precognition.
-6. More factions, and creatures to fill them.
+3A. Creature symmetry: `bodyPlan` anatomy, species stats & `genotype`, real-slot `actorHasHands`, Bearing on `actor.isPlayer`.
+3B. The body & build spikes: wearable fungus, more diseases, hunger, chargen defects, Rapid Advancement.
+4. Matter, destructive chemistry & exotic cooking: mixing/staining liquids (pure `waterDrams` + sparse `mixture`), typed gases + wall erosion, burrowing, world-item cooking.
+5. Mind, precognition & sandbox powers: Precognition (exact `rngState` restore), Burgeoning / Teleport Other / Metamorphosis, Glimmer Ego payoff, Merchant Domination (`ownedBy` + snap-back grudge).
+6. More factions, asymmetric creatures & wildcards: fungal/burrowing factions, persistent friction-curable Stat Drain, bounded item duplicator (no storefront cloning), blank rep writs.
 7. Big set pieces, including Tob's answer to the golem.
 
-Later: distractions from the main quest (side quests, junk worth hoarding). Mod support waits until the rules stop moving.
+Later: distractions from the main quest (side quests, hoardable codex turn-ins, junk worth hoarding); Daily leaderboard (lowest priority). Mod support waits until the rules stop moving.

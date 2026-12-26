@@ -412,6 +412,42 @@ wings: {
     cooldown: 17,
     summary: 'Project a translucent 3-tile force barrier (5 tiles at Rank 4+) that blocks movement, missiles and throws while preserving sightlines. Light passes through. Collapses under Normality.',
   },
+  precognition: {
+    id: 'precognition',
+    name: 'Precognition',
+    category: 'mental',
+    active: true,
+    targetKind: 'self',
+    cooldown: 80,
+    summary: 'Split off a 40-turn vision of the future. Revert at will—or upon death inside the vision—to the exact moment and RNG seed you cast it.',
+  },
+  burgeoning: {
+    id: 'burgeoning',
+    name: 'Burgeoning',
+    category: 'mental',
+    active: true,
+    targetKind: 'tile',
+    cooldown: 24,
+    summary: 'Call up volatile, autonomous spore-flora around a target tile to choke corridors and harry anything nearby.',
+  },
+  teleport_other: {
+    id: 'teleport_other',
+    name: 'Teleport Other',
+    category: 'mental',
+    active: true,
+    targetKind: 'enemy',
+    cooldown: 18,
+    summary: 'Psychic contest (Ego vs MA): hurl a creature across the zone onto random reachable ground, stunning it briefly.',
+  },
+  metamorphosis: {
+    id: 'metamorphosis',
+    name: 'Metamorphosis',
+    category: 'mental',
+    active: true,
+    targetKind: 'enemy',
+    cooldown: 40,
+    summary: 'Reshape your flesh into another creature’s physical frame and limbs while keeping your own mind, skills, and mutations.',
+  },
 };
 
 export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {

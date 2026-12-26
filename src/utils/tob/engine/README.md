@@ -81,9 +81,12 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `grenades.ts` | Thrown grenades and what they do. |
 | `powers.ts` | Active mutations: performUseAbility. |
 | `domination.ts` | Wearing another body, and coming home from it. |
+| `precog.ts` | Precognition timeline anchor and Metamorphosis form exit. |
 | `tactics.ts` | Targeting and the combat verbs: charge, juke, disarm. |
 | `creatures.ts` | How a creature takes its turn. |
 | `companions.ts` | Companion orders and gear. |
+| `companionArc.ts` | Tally-00 companion arc and loyalty climax. |
+| `golem.ts` | Assembling and piloting Tob's Golem. |
 | `corpses.ts` | Corpses, carrion, and Spray-a-Brain. |
 
 ## The turn, the pilgrim and the way about
@@ -107,7 +110,9 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `cooking.ts` | Campfire meals. |
 | `implants.ts` | Cybernetics and Becoming Nooks. |
 | `growth.ts` | Spending points: skills and mutations. |
+| `body.ts` | Conditions, wearable fungus, hunger helpers, and Rapid Advancement. |
 | `skills.ts` | Skill actions: whom they can be aimed at, why not, what they do, and how they rest. |
 | `vows.ts` | The pilgrim's one vow: swearing it, and each vow's rule where a blow lands. |
+| `wildcards.ts` | Stat Drain physicker cures, Blank Faction-Rep Writs, and Reprogrammable Recoilers. |
 | `tinkering.ts` | Examining, scrapping, building, modding and repairing. |
 | `saves.ts` | Saving, loading, checkpoints and cloud sync, and mending old saves. |

@@ -1,0 +1,57 @@
+/**
+ * Step 6: Factions, Asymmetric Creatures & Wildcards — persistent friction-curable Stat Drain,
+ * blank faction-rep writs, and reprogrammable recoilers (pure, no engine imports, no RNG).
+ */
+export type AttrKey = 'str' | 'agi' | 'tou' | 'int' | 'wil' | 'ego';
+
+export type AttrDrainMap = Partial<Record<AttrKey, number>>;
+
+export interface ImprintedZone {
+  owX: number;
+  owY: number;
+  subX: number;
+  subY: number;
+  depth: number;
+  zoneName: string;
+}
+
+export const DRAIN_CURE_DRAMS = 60;
+export const REP_WRIT_BONUS = 150;
+
+/** Applies persistent attribute drain onto an actor without mutating base `attrs`. */
+export function applyStatDrain(
+  actor: { attrDrain?: AttrDrainMap },
+  key: AttrKey,
+  amount: number
+): void {
+  if (amount <= 0) return;
+  const next = { ...(actor.attrDrain ?? {}) };
+  next[key] = (next[key] ?? 0) + amount;
+  actor.attrDrain = next;
+}
+
+/** Reads the drained amount for a single attribute. */
+export function getStatDrain(actor: { attrDrain?: AttrDrainMap }, key: AttrKey): number {
+  return Math.max(0, actor.attrDrain?.[key] ?? 0);
+}
+
+/** Total points drained across all six attributes. */
+export function getTotalStatDrain(actor: { attrDrain?: AttrDrainMap }): number {
+  if (!actor.attrDrain) return 0;
+  return Object.values(actor.attrDrain).reduce((acc, v) => acc + Math.max(0, v ?? 0), 0);
+}
+
+/** Clears persistent stat drain (one attribute or all). Returns true if anything was drained. */
+export function cureStatDrain(actor: { attrDrain?: AttrDrainMap }, key?: AttrKey): boolean {
+  if (!actor.attrDrain) return false;
+  if (key) {
+    if (!(actor.attrDrain[key] ?? 0)) return false;
+    const next = { ...actor.attrDrain };
+    delete next[key];
+    actor.attrDrain = Object.keys(next).length > 0 ? next : undefined;
+    return true;
+  }
+  if (getTotalStatDrain(actor) <= 0) return false;
+  actor.attrDrain = undefined;
+  return true;
+}

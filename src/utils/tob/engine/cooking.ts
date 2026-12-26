@@ -4,9 +4,12 @@
  */
 import { type CookingIngredientChoice, type CookingTriggerId, compileCombinatorialMeal } from '../tobCooking';
 import { isWaterLike } from '../tobLiquids';
+import { EXOTIC_COOK_DEFS } from '../tobMatter';
+import { cureStatDrain } from '../tobWildcards';
 import type { MealBuffId, TobGameState } from './model';
-import { cloneForMutation, idxOf, inBounds, isHostileToPlayer, pushLog } from './core';
+import { cloneForMutation, idxOf, inBounds, isHostileToPlayer, nextRand, pushLog } from './core';
 import { COOKING_RECIPES, hasSkill } from './defs';
+import { cureActorCondition } from './body';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
 
 /** Long Simmer: half as long again. */
@@ -68,6 +71,11 @@ export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGa
     turns: simmer(state, recipe.turns),
     summary: recipe.summary,
   };
+  state.player.lastAteTurn = state.turn;
+  state.player.hungerState = undefined;
+  if (recipe.id === 'hearth_warmed') {
+    cureActorCondition(state, state.player, 'salt_palsy');
+  }
   sharePot(state);
   pushLog(state, `You spark a campfire and cook ${recipe.name}: ${recipe.summary}`, 'mutation');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WELL FED', color: '#fbbf24' });
@@ -183,9 +191,84 @@ export function performCookCustomMeal(
 
   const meal = compileCombinatorialMeal(ingA, ingB);
   state.player.customMeal = { ...meal, turnsLeft: simmer(state, meal.turnsLeft) };
+  state.player.lastAteTurn = state.turn;
+  state.player.hungerState = undefined;
+  if (ingA === 'glowcap' || ingB === 'glowcap' || ingA === 'witchwood' || ingB === 'witchwood') {
+    cureActorCondition(state, state.player, 'ash_lung');
+  }
   sharePot(state);
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 8);
   pushLog(state, `Cooked ${meal.name}! ${meal.summary}`, 'mutation');
+  state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/** Step 4: cooks a rare exotic world ingredient into a cross-system buff or cure. */
+export function performCookExoticMeal(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return s;
+  }
+  const item = prev.player.inventory.find((it) => it.id === itemId && it.exoticIngredient);
+  if (!item || !item.exoticIngredient) return prev;
+  if (prev.player.waterDrams < 1) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Need 1 dram of fresh water to cook.', 'water');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  const kind = item.exoticIngredient;
+  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
+  state.player.waterDrams -= 1;
+  state.player.lastAteTurn = state.turn;
+  state.player.hungerState = undefined;
+
+  const def = EXOTIC_COOK_DEFS[kind];
+  if (kind === 'love_resin') {
+    state.player.tempEgoBonus = 4;
+    state.player.tempEgoTurns = 120;
+    state.player.tempBeguileTurns = 120;
+  } else if (kind === 'nectar_drop') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 15);
+    if (cureStatDrain(state.player)) {
+      pushLog(state, 'The nectar restores your drained marrow!', 'mutation');
+    }
+    if (nextRand(state) < 0.25) {
+      state.player.attrs = {
+        str: state.player.attrs.str + 1,
+        agi: state.player.attrs.agi + 1,
+        tou: state.player.attrs.tou + 1,
+        int: state.player.attrs.int + 1,
+        wil: state.player.attrs.wil + 1,
+        ego: state.player.attrs.ego + 1,
+      };
+      state.player.maxHp += state.player.level;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + state.player.level);
+      pushLog(state, 'The nectar rewrites your marrow (+1 to all attributes)!', 'mutation');
+    } else {
+      state.player.maxHp += 4;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
+    }
+  } else if (kind === 'spore_cap') {
+    cureActorCondition(state, state.player, 'ash_lung');
+    cureActorCondition(state, state.player, 'salt_palsy');
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 10);
+  } else if (kind === 'beast_organ') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 25);
+    state.player.bleedTurns = 0;
+    state.player.poisonTurns = 0;
+    if (cureStatDrain(state.player)) {
+      pushLog(state, 'The rich heart-stew mends your drained marrow!', 'mutation');
+    }
+  }
+
+  pushLog(state, `Cooked ${def.name}! ${def.summary}`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: def.name.toUpperCase(), color: '#fde047' });
   state.pendingAudio.push('drink');
   state.player.energy -= 100;
   advanceScheduler(state);

@@ -6,8 +6,9 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 
 ## Where things stand
 
-- `main` holds everything up to the nine redrawn classes. It has not been deployed since. Each merge and each deploy needs the user's word.
-- Step 1 is done, balance pass included. Steps 2 to 7 are not started.
+- `main` holds everything up to the nine redrawn classes and Step 1 (Skills and attributes, balance pass included).
+- **All 7 steps (1, 2, 3A, 3B, 4, 5, 6, and 7)** are implemented and gated (`check-tob-anatomy.ts`, `check-tob-body.ts`, `check-tob-matter.ts`, `check-tob-mind.ts`, `check-tob-wildcards.ts`, `check-tob-companion-arc.ts`, `check-tob-golem.ts`).
+- Next: UI/screen wiring for the new verbs/modals and parked distractions (side quests, codex turn-ins, Daily leaderboard).
 - Gemini's sprite work is in the repo. The playable classes are being redrawn one at a time: see `docs/TOB_SPRITE_HANDOFF.md`.
 - Never build or commit `dist/` in the cloud: the Supabase keys live only in the user's `.env.local`. The user deploys with `deploy.sh`.
 
@@ -66,55 +67,63 @@ Where it would attach:
 
 Questions for the user: who the companion is; whether they can die outside the loyalty quest; whether the existing endings become "bad" as written or are reworked; whether the game ever admits which ending was the good one.
 
-## Step 3: the body
+## Step 3A: Creature symmetry (the keystone)
+
+Every creature obeys the same anatomical and stat rules as the pilgrim:
+
+- **`bodyPlan` on `EnemyTemplate`** (`src/utils/tob/tobAnatomy.ts`, `engine/population.ts`): replace universal `buildBodyParts(false)` with real layouts (`humanoid`, `quadruped`, `insect`, `avian`, `serpent`, `ooze`, `flora`, `construct`, `turret`). Insects get 3 pairs of feet and no hands; oozes get mass + floating; constructs get chassis + floating.
+- **Species stats & `genotype`:** give templates real `tou/int/wil/ego` spreads and explicit `genotype` (`mutant` or `truekin`) so trapped hosts can level, mutate, or implant naturally rather than hitting `genotype === undefined`.
+- **Real-slot `actorHasHands`:** replace string-matching `HANDLESS_CREATURES` checks in `tobCompanions.ts`, `engine/companions.ts`, and `engine/corpses.ts` with `actorHasHands(actor)` reading live `bodyParts` (keep `hasHands(name)` exported for backwards compatibility).
+- **Bearing on `actor.isPlayer`:** `getActorAV` in `engine/stats.ts` checks `actor.isPlayer` rather than `actor.id === 'player'`, closing the uncapped-AV monster exploit on swapped bodies while leaving NPCs unbound.
+
+## Step 3B: The body & build spikes
 
 There now: `glotrot` and `glowcrust` (exposure through `getDiseaseExposureChance`, cures in `itemUse.ts` and `towns.ts`), thirst, bleeding, poison, temperature, cooked meals (`mealBuff`). There is no hunger.
 
 - **Wearable fungus:** an infection that grows on a limb, takes its slot, and is worth something as well as costing something. It needs a stage, a cure and a faction that approves. `glowcrust` is the seed of it.
 - **More diseases:** each with a way to catch it, an early sign, a stage that hurts and an odd cure that can be learned in play. `glotrot` is the pattern.
 - **Hunger:** as a clock derived from `turn`, softer than thirst. The Cooking tree should gain from it. Thirst modifiers stay factors of `thirstRate`.
+- **Chargen defects & Rapid Advancement:** defects (*Tonic Allergy*, *Socially Repugnant*, *Static Leak/EMP*, etc.) to fund greedier builds, and Rapid Advancement (+3 ranks to a physical mutation every 5 levels for mutants).
 
 Watch: `glotrot` and `glowcrust` are plain fields on every actor; move to one list of conditions before adding a third. A Fugitive's shard slot must refuse fungus.
 
-## Step 4: matter
+## Step 4: Matter, destructive chemistry & exotic cooking
 
 There now: nine liquids, `TileLiquid.mixture`, one gas (`gasTurns`), steam, rust mist, fire (`tobFire.ts`), rust.
 
-- **Mixing:** a pool or vessel of two liquids behaves as both. `mixture` exists on tiles; vessels hold one liquid.
+- **Mixing & currency seam:** a pool or vessel of two liquids behaves as both. Keep `player.waterDrams` strictly pure currency, refuse or warn before contaminating a fresh-water vessel, and keep tile `mixture` sparse so 64×40 IndexedDB saves do not double in weight.
 - **Staining:** gear and bodies wet with what they walked through, with effect while wet.
-- **More gases:** a kind for each cloud in place of the single `gasTurns`; at least sleep, poison and something that burns.
+- **More gases & wall erosion:** a kind for each cloud in place of the single `gasTurns`; at least sleep, poison and something that burns. Let high-rank `corrosive_gas`, acid, and blasts erode plain walls through `damageWallTile` (never set pieces or Sump seals).
 - **Burrowing:** creatures (and a mutation) that go through walls, through `damageWallTile`, never through a set piece's walls or the Sump's seals.
+- **Exotic cooking bridges:** extend `tobCooking.ts` so rare world items (pheromone/love resin, nectar drops, fungal spores, butchered organs) cook into cross-system effects (+Ego, temporary Beguile, rare permanent stat procs, disease cues).
 
 Watch: a new liquid needs a row in every table listed in `CLAUDE.md`. Sight asks `isSightBlocked`. Old zones must keep generating byte-identically.
 
-## Step 5: precognition
+## Step 5: Mind, precognition & sandbox powers
 
-Look ahead, then keep or take back what happened. The engine is pure (state in, state out), so holding the earlier state is easy. The hard part is what comes back with it.
+- **Precognition (RNG contract):** exact `rngState` restore on return, no nesting, and cooldown + Glimmer billed onto the returned anchor. Keep the snapshot out of saves and clones; death inside the vision ends the vision; `tob_unlocks_v1`, checkpoints and autosaves must not be written from inside one.
+- **Chaotic/tactical powers:** Tob's own *Burgeoning* (autonomous volatile flora/spores), *Teleport Other*, and *Metamorphosis*. Give Glimmer Hunter kills a small chance for permanent `+1 Ego` (or equivalent psychic resonance).
+- **Merchant/NPC Domination (locked in):** allow dominating merchants with respectable Willpower/level resistance, and let piloted craftfolk use their own tinkering and skill flags. Any stock forced out onto the floor stays stamped `ownedBy` their faction (no laundering via `stolenFrom` bypass). On snap-back, exempt the puppeted merchant from `snapBackFromDomination`'s `blamesHost` forgiveness: immediate crime flag, warden grudge, and permanent trade refusal from that merchant.
 
-- Keep the snapshot out of saves and out of clones, or one power doubles the save.
-- Decide what the RNG does on return. Restoring it makes the vision exact; not restoring it makes it a guess.
-- It must not undo permadeath for free: death inside the vision ends the vision.
-- `tob_unlocks_v1`, checkpoints and autosaves must not be written from inside one.
-
-## Step 6: more factions, and creatures to fill them
+## Step 6: More factions, asymmetric creatures & wildcards
 
 There now: 14 factions besides the pilgrim's (`FactionId`), three of them Sultan cults.
 
-- A faction needs: `ALL_NON_PLAYER_FACTIONS`, its relations, a `FACTION_CURRICULA` row, feuds, and what it loves and hates.
-- A creature needs: a template, a `CREATURE_HABITATS` row, a sprite, a blurb in `tobLore.ts`, and `HANDLESS_CREATURES` if it has no hands.
-- Fungal folk should come from step 3 and burrowers from step 4, so this step follows both.
-- Callings that start liked by someone (left open above) belong here.
+- **Factions & creatures:** expand `ALL_NON_PLAYER_FACTIONS`, curricula, feuds, fungal folk (Step 3B), burrowers (Step 4), starting faction likes on callings, and resistances on castes. Every new creature needs a template, `bodyPlan`, `CREATURE_HABITATS` row, sprite, and `tobLore.ts` blurb.
+- **Persistent, friction-curable Stat Drain (locked in):** Tob's Stat-Sap equivalent drains attributes persistently (tracked in a separate `attrDrain` map, no decay timer, ignores rest and normal salves) and is curable only through real friction: a pricey Physicker procedure, a Step 3B odd-cure ritual, or an exotic Step 4 nectar/organ dish.
+- **Bounded duplicator & stripped clones (locked in):** a rare, single-use item duplicator catalyst hard-blocked from copying itself, `questId` items, `TobItem.bound` items, minted Sultan relics, or containers holding any of them. If creature cloning is added, cloned merchants spawn as bare actors with no `isMerchant` / `shopStock` and no restock ticker.
+- **Rep & travel wildcards:** rare blank faction-rep writs and reprogrammable recoilers.
 
 Watch: new templates change what zones roll. Prove old-size zones with `check-tob-invariance.ts`, and say so in the commit if the start zones move.
 
-## Step 7: big set pieces
+## Step 7: Big set pieces & Tob's golem
 
-Including Tob's own answer to the golem: something the pilgrim builds from what they have gathered, chosen part by part, that changes how the last act can be played. Needs step 4 (matter) and step 6 (factions). Design the shape with the user first.
+Tob's own answer to the golem: something the pilgrim builds from what they have gathered—real limb plan (Step 3A), exotic liquid catalyst (Step 4), faction/creature trophy (Step 6), and chosen armament—that changes how the last act can be played. Design the shape with the user first.
 
 - Set pieces go through `applyArchitecturalSetPieces`; fixed plans follow `getSumpPlan`.
 - Whatever is built is a companion for the engine's purposes (`placeRetinueNearPlayer`, `handleEnemyDeath`).
 
-**After that:** distractions from the main quest (side quests, junk worth hoarding), which the user asked for. Mod support waits until the rules stop moving.
+**After that (parked):** distractions from the main quest (side quests, hoardable codex library turn-ins, junk worth hoarding). Daily score formula / Supabase leaderboard is lowest priority. Mod support waits until the rules stop moving.
 
 ## Sprites
 

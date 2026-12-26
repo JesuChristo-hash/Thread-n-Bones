@@ -3,6 +3,8 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { type WeaponModKind, getItemMods, hasItemMod } from '../tobArtifacts';
+import { hasCondition } from '../tobBody';
+import { getStatDrain } from '../tobWildcards';
 import { buildAnatomyParts, computeEffectiveEgo, computeUncappedMentalRank } from '../tobBuilds';
 import { computeEffectiveMoveSpeed, computeEffectiveQuickness, computeMoveEnergyCost } from '../tobCombat';
 import { VESSEL_DEFS, getVesselDrams, isVesselItem } from '../tobLiquids';
@@ -108,28 +110,32 @@ function sumEquippedStatBonus(actor: TobActor, key: GearNumericStatKey): number 
 }
 
 export function getActorEffectiveEgo(actor: TobActor): number {
-  return computeEffectiveEgo(actor);
+  return Math.max(1, computeEffectiveEgo(actor) + (actor.tempEgoBonus ?? 0) - getStatDrain(actor, 'ego'));
 }
 
 export function getActorEffectiveInt(actor: TobActor): number {
   const cyberInt = hasCybernetic(actor, 'neural_coprocessor') ? 3 : 0;
-  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus') + cyberInt);
+  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus') + cyberInt - getStatDrain(actor, 'int'));
 }
 
 export function getActorEffectiveWil(actor: TobActor): number {
-  return Math.max(1, actor.attrs.wil + sumEquippedStatBonus(actor, 'wilBonus'));
+  return Math.max(1, actor.attrs.wil + sumEquippedStatBonus(actor, 'wilBonus') - getStatDrain(actor, 'wil'));
 }
 
 export function getActorEffectiveTou(actor: TobActor): number {
-  return Math.max(1, actor.attrs.tou + sumEquippedStatBonus(actor, 'touBonus'));
+  const ashPenalty = hasCondition(actor, 'ash_lung', 'active') ? -2 : 0;
+  return Math.max(1, actor.attrs.tou + sumEquippedStatBonus(actor, 'touBonus') + ashPenalty - getStatDrain(actor, 'tou'));
 }
 
 export function getActorEffectiveAgi(actor: TobActor): number {
-  return Math.max(1, actor.attrs.agi + sumEquippedStatBonus(actor, 'agiBonus'));
+  const palsyPenalty = hasCondition(actor, 'salt_palsy', 'active') ? -2 : 0;
+  const hungerPenalty = actor.isPlayer && actor.hungerState === 'famished' ? -1 : 0;
+  return Math.max(1, actor.attrs.agi + sumEquippedStatBonus(actor, 'agiBonus') + palsyPenalty + hungerPenalty - getStatDrain(actor, 'agi'));
 }
 
 export function getActorEffectiveStr(actor: TobActor): number {
-  return Math.max(1, actor.attrs.str + sumEquippedStatBonus(actor, 'strBonus'));
+  const hungerPenalty = actor.isPlayer && actor.hungerState === 'famished' ? -1 : 0;
+  return Math.max(1, actor.attrs.str + sumEquippedStatBonus(actor, 'strBonus') + hungerPenalty - getStatDrain(actor, 'str'));
 }
 
 export function hasRespiratorGear(actor: TobActor): boolean {
@@ -591,7 +597,8 @@ export function spendShot(actor: TobActor, missile: TobItem): void {
       }
     }
     if (missile.powerCell && (missile.cellCharge ?? 0) > 0) {
-      updateHeldItem(actor, missile.id, (it) => ({ ...it, cellCharge: (it.cellCharge ?? 0) - 1 }));
+      const drain = actor.defects?.includes('static_leak') ? 2 : 1;
+      updateHeldItem(actor, missile.id, (it) => ({ ...it, cellCharge: Math.max(0, (it.cellCharge ?? 0) - drain) }));
       return;
     }
   }
@@ -708,8 +715,8 @@ export function getActorAV(actor: TobActor): number {
   if (hasArt(actor, 'brine_ward')) av += 2;
   const worn = getWornAV(actor);
   av += sumGearAV(actor, true);
-  // Bearing binds the pilgrim's own body only: creatures, companions and borrowed hosts wear what they were made for.
-  av += actor.isPlayer && actor.id === 'player' ? countWornAV(worn, getBearing(actor), actor.vow) : worn;
+  // Bearing binds the pilgrim (including swapped hosts), while NPC creatures wear what they were made for.
+  av += actor.isPlayer ? countWornAV(worn, getBearing(actor), actor.vow) : worn;
   return Math.max(0, av);
 }
 
@@ -865,8 +872,9 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   const weapons: WeaponProfile[] = [];
 
   for (const part of actor.bodyParts) {
-    if (part.severed || part.slot !== 'hand') continue;
+    if (part.severed) continue;
     const eq = part.equipped;
+    if (part.slot !== 'hand' && !(part.slot === 'missile' && eq?.slot === 'hand')) continue;
     if (eq && eq.kind === 'weapon') {
       const wClass = inferWeaponClass(eq);
       const push = wClass === 'short_blade' ? edgeBonus : strBonus;

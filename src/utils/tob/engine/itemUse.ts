@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { POWER_CELL_DEFS } from '../tobArtifacts';
+import { cureActorCondition } from './body';
 import { syncActorDynamicAnatomy } from '../tobBuilds';
 import { buildCloningDraughtActor, cloneItemDeep, isActorUnderNormality, pickPolygelTarget } from '../tobChrono';
 import { BOUND_LINE, MASK_LINE } from '../tobFugitive';
@@ -351,10 +352,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       return state;
     }
     const medPort = hasCybernetic(state.player, 'intravenous_med_port');
+    const allergic = Boolean(state.player.defects?.includes('tonic_allergy'));
     const medHeal = (base: number) => {
       const strong = hasSkill(state.player, 'ph_strong_medicine') ? Math.ceil(base * 1.5) : base;
       const full = medPort ? Math.ceil(strong * 1.5) : strong;
-      return state.player.vow === 'flesh' ? Math.ceil(full / 2) : full;
+      const vowAdj = state.player.vow === 'flesh' ? Math.ceil(full / 2) : full;
+      return allergic ? Math.max(1, Math.floor(vowAdj / 2)) : vowAdj;
     };
     const medDur = (base: number) => (medPort ? base + 2 : base);
     if (item.tonicKind === 'salve') {
@@ -362,12 +365,20 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       const dur = medDur(4);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 8));
       state.player.salveTurns = Math.max(state.player.salveTurns, dur);
+      if (allergic) {
+        state.player.poisonTurns += 3;
+        pushLog(state, 'Your Tonic Allergy flares—the salve sickens your blood (+3 poison)!', 'damage');
+      }
       pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +${state.player.vow === 'flesh' ? 2 : 3} HP/turn for ${dur} turns${medPort ? ' via Med-Port' : ''}).`, 'mutation');
       state.pendingAudio.push('drink');
     } else if (item.tonicKind === 'ubernostrum') {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 10));
       state.player.bleedTurns = 0;
+      if (allergic) {
+        state.player.poisonTurns += 3;
+        pushLog(state, 'Your Tonic Allergy flares—the injector sickens your blood (+3 poison)!', 'damage');
+      }
       const severed = state.player.bodyParts.find((bp) => bp.severed);
       if (severed) {
         severed.severed = false;
@@ -380,9 +391,11 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
     } else if (item.tonicKind === 'cure') {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 6));
-      state.player.glotrot = false;
-      state.player.glowcrust = false;
-      state.player.poisonTurns = 0;
+      cureActorCondition(state, state.player, 'all');
+      state.player.poisonTurns = allergic ? 3 : 0;
+      if (allergic) {
+        pushLog(state, 'Your Tonic Allergy flares—the draught purges the rot but leaves you poisoned (+3)!', 'damage');
+      }
       pushLog(state, `You drink the Corpus Draught (+${state.player.hp - before} HP). All diseases and venoms are purged!`, 'mutation');
       state.pendingAudio.push('drink');
     } else if (item.grenadeKind) {
@@ -478,10 +491,14 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
           'mutation'
         );
       }
+      state.player.lastAteTurn = state.turn;
+      state.player.hungerState = undefined;
       state.pendingAudio.push('drink');
     } else if (item.healHp) {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + item.healHp);
+      state.player.lastAteTurn = state.turn;
+      state.player.hungerState = undefined;
       pushLog(state, `You consume ${item.name} (+${state.player.hp - before} HP).`, 'mutation');
       state.pendingAudio.push('drink');
     }
@@ -506,6 +523,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       (targetPartId ? intactMatching.find((bp) => bp.id === targetPartId) : undefined) ??
       intactMatching.find((bp) => !bp.equipped) ??
       intactMatching[0];
+    if (targetPart.equipped?.isFungus) {
+      pushLog(state, `Fungal growth blocks your ${targetPart.label}; only a cure can strip it.`, 'info');
+      return state;
+    }
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
     if (targetPart.equipped) {
       state.player.inventory.push(targetPart.equipped);
@@ -563,6 +584,10 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   const removed = part.equipped;
   if (removed.bound) {
     pushLog(state, BOUND_LINE, 'info');
+    return state;
+  }
+  if (removed.isFungus) {
+    pushLog(state, 'The fungal growth is rooted in your flesh; only a cure can strip it.', 'info');
     return state;
   }
   part.equipped = null;

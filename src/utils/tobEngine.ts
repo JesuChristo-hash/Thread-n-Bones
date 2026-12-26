@@ -584,3 +584,115 @@ export {
   syncTobSaveToCloud,
 } from './tob/engine/saves';
 export type { TobSaveMeta } from './tob/engine/saves';
+export {
+  actorHasHands,
+  buildBodyPlanParts,
+  inferBodyPlan,
+  inferSpeciesProfile,
+} from './tob/tobAnatomy';
+export type { BodyPlanId } from './tob/tobAnatomy';
+export {
+  ASH_LUNG_THIRST_MULT,
+  CONDITION_DEFS,
+  CONDITION_ONSET_TURNS,
+  HUNGER_FAMISHED_TURNS,
+  HUNGER_HUNGRY_TURNS,
+  RAPID_ADVANCE_BONUS,
+  RAPID_ADVANCE_EVERY,
+  RAPID_ADVANCE_MAX_RANK,
+  canHostFungus,
+  getHungerState,
+  hasCondition,
+  isRapidAdvanceLevel,
+  makeFungalGrowthItem,
+  syncLegacyConditionFlags,
+} from './tob/tobBody';
+export type { ActorCondition, ConditionId, HungerState } from './tob/tobBody';
+export {
+  cureActorCondition,
+  getRapidAdvanceChoices,
+  infectActorCondition,
+  performRapidAdvance,
+} from './tob/engine/body';
+export {
+  EXOTIC_COOK_DEFS,
+  GAS_DEFS,
+  STAIN_DURATION,
+  canBurrowWall,
+  checkVesselMixGuard,
+  compactTileMixture,
+  getGasKind,
+  isFreshWaterVessel,
+} from './tob/tobMatter';
+export type { ActorStain, ExoticIngredientKind, GasKind } from './tob/tobMatter';
+export { performBurrowStep } from './tob/engine/walls';
+export { performCookExoticMeal } from './tob/engine/cooking';
+export {
+  GLIMMER_HUNTER_EGO_CHANCE,
+  MERCHANT_DOM_MA_BONUS,
+  PRECOG_COOLDOWN,
+  PRECOG_DURATION,
+  getPrecogRefusal,
+} from './tob/tobPrecog';
+export type { MetamorphosisForm, PrecogState } from './tob/tobPrecog';
+export {
+  isInPrecognition,
+  performCommitPrecognition,
+  performEndMetamorphosis,
+  performRevertPrecognition,
+  performStartPrecognition,
+} from './tob/engine/precog';
+export {
+  DRAIN_CURE_DRAMS,
+  REP_WRIT_BONUS,
+  applyStatDrain,
+  cureStatDrain,
+  getStatDrain,
+  getTotalStatDrain,
+} from './tob/tobWildcards';
+export type { AttrDrainMap, AttrKey, ImprintedZone } from './tob/tobWildcards';
+export {
+  performImprintRecoiler,
+  performTownCureDrain,
+  performTriggerImprintedRecoiler,
+  performUseRepWrit,
+} from './tob/engine/wildcards';
+export {
+  QUIET_ENDING_CONSEQUENCES,
+  QUIET_ENDING_PROMPT,
+  QUIET_ENDING_SUMMARY,
+  TALLY_ID,
+  TALLY_MIN_ROBOT_REP,
+  TALLY_NAME,
+  canChooseQuietEnding,
+  getTallyRecruitRefusal,
+  isTallyActor,
+} from './tob/tobCompanionArc';
+export type { CompanionArcState, CompanionStage, LoyaltyOutcome } from './tob/tobCompanionArc';
+export {
+  handleTallyDefeat,
+  performAdvanceTallyArc,
+  performBefriendTally,
+} from './tob/engine/companionArc';
+export {
+  GOLEM_ARMAMENT_LABELS,
+  GOLEM_CATALYST_LABELS,
+  GOLEM_FRAME_LABELS,
+  GOLEM_ID,
+  GOLEM_MIN_DRAMS,
+  GOLEM_TROPHY_LABELS,
+  buildGolemStats,
+  isGolemActor,
+} from './tob/tobGolem';
+export type {
+  GolemArmamentId,
+  GolemCatalystId,
+  GolemFrameId,
+  GolemSpec,
+  GolemTrophyId,
+} from './tob/tobGolem';
+export {
+  performAssembleGolem,
+  performBoardGolem,
+  performExitGolem,
+} from './tob/engine/golem';

@@ -8,6 +8,7 @@ import {
 } from '../../utils/tob/tobActorSprites';
 import type { PackSectionId } from '../../utils/tob/tobEquipment';
 import type { SumpVerdict } from '../../utils/tob/tobSump';
+import { canChooseQuietEnding } from '../../utils/tob/tobCompanionArc';
 import {
   ALL_NON_PLAYER_FACTIONS, type Attributes, type BodyPart, CYBERNETIC_DEFS, type CyberneticId, type FactionId,
   type LiquidKind, type LogTone, MUTATION_DEFS, type MutationId, type TobActor, type TobGameState, type TobItem,
@@ -356,13 +357,17 @@ export const shotsText = (n: number) => (Number.isFinite(n) ? String(n) : '∞')
  */
 export type CharTab = 'skills' | 'equipment' | 'tinkering' | 'journal' | 'quests' | 'reputation' | 'log';
 
-/** The two verdicts the console shows this pilgrim, in key order. */
-export const getVerdictChoices = (game: TobGameState): SumpVerdict[] => (game.fugitive ? ['shatter', 'usurp'] : ['ratify', 'shatter']);
+/** The verdicts the console shows this pilgrim, in key order. */
+export const getVerdictChoices = (game: TobGameState): SumpVerdict[] => {
+  const base: SumpVerdict[] = game.fugitive ? ['shatter', 'usurp'] : ['ratify', 'shatter'];
+  return canChooseQuietEnding(game) ? [...base, 'amend'] : base;
+};
 
 export const VERDICT_TONES: Record<SumpVerdict, { label: string; box: string; list: string }> = {
   ratify: { label: 'Ratify the Lease', box: 'bg-[#0b241b] hover:bg-[#12382b] border-[#4ade80] text-[#bbf7d0]', list: 'text-[#9fd8b8]' },
   shatter: { label: 'Shatter the Ledger', box: 'bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd]', list: 'text-[#8cc4e0]' },
   usurp: { label: 'Usurp the Ledger', box: 'bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a]', list: 'text-[#dccf8a]' },
+  amend: { label: 'Amend the Ledger', box: 'bg-[#0e1f1c] hover:bg-[#152e29] border-[#6ee7b7] text-[#d1fae5]', list: 'text-[#a7f3d0]' },
 };
 
 export type CcRow = {

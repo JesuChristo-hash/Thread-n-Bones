@@ -1325,7 +1325,18 @@ const corpseOf = (id: string, base: string, maxHp: number, diedTurn: number, at?
 function bareYard(depth = 2, keep: Partial<E.TobActor>[] = []): E.TobGameState {
   const { s } = yard();
   const proto = s.enemies[1];
-  const enemies = keep.map((k, i) => ({ ...proto, id: `b8-${i}`, isFollower: false, provoked: false, inventory: [], feeding: undefined, aiState: 'idle', lastSeenPlayer: null, ...k }) as E.TobActor);
+  const enemies = keep.map((k, i) => ({
+    ...proto,
+    id: `b8-${i}`,
+    isFollower: false,
+    provoked: false,
+    inventory: [],
+    feeding: undefined,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+    ...(k.name && !k.bodyParts ? { bodyParts: E.buildBodyPlanParts(E.inferBodyPlan(k.name, k.faction, k.aiRole)) as E.BodyPart[] } : {}),
+    ...k,
+  }) as E.TobActor);
   return { ...s, depth, enemies, groundItems: [] };
 }
 const tileAt = (s: E.TobGameState, x: number, y: number) => s.tiles[y * E.getMapDims(s).w + x];

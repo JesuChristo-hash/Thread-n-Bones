@@ -2,6 +2,7 @@
  * Caverns of Tob engine: the Deep Sump: strata, hazards, seals, the Cistern-Mind and the verdict.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { canChooseQuietEnding } from '../tobCompanionArc';
 import { getCounterSignatory, getLaterDeeds } from '../tobDeeds';
 import { FACTION_LABELS, type FactionId, getFactionDisplayName, hasTileLineOfSight } from '../tobFactions';
 import {
@@ -412,7 +413,10 @@ export function damageGovernor(state: TobGameState, x: number, y: number, dmg: n
  */
 export function runCisternMind(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
   const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
-  if (!state.sump?.nameSpoken && state.turn % MIND_WARD_PERIOD === 0 && (npc.forceBubbleTurns ?? 0) <= 0) {
+  if (state.player.taughtWardUnbind && (npc.forceBubbleTurns ?? 0) > 0) {
+    npc.forceBubbleTurns = 0;
+  }
+  if (!state.sump?.nameSpoken && !state.player.taughtWardUnbind && state.turn % MIND_WARD_PERIOD === 0 && (npc.forceBubbleTurns ?? 0) <= 0) {
     npc.forceBubbleTurns = MIND_WARD_TURNS;
     if (seen) {
       pushLog(state, `The Cistern-Mind’s administrative ward closes round it: nothing touches it for ${MIND_WARD_TURNS} turns.`, 'crit');
@@ -557,6 +561,7 @@ export function getVerdictRefusal(state: TobGameState, v: SumpVerdict): string |
   const s = state.sump;
   if (!s?.mindSilenced) return 'The Cistern-Mind still holds the console';
   if (s.verdict) return 'The lease has had its answer';
+  if (v === 'amend') return canChooseQuietEnding(state) ? null : 'The ledger offers no other line';
   if (v === 'ratify' && state.fugitive) return FUGITIVE_VERDICT_PROMPT.ratify;
   if (v === 'usurp' && !state.fugitive) return USURP_REFUSAL;
   if (v === 'ratify' && !s.nameKnown) return VERDICT_PROMPT.ratifyNeedsName;
@@ -595,8 +600,14 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     return state;
   }
   const moves: Partial<Record<FactionId, number>> = {};
-  const settled = state.fugitive && v !== 'ratify' ? getFugitiveVerdictRep(v, state.factionRep) : null;
-  if (v === 'usurp') {
+  const settled = state.fugitive && v !== 'ratify' && v !== 'amend' ? getFugitiveVerdictRep(v, state.factionRep) : null;
+  if (v === 'amend') {
+    patchSump(state, { verdict: 'amend' });
+    state.cherubBroken = true;
+    if (isInDeepSump(state)) state.enemies = state.enemies.filter((e) => !e.auditTruce);
+    pushLog(state, VERDICT_SUMMARY.amended, 'mutation');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEDGER AMENDED', color: '#a7f3d0' });
+  } else if (v === 'usurp') {
     patchSump(state, { verdict: 'usurp' });
     const mark = findBoundPart(state);
     if (mark?.equipped) mark.equipped = { ...mark.equipped, ...SIGNATORY_SEAL };

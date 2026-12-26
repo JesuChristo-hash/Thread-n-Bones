@@ -9,6 +9,7 @@ import type { TobActor, TobGameState } from './model';
 import { cloneForMutation, pushLog } from './core';
 import { computeFov, getStateFovRadius } from './stats';
 import { handleEnemyDeath, settleLevelUps } from './combat';
+import { restorePrecogAnchor } from './precog';
 
 // ============================================================================
 // Phase 4.4: Domination Snap-Back Helpers
@@ -107,6 +108,16 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
     // The evicted mind needs a moment before it can act on its grudge.
     host.stunTurns = Math.max(host.stunTurns ?? 0, 2);
     host.energy = 0;
+    if (host.isMerchant) {
+      host.tradeRefused = true;
+      host.provoked = true;
+      state.factionRep.merchants = (state.factionRep.merchants ?? 0) - 25;
+      pushLog(
+        state,
+        `${host.name} realizes you puppeted their body (-25 Guild standing) and vows never to trade with you again!`,
+        'damage'
+      );
+    }
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'RETURNED', color: '#e879f9' });
   }
 
@@ -121,9 +132,12 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
   return true;
 }
 
-/** Ends the run, unless the body that just died was only a dominated host. Returns true if it ended. */
+/** Ends the run, unless the body that just died was only a dominated host or inside Precognition. Returns true if it ended. */
 export function killPlayer(state: TobGameState, cause: string): boolean {
   if (state.gameOver) return true;
+  if (restorePrecogAnchor(state, 'You foresee your own death and recoil to the fork in time!')) {
+    return false;
+  }
   if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
     return false;
   }
@@ -166,7 +180,7 @@ export function checkDominationTether(state: TobGameState): void {
 
 export function tickDominationTether(state: TobGameState): void {
   checkDominationTether(state);
-  if (!state.domination || state.gameOver) return;
+  if (!state.domination || state.gameOver || state.domination.golemPilot) return;
   // Reassign rather than decrement: the previous state shares this object.
   const turnsLeft = state.domination.turnsLeft - 1;
   state.domination = { ...state.domination, turnsLeft };
@@ -177,9 +191,9 @@ export function tickDominationTether(state: TobGameState): void {
   }
 }
 
-/** The tether does not reach between zones: trying to leave returns the mind instead. */
+/** The tether does not reach between zones: trying to leave returns the mind instead (not for Golem cockpits). */
 export function recallMindBeforeLeaving(prev: TobGameState): TobGameState | null {
-  if (!prev.domination) return null;
+  if (!prev.domination || prev.domination.golemPilot) return null;
   const state = cloneForMutation(prev);
   return snapBackFromDomination(state, 'The tether stretches past breaking at the edge of the zone, and you are dragged home.')
     ? state

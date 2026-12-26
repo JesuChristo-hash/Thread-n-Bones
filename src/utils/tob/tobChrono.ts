@@ -69,7 +69,7 @@ export const PHASE8_CHRONO_ITEMS: Phase8ChronoTemplate[] = [
     valueDrams: 195,
     minDepth: 4,
     description:
-      'Iridescent pink bio-serum. Clones an adjacent creature or merchant (with fresh stock), or spawns a loyal doppelganger if poured alone.',
+      'Iridescent pink bio-serum. Clones an adjacent creature (stripped of merchant stock), or spawns a loyal doppelganger if poured alone.',
   },
   {
     name: 'Metamorphic Polygel',
@@ -92,6 +92,10 @@ export interface ChronoItemLike {
   mods?: string[];
   isOntologicalAnchor?: boolean;
   isMetamorphicPolygel?: boolean;
+  isCloningDraught?: boolean;
+  isFungus?: boolean;
+  questId?: string;
+  sultanIdx?: number;
   /** Bound to its bearer (the Fugitive's shard): never copied into another's keeping. */
   bound?: string;
   x?: number;
@@ -195,13 +199,22 @@ export function pickPolygelTarget<
   TItem extends ChronoItemLike,
   TPart extends ChronoBodyPartLike<TItem>
 >(actor: Pick<ChronoActorLike<TItem, TPart>, 'inventory' | 'bodyParts'>, polygelId: string): TItem | null {
+  const isBlocked = (it: TItem) =>
+    it.id === polygelId ||
+    Boolean(it.isMetamorphicPolygel) ||
+    Boolean(it.isCloningDraught) ||
+    Boolean(it.questId) ||
+    Boolean(it.bound) ||
+    Boolean(it.isFungus) ||
+    it.sultanIdx !== undefined;
+
   const packCandidates = actor.inventory
-    .filter((it) => it.id !== polygelId && !it.isMetamorphicPolygel && it.kind !== 'ammo')
+    .filter((it) => !isBlocked(it) && it.kind !== 'ammo')
     .sort((a, b) => (b.valueDrams ?? 0) - (a.valueDrams ?? 0));
   if (packCandidates.length > 0) return packCandidates[0];
 
   const equippedCandidates = actor.bodyParts
-    .filter((bp) => !bp.severed && bp.equipped && !bp.equipped.isMetamorphicPolygel && !bp.equipped.bound)
+    .filter((bp) => !bp.severed && bp.equipped && !isBlocked(bp.equipped))
     .map((bp) => bp.equipped as TItem)
     .sort((a, b) => (b.valueDrams ?? 0) - (a.valueDrams ?? 0));
   return equippedCandidates[0] ?? null;
@@ -306,10 +319,6 @@ export function buildCloningDraughtActor<
     equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextIdFn) : null,
   })) as TPart[];
 
-  const clonedStock = source.shopStock
-    ? source.shopStock.map((it) => cloneItemDeep(it, nextIdFn))
-    : undefined;
-
   return {
     ...source,
     id: `clone-${nextIdFn()}`,
@@ -319,14 +328,14 @@ export function buildCloningDraughtActor<
     hp: source.maxHp,
     isPlayer: false,
     isFollower: source.isPlayer ? true : !source.isMerchant,
-    isMerchant: Boolean(source.isMerchant),
+    isMerchant: false,
     isTemporalClone: false,
     temporalTurnsLeft: undefined,
     faction: source.isMerchant ? source.faction : 'player',
     xpReward: 0,
     bodyParts: clonedParts,
     inventory: [],
-    shopStock: clonedStock,
+    shopStock: undefined,
     attrs: source.attrs ? { ...source.attrs } : source.attrs,
     mutations: source.mutations ? [...source.mutations] : source.mutations,
     mutationRanks: source.mutationRanks ? { ...source.mutationRanks } : source.mutationRanks,

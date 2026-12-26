@@ -32,6 +32,7 @@ import {
   takeLiquidFromPool,
 } from '../tobLiquids';
 import { RUST_CHANCE } from '../tobRust';
+import { checkVesselMixGuard, compactTileMixture } from '../tobMatter';
 import type { Attributes, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -373,6 +374,10 @@ function applyLiquidImpact(
     if (!primary) return;
     if (targetActors.length > 0) {
       const src = targetActors[0];
+      if (src.isLoyaltyCompanion) {
+        pushLog(state, `${src.name}’s sealed chassis rejects the Cloning Draught.`, 'info');
+        return;
+      }
       const spawnSpot = (() => {
         for (let r = 1; r <= 3; r++) {
           for (let dy = -r; dy <= r; dy++) {
@@ -400,10 +405,7 @@ function applyLiquidImpact(
           ...bp,
           equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextId) : null,
         }));
-        const clonedInventory = src.inventory.map((it) => cloneItemDeep(it, nextId));
-        const clonedStock = src.shopStock
-          ? src.shopStock.map((it) => cloneItemDeep(it, nextId))
-          : undefined;
+        const clonedInventory = src.isMerchant ? [] : src.inventory.map((it) => cloneItemDeep(it, nextId));
         const clone: TobActor = {
           ...JSON.parse(JSON.stringify(src)),
           id: cloneId,
@@ -412,18 +414,21 @@ function applyLiquidImpact(
           y: spawnSpot.y,
           isPlayer: false,
           isFollower: src.isPlayer ? true : src.isFollower,
+          isMerchant: false,
+          merchantSpecialty: undefined,
+          lastRestockTurn: undefined,
           faction: src.isPlayer ? 'player' : src.faction,
           hp: src.maxHp,
           bodyParts: clonedParts,
           inventory: clonedInventory,
-          shopStock: clonedStock,
+          shopStock: undefined,
           energy: 0,
         };
         state.enemies.push(clone);
         state.recentPopups.push({ x: clone.x, y: clone.y, text: 'CLONED!', color: '#f472b6' });
         pushLog(
           state,
-          `Iridescent pink mist coalesces! ${clone.name} steps out of the Cloning Draught${clonedStock ? ' with duplicated wares' : ''}!`,
+          `Iridescent pink mist coalesces! ${clone.name} steps out of the Cloning Draught!`,
           'mutation'
         );
       } else {
@@ -734,6 +739,11 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
         refusal = refusal ?? `There is no ${LIQUID_DEFS[kind]?.label.toLowerCase() ?? kind} here to top up the ${vLabel}.`;
         continue;
       }
+      const mixGuard = checkVesselMixGuard(v, kind);
+      if (mixGuard) {
+        refusal = refusal ?? mixGuard;
+        continue;
+      }
       const why = getVesselRefusal(v, kind);
       if (why) {
         refusal = refusal ?? why;
@@ -745,7 +755,7 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
       const scene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${roundDrams(want)} drams of cistern water` };
       if (isTownWater && warnBeforeTheft(state, 'water', scene, townName)) return state;
       const { taken, remaining } = takeLiquidFromPool(cell.liquid, drawn, want);
-      state.tiles[idx] = { ...cell, liquid: remaining };
+      state.tiles[idx] = { ...cell, liquid: compactTileMixture(remaining) ?? null };
       if (isTownWater && reportCrime(state, 'water_theft', scene) === 0) {
         pushLog(state, 'No one sees you dip into the town water.', 'info');
       }

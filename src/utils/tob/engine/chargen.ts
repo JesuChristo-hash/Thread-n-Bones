@@ -235,6 +235,10 @@ export const MUTATION_COSTS: Record<MutationId, number> = {
   clairvoyance: 3,
   mental_mirror: 3,
   force_wall: 4,
+  precognition: 4,
+  burgeoning: 4,
+  teleport_other: 3,
+  metamorphosis: 4,
 };
 
 export const DEFECT_DEFS: Record<
@@ -276,6 +280,24 @@ export const DEFECT_DEFS: Record<
     name: 'Thin Blood',
     refundPts: 4,
     summary: '+4 Mutation Pts. Your blood will not clot: bleeding costs 2 HP a turn instead of 1.',
+  },
+  tonic_allergy: {
+    id: 'tonic_allergy',
+    name: 'Tonic Allergy',
+    refundPts: 3,
+    summary: '+3 Mutation Pts. Injectors and draughts heal half as much and leave you poisoned for 3 turns.',
+  },
+  socially_repugnant: {
+    id: 'socially_repugnant',
+    name: 'Socially Repugnant',
+    refundPts: 3,
+    summary: '+3 Mutation Pts. Folks bristle at your presence (-25 initial faction standing).',
+  },
+  static_leak: {
+    id: 'static_leak',
+    name: 'Static Leak',
+    refundPts: 4,
+    summary: '+4 Mutation Pts. Stray arcs bleed off your frame, draining powered cells faster.',
   },
 };
 

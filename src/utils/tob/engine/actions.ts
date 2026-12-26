@@ -376,7 +376,11 @@ export function performDropItem(prev: TobGameState, itemId: string): TobGameStat
     return state;
   }
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
-  state.groundItems.push({ ...item, x: state.player.x, y: state.player.y, droppedByPlayer: true });
+  const droppedItem =
+    prev.domination && prev.player.isMerchant
+      ? { ...item, x: state.player.x, y: state.player.y, droppedByPlayer: true, stolenFrom: 'merchants' as const }
+      : { ...item, x: state.player.x, y: state.player.y, droppedByPlayer: true };
+  state.groundItems.push(droppedItem);
   pushLog(state, `You set down ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name}.`, 'info');
   state.player.energy -= 100;
   advanceScheduler(state);

@@ -333,7 +333,9 @@ export function physicalizeEnemyLoadout(
 ): void {
   if (!isManufacturedWeaponFn(tpl.weaponName)) return;
 
-  const rHand = enemy.bodyParts.find((bp) => bp.slot === 'hand' && !bp.severed && !bp.equipped);
+  const rHand =
+    enemy.bodyParts.find((bp) => bp.slot === 'hand' && !bp.severed && !bp.equipped) ??
+    enemy.bodyParts.find((bp) => bp.slot === 'missile' && !bp.severed && !bp.equipped);
   if (rHand) {
     const pv = tpl.basePV + Math.floor(depthScale / 2);
     const maxPV = tpl.maxPV + Math.floor(depthScale / 2);

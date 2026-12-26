@@ -14,6 +14,7 @@
 // Step 5: the Flood hears of the Sump too, from a drowned scout. The collar, the name and the gate are the same;
 // the throat is not plugged but held by a brood of brine crabs, and Kiln Zealots hold the ground outside.
 
+import { QUIET_ENDING_CONSEQUENCES, QUIET_ENDING_SUMMARY } from './tobCompanionArc';
 import { BAILIFF_NAME } from './tobFugitive';
 
 // ----------------------------------------------------------------------------
@@ -562,17 +563,18 @@ export const SUMP_STRATA_LORE = {
 // ----------------------------------------------------------------------------
 // Step 4: the verdict on the lease, given at the Verdict Console once the Mind is silent.
 // ----------------------------------------------------------------------------
-/** `usurp` is the Fugitive's alone, as Ratify is everyone else's (tobFugitive). */
-export type SumpVerdict = 'ratify' | 'shatter' | 'usurp';
+/** `usurp` is the Fugitive's alone, as Ratify is everyone else's (tobFugitive); `amend` is the quiet ending. */
+export type SumpVerdict = 'ratify' | 'shatter' | 'usurp' | 'amend';
 /**
  * Who holds the ledger of a ratified lease: the Chrome Templars by charter, or the towns through the Guild.
  * Under the Flood no one does (`basin`): the drowned ground itself is the lease's other half.
  */
 export type SumpLedger = 'charter' | 'guild' | 'basin';
 /** Every way Act III can end. The Flood's Shatter is not the Weir's: there is no sweet water to lose. */
-export type VerdictOutcome = SumpLedger | 'shatter' | 'ebb' | 'voided' | 'usurped';
+export type VerdictOutcome = SumpLedger | 'shatter' | 'ebb' | 'voided' | 'usurped' | 'amended';
 
 export function getVerdictOutcome(v: SumpVerdict, ledger: SumpLedger, flood: boolean, evicted = false): VerdictOutcome {
+  if (v === 'amend') return 'amended';
   if (v === 'usurp') return 'usurped';
   if (v === 'shatter' && evicted) return 'voided';
   return v === 'ratify' ? ledger : flood ? 'ebb' : 'shatter';
@@ -601,6 +603,7 @@ export const VERDICT_TITLES: Record<SumpVerdict, string> = {
   ratify: 'THE LEASE RATIFIED',
   shatter: 'THE LEDGER SHATTERED',
   usurp: 'THE LEDGER USURPED',
+  amend: 'THE LEDGER AMENDED',
 };
 
 export const VERDICT_PROMPT = {
@@ -634,6 +637,7 @@ export const VERDICT_SUMMARY: Record<VerdictOutcome, string> = {
     'You burned the ledger to slag at its own console. There is no file for you to be missing from. Tob owes its water to no one, and you owe Tob nothing.',
   usurped:
     'You wrote your own name on the landlord’s line, and the ledger, which has never cared whose, accepted it. The machines have stopped looking for you. They are waiting for instructions.',
+  amended: QUIET_ENDING_SUMMARY,
 };
 
 /** What each verdict changes, in the words the Act III card shows. Only what the rules really do. */
@@ -677,4 +681,5 @@ export const VERDICT_CONSEQUENCES: Record<VerdictOutcome, readonly string[]> = {
     'Kiln Zealots +50, in cold reverence. The Water Guild warms (+50) and the towns serve you. Chrome Templars -200.',
     'Surface you have not yet walked runs clear, with machine sentries on it. The Sump goes still.',
   ],
+  amended: QUIET_ENDING_CONSEQUENCES,
 };

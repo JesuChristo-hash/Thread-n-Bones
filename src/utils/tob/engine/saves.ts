@@ -2,6 +2,8 @@
  * Caverns of Tob engine: saving, loading, checkpoints and cloud sync, and mending old saves.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { inferSpeciesProfile } from '../tobAnatomy';
+import { type ActorCondition, syncLegacyConditionFlags } from '../tobBody';
 import { hydrateBitLocker, settleModdedItem } from '../tobArtifacts';
 import { seatFloatingGear, syncActorDynamicAnatomy } from '../tobBuilds';
 import { PATROL_HATRED_THRESHOLD } from '../tobCrime';
@@ -141,6 +143,7 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
       recentShots: [],
       activeTradeNpcId: null,
       activeTalkNpcId: null,
+      precog: undefined,
       openContainer: null,
     },
   };
@@ -454,6 +457,21 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   }
   // Phase 13.2: loose flask drams and consumable exotic phials become real vessels.
   migrateLegacyFlasks(s);
+  if (!s.player.genotype) {
+    s.player.genotype = inferSpeciesProfile(s.player.name, s.player.faction).genotype;
+  }
+  if (!s.player.conditions) {
+    const migrated: ActorCondition[] = [];
+    if (s.player.glotrot) migrated.push({ id: 'glotrot', stage: 'active', startedTurn: s.turn });
+    if (s.player.glowcrust) migrated.push({ id: 'glowcrust', stage: 'active', startedTurn: s.turn });
+    if (migrated.length > 0) {
+      s.player.conditions = migrated;
+      syncLegacyConditionFlags(s.player);
+    }
+  }
+  if (s.player.lastAteTurn === undefined) {
+    s.player.lastAteTurn = s.turn;
+  }
   if (!Array.isArray(s.player.installedCybernetics)) {
     s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
   }
@@ -539,7 +557,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
 
 /** Saves the run; with `checkpoint`, the same payload also becomes the roleplay checkpoint (one serialize). */
 export function saveTobGame(state: TobGameState, checkpoint = false): void {
-  if (typeof window === 'undefined' || state.gameOver) return;
+  if (typeof window === 'undefined' || state.gameOver || state.precog) return;
   try {
     const { meta, payload } = serializeTobPayload(state);
     // Keep lightweight meta in localStorage for instant title-screen detection
@@ -684,7 +702,7 @@ function writeTobCheckpointPayload(meta: TobSaveMeta, payload: Record<string, an
 }
 
 export function saveTobCheckpoint(state: TobGameState): void {
-  if (typeof window === 'undefined' || state.gameOver) return;
+  if (typeof window === 'undefined' || state.gameOver || state.precog) return;
   try {
     const { meta, payload } = serializeTobPayload(state);
     writeTobCheckpointPayload(meta, payload);

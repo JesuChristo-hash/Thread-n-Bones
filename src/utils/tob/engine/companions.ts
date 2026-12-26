@@ -2,12 +2,12 @@
  * Caverns of Tob engine: companion orders and gear.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { actorHasHands } from '../tobAnatomy';
 import {
   AMMO_HANDFUL,
   COMPANION_REACH,
   type RefitResult,
   getDraughtHeal,
-  hasHands,
   refitCompanion,
 } from '../tobCompanions';
 import type { AmmoKind, BodyPart, TobActor, TobGameState, TobItem } from './model';
@@ -89,7 +89,7 @@ export function getCompanionBar(state: TobGameState, npc: TobActor): string | nu
 
 /** A body without hands was born with what it wears: that cannot be taken. */
 export function canTakeFrom(npc: TobActor, item: TobItem): boolean {
-  return hasHands(npc.name) || npc.inventory.some((it) => it.id === item.id);
+  return actorHasHands(npc) || npc.inventory.some((it) => it.id === item.id);
 }
 
 function refit(npc: TobActor): RefitResult<TobItem> {

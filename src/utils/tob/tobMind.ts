@@ -7,6 +7,8 @@ export interface DominationLink {
   bodyHpStart?: number;
   /** Host's own XP at takeover. Anything above this was earned by the pilot and goes home with them. */
   hostXpStart?: number;
+  /** Step 7: piloting Tob's Golem cockpit (no psychic tether countdown). */
+  golemPilot?: boolean;
 }
 
 /** Psychic Glimmer that draws hunters, and the level below which none come. */

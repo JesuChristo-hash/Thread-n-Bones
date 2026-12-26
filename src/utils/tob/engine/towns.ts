@@ -60,7 +60,7 @@ export function provokeActor(state: TobGameState, a: TobActor): void {
 
 /** Phase 23: only those who keep goods to sell will barter. Everyone else just talks. */
 export function canTradeWith(state: TobGameState, npc: TobActor): boolean {
-  return Boolean(npc.isMerchant) && !npc.isFollower && !npc.provoked && !isHostileToPlayer(state, npc);
+  return Boolean(npc.isMerchant) && !npc.tradeRefused && !npc.isFollower && !npc.provoked && !isHostileToPlayer(state, npc);
 }
 
 /** Phase 23: the dialogue card's Trade choice. Refuses (and says why) for anyone who does not trade. */

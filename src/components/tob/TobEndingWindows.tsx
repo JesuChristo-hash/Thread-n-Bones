@@ -3,6 +3,7 @@
  */
 import type React from 'react';
 import { ENDING_CONSEQUENCES, FOURTH_NAME_PATH_LABELS } from '../../utils/tob/tobEndings';
+import { QUIET_ENDING_PROMPT } from '../../utils/tob/tobCompanionArc';
 import { BREACH_PROMPT, FUGITIVE_VERDICT_PROMPT } from '../../utils/tob/tobFugitive';
 import type { PylonEnding } from '../../utils/tob/tobQuests';
 import {
@@ -114,7 +115,12 @@ interface TobVerdictWindowProps {
 export function TobVerdictWindow({ game, applyUpdate }: TobVerdictWindowProps) {
   const verdicts = getVerdictChoices(game);
   const words = game.fugitive ? FUGITIVE_VERDICT_PROMPT : isFloodRun(game) ? FLOOD_VERDICT_PROMPT : VERDICT_PROMPT;
-  const texts: Record<SumpVerdict, string> = { ratify: words.ratify, shatter: words.shatter, usurp: FUGITIVE_VERDICT_PROMPT.usurp };
+  const texts: Record<SumpVerdict, string> = {
+    ratify: words.ratify,
+    shatter: words.shatter,
+    usurp: FUGITIVE_VERDICT_PROMPT.usurp,
+    amend: QUIET_ENDING_PROMPT,
+  };
   const choose = (v: SumpVerdict) => applyUpdate((prev) => performResolveVerdict(prev, v));
   return (
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">

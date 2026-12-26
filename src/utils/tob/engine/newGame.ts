@@ -358,6 +358,11 @@ export function createInitialTobState(
     const beside = player.bodyParts.find((bp) => bp.slot === 'floating');
     if (beside) beside.equipped = { ...UNINDEXED_SHARD };
   }
+  if (build.defects?.includes('socially_repugnant')) {
+    for (const k of Object.keys(factionRep) as FactionId[]) {
+      if (k !== 'player') factionRep[k] = (factionRep[k] ?? 0) - 25;
+    }
+  }
 
   for (const id of (isTrueKin ? CASTE_DEFS[caste!] : CALLING_DEFS[calling!]).startingSkills) grantSkill(player, id);
 

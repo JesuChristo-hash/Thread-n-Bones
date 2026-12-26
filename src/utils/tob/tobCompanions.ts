@@ -4,6 +4,7 @@
  * A companion chooses its own outfit. Whenever its pack changes the engine calls `refitCompanion`, which puts
  * on the best of everything it wears and carries, and returns the rest to its pack.
  */
+import { actorHasHands, inferBodyPlan } from './tobAnatomy';
 import { syncActorDynamicAnatomy } from './tobBuilds';
 import { expectedQudPenetrations } from './tobCombat';
 
@@ -57,7 +58,7 @@ export const HANDLESS_CREATURES: readonly string[] = [
 ];
 
 export function hasHands(name: string): boolean {
-  return !HANDLESS_CREATURES.some((n) => name.includes(n));
+  return inferBodyPlan(name) === 'humanoid';
 }
 
 export interface CompanionItem {
@@ -167,7 +168,7 @@ export function refitCompanion<TItem extends CompanionItem, TPart extends Compan
   actor: CompanionBody<TItem, TPart>,
   hasAmmo: (missile: TItem) => boolean
 ): RefitResult<TItem> {
-  if (!hasHands(actor.name)) return { donned: [], doffed: [] };
+  if (!actorHasHands(actor)) return { donned: [], doffed: [] };
   const wornNow = () => actor.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []));
   const before = wornNow();
   const strMod = Math.floor((actor.attrs.str - 16) / 2);

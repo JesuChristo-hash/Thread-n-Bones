@@ -2,6 +2,7 @@
  * Caverns of Tob engine: who and what is put in a zone: creatures, legendaries, feuds, patrols, containers, growing things.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { buildBodyPlanParts, inferBodyPlan, inferSpeciesProfile } from '../tobAnatomy';
 import { physicalizeEnemyLoadout } from '../tobBuilds';
 import { isManufacturedWeaponName } from '../tobCombat';
 import { getOverworldHazardTier } from '../tobCrime';
@@ -40,7 +41,7 @@ import {
   getSettlementBlueprint,
   resolveSettlementId,
 } from '../tobVillages';
-import type { IngredientKind, LandmarkId, OverworldBiome, TileCell, TobActor, TobGameState, TobItem } from './model';
+import type { BodyPart, IngredientKind, LandmarkId, OverworldBiome, TileCell, TobActor, TobGameState, TobItem } from './model';
 import {
   LEGACY_MAP_H,
   LEGACY_MAP_W,
@@ -81,6 +82,8 @@ export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: n
   const act = state.pylonEnding ? 3 : state.quests?.some((q) => q.kind === 'act2') ? 2 : 1;
   const teeth = getTeeth(getSpawnDepth(state), act);
   const maxHp = tpl.hp + depthScale * 4 + teeth * TEETH_HP;
+  const plan = tpl.bodyPlan ?? inferBodyPlan(tpl.name, tpl.faction, tpl.aiRole);
+  const sp = inferSpeciesProfile(tpl.name, tpl.faction, tpl.isBoss);
   const spawnedEnemy: TobActor = {
     id: `enemy-${state.nextId++}`,
     name: tpl.name,
@@ -93,15 +96,23 @@ export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: n
     specialCooldown: isChromePyramid(tpl) ? 1 : 0,
     forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
     faction: tpl.faction,
+    genotype: tpl.genotype ?? sp.genotype,
     mutations: [],
     cybernetic: null,
     abilities: [],
-    bodyParts: buildBodyParts(false),
+    bodyParts: buildBodyPlanParts(plan) as BodyPart[],
     x: pt.x,
     y: pt.y,
     hp: maxHp,
     maxHp,
-    attrs: { str: tpl.str, agi: tpl.agi, tou: 16, int: 12, wil: 14, ego: 12 },
+    attrs: {
+      str: tpl.str,
+      agi: tpl.agi,
+      tou: tpl.tou ?? sp.tou,
+      int: tpl.int ?? sp.int,
+      wil: tpl.wil ?? sp.wil,
+      ego: tpl.ego ?? sp.ego,
+    },
     baseAV: tpl.av + Math.floor(depthScale / 2),
     baseDV: tpl.dv,
     ...(teeth > 0 ? { teeth } : {}),

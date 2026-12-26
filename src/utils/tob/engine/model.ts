@@ -4,6 +4,11 @@
  */
 import type { SkillDef, SkillId, SkillTree } from '../tobSkills';
 export type { SkillDef, SkillId, SkillTree };
+import type { ActorCondition, HungerState } from '../tobBody';
+import type { ActorStain, ExoticIngredientKind, GasKind } from '../tobMatter';
+import type { MetamorphosisForm, PrecogState } from '../tobPrecog';
+import type { AttrDrainMap, ImprintedZone } from '../tobWildcards';
+import type { CompanionArcState } from '../tobCompanionArc';
 import type { AnimateMaterial } from '../tobAnimate';
 import type { BitLocker, PowerCellKind, WeaponModKind } from '../tobArtifacts';
 import type { ArtId } from '../tobArts';
@@ -212,7 +217,11 @@ export type MutationId =
   | 'sunder_mind'
   | 'clairvoyance'
   | 'mental_mirror'
-  | 'force_wall';
+  | 'force_wall'
+  | 'precognition'
+  | 'burgeoning'
+  | 'teleport_other'
+  | 'metamorphosis';
 
 export type CyberneticId =
   | 'night_vision'
@@ -255,7 +264,16 @@ export type PlayMode = 'classic' | 'roleplay' | 'wander' | 'daily';
 export type Morphotype = 'standard' | 'chimera' | 'esper';
 export type CallingId = 'marauder' | 'gunslinger' | 'warden' | 'pilgrim' | 'tinker' | 'nomad' | 'apothecary';
 export type CasteId = 'praetorian' | 'artifex' | 'syzygyrior' | 'consul' | 'hydrarch';
-export type DefectId = 'amphibious' | 'brittle_bones' | 'blinking_tic' | 'sun_blind' | 'palsied_hands' | 'thin_blood';
+export type DefectId =
+  | 'amphibious'
+  | 'brittle_bones'
+  | 'blinking_tic'
+  | 'sun_blind'
+  | 'palsied_hands'
+  | 'thin_blood'
+  | 'tonic_allergy'
+  | 'socially_repugnant'
+  | 'static_leak';
 export type StartingVillageId = 'oakhaven' | 'salt_well' | 'spindle_bazaar' | 'random_frontier';
 
 export interface CharacterBuildConfig {
@@ -313,6 +331,7 @@ export interface TileCell {
   /** Phase 13.3: lingering caustic cloud emitted by Corrosive Gas. */
   gasTurns?: number;
   gasDmg?: number;
+  gasKind?: GasKind;
   /** Quirk batch 5: steam from water meeting fire or lava. Blocks sight (isSightBlocked), never steps or shots. */
   steamTurns?: number;
   /** Act III: rust mist from a vent under the Sump. Hides nothing; eats unkept steel. */
@@ -452,6 +471,15 @@ export interface TobItem {
   corpse?: CorpseInfo;
   /** The Fugitive's shard, and what it becomes: it cannot be taken off, dropped or copied (tobFugitive). */
   bound?: LedgerMark;
+  /** Rooted fungal growth (Glowcrust): only a cure can strip it. */
+  isFungus?: boolean;
+  /** Step 4: rare world item usable in exotic cooking. */
+  exoticIngredient?: ExoticIngredientKind;
+  liquidMixture?: Partial<Record<LiquidKind, number>>;
+  /** Step 6: blank faction-rep writ & reprogrammable recoiler. */
+  isRepWrit?: boolean;
+  reprogrammable?: boolean;
+  imprintedZone?: ImprintedZone;
 }
 
 export interface BodyPart {
@@ -587,6 +615,21 @@ export interface TobActor {
   poisonTurns: number;
   glotrot: boolean;
   glowcrust: boolean;
+  conditions?: ActorCondition[];
+  lastAteTurn?: number;
+  hungerState?: HungerState;
+  rapidAdvancePending?: number;
+  stain?: ActorStain;
+  tempEgoBonus?: number;
+  tempEgoTurns?: number;
+  tempBeguileTurns?: number;
+  burrower?: boolean;
+  tradeRefused?: boolean;
+  metamorphosis?: MetamorphosisForm;
+  attrDrain?: AttrDrainMap;
+  isLoyaltyCompanion?: boolean;
+  taughtWardUnbind?: boolean;
+  isGolem?: boolean;
   bits: number;
   bitLocker?: BitLocker;
   licenseTier?: number;
@@ -899,6 +942,12 @@ export interface TobGameState {
   autoLootSkipHeavy?: boolean;
   /** Phase 22: the one-time "Ctrl + direction digs" hint has been shown. */
   digHintShown?: boolean;
+  /** Step 5: active Precognition timeline anchor. */
+  precog?: PrecogState;
+  /** Step 2: Tally-00 companion arc state. */
+  companionArc?: CompanionArcState;
+  /** Step 7: bespoke Act III Golem assembled. */
+  golemBuilt?: boolean;
   owX: number;
   owY: number;
   subX?: number;

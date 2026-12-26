@@ -2,10 +2,12 @@
  * Caverns of Tob engine: wall materials, digging, smashing and breaching.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { canBurrowWall } from '../tobMatter';
 import type { OverworldBiome, TileCell, TobGameState, WallMaterial } from './model';
-import { MAP_H, MAP_W, attrMod, idxOf, pushLog } from './core';
+import { MAP_H, MAP_W, attrMod, cloneForMutation, idxOf, inBounds, pushLog } from './core';
 import { getActorEffectiveStr, getActorWeapons, getStrengthBreachDamage } from './stats';
 import { settleOnArrival } from './towns';
+import { advanceScheduler } from './scheduler';
 
 // ============================================================================
 // Phase 3.2: Physical Wall Durability, Materials & Breaching
@@ -124,4 +126,33 @@ export function damageWallTile(
     state.recentPopups.push({ x, y, text: `-${dmg}`, color: '#cbd5e1' });
     state.pendingAudio.push('clang');
   }
+}
+
+/** Step 4: burrow through an interior plain wall (salt or stone), stepping in if it breaks. */
+export function performBurrowStep(prev: TobGameState, dx: number, dy: number): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const hasPickaxe = prev.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
+  if (!prev.player.burrower && !hasPickaxe) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You have neither burrowing claws nor a pickaxe to tunnel through rock.', 'info');
+    return s;
+  }
+  const nx = prev.player.x + dx;
+  const ny = prev.player.y + dy;
+  if (!inBounds(nx, ny)) return prev;
+  const tile = prev.tiles[idxOf(nx, ny)];
+  if (!canBurrowWall(tile, nx, ny, MAP_W, MAP_H)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'The wall refuses to yield to burrowing.', 'info');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  damageWallTile(state, nx, ny, 14, 'Your burrowing', false, false);
+  if (state.tiles[idxOf(nx, ny)].kind === 'rubble') {
+    state.player.x = nx;
+    state.player.y = ny;
+  }
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
 }

@@ -2,6 +2,7 @@
  * Caverns of Tob engine: advanceScheduler: time passing.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { ASH_LUNG_THIRST_MULT, getHungerState, hasCondition } from '../tobBody';
 import { isActorUnderNormality } from '../tobChrono';
 import { COMPANION_MEND_TURNS, getCompanionMend } from '../tobCompanions';
 import { isWaterLike } from '../tobLiquids';
@@ -35,6 +36,8 @@ import { tickChemistryAndStatuses, tickElectricalCapacitor } from './chemistry';
 import { easeGrudges } from './travel';
 import { triggerCustomMealEffect } from './cooking';
 import { tickWard } from './vows';
+import { tickActorConditions } from './body';
+import { tickPrecognition } from './precog';
 
 /** Lets a Fugue echo use the caster's combat powers. Returns true if it spent its turn. */
 export function useEchoAbility(
@@ -174,6 +177,8 @@ export function advanceScheduler(state: TobGameState): void {
     }
 
     tickChemistryAndStatuses(state);
+    tickActorConditions(state);
+    tickPrecognition(state);
     checkQuestProgress(state);
     if (state.gameOver) return;
 
@@ -233,7 +238,23 @@ export function advanceScheduler(state: TobGameState): void {
       (state.player.defects?.includes('amphibious') ? 1.5 : 1) *
       (photoProfile?.active ? photoProfile.thirstMult : 1) *
       getPlayerHeatThirstMultiplier(state) *
-      (hasArt(state.player, 'dry_fast') ? 0.6 : 1);
+      (hasArt(state.player, 'dry_fast') ? 0.6 : 1) *
+      (hasCondition(state.player, 'ash_lung', 'active') ? ASH_LUNG_THIRST_MULT : 1);
+    if (state.player.lastAteTurn !== undefined) {
+      const nextHunger = getHungerState(state.turn, state.player.lastAteTurn, {
+        photosynthetic: state.player.mutations.includes('photosynthetic_skin'),
+        daylightSurface: Boolean(photoProfile?.active),
+      });
+      if (nextHunger === 'sated') state.player.hungerState = undefined;
+      else if (state.player.hungerState !== nextHunger) {
+        state.player.hungerState = nextHunger;
+        pushLog(
+          state,
+          nextHunger === 'famished' ? 'You are famished (-1 STR, -1 AGI).' : 'Your stomach rumbles; you are hungry.',
+          nextHunger === 'famished' ? 'damage' : 'info'
+        );
+      }
+    }
     if (
       photoProfile?.active &&
       photoProfile.regenInterval > 0 &&

@@ -2,6 +2,7 @@
  * Caverns of Tob engine: corpses, carrion, and Spray-a-Brain.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { actorHasHands } from '../tobAnatomy';
 import {
   type AnimateMaterial,
   type AnimateWake,
@@ -11,7 +12,6 @@ import {
   getAnimatedBody,
   getRisenBody,
 } from '../tobAnimate';
-import { hasHands } from '../tobCompanions';
 import {
   BUTCHER_TURNS,
   CARRION_SCENT,
@@ -199,7 +199,7 @@ export function feedOnCarrion(state: TobGameState, npc: TobActor, target: TobAct
   }
   if (!best) return false;
   if (bestD === 0) {
-    const carried = hasHands(npc.name) ? [] : npc.inventory;
+    const carried = actorHasHands(npc) ? [] : npc.inventory;
     let setDown: { x: number; y: number; ids: string[] } | undefined;
     if (carried.length > 0) {
       const spot = findDropSpotBeside(state, npc.x, npc.y);
@@ -247,6 +247,8 @@ export function performEatCorpse(prev: TobGameState, itemId: string): TobGameSta
   state.player.inventory = p.inventory.filter((i) => i.id !== itemId);
   const before = p.hp;
   p.hp = Math.min(p.maxHp, p.hp + meal.heal);
+  p.lastAteTurn = state.turn;
+  p.hungerState = undefined;
   pushLog(
     state,
     cs === 'rotten'

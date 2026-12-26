@@ -3,6 +3,8 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import type { WeaponModKind } from '../tobArtifacts';
+import { isRapidAdvanceLevel } from '../tobBody';
+import { GLIMMER_HUNTER_EGO_CHANCE } from '../tobPrecog';
 import { buildSeveredFaceMeta } from '../tobBuilds';
 import { LIMB_GUARD_TURNS, getSeverChance, rollQudPenetrations } from '../tobCombat';
 import { leavesCorpse } from '../tobCorpses';
@@ -75,6 +77,7 @@ import { corpseSourceOf, dropCorpse } from './corpses';
 import { triggerCustomMealEffect } from './cooking';
 import { triggerUnstableGenomeMutation } from './growth';
 import { answerMiss, shockAttacker, soakWard, supOnWound } from './vows';
+import { handleTallyDefeat } from './companionArc';
 
 // ============================================================================
 // Combat & Dismemberment
@@ -772,6 +775,14 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   const gainedMp = state.player.genotype === 'mutant';
   if (gainedMp) {
     state.player.mutationPoints = (state.player.mutationPoints ?? 0) + 1;
+    if (isRapidAdvanceLevel(state.player.level)) {
+      state.player.rapidAdvancePending = (state.player.rapidAdvancePending ?? 0) + 1;
+      pushLog(
+        state,
+        'RAPID ADVANCEMENT! Your genome surges (+3 ranks to a physical mutation).',
+        'mutation'
+      );
+    }
   }
   pushLog(
     state,
@@ -915,6 +926,7 @@ export function clearBlastDead(state: TobGameState): void {
 }
 
 export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
+  if (handleTallyDefeat(state, enemy)) return;
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   // Judged before the corpse leaves the roster and before any standing changes below.
   const wasWronged =
@@ -971,6 +983,11 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
     const standing = state.factionRep[enemy.faction] ?? 0;
     state.factionRep[enemy.faction] = standing - getKillRepCost(standing, Boolean(enemy.isLegendary));
     if (!enemy.isTemporalClone) noteQuarryKill(state, enemy);
+    if (enemy.id.startsWith('glimmer-hunter-') && nextRand(state) < GLIMMER_HUNTER_EGO_CHANCE) {
+      state.player.attrs.ego += 1;
+      pushLog(state, `You siphon psychic residue from ${enemy.name} (+1 permanent EGO)!`, 'mutation');
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+1 EGO', color: '#e879f9' });
+    }
   }
   if (!creditedToPlayer && !enemy.isTemporalClone && !enemy.isFollower) noteQuarryLostToWild(state, enemy);
 

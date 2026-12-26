@@ -1,0 +1,251 @@
+/**
+ * Step 6: Factions, Asymmetric Creatures & Wildcards checks (bounded Polygel,
+ * stripped-stock clones, persistent friction-curable Stat Drain, Blank Rep Writ,
+ * and Reprogrammable Recoiler).
+ * Run: npx tsx scripts/check-tob-wildcards.ts
+ */
+import * as E from '../src/utils/tobEngine';
+import { type ChronoItemLike, buildCloningDraughtActor, pickPolygelTarget } from '../src/utils/tob/tobChrono';
+
+let passed = 0;
+let failed = 0;
+function check(label: string, cond: boolean, detail = ''): void {
+  if (cond) {
+    passed++;
+    console.log(`ok   ${label}`);
+  } else {
+    failed++;
+    console.error(`FAIL ${label}${detail ? ` (${detail})` : ''}`);
+  }
+}
+
+// 1. Bounded Polygel target selection
+{
+  const polygel = { id: 'poly-1', name: 'Metamorphic Polygel', kind: 'consumable', valueDrams: 240, isMetamorphicPolygel: true };
+  const draught = { id: 'cd-1', name: 'Cloning Draught', kind: 'consumable', valueDrams: 500, isCloningDraught: true };
+  const quest = { id: 'q-1', name: 'Regulator', kind: 'relic', valueDrams: 900, questId: 'act2' };
+  const relic = { id: 'r-1', name: 'Sultan Crown', kind: 'armor', valueDrams: 800, sultanIdx: 0 };
+  const blade = { id: 'w-1', name: 'Masterwork Blade', kind: 'weapon', valueDrams: 120, mods: ['masterwork'] };
+  const boundShard: ChronoItemLike = { id: 'b-1', name: 'Unindexed Shard', kind: 'relic', valueDrams: 999, bound: 'shard' };
+  const fungus: ChronoItemLike = { id: 'f-1', name: 'Luminous Glowcrust', kind: 'armor', valueDrams: 999, isFungus: true };
+
+  const picked = pickPolygelTarget(
+    {
+      inventory: [polygel, draught, quest, relic, blade] as ChronoItemLike[],
+      bodyParts: [
+        { id: 'floating', severed: false, equipped: boundShard },
+        { id: 'head', severed: false, equipped: fungus },
+      ],
+    },
+    'poly-1'
+  );
+  check(
+    'pickPolygelTarget copies modded weapon and hard-blocks Polygel, Cloning Draught, quest, relic, bound, and fungus',
+    picked?.id === 'w-1'
+  );
+}
+
+// 2. Stripped-stock Cloning Draught clones (both tobChrono helper and liquid impact)
+{
+  const s0 = E.createInitialTobState('WILDCARD-CLONE');
+  const merch = s0.enemies.find((e) => e.isMerchant);
+  if (!merch) throw new Error('Expected merchant in start town');
+  const merchWithStock: E.TobActor = {
+    ...merch,
+    isMerchant: true,
+    shopStock: [
+      { id: 'st-1', name: 'Steel Sword', kind: 'weapon', glyph: '/', color: '#fff', weight: 4, valueDrams: 50, description: '' },
+    ],
+  };
+
+  let idSeq = 9000;
+  const chronoClone = buildCloningDraughtActor(merchWithStock as any, merch.x + 1, merch.y, () => idSeq++);
+  check(
+    'buildCloningDraughtActor strips isMerchant and shopStock',
+    chronoClone.isMerchant === false && chronoClone.shopStock === undefined
+  );
+
+  // Liquid impact cloning_draught on adjacent merchant
+  const phial: E.TobItem = {
+    id: 'cd-phial',
+    name: 'Cloning Draught Phial',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#f472b6',
+    weight: 1,
+    valueDrams: 195,
+    description: '',
+  };
+  void phial;
+  const stateWithMerch: E.TobGameState = {
+    ...s0,
+    enemies: s0.enemies.map((e) =>
+      e.id === merch.id ? { ...merchWithStock, x: s0.player.x + 1, y: s0.player.y } : e
+    ),
+    player: {
+      ...s0.player,
+      inventory: [
+        ...s0.player.inventory,
+        {
+          id: 'cd-vessel',
+          name: 'Glass Phial',
+          kind: 'waterskin' as const,
+          vesselKind: 'glass_phial' as const,
+          liquidKind: 'cloning_draught' as any,
+          liquidDrams: 1,
+          glyph: '!',
+          color: '#f472b6',
+          weight: 1,
+          valueDrams: 195,
+          description: '',
+        },
+      ],
+    },
+  };
+  const splashed = E.performSplashLiquid(stateWithMerch, 'cd-vessel', s0.player.x + 1, s0.player.y);
+  const liquidClone = splashed.enemies.find((e) => e.name.startsWith('Clone of '));
+  check(
+    'cloning_draught liquid impact strips isMerchant and shopStock from cloned merchant',
+    Boolean(liquidClone) && !liquidClone!.isMerchant && liquidClone!.shopStock === undefined
+  );
+}
+
+// 3. Persistent, friction-curable Stat Drain
+{
+  const s0 = E.createInitialTobState('WILDCARD-DRAIN');
+  const baseStr = E.getActorEffectiveStr(s0.player);
+  const baseInt = E.getActorEffectiveInt(s0.player);
+  const baseEgo = E.getActorEffectiveEgo(s0.player);
+
+  const drained: E.TobGameState = { ...s0, enemies: [], player: { ...s0.player } };
+  E.applyStatDrain(drained.player, 'str', 3);
+  E.applyStatDrain(drained.player, 'int', 2);
+  E.applyStatDrain(drained.player, 'ego', 2);
+  check(
+    'applyStatDrain lowers effective stats without mutating base attrs',
+    drained.player.attrs.str === s0.player.attrs.str &&
+      E.getActorEffectiveStr(drained.player) === baseStr - 3 &&
+      E.getActorEffectiveInt(drained.player) === baseInt - 2 &&
+      E.getActorEffectiveEgo(drained.player) === baseEgo - 2
+  );
+
+  // Persists across waiting and normal salve tonic
+  let waited = E.performWait(E.performWait(drained));
+  const salve: E.TobItem = {
+    id: 'salve-d',
+    name: 'Salve Injector',
+    kind: 'consumable',
+    tonicKind: 'salve',
+    healHp: 8,
+    glyph: '!',
+    color: '#4ade80',
+    weight: 1,
+    valueDrams: 10,
+    description: '',
+  };
+  waited = E.performUseOrEquipItem(
+    { ...waited, player: { ...waited.player, inventory: [...waited.player.inventory, salve] } },
+    'salve-d'
+  );
+  check(
+    'Stat Drain persists across wait and normal salve tonic',
+    E.getTotalStatDrain(waited.player) === 7 && E.getActorEffectiveStr(waited.player) === baseStr - 3
+  );
+
+  // Refused by physicker when too poor, cured when holding 60+ drams
+  const doc = s0.enemies.find((e) => e.npcService === 'purgation' || e.merchantSpecialty === 'apothecary');
+  if (!doc) throw new Error('Expected physicker/apothecary in start town');
+  const poorAttempt = E.performTownCureDrain(
+    { ...drained, enemies: s0.enemies, player: { ...drained.player, waterDrams: 10 } },
+    doc.id
+  );
+  check('performTownCureDrain refuses when below DRAIN_CURE_DRAMS', E.getTotalStatDrain(poorAttempt.player) === 7);
+
+  const curedTown = E.performTownCureDrain(
+    { ...drained, enemies: s0.enemies, player: { ...drained.player, waterDrams: 100 } },
+    doc.id
+  );
+  check(
+    'performTownCureDrain cures all Stat Drain and charges DRAIN_CURE_DRAMS',
+    E.getTotalStatDrain(curedTown.player) === 0 &&
+      curedTown.player.waterDrams === 100 - E.DRAIN_CURE_DRAMS &&
+      E.getActorEffectiveStr(curedTown.player) === baseStr
+  );
+
+  // Exotic beast_organ cooking also cures Stat Drain
+  const organ: E.TobItem = {
+    id: 'organ-d',
+    name: 'Cured Beast Heart',
+    kind: 'consumable',
+    exoticIngredient: 'beast_organ',
+    glyph: ',',
+    color: '#ef4444',
+    weight: 1,
+    valueDrams: 12,
+    description: '',
+  };
+  const cookedCure = E.performCookExoticMeal(
+    { ...drained, player: { ...drained.player, waterDrams: 10, inventory: [...drained.player.inventory, organ] } },
+    'organ-d'
+  );
+  check('Exotic beast_organ meal cures Stat Drain', E.getTotalStatDrain(cookedCure.player) === 0);
+}
+
+// 4. Blank Faction-Rep Writ & Reprogrammable Recoiler
+{
+  const s0 = E.createInitialTobState('WILDCARD-ITEMS');
+  const writ: E.TobItem = {
+    id: 'writ-1',
+    name: 'Blank Sultanic Writ',
+    kind: 'consumable',
+    isRepWrit: true,
+    glyph: '?',
+    color: '#fde047',
+    weight: 1,
+    valueDrams: 80,
+    description: '',
+  };
+  const repBefore = s0.factionRep.robots ?? 0;
+  const signed = E.performUseRepWrit(
+    { ...s0, player: { ...s0.player, inventory: [...s0.player.inventory, writ] } },
+    'writ-1',
+    'robots'
+  );
+  check(
+    'performUseRepWrit grants +150 standing to chosen faction and consumes writ',
+    (signed.factionRep.robots ?? 0) === repBefore + E.REP_WRIT_BONUS &&
+      !signed.player.inventory.some((i) => i.id === 'writ-1')
+  );
+
+  const recoiler: E.TobItem = {
+    id: 'rec-1',
+    name: 'Reprogrammable Recoiler',
+    kind: 'relic',
+    reprogrammable: true,
+    glyph: '*',
+    color: '#22d3ee',
+    weight: 1,
+    valueDrams: 120,
+    description: '',
+  };
+  const home = { owX: s0.owX, owY: s0.owY, zoneName: s0.zoneName };
+  const imprinted = E.performImprintRecoiler(
+    { ...s0, enemies: [], player: { ...s0.player, inventory: [...s0.player.inventory, recoiler] } },
+    'rec-1'
+  );
+  const movedAway: E.TobGameState = {
+    ...imprinted,
+    owX: (home.owX + 2) % E.OW_W,
+    owY: home.owY,
+    viewMode: 'overworld',
+    zoneName: 'Distant Salt',
+  };
+  const recoiled = E.performTriggerImprintedRecoiler(movedAway, 'rec-1');
+  check(
+    'Reprogrammable Recoiler imprints current zone and returns pilgrim there',
+    recoiled.viewMode === 'local' && recoiled.owX === home.owX && recoiled.owY === home.owY
+  );
+}
+
+console.log(`\nWildcards: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);
+if (failed > 0) process.exit(1);

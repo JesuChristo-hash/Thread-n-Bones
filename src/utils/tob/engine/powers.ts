@@ -4,6 +4,8 @@
  */
 import { buildTemporalCloneActor, isActorUnderNormality } from '../tobChrono';
 import { swapActorBodies } from '../tobMind';
+import { canBurrowWall } from '../tobMatter';
+import { MERCHANT_DOM_MA_BONUS } from '../tobPrecog';
 import {
   getBeguilingCooldown,
   getBeguilingProfile,
@@ -32,6 +34,7 @@ import {
 } from '../tobMutations';
 import type { MutationId, TobGameState } from './model';
 import {
+  MAP_H,
   MAP_W,
   cloneForMutation,
   getActorAt,
@@ -71,6 +74,11 @@ import {
 } from './combat';
 import { checkShot } from './missiles';
 import { detachNestedRefs } from './domination';
+import { damageWallTile } from './walls';
+import { ENEMY_TEMPLATES } from './enemyTemplates';
+import { buildTemplateEnemy } from './population';
+import { getTicGround } from './joinery';
+import { performStartPrecognition } from './precog';
 import { advanceScheduler, releaseThrall } from './scheduler';
 import { mendWardOnPower } from './vows';
 
@@ -111,6 +119,10 @@ export function performUseAbility(
     'clairvoyance',
     'mental_mirror',
     'force_wall',
+    'precognition',
+    'burgeoning',
+    'teleport_other',
+    'metamorphosis',
   ]);
   if (
     astralMutSet.has(abilityId) &&
@@ -455,9 +467,15 @@ export function performUseAbility(
         const ty = state.player.y + dy;
         if (!inBounds(tx, ty)) continue;
         const t = state.tiles[idxOf(tx, ty)];
-        if (!isWalkableTile(t.kind)) continue;
+        if (!isWalkableTile(t.kind)) {
+          if (rank >= 4 && canBurrowWall(t, tx, ty, MAP_W, MAP_H)) {
+            damageWallTile(state, tx, ty, 4 + rank, 'Corrosive gas', false, false);
+          }
+          continue;
+        }
         t.gasTurns = Math.max(t.gasTurns ?? 0, prof.duration);
         t.gasDmg = Math.max(t.gasDmg ?? 0, prof.dmgPerTurn);
+        t.gasKind = 'corrosive';
         cells++;
       }
     }
@@ -556,6 +574,38 @@ export function performUseAbility(
       'mutation'
     );
     state.recentPopups.push({ x: targetX, y: targetY, text: 'FORCE WALL', color: '#22d3ee' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'precognition') {
+    return performStartPrecognition(prev);
+  }
+
+  if (abilityId === 'burgeoning') {
+    const rank = getEffectiveMutationRank(state.player, 'burgeoning');
+    const count = Math.min(4, 2 + Math.floor(rank / 3));
+    const floraTpl = ENEMY_TEMPLATES.find((t) => t.name === 'Spore Puffer') ?? ENEMY_TEMPLATES[0];
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown ?? 24);
+    let spawned = 0;
+    const offsets = [
+      [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1],
+    ];
+    for (const [dx, dy] of offsets) {
+      if (spawned >= count) break;
+      const fx = targetX + dx;
+      const fy = targetY + dy;
+      if (!inBounds(fx, fy)) continue;
+      if (!isWalkableTile(state.tiles[idxOf(fx, fy)].kind) || getActorAt(state, fx, fy)) continue;
+      const flora = buildTemplateEnemy(state, floraTpl, fx, fy, 0);
+      flora.isTemporalClone = true;
+      flora.temporalTurnsLeft = 18;
+      flora.faction = 'hive';
+      flora.aiState = 'hunting';
+      state.enemies.push(flora);
+      spawned++;
+    }
+    pushLog(state, `Volatile flora erupts around (${targetX}, ${targetY}) (${spawned} spawned)!`, 'mutation');
+    state.recentPopups.push({ x: targetX, y: targetY, text: 'BURGEONING', color: '#4ade80' });
     return finishAbility();
   }
 
@@ -667,7 +717,13 @@ export function performUseAbility(
   }
 
   if (abilityId === 'beguiling') {
-    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss || targetEnemy.isDormantBody) {
+    if (
+      targetEnemy.isFollower ||
+      targetEnemy.isMerchant ||
+      targetEnemy.isBoss ||
+      targetEnemy.isDormantBody ||
+      targetEnemy.isLoyaltyCompanion
+    ) {
       pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
     }
@@ -720,7 +776,7 @@ export function performUseAbility(
       pushLog(state, 'Your consciousness is already projected into a host.', 'info');
       return state;
     }
-    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss || targetEnemy.isDormantBody) {
+    if (targetEnemy.isFollower || targetEnemy.isBoss || targetEnemy.isDormantBody || targetEnemy.isLoyaltyCompanion) {
       pushLog(state, `You cannot dominate ${targetEnemy.name}.`, 'info');
       return state;
     }
@@ -736,7 +792,7 @@ export function performUseAbility(
     const effRank = getEffectiveMutationRank(state.player, 'domination');
     const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
       bonus: Math.max(0, baseRank - 1),
-      defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
+      defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2) + (targetEnemy.isMerchant ? MERCHANT_DOM_MA_BONUS : 0),
     });
     ab.cooldownLeft = applyWillpowerCooldown(state.player, getDominationCooldown(baseRank));
     if (!check.success) {
@@ -776,6 +832,84 @@ export function performUseAbility(
       'mutation'
     );
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'DOMINATED', color: '#e879f9' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'teleport_other') {
+    if (!targetEnemy || targetEnemy.isBoss) {
+      pushLog(state, 'There is no valid target to displace.', 'info');
+      return state;
+    }
+    const baseRank = getBaseMutationRank(state.player, 'teleport_other');
+    const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
+      bonus: Math.max(0, baseRank - 1),
+    });
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown ?? 18);
+    if (!check.success) {
+      pushLog(state, `${targetEnemy.name} resists Teleport Other (${check.attackScore} vs MA ${check.defenseMA})!`, 'info');
+      return finishAbility();
+    }
+    const ground = Array.from(getTicGround(state, targetEnemy) ?? []).filter((i) => {
+      const gx = i % MAP_W;
+      const gy = Math.floor(i / MAP_W);
+      return !(gx === targetEnemy.x && gy === targetEnemy.y) && !getActorAt(state, gx, gy);
+    });
+    if (ground.length === 0) {
+      pushLog(state, 'Nowhere to send them!', 'info');
+      return state;
+    }
+    const pick = ground[Math.floor(nextRand(state) * ground.length)];
+    targetEnemy.x = pick % MAP_W;
+    targetEnemy.y = Math.floor(pick / MAP_W);
+    targetEnemy.stunTurns = Math.max(targetEnemy.stunTurns ?? 0, 2);
+    pushLog(state, `You fold space and hurl ${targetEnemy.name} across the room!`, 'mutation');
+    state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'WARPED', color: '#38bdf8' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'metamorphosis') {
+    if (!targetEnemy || targetEnemy.isBoss || targetEnemy.isDormantBody) {
+      pushLog(state, 'You cannot copy that form.', 'info');
+      return state;
+    }
+    if (state.player.metamorphosis) {
+      pushLog(state, 'You are already wearing a morphed form.', 'info');
+      return state;
+    }
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown ?? 40);
+    const p = state.player;
+    p.metamorphosis = {
+      originalName: p.name,
+      originalGlyph: p.glyph,
+      originalColor: p.color,
+      originalSpriteSlug: p.spriteSlug,
+      originalStr: p.attrs.str,
+      originalAgi: p.attrs.agi,
+      originalTou: p.attrs.tou,
+      originalBaseAV: p.baseAV,
+      originalBaseDV: p.baseDV,
+      originalQuickness: p.quickness,
+      originalNaturalWeapon: { ...p.naturalWeapon },
+      originalBodyParts: p.bodyParts.map((bp) => ({ ...bp })),
+      formName: targetEnemy.name,
+    };
+    p.name = targetEnemy.name;
+    p.glyph = targetEnemy.glyph;
+    p.color = targetEnemy.color;
+    p.spriteSlug = targetEnemy.spriteSlug;
+    p.attrs = {
+      ...p.attrs,
+      str: targetEnemy.attrs.str,
+      agi: targetEnemy.attrs.agi,
+      tou: targetEnemy.attrs.tou,
+    };
+    p.baseAV = targetEnemy.baseAV;
+    p.baseDV = targetEnemy.baseDV;
+    p.quickness = targetEnemy.quickness;
+    p.naturalWeapon = { ...targetEnemy.naturalWeapon };
+    p.bodyParts = targetEnemy.bodyParts.map((bp) => ({ ...bp, equipped: null }));
+    pushLog(state, `Your flesh reshapes into ${targetEnemy.name}!`, 'mutation');
+    state.recentPopups.push({ x: p.x, y: p.y, text: 'MORPHED', color: '#e879f9' });
     return finishAbility();
   }
 
