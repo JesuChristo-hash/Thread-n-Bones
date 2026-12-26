@@ -42,6 +42,7 @@ import {
   pickOne,
   pushLog,
   randInt,
+  recordChronicleMilestone,
 } from './core';
 import { MUTATION_DEFS, hasSkill, isBelowHpFraction } from './defs';
 import { ITEM_TEMPLATES } from './itemTemplates';
@@ -1042,6 +1043,15 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
       turn: state.turn,
     };
     state.recentDeaths = [...(state.recentDeaths ?? []), rec].slice(-12);
+  }
+  if (enemy.isBoss || enemy.isLegendary) {
+    recordChronicleMilestone(
+      state,
+      'boss',
+      `Felled ${enemy.name}`,
+      killer ? `Brought down by ${killer.name} in ${state.zoneName}.` : `Fell in ${state.zoneName}.`,
+      `kill:${enemy.id}`
+    );
   }
 
   if (isOathbreaking) {

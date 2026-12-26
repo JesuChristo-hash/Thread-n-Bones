@@ -8,7 +8,7 @@ import { isSiteCharted } from '../tobOverworldArt';
 import { ACT2_STEP, type PylonEnding } from '../tobQuests';
 import { SUMP_CHIME_TURNS } from '../tobSump';
 import type { TobGameState } from './model';
-import { cloneForMutation, pushLog } from './core';
+import { cloneForMutation, pushLog, recordChronicleMilestone } from './core';
 import { CYBERNETIC_DEFS, MUTATION_DEFS } from './defs';
 import { completeQuest } from './sultans';
 import { advanceAct3 } from './act3';
@@ -115,6 +115,13 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     q.kind === 'act2' && !q.completed ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE, ...(choice === 'breach' ? { rewardRep: 0 } : {}) }) : q
   );
   if (choice === 'breach') advanceAct3(state);
+  recordChronicleMilestone(
+    state,
+    'ending',
+    `Pylon: ${choice.toUpperCase()}`,
+    state.victorySummary ?? `Decided Tob’s fate at the Ascension Pylon (${choice}).`,
+    `pylon:${choice}`
+  );
   settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;

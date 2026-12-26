@@ -14,6 +14,11 @@ import { ITEM_TEMPLATES } from '../src/utils/tobEngine';
 import { ALL_ITEM_SPRITE_KEYS, ITEM_SPRITE_GRIDS, resolveItemSpriteKey } from '../src/utils/tob/tobItemSprites';
 import { ALL_MODAL_ICON_IDS, MODAL_ICON_GRIDS } from '../src/utils/tob/tobModalIcons';
 import { ALL_DEATH_KINDS, ALL_ROOM_PROP_FEATURES, DEATH_KIND_ICON } from '../src/utils/tob/tobProps';
+import { ALL_BODY_PLANS, PAPER_DOLL_SILHOUETTES } from '../src/utils/tob/tobPaperDoll';
+import { ALL_CHRONICLE_KINDS, CHRONICLE_KIND_META } from '../src/utils/tob/tobChronicle';
+import { DIORAMA_H, DIORAMA_W, STARTING_VILLAGE_DIORAMAS } from '../src/utils/tob/tobDiorama';
+import { LOCAL_BIOME_PALETTES } from '../src/utils/tob/tobLocalTiles';
+import { STARTING_VILLAGE_DEFS } from '../src/utils/tobEngine';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KNOWN_FILE = 'scripts/tob-wiring-known.txt';
@@ -153,6 +158,28 @@ for (const prop of ALL_ROOM_PROP_FEATURES) {
   if (!new RegExp(`\\b${prop}\\s*:\\s*\\{`).test(localTilesSrc)) found.set(`prop-stamp ${prop}`, 'missing bespoke FURNITURE_SPRITES stamp in tobLocalTiles.ts');
   if (!new RegExp(`\\b${prop}\\s*:`).test(lookSrc)) found.set(`prop-look ${prop}`, 'missing from look.ts FEATURE_NAME');
   if (!new RegExp(`\\b${prop}\\s*:`).test(loreSrc)) found.set(`prop-lore ${prop}`, 'missing from tobLore.ts');
+}
+
+// 9. Pass C: every BodyPlanId in ALL_BODY_PLANS has a PAPER_DOLL_SILHOUETTES entry with non-empty svgPaths.
+for (const plan of ALL_BODY_PLANS) {
+  const sil = PAPER_DOLL_SILHOUETTES[plan];
+  if (!sil || !Array.isArray(sil.svgPaths) || sil.svgPaths.length === 0) {
+    found.set(`paper-doll ${plan}`, 'BodyPlanId missing from PAPER_DOLL_SILHOUETTES or has empty svgPaths');
+  }
+}
+
+// 10. Pass C: every ChronicleKind maps to a valid ModalIconId, and every StartingVillageId has a 32-tile diorama with a valid biome palette.
+for (const ck of ALL_CHRONICLE_KINDS) {
+  const meta = CHRONICLE_KIND_META[ck];
+  if (!meta || !MODAL_ICON_GRIDS[meta.icon]) {
+    found.set(`chronicle-kind ${ck}`, 'ChronicleKind does not map to a valid ModalIconId');
+  }
+}
+for (const vid of Object.keys(STARTING_VILLAGE_DEFS) as Array<keyof typeof STARTING_VILLAGE_DEFS>) {
+  const dio = STARTING_VILLAGE_DIORAMAS[vid];
+  if (!dio || dio.tiles.length !== DIORAMA_W * DIORAMA_H || !LOCAL_BIOME_PALETTES[dio.biome]) {
+    found.set(`diorama ${vid}`, 'StartingVillageId missing valid 8x4 diorama or biome palette');
+  }
 }
 
 const known = new Map<string, string>();

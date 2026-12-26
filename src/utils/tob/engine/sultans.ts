@@ -54,6 +54,7 @@ import {
   owIdxOf,
   pickOne,
   pushLog,
+  recordChronicleMilestone,
 } from './core';
 import { getActorEffectiveEgo, getActorEffectiveInt, getActorEffectiveWil } from './stats';
 import { getReachableFloor } from './joinery';
@@ -303,6 +304,13 @@ export function inspectShrine(state: TobGameState, tile: TileCell): void {
   if (!state.discoveredLoreIds.includes(loreKey)) {
     state.discoveredLoreIds = [...state.discoveredLoreIds, loreKey];
   }
+  recordChronicleMilestone(
+    state,
+    'lore',
+    `Shrine of ${sultan.name}`,
+    deedText,
+    `shrine:${loreKey}`
+  );
   state.player.xp += 25;
   state.factionRep[sultan.faction] = (state.factionRep[sultan.faction] ?? 0) + 50;
 

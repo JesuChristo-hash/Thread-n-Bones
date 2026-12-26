@@ -26,6 +26,7 @@ import {
   nextRand,
   pickOne,
   pushLog,
+  recordChronicleMilestone,
 } from './core';
 import { MUTATION_DEFS, TINKER_RECIPES, hasSkill } from './defs';
 import {
@@ -438,6 +439,13 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         state.player.xp += 30;
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+30 XP CODEX', color: '#fde047' });
         transcribeCodexKnowledge(state, item);
+        recordChronicleMilestone(
+          state,
+          'lore',
+          `Read ${title}`,
+          excerpt,
+          `book:${item.name}`
+        );
         state.pendingAudio.push('mutation');
       } else {
         if (!transcribeCodexKnowledge(state, item)) {

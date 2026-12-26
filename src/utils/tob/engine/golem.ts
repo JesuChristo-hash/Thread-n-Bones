@@ -24,7 +24,7 @@ import {
 import { type LiquidKind, drainVessel, getVesselDrams, isVesselItem, isWaterLike } from '../tobLiquids';
 import { swapActorBodies } from '../tobMind';
 import type { BodyPart, TobActor, TobGameState, TobItem } from './model';
-import { cloneForMutation, findOpenBeside, idxOf, inBounds, nextRand, pushLog } from './core';
+import { cloneForMutation, findOpenBeside, idxOf, inBounds, nextRand, pushLog, recordChronicleMilestone } from './core';
 import { carryProvisions, detachNestedRefs, snapBackFromDomination } from './domination';
 import { handleEnemyDeath } from './combat';
 import { getPylonMissing } from './endings';
@@ -190,6 +190,13 @@ export function performAssembleGolem(prev: TobGameState, recipe: GolemRecipe): T
     lastSeenPlayer: null,
   };
   state.enemies = [...state.enemies, golem];
+  recordChronicleMilestone(
+    state,
+    'golem',
+    `Assembled ${golem.name}`,
+    `Raised with ${make.armament} and ${make.core} (${stats.hp} HP, AV ${stats.av}).`,
+    'golem-built'
+  );
   pushLog(state, `The lattice takes ${make.armament}, takes ${make.core}, and closes. ${golem.name} stands up out of the Pylon’s shadow (${stats.hp} HP, AV ${stats.av}). Press ' beside it to climb in.`, 'mutation');
   state.recentPopups.push({ x: spot.x, y: spot.y, text: 'GOLEM RAISED', color: '#fbbf24' });
   state.pendingAudio.push('mutation');

@@ -14,7 +14,7 @@ import {
   type LiquidKind, type MutationId, type SkillId, PYLON_DEAF_LINE, type TobActor, type TobGameState, getPylonMissing,
   getVerdictOutcomeOf, getVerdictRefusal, hasTobCheckpoint, isFloodRun, loadTobCheckpoint,
   performDismissPylonPrompt, performDismissVerdictPrompt, performDismissVictory, performResolvePylon,
-  performResolveVerdict, getGolemBar,
+  performResolveVerdict, getChronicleSummary, getGolemBar,
 } from '../../utils/tobEngine';
 import { DEATH_KIND_ICON, inferDeathKind } from '../../utils/tob/tobProps';
 import { ModalPixelIcon, VERDICT_TONES, getVerdictChoices } from './tobScreenShared';
@@ -253,9 +253,20 @@ export function TobVictoryWindow({ game, p, applyUpdate, setPhase }: TobVictoryW
             )}
           </ul>
         )}
-        <div className="text-xs text-[#92b8c2] mb-5">
+        <div className="text-xs text-[#92b8c2] mb-2">
           Level {p.level} &middot; Turn {game.turn} &middot; Water: {p.waterDrams}$
         </div>
+        {(() => {
+          const sum = getChronicleSummary(game.chronicle);
+          if (sum.milestones === 0) return null;
+          return (
+            <div className="text-[10px] text-[#7fa4ad] mb-4" data-chronicle-summary="1">
+              Chronicle: {sum.milestones} milestone{sum.milestones === 1 ? '' : 's'}
+              {sum.deepestDepth > 0 ? ` · Deepest -${sum.deepestDepth}` : ''}
+              {sum.bosses > 0 ? ` · ${sum.bosses} felled` : ''}
+            </div>
+          );
+        })()}
         <div className="flex items-center justify-center gap-3">
           {game.pylonEnding !== 'ascend' && (
             <button
@@ -321,10 +332,21 @@ export function TobGameOverWindow({
         <div className="mx-auto mb-4 max-w-[380px] border border-[#334155] bg-[#060c0f] px-4 py-3 text-xs leading-relaxed text-[#cbd5e1] whitespace-pre-line font-mono">
           {epitaph}
         </div>
-        <div className="text-[11px] text-[#92b8c2] mb-5">
+        <div className="text-[11px] text-[#92b8c2] mb-2">
           {game.deathProvenance?.killerName ? <>Felled by <strong className="text-[#fca5a5]">{game.deathProvenance.killerName}</strong> · </> : null}
           Stratum {game.depth} · Level {p.level} · Turn {game.turn}
         </div>
+        {(() => {
+          const sum = getChronicleSummary(game.chronicle);
+          if (sum.milestones === 0) return null;
+          return (
+            <div className="text-[10px] text-[#7fa4ad] mb-4" data-chronicle-summary="1">
+              Chronicle: {sum.milestones} milestone{sum.milestones === 1 ? '' : 's'}
+              {sum.deepestDepth > 0 ? ` · Deepest -${sum.deepestDepth}` : ''}
+              {sum.bosses > 0 ? ` · ${sum.bosses} felled` : ''}
+            </div>
+          );
+        })()}
         <div className="flex items-center justify-center gap-3 flex-wrap">
           {game.playMode === 'roleplay' && hasTobCheckpoint() && (
             <button

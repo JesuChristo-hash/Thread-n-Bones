@@ -1,9 +1,16 @@
 /**
  * Caverns of Tob: character creation, mode to summary.
  */
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Menu } from 'lucide-react';
+import { DIORAMA_H, DIORAMA_W, STARTING_VILLAGE_DIORAMAS, buildStartingRepPreview } from '../../utils/tob/tobDiorama';
 import { FUGITIVE_BLURB, FUGITIVE_BODY, FUGITIVE_LOCKED, FUGITIVE_NAME } from '../../utils/tob/tobFugitive';
+import {
+  LOCAL_TILE_H,
+  LOCAL_TILE_W,
+  drawLocalTileOnCanvas,
+  localArtSeedFromString,
+} from '../../utils/tob/tobLocalTiles';
 import { getMutationLore } from '../../utils/tob/tobLore';
 import { readTobUnlocks } from '../../utils/tob/tobUnlocks';
 import {
@@ -15,6 +22,50 @@ import {
   getMutationSpend, getTobSaveMeta, makeBaseAttrs,
 } from '../../utils/tobEngine';
 import { ALL_CYBERNETICS, ALL_MUTATIONS, type CcRow, KeyHint, PilgrimPortrait } from './tobScreenShared';
+
+function BiomeDioramaCanvas({ village }: { village: StartingVillageId }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const spec = STARTING_VILLAGE_DIORAMAS[village];
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#040a0c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const seed = localArtSeedFromString(`diorama:${village}`);
+    for (let y = 0; y < DIORAMA_H; y++) {
+      for (let x = 0; x < DIORAMA_W; x++) {
+        drawLocalTileOnCanvas(ctx, {
+          tiles: spec.tiles,
+          x,
+          y,
+          cols: DIORAMA_W,
+          rows: DIORAMA_H,
+          px: x * LOCAL_TILE_W,
+          py: y * LOCAL_TILE_H,
+          tileW: LOCAL_TILE_W,
+          tileH: LOCAL_TILE_H,
+          biome: spec.biome,
+          depth: 0,
+          isVisible: true,
+          artSeed: seed,
+        });
+      }
+    }
+  }, [village, spec]);
+  return (
+    <canvas
+      ref={ref}
+      width={DIORAMA_W * LOCAL_TILE_W}
+      height={DIORAMA_H * LOCAL_TILE_H}
+      data-biome-diorama={village}
+      className="w-full h-auto border border-[#244e59] bg-[#040a0c] block"
+      style={{ imageRendering: 'pixelated' }}
+    />
+  );
+}
 
 interface TobCharacterCreationProps {
   build: CharacterBuildConfig;
@@ -709,6 +760,17 @@ export function TobCharacterCreation({
     };
 
     const inspect = cursorRow?.inspect;
+    const previewVillage: StartingVillageId =
+      ccStep === 'location' && cursorRow?.key.startsWith('loc-')
+        ? (cursorRow.key.slice(4) as StartingVillageId)
+        : village;
+    const repPreview = buildStartingRepPreview({
+      playMode,
+      genotype: build.genotype,
+      caste,
+      defects,
+      fugitive: Boolean(build.fugitive),
+    });
 
     return (
       <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col px-4 py-3 select-none overflow-hidden gap-2.5">
@@ -845,34 +907,64 @@ export function TobCharacterCreation({
                 );
               })}
 
+              {ccStep === 'location' && (
+                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] flex items-start gap-3">
+                  <div className="w-[264px] shrink-0 space-y-1">
+                    <BiomeDioramaCanvas village={previewVillage} />
+                    <div className="text-[9px] text-[#7fa4ad] text-center truncate">
+                      {STARTING_VILLAGE_DIORAMAS[previewVillage].subtitle}
+                    </div>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-xs font-bold text-[#fde047]">
+                      {STARTING_VILLAGE_DEFS[previewVillage].name}
+                    </div>
+                    <div className="text-[10px] uppercase tracking-wider text-[#5eead4]">
+                      {STARTING_VILLAGE_DIORAMAS[previewVillage].subtitle}
+                    </div>
+                    <div className="text-xs leading-relaxed text-[#b7d6de]">
+                      {STARTING_VILLAGE_DEFS[previewVillage].summary}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {ccStep === 'summary' && (
-                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] text-xs leading-relaxed text-[#b7d6de]">
-                  <span className="text-[#fde047] font-bold">{build.name || 'Pilgrim of Tob'}</span>, a{' '}
-                  <span className="text-[#e4f1f3]">{originLabel}</span>, sets out from{' '}
-                  <span className="text-[#5eead4]">{STARTING_VILLAGE_DEFS[village].name}</span> under the{' '}
-                  <span className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</span> covenant.{' '}
-                  {build.genotype === 'truekin' ? (
-                    <>
-                      Their chrome frame carries{' '}
-                      <span className="text-[#67e8f9]">
-                        {build.cybernetic ? CYBERNETIC_DEFS[build.cybernetic].name : 'no implant'}
-                      </span>
-                      .
-                    </>
-                  ) : (
-                    <>
-                      Their blood carries{' '}
-                      <span className="text-[#f0abfc]">
-                        {build.mutations.length > 0 ? build.mutations.map((m) => MUTATION_DEFS[m].name).join(', ') : 'nothing yet'}
-                      </span>
-                      {unstableGenome > 0 && <span className="text-[#fde047]"> and an unstable genome (x{unstableGenome})</span>}
-                      {defects.length > 0 && (
-                        <span className="text-[#fca5a5]">, marred by {defects.map((d) => DEFECT_DEFS[d].name).join(', ')}</span>
-                      )}
-                      .
-                    </>
-                  )}
-                  {build.fugitive && <span className="text-[#c4b5fd]"> The ledger has them down as an error.</span>}
+                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] flex items-start gap-3">
+                  <div className="w-[176px] shrink-0 space-y-1">
+                    <BiomeDioramaCanvas village={previewVillage} />
+                    <div className="text-[9px] text-[#7fa4ad] text-center truncate">
+                      {STARTING_VILLAGE_DIORAMAS[previewVillage].subtitle}
+                    </div>
+                  </div>
+                  <div className="text-xs leading-relaxed text-[#b7d6de] min-w-0">
+                    <span className="text-[#fde047] font-bold">{build.name || 'Pilgrim of Tob'}</span>, a{' '}
+                    <span className="text-[#e4f1f3]">{originLabel}</span>, sets out from{' '}
+                    <span className="text-[#5eead4]">{STARTING_VILLAGE_DEFS[village].name}</span> under the{' '}
+                    <span className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</span> covenant.{' '}
+                    {build.genotype === 'truekin' ? (
+                      <>
+                        Their chrome frame carries{' '}
+                        <span className="text-[#67e8f9]">
+                          {build.cybernetic ? CYBERNETIC_DEFS[build.cybernetic].name : 'no implant'}
+                        </span>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        Their blood carries{' '}
+                        <span className="text-[#f0abfc]">
+                          {build.mutations.length > 0 ? build.mutations.map((m) => MUTATION_DEFS[m].name).join(', ') : 'nothing yet'}
+                        </span>
+                        {unstableGenome > 0 && <span className="text-[#fde047]"> and an unstable genome (x{unstableGenome})</span>}
+                        {defects.length > 0 && (
+                          <span className="text-[#fca5a5]">, marred by {defects.map((d) => DEFECT_DEFS[d].name).join(', ')}</span>
+                        )}
+                        .
+                      </>
+                    )}
+                    {build.fugitive && <span className="text-[#c4b5fd]"> The ledger has them down as an error.</span>}
+                  </div>
                 </div>
               )}
             </div>
@@ -880,7 +972,7 @@ export function TobCharacterCreation({
 
           <div className="w-[340px] shrink-0 flex flex-col gap-3 min-h-0">
             {/* Inspect: always follows the cursor */}
-            <div className="bg-[#081519] border border-[#20454f] p-3 flex flex-col gap-1.5 min-h-[150px] overflow-y-auto">
+            <div className="bg-[#081519] border border-[#20454f] p-2.5 flex flex-col gap-1 min-h-[120px] overflow-y-auto">
               <div className="text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad] border-b border-[#1b3d47] pb-1">
                 Description
               </div>
@@ -899,13 +991,13 @@ export function TobCharacterCreation({
             </div>
 
             {/* Live build sheet */}
-            <div className="flex-1 min-h-0 bg-[#081519] border border-[#20454f] p-3 flex flex-col gap-2.5 overflow-y-auto text-[11px]">
+            <div className="flex-1 min-h-0 bg-[#081519] border border-[#20454f] p-2.5 flex flex-col gap-1.5 overflow-y-auto text-[11px]">
               <div className="flex items-baseline justify-between border-b border-[#1b3d47] pb-1">
                 <span className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold">Build Sheet</span>
                 <span className="text-[#fde047] font-bold truncate ml-2">{build.name || 'Pilgrim of Tob'}</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="bg-[#040b0e] border border-[#244e59] p-1.5 shrink-0" title="Live portrait">
+                <div className="bg-[#040b0e] border border-[#244e59] p-1 shrink-0" title="Live portrait">
                   <PilgrimPortrait
                     actor={{
                       genotype: build.genotype,
@@ -913,7 +1005,7 @@ export function TobCharacterCreation({
                       caste,
                       cybernetic: build.genotype === 'truekin' ? build.cybernetic : null,
                     }}
-                    size={72}
+                    size={56}
                   />
                 </div>
               <div className="flex-1 min-w-0 space-y-0.5">
@@ -953,6 +1045,19 @@ export function TobCharacterCreation({
               <div>
                 <span className="text-[#7fa4ad]">Knows </span>
                 {namesOf((build.genotype === 'truekin' ? CASTE_DEFS[caste] : CALLING_DEFS[calling]).startingSkills)}
+              </div>
+              <div className="grid grid-cols-2 gap-1 pt-0.5" data-rep-preview="1">
+                {repPreview.highlights.map((h) => (
+                  <div
+                    key={h.faction}
+                    className="flex items-center justify-between px-1.5 py-0.5 border border-[#19353d] bg-[#061013] text-[9px]"
+                  >
+                    <span className="text-[#8cb0b8] truncate">{h.reason}</span>
+                    <span className={`font-bold shrink-0 ${h.value > 0 ? 'text-[#4ade80]' : h.value < 0 ? 'text-[#f87171]' : 'text-[#94a3b8]'}`}>
+                      {h.value > 0 ? `+${h.value}` : h.value}
+                    </span>
+                  </div>
+                ))}
               </div>
               <div className="flex flex-wrap gap-1">
                 {build.genotype === 'truekin' ? (

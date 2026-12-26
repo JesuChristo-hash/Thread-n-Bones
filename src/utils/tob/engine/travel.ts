@@ -58,6 +58,7 @@ import {
   idxOf,
   inBounds,
   installZoneMap,
+  recordChronicleMilestone,
   nextRand,
   owIdxOf,
   pickOne,
@@ -913,6 +914,15 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   }
   announceFeud(state);
   settleOnArrival(state);
+  if (direction === 'down' && state.depth >= 1) {
+    recordChronicleMilestone(
+      state,
+      'descent',
+      `Descended to ${state.zoneName}`,
+      `Entered stratum -${state.depth} on turn ${state.turn}.`,
+      `descent:${state.owX},${state.owY},${state.depth}`
+    );
+  }
   // Act III: arriving under the Sump can move the quest on (the sanctum) at once.
   if (getSumpStratumHere(state)) checkQuestProgress(state);
   state.pendingAudio.push('stairs');

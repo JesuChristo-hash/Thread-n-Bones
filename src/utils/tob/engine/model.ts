@@ -1053,6 +1053,8 @@ export interface TobGameState {
   recentDeaths?: RecentDeathRecord[];
   /** Pass B: zone keys already furnished with hash-placed room props (prevents respawn after smash/wake). */
   furnishedPropZones?: string[];
+  /** Pass C: Journal Chronology milestones with compact 11x7 tile snapshots (capped at 20, zero base64 PNGs). */
+  chronicle?: import('../tobChronicle').ChronicleEntry[];
   victory?: boolean;
   victoryDismissed?: boolean;
   victorySummary?: string | null;

@@ -101,6 +101,7 @@ import {
   MAP_H,
   MAP_W,
   cloneForMutation,
+  recordChronicleMilestone,
   idxOf,
   inBounds,
   isHostileToPlayer,
@@ -678,6 +679,13 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     if ((t.mistTurns ?? 0) > 0) state.tiles[i] = { ...state.tiles[i], mistTurns: 0 };
   }
   keepLedgerTerms(state);
+  recordChronicleMilestone(
+    state,
+    'ending',
+    `Verdict: ${v.toUpperCase()}`,
+    `Delivered the ${v} verdict at the Deep Sump console.`,
+    `verdict:${v}`
+  );
   state.player.xp += VERDICT_XP;
   state.quests = state.quests.map((q) => (q.kind === 'act3' && !q.completed ? completeQuest(state, { ...q, rewardRep: 0 }) : q));
   settleLevelUps(state);

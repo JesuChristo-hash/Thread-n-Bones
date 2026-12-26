@@ -1,21 +1,30 @@
 /**
  * Caverns of Tob: the Equipment and Tinkering tabs of the character window. Its keys are handled by invKeyRef in the screen.
  */
+import { useEffect, useState } from 'react';
 import type React from 'react';
 import {
   type BodyRegionId, PACK_SECTIONS, type PackSectionId, getPackSection,
 } from '../../utils/tob/tobEquipment';
 import { ITEM_NOTE_MAX_LEN } from '../../utils/tob/tobItemMeta';
+import {
+  CYBERNETIC_SLOT_GROUPS,
+  type PaperDollNode,
+  buildPaperDollLayout,
+} from '../../utils/tob/tobPaperDoll';
 import { RUST_REPAIR_COST, describeRustPenalty, isRustProne } from '../../utils/tob/tobRust';
 import {
-  type BodyPart, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
+  type BodyPart, CYBERNETIC_DEFS, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
   SPLASH_RANGE, TINKER_RECIPES, type TobActor, type TobBlueprint, type TobGameState, type TobItem, UI_MOD_ORDER,
   VESSEL_DEFS, WEAPON_MOD_DEFS, type WeaponModKind, type WeaponProfile, canCraftTinkerRecipe, canHoldPowerCell,
-  CURIO_PATRONS, computeActorDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar, getFactionDisplayName,
-  getItemMods, getItemWeight, getModBar, getPowerCellBar, getReverseEngineerBar, getRustRepairBar,
-  getVesselCapacity, getVesselDrams, getWornAV, hasLearnedTinkerRecipe, isScrapJunk, isVesselItem, isVolatileLiquid,
+  CURIO_PATRONS, computeActorDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar,
+  getCyberneticLicenseCost, getFactionDisplayName, getInstalledCybernetics,
+  getItemMods, getItemWeight, getModBar, getPowerCellBar, getReverseEngineerBar, getRustRepairBar, getUsedLicensePoints,
+  getVesselCapacity, getVesselDrams, getWornAV, hasLearnedTinkerRecipe, isAdjacentToBecomingNook, isScrapJunk,
+  isVesselItem, isVolatileLiquid,
   performBuildBlueprint, performCraftTinkerItem, performDisassembleItem, performModItem, performRepairRust,
   performReverseEngineerItem, performScrapAllJunk, performSwapPowerCell, performToggleAutoLootFilter,
+  performUninstallCybernetic,
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
 import {
@@ -101,6 +110,103 @@ export function TobInventoryTab({
   closeItemPopup, popupPart, invPopupMode, popupModRows, setInvPopupIdx, setInvPopupMode, invNoteDraft,
   setInvNoteDraft, saveItemNote, runPopupAction, setInvSwapPartId, swapOptions, swIdx, setInvSwapIdx, applySwap,
 }: TobInventoryTabProps) {
+  const [bodyView, setBodyView] = useState<'paperdoll' | 'cybernetics'>('paperdoll');
+  useEffect(() => {
+    if (invTab !== 'gear') setBodyView('paperdoll');
+  }, [invTab]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (invTab !== 'gear' || popupItem || swapPart || invPopupMode === 'note') return;
+      const isShiftTab = e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab';
+      if (!isShiftTab) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setBodyView((v) => (v === 'paperdoll' ? 'cybernetics' : 'paperdoll'));
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [invTab, popupItem, swapPart, invPopupMode]);
+
+  const dollLayout = buildPaperDollLayout(p);
+  const installedCybers = getInstalledCybernetics(p);
+  const cyberUsed = getUsedLicensePoints(installedCybers);
+  const cyberCap = p.licenseTier ?? 4;
+  const nearNook = isAdjacentToBecomingNook(game);
+  const thrownItems = bodyRegions.some((r) => r.id === 'thrown')
+    ? p.inventory.filter((it) => it.grenadeKind && !it.unidentified)
+    : [];
+
+  const renderSlotCard = (node: PaperDollNode<BodyPart>, compact = false) => {
+    const part = node.part;
+    const i = equipRows.findIndex((row) => row.part.id === part.id);
+    const isCur = invPane === 'equip' && i === eqIdx;
+    const it = part.equipped;
+    return (
+      <div
+        key={part.id}
+        data-inv-cursor={isCur ? '1' : undefined}
+        data-body-part={part.id}
+        onMouseMove={isCur || i < 0 ? undefined : () => {
+          setInvPane('equip');
+          setInvEquipIdx(i);
+        }}
+        onClick={() => (it && !part.severed ? openItemPopup(it, part.id) : openSwap(part))}
+        title={it ? `${part.label}: ${it.name}` : `${part.label}: empty (click to equip)`}
+        className={`flex flex-col gap-0.5 border cursor-pointer transition-colors ${compact ? 'px-1.5 py-1' : 'px-1.5 py-1'} ${
+          part.severed
+            ? 'bg-[#1a0a0c] border-[#ef4444]/70'
+            : isCur
+              ? 'bg-[#12303a] border-[#fde047]'
+              : it
+                ? 'bg-[#0b1f26] border-[#2e6371] hover:border-[#5eead4]'
+                : 'bg-[#061115] border-[#16313a] hover:border-[#2e6371]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1 text-[8px] uppercase tracking-wider leading-none">
+          <span className={`truncate ${part.severed ? 'text-[#ef4444] line-through' : isCur ? 'text-[#fde047]' : 'text-[#5e8089]'}`}>
+            {part.label}
+          </span>
+          <span className="flex items-center gap-0.5 shrink-0">
+            {node.tag && (
+              <span className="px-0.5 border border-[#38bdf8]/60 text-[7px] text-[#7dd3fc]">{node.tag}</span>
+            )}
+            {it?.bound && (
+              <span className="px-0.5 border border-[#a78bfa]/80 text-[7px] text-[#ddd6fe]" title="Bound">BND</span>
+            )}
+            {it?.isFungus && (
+              <span className="px-0.5 border border-[#65a30d] text-[7px] text-[#bef264]" title="Rooted fungus">FNG</span>
+            )}
+            {it?.rusted && (
+              <span className="px-0.5 border border-[#c2410c] text-[7px] text-[#fdba74]" title={describeRustPenalty(it)}>RST</span>
+            )}
+            {it?.locked && (
+              <span className="px-0.5 border border-[#fb923c]/70 text-[7px] text-[#fdba74]" title="Locked">LCK</span>
+            )}
+            {it?.important && (
+              <span className="text-[#fde047] text-[8px]" title="Important">★</span>
+            )}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 min-w-0 min-h-[16px]">
+          {part.severed ? (
+            <span className="text-[9px] font-bold text-[#ef4444]">
+              SEV{part.regrowTurns > 0 ? ` ${part.regrowTurns}t` : ''}
+            </span>
+          ) : it ? (
+            <>
+              <ItemSprite item={it} size={15} />
+              <span className="truncate text-[10px] font-bold leading-tight" style={{ color: it.color }}>
+                {it.name}
+              </span>
+            </>
+          ) : (
+            <span className="text-[9px] text-[#355c66]">empty</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const fitsCount = (part: InvPart) =>
     p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
   const tinkerRow = (
@@ -396,12 +502,40 @@ export function TobInventoryTab({
 
         {invTab === 'gear' ? (
           <div className="flex-1 min-h-0 flex">
-            {/* LEFT: body diagram, head to toe (Phase 23) */}
+            {/* LEFT: 2D spatial paper-doll + cybernetics overlay (Pass C) */}
             <div
-              className={`w-[400px] shrink-0 flex flex-col min-h-0 border-r ${invPane === 'equip' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
+              className={`w-[460px] shrink-0 flex flex-col min-h-0 border-r ${invPane === 'equip' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
               onMouseDown={() => setInvPane('equip')}
             >
-              {paneHead('Body', invPane === 'equip', <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">{equipRows.length} slots</span>)}
+              {paneHead(
+                bodyView === 'paperdoll' ? 'Body Diagram' : 'Cybernetics Overlay',
+                invPane === 'equip',
+                <span className="flex items-center gap-1.5 normal-case tracking-normal font-normal">
+                  <span
+                    className="px-1 py-px border border-[#2f6370] bg-[#061115] text-[9px] uppercase tracking-wider text-[#67e8f9]"
+                    data-body-plan={dollLayout.plan}
+                  >
+                    {dollLayout.silhouette.label}
+                  </span>
+                  <span className="text-[#7fa4ad] text-[10px]">{equipRows.length} slots</span>
+                  <button
+                    type="button"
+                    data-toggle-cyber-overlay="1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setBodyView((v) => (v === 'paperdoll' ? 'cybernetics' : 'paperdoll'));
+                    }}
+                    title="Toggle Cybernetics Overlay [Shift+Tab]"
+                    className={`px-1.5 py-px border text-[9px] font-bold uppercase tracking-wider cursor-pointer ${
+                      bodyView === 'cybernetics'
+                        ? 'bg-[#0e3240] border-[#38bdf8] text-[#bae6fd]'
+                        : 'bg-[#071419] border-[#264e5a] text-[#9ec2cb] hover:border-[#38bdf8]'
+                    }`}
+                  >
+                    {bodyView === 'cybernetics' ? 'Paper-Doll' : 'Chrome'} [⇧Tab]
+                  </button>
+                </span>
+              )}
               <div className="flex items-center gap-2.5 px-2.5 py-1.5 border-b border-[#16313a] shrink-0">
                 <div className="border border-[#1f444f] bg-[#050d10] p-1">
                   <PilgrimPortrait actor={p} size={34} />
@@ -424,89 +558,225 @@ export function TobInventoryTab({
                   </div>
                 ))}
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto pb-1" data-body-diagram="1">
-                {bodyRegions.map((r) => {
-                  const thrown = r.id === 'thrown' ? p.inventory.filter((it) => it.grenadeKind && !it.unidentified) : [];
-                  return (
-                    <div key={r.id} data-body-region={r.id}>
-                      <div className="flex items-center gap-2 px-2.5 pt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-[#5e8089]">
-                        <span>{r.label}</span>
-                        <span className="flex-1 border-b border-[#16313a]" />
-                        {r.parts.length > 1 && <span className="font-normal tracking-normal">{r.parts.length}</span>}
-                      </div>
-                      {r.parts.map((part) => {
-                        const i = equipRows.findIndex((row) => row.part.id === part.id);
-                        const isCur = invPane === 'equip' && i === eqIdx;
-                        return (
+              {bodyView === 'cybernetics' ? (
+                <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2" data-cyber-overlay="1">
+                  {p.genotype === 'truekin' ? (
+                    <>
+                      <div className="border border-[#1d4d5e] bg-[#06131a] p-2 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] uppercase tracking-wider">
+                          <span className="text-[#67e8f9] font-bold">License Tier</span>
+                          <span className="text-[#bae6fd] font-bold">{cyberUsed} / {cyberCap} used</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-[#040a0e] border border-[#16313a]">
                           <div
-                            key={part.id}
-                            data-inv-cursor={isCur ? '1' : undefined}
-                            data-body-part={part.id}
-                            onMouseMove={isCur ? undefined : () => {
-                              setInvPane('equip');
-                              setInvEquipIdx(i);
-                            }}
-                            onClick={() => (part.equipped && !part.severed ? openItemPopup(part.equipped, part.id) : openSwap(part))}
-                            className={`flex items-center gap-1 pl-4 pr-2 py-[2px] text-xs cursor-pointer border-l-2 ${
-                                        isCur ? 'bg-[#12303a] border-[#fde047]' : i === eqIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
-                                      }`}
-                          >
-                            <span className={`shrink-0 ${part.severed ? 'text-[#ef4444] line-through' : isCur ? 'text-[#ecfeff]' : 'text-[#7fa4ad]'}`}>
-                              {part.label}
-                            </span>
-                            <span className="flex-1 border-b border-dotted border-[#16313a] mx-1 translate-y-[3px]" />
-                            {part.severed ? (
-                              <span className="text-[10px] font-bold text-[#ef4444] shrink-0">SEVERED{part.regrowTurns > 0 ? ` ${part.regrowTurns}t` : ''}</span>
-                            ) : part.equipped ? (
-                              <>
-                                {part.equipped.rusted && (
-                                  <span className="px-1 border border-[#c2410c] text-[9px] font-bold text-[#fdba74] shrink-0" title={describeRustPenalty(part.equipped)}>
-                                    RUST
-                                  </span>
-                                )}
-                                {part.equipped.isFungus && (
-                                  <span className="px-1 border border-[#65a30d] text-[9px] font-bold text-[#bef264] shrink-0" title="Rooted in your flesh; only a cure can strip it.">
-                                    ROOTED
-                                  </span>
-                                )}
-                                {part.equipped.important && <span className="text-[#fde047] text-[10px] shrink-0" title="Important">★</span>}
-                                {part.equipped.locked && <span className="px-1 border border-[#fb923c]/70 text-[9px] font-bold text-[#fdba74] shrink-0" title="Locked">LOCK</span>}
-                                <ItemSprite item={part.equipped} size={14} />
-                                <span className="truncate font-bold max-w-[170px]" style={{ color: part.equipped.color }}>
-                                  {part.equipped.name}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[#3b6570] shrink-0">-</span>
-                            )}
+                            className="h-full bg-[#38bdf8]"
+                            style={{ width: `${Math.min(100, cyberCap > 0 ? Math.round((cyberUsed / cyberCap) * 100) : 0)}%` }}
+                          />
+                        </div>
+                        <div className="text-[9px] text-[#6d94a0]">
+                          {nearNook ? 'Becoming Nook adjacent — installed implants can be extracted.' : 'Visit a Becoming Nook [N] to install or extract chrome.'}
+                        </div>
+                      </div>
+                      <div className="space-y-1" data-installed-chrome="1">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#67e8f9]">
+                          Installed Chrome ({installedCybers.length})
+                        </div>
+                        {installedCybers.length === 0 ? (
+                          <div className="border border-dashed border-[#16313a] px-2 py-1.5 text-[10px] text-[#355c66] italic">
+                            No implants installed yet.
                           </div>
-                        );
-                      })}
-                      {r.id === 'floating' && r.parts.length === 0 && (
-                        <div className="pl-4 pr-2 py-[2px] text-[11px] text-[#3b6570] italic">Nothing floats beside you.</div>
-                      )}
-                      {r.id === 'thrown' &&
-                        (thrown.length === 0 ? (
-                          <div className="pl-4 pr-2 py-[2px] text-[11px] text-[#3b6570] italic">No grenades in the pack.</div>
                         ) : (
-                          thrown.map((it) => (
-                            <div
-                              key={it.id}
-                              onClick={() => beginGrenadeTargeting(it.id)}
-                              title="Aim and throw"
-                              className="flex items-center gap-1 pl-4 pr-2 py-[2px] text-xs cursor-pointer border-l-2 border-transparent hover:bg-[#0c2026]"
-                            >
-                              <span className="truncate font-bold" style={{ color: it.color }}>
-                                {it.name}
+                          installedCybers.map((cid) => {
+                            const def = CYBERNETIC_DEFS[cid];
+                            if (!def) return null;
+                            return (
+                              <div key={cid} className="border border-[#38bdf8]/60 bg-[#0b2029] px-2 py-1.5 text-[10px]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-[#67e8f9]">{def.name}</span>
+                                  <span className="flex items-center gap-1.5 shrink-0">
+                                    <span className="px-1 border border-[#2f6370] text-[8px] uppercase text-[#9ec2cb]">{def.slot}</span>
+                                    <span className="text-[9px] text-[#7dd3fc]">Lic {getCyberneticLicenseCost(cid)}</span>
+                                    {nearNook && (
+                                      <button
+                                        type="button"
+                                        onClick={() => applyUpdate((prev) => performUninstallCybernetic(prev, cid))}
+                                        className="px-1 border border-[#f87171]/60 bg-[#2a1214] hover:bg-[#3f1a1e] text-[9px] text-[#fca5a5] cursor-pointer"
+                                      >
+                                        Extract
+                                      </button>
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="text-[9px] text-[#b2d3dc] leading-snug mt-0.5">{def.summary}</div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
+                          Chassis Slots
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {CYBERNETIC_SLOT_GROUPS.map((slotLabel) => {
+                            const matches = installedCybers
+                              .map((cid) => CYBERNETIC_DEFS[cid])
+                              .filter((d) => d && d.slot.toLowerCase() === slotLabel.toLowerCase());
+                            return (
+                              <div
+                                key={slotLabel}
+                                className={`border px-1.5 py-1 text-[9px] ${
+                                  matches.length > 0
+                                    ? 'border-[#38bdf8]/50 bg-[#081d26]'
+                                    : 'border-[#16313a] bg-[#061116]'
+                                }`}
+                              >
+                                <div className="text-[8px] font-bold uppercase tracking-[0.14em] text-[#5e8089]">{slotLabel}</div>
+                                <div className={`truncate ${matches.length > 0 ? 'text-[#67e8f9] font-bold' : 'text-[#355c66] italic'}`}>
+                                  {matches.length > 0 ? matches.map((d) => d.name).join(', ') : 'open'}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="border border-[#475569] bg-[#0c141a] p-2.5 text-[10px] text-[#94a3b8]">
+                        <div className="font-bold uppercase tracking-wider text-[#cbd5e1] mb-1">Mutated Genome</div>
+                        <div>Becoming Nooks reject chrome on mutated tissue. Active frame: {dollLayout.silhouette.label} ({equipRows.length} slots).</div>
+                      </div>
+                      <div className="border border-[#3b2a52] bg-[#140e1f] p-2 space-y-1">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#c084fc]">
+                          Active Mutations ({p.mutations.length})
+                        </div>
+                        {p.mutations.length === 0 ? (
+                          <div className="text-[10px] text-[#6b5a82] italic">None manifested.</div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {p.mutations.map((m) => (
+                              <span key={m} className="px-1.5 py-0.5 border border-[#a855f7]/60 bg-[#1f1333] text-[10px] text-[#f0abfc]">
+                                {m.replace(/_/g, ' ')}
                               </span>
-                              <span className="ml-auto shrink-0 text-[10px] text-[#fde047]">Aim</span>
-                            </div>
-                          ))
-                        ))}
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {p.defects && p.defects.length > 0 && (
+                        <div className="border border-[#7f1d1d] bg-[#1a0b0d] p-2 space-y-1">
+                          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#fca5a5]">Defects</div>
+                          <div className="flex flex-wrap gap-1">
+                            {p.defects.map((d) => (
+                              <span key={d} className="px-1.5 py-0.5 border border-[#f87171]/60 bg-[#2e1015] text-[10px] text-[#fecaca]">
+                                {d.replace(/_/g, ' ')}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  );
-                })}
+                  )}
+                </div>
+              ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2" data-body-diagram="1" data-paper-doll="1">
+                {/* Top orbital / crown band: Floating | Head & Face | Missile */}
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-1.5 items-start">
+                  <div className="space-y-1" data-doll-band="floating">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-[#a78bfa]">Floating</div>
+                    {dollLayout.floating.length > 0
+                      ? dollLayout.floating.map((n) => renderSlotCard(n, true))
+                      : <div className="px-1.5 py-1 border border-dashed border-[#16313a] text-[9px] text-[#355c66] italic">none</div>}
+                  </div>
+                  <div className="space-y-1" data-doll-band="crown">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-[#5e8089] text-center">Crown</div>
+                    {dollLayout.crown.length > 0
+                      ? dollLayout.crown.map((n) => renderSlotCard(n, true))
+                      : <div className="px-1.5 py-1 border border-dashed border-[#16313a] text-[9px] text-[#355c66] italic text-center">headless</div>}
+                  </div>
+                  <div className="space-y-1" data-doll-band="missile">
+                    <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-[#5eead4] text-right">Missile</div>
+                    {dollLayout.missile.length > 0
+                      ? dollLayout.missile.map((n) => renderSlotCard(n, true))
+                      : <div className="px-1.5 py-1 border border-dashed border-[#16313a] text-[9px] text-[#355c66] italic text-right">none</div>}
+                  </div>
+                </div>
+
+                {/* Middle 3-column anatomy band: Left Limbs | Silhouette + Core | Right Limbs */}
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-1.5 items-start">
+                  <div className="space-y-1" data-doll-band="left-limbs">
+                    {dollLayout.leftLimbs.map((n) => renderSlotCard(n, true))}
+                  </div>
+                  <div className="space-y-1" data-doll-band="center">
+                    <div className="relative border border-[#16313a] bg-[#040c10] py-1 flex flex-col items-center justify-center">
+                      <svg
+                        viewBox="0 0 100 120"
+                        className="w-[84px] h-[96px] opacity-80"
+                        aria-hidden="true"
+                        data-doll-silhouette={dollLayout.plan}
+                      >
+                        {dollLayout.silhouette.svgPaths.map((d, idx) => (
+                          <path
+                            key={idx}
+                            d={d}
+                            fill="none"
+                            stroke="#2dd4bf"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            opacity="0.55"
+                          />
+                        ))}
+                      </svg>
+                      <span className="text-[8px] uppercase tracking-[0.14em] text-[#4c7d88] -mt-1">{dollLayout.silhouette.caption}</span>
+                    </div>
+                    {dollLayout.center.map((n) => renderSlotCard(n, true))}
+                  </div>
+                  <div className="space-y-1" data-doll-band="right-limbs">
+                    {dollLayout.rightLimbs.map((n) => renderSlotCard(n, true))}
+                  </div>
+                </div>
+
+                {/* Lower feet / paws / legs band */}
+                <div className="space-y-1" data-doll-band="feet">
+                  <div className="flex items-center gap-2 text-[8px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
+                    <span>Lower</span>
+                    <span className="flex-1 border-b border-[#16313a]" />
+                  </div>
+                  {dollLayout.feet.length > 0 ? (
+                    <div className={`grid gap-1 ${dollLayout.feet.length >= 3 ? 'grid-cols-3' : dollLayout.feet.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {dollLayout.feet.map((n) => renderSlotCard(n, true))}
+                    </div>
+                  ) : (
+                    <div className="px-1.5 py-1 border border-dashed border-[#16313a] text-[9px] text-[#355c66] italic">no lower limbs</div>
+                  )}
+                </div>
+
+                {/* Thrown ordnance strip */}
+                <div className="space-y-1 pt-0.5 border-t border-[#16313a]" data-body-region="thrown">
+                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">Thrown</div>
+                  {thrownItems.length === 0 ? (
+                    <div className="text-[10px] text-[#3b6570] italic">No grenades in the pack.</div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {thrownItems.map((it) => (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => beginGrenadeTargeting(it.id)}
+                          title="Aim and throw"
+                          className="flex items-center gap-1 px-1.5 py-0.5 bg-[#0a1d24] hover:bg-[#14333f] border border-[#2b5b67] text-[10px] cursor-pointer"
+                        >
+                          <ItemSprite item={it} size={13} />
+                          <span className="font-bold" style={{ color: it.color }}>{it.name}</span>
+                          <span className="text-[9px] text-[#fde047]">Aim</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
+              )}
             </div>
 
             {/* RIGHT: the pack, nine collapsible sections (Phase 23) */}

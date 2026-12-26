@@ -50,6 +50,16 @@ export {
 export type { LiquidKind, LiquidMixture, TileLiquid, VesselKind } from './tob/tobLiquids';
 export { getStoredCloudHandle, isCloudSyncAvailable, setStoredCloudHandle } from './tob/tobStorage';
 export type { TobCloudSyncResult } from './tob/tobStorage';
+export {
+  CHRONICLE_MAX_ENTRIES,
+  getChronicleSummary,
+} from './tob/tobChronicle';
+export type {
+  ChronicleEntry,
+  ChronicleKind,
+  ChronicleSnapshot,
+  ChronicleSummary,
+} from './tob/tobChronicle';
 export type {
   ActiveAbilityState,
   AmmoKind,

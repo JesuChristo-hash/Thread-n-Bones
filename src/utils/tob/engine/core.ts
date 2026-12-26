@@ -2,6 +2,7 @@
  * Caverns of Tob engine: the ground floor: map size bindings, seeded RNG, tile tests, the log, cloneForMutation. It imports no other engine code.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { type ChronicleKind, appendChronicleEntry, encodeChronicleSnapshot } from '../tobChronicle';
 import { areActorsHostile } from '../tobFactions';
 import { buildEffectiveFactionRep } from '../tobHistory';
 import type { LogTone, TileCell, TileKind, TobActor, TobGameState } from './model';
@@ -259,4 +260,46 @@ export function cloneForMutation(prev: TobGameState): TobGameState {
     recentPopups: [],
     recentShots: [],
   };
+}
+
+/**
+ * Pass C: records a deterministic Journal Chronology milestone with a compact 11x7 tile snapshot.
+ * Zero RNG, zero nextId mutations, deduped on dedupeKey, capped at CHRONICLE_MAX_ENTRIES (20).
+ */
+export function recordChronicleMilestone(
+  state: TobGameState,
+  kind: ChronicleKind,
+  title: string,
+  detail: string,
+  dedupeKey?: string
+): void {
+  if (!state.tiles || state.tiles.length === 0) return;
+  const dims = getMapDims(state);
+  const owTile = state.overworld?.[owIdxOf(state.owX, state.owY)];
+  const snap = encodeChronicleSnapshot({
+    tiles: state.tiles,
+    mapW: dims.w,
+    mapH: dims.h,
+    explored: state.explored,
+    visible: state.visible,
+    enemies: state.enemies,
+    px: state.player.x,
+    py: state.player.y,
+    biome: owTile?.biome ?? 'salt_dunes',
+    depth: state.depth,
+  });
+  const id = `chr-${state.turn}-${(state.chronicle?.length ?? 0) + 1}`;
+  state.chronicle = appendChronicleEntry(state.chronicle, {
+    id,
+    turn: state.turn,
+    kind,
+    title,
+    detail,
+    zoneName: state.zoneName,
+    depth: state.depth,
+    owX: state.owX,
+    owY: state.owY,
+    ...(dedupeKey ? { dedupeKey } : {}),
+    snap,
+  });
 }

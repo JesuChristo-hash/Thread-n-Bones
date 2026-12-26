@@ -9,6 +9,7 @@ import { seatFloatingGear, syncActorDynamicAnatomy } from '../tobBuilds';
 import { PATROL_HATRED_THRESHOLD } from '../tobCrime';
 import { isChromePyramid } from '../tobEndgame';
 import { ALL_NON_PLAYER_FACTIONS, hydrateFactionRep } from '../tobFactions';
+import { hydrateChronicle } from '../tobChronicle';
 import { sanitizeItemNote } from '../tobItemMeta';
 import { enrichSultanRecords, stampHistoricSitesOnOverworld } from '../tobHistory';
 import {
@@ -411,6 +412,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   s.retinue = oneEach((s.retinue || []).map(hydrateActor));
   s.groundItems = (s.groundItems || []).map(settle);
   s.tiles = settleTiles(s.tiles);
+  s.chronicle = hydrateChronicle(s.chronicle);
   s.subX = typeof s.subX === 'number' ? s.subX : 1;
   s.subY = typeof s.subY === 'number' ? s.subY : 1;
   if (!Array.isArray(s.sultans) || s.sultans.length === 0) {

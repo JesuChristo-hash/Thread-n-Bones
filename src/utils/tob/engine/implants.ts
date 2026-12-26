@@ -5,7 +5,7 @@
 import { getCyberneticLicenseCost, getUsedLicensePoints } from '../tobArtifacts';
 import { syncActorDynamicAnatomy } from '../tobBuilds';
 import type { CyberneticId, TobGameState, TobItem } from './model';
-import { MAP_H, MAP_W, cloneForMutation, idxOf, inBounds, owIdxOf, pushLog } from './core';
+import { MAP_H, MAP_W, cloneForMutation, idxOf, inBounds, owIdxOf, pushLog, recordChronicleMilestone } from './core';
 import { CYBERNETIC_DEFS } from './defs';
 import { ITEM_TEMPLATES } from './itemTemplates';
 import { applyClairvoyanceToFov, computeFov, getInstalledCybernetics, getStateFovRadius, hasCybernetic } from './stats';
@@ -146,6 +146,13 @@ export function performInstallCybernetic(
     pushLog(state, `Chassis expansion online: +${syncRes.addedLabels.join(', ')}!`, 'mutation');
   }
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BECOMING!', color: '#38bdf8' });
+  recordChronicleMilestone(
+    state,
+    'becoming',
+    `Installed ${CYBERNETIC_DEFS[cyberId].name}`,
+    CYBERNETIC_DEFS[cyberId].summary,
+    `cyber:${cyberId}`
+  );
   state.pendingAudio.push('mutation');
   return state;
 }
