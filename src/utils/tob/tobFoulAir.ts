@@ -28,12 +28,13 @@ export const WOUND_TAINT: Record<string, WoundTaint> = {
   'Rib Crawler': { drain: 'agi', chance: 0.25, line: 'It drinks from the bone.' },
   'Ossuary Hound': { drain: 'str', chance: 0.2, line: 'Its teeth find marrow.' },
   'Strata Amalgam': { drain: 'tou', chance: 0.3, line: 'Something in you goes to join the rest of it.' },
+  'Mycelial Stalker': { condition: 'glowcrust', chance: 0.3, line: 'Mycelial filaments dust the wound with luminous spores.' },
 };
 
 /** The Look card's warning about what this creature leaves behind, or ''. */
 export function getWoundNote(name: string): string {
   const base = unwrapActorBaseName(name);
-  if (base === 'Spore Puffer') return 'bursts into poison gas when it dies';
+  if (base === 'Spore Puffer') return 'puffs Glowcrust spores and bursts into poison gas when it dies';
   const t = WOUND_TAINT[base];
   if (!t) return '';
   return t.condition ? `its wounds can leave ${CONDITION_DEFS[t.condition].name}` : `its wounds can drain ${t.drain!.toUpperCase()}`;

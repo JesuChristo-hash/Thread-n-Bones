@@ -411,6 +411,11 @@ export function TobInventoryTab({
                                     RUST
                                   </span>
                                 )}
+                                {part.equipped.isFungus && (
+                                  <span className="px-1 border border-[#65a30d] text-[9px] font-bold text-[#bef264] shrink-0" title="Rooted in your flesh; only a cure can strip it.">
+                                    ROOTED
+                                  </span>
+                                )}
                                 <span className="truncate font-bold max-w-[190px]" style={{ color: part.equipped.color }}>
                                   {part.equipped.name}
                                 </span>

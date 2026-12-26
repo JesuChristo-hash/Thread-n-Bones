@@ -153,6 +153,10 @@ export class Pilgrim {
     const add = (k: string, n = 1) => (this.caught[k] = (this.caught[k] ?? 0) + n);
     if (before.player.id !== this.s.player.id) return;
     for (const c of this.s.player.conditions ?? []) if (!before.player.conditions?.some((b) => b.id === c.id)) add(c.id);
+    if (
+      !before.player.bodyParts.some((bp) => bp.equipped?.isFungus) &&
+      this.s.player.bodyParts.some((bp) => bp.equipped?.isFungus)
+    ) add("rooted");
     const drain = E.getTotalStatDrain(this.s.player) - E.getTotalStatDrain(before.player);
     if (drain > 0) add("drain", drain);
     const t = this.local ? this.s.tiles[this.s.player.y * E.getMapDims(this.s).w + this.s.player.x] : undefined;
@@ -707,7 +711,7 @@ export class Pilgrim {
     for (const slot of slots) {
       if (openHand && slot === "hand") continue;
       const parts = this.s.player.bodyParts.filter(
-        (bp) => !bp.severed && bp.slot === slot,
+        (bp) => !bp.severed && bp.slot === slot && !bp.equipped?.isFungus && !bp.equipped?.bound,
       );
       const empty = parts.find((bp) => !bp.equipped);
       const weakest =
@@ -822,10 +826,11 @@ export class Pilgrim {
     const drained = E.getTotalStatDrain(p) > 0;
     const palsy = this.carries("salt_palsy");
     const ash = this.carries("ash_lung");
-    if (!(p.hungerState || drained || palsy || ash) || !this.local || this.hostileInSight() || this.s.domination) return;
+    const crust = this.carries("glowcrust");
+    if (!(p.hungerState || drained || palsy || ash || crust) || !this.local || this.hostileInSight() || this.s.domination) return;
     const exotic = (kinds: string[]) => p.inventory.find((it) => it.exoticIngredient && kinds.includes(it.exoticIngredient) && E.knowsRecipe(this.s, it.exoticIngredient));
     const rare =
-      (drained && exotic(["beast_organ", "nectar_drop"])) || ((palsy || ash) && exotic(["spore_cap"])) || (p.hungerState && exotic(["nectar_drop", "love_resin", "spore_cap"]));
+      (drained && exotic(["beast_organ", "nectar_drop"])) || ((palsy || ash || crust) && exotic(["spore_cap"])) || (p.hungerState && exotic(["nectar_drop", "love_resin", "spore_cap"]));
     const cook = (fn: (s: E.TobGameState) => E.TobGameState, cures: boolean) => {
       const turn = this.s.turn;
       this.act(fn);
@@ -835,7 +840,7 @@ export class Pilgrim {
     };
     // The reserve is worth more than supper: below this it waits, hungry, for water.
     if (p.waterDrams < 3) return;
-    if (rare) return cook((s) => E.performCookExoticMeal(s, rare.id), drained || palsy || ash);
+    if (rare) return cook((s) => E.performCookExoticMeal(s, rare.id), drained || palsy || ash || crust);
     if (ash) {
       const herb = (["witchwood", "glowcap"] as const).find((k) => p.inventory.some((it) => it.ingredientKind === k));
       if (herb) return cook((s) => E.performCookCustomMeal(s, herb, "water"), true);

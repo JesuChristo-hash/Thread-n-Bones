@@ -5,7 +5,7 @@ import type React from 'react';
 import { PATROL_HATRED_THRESHOLD } from '../../utils/tob/tobCrime';
 import { GRUDGE_FADE_PER_DAY } from '../../utils/tob/tobFactions';
 import {
-  FACTION_RITUAL_PROTOCOLS, type TobGameState, getCrimeRecord, getFactionDisplayName, isPlayerOathbreaker,
+  FACTION_RITUAL_PROTOCOLS, type TobGameState, buildEffectiveFactionRep, getCrimeRecord, getFactionDisplayName, isPlayerOathbreaker,
   REP_WRIT_BONUS, getWritRefusal, performUseRepWrit,
 } from '../../utils/tobEngine';
 import { DISPLAY_FACTIONS } from './tobScreenShared';
@@ -19,12 +19,13 @@ interface TobReputationTabProps {
 
 export function TobReputationTab({ game, setShowFactions, renderCharTabs, applyUpdate }: TobReputationTabProps) {
   const writs = game.player.inventory.filter((it) => it.isRepWrit);
-  const alliedCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) >= 100).length;
+  const effRep = buildEffectiveFactionRep(game.factionRep, game.player, game.sultans);
+  const alliedCnt = DISPLAY_FACTIONS.filter((f) => (effRep[f] ?? 0) >= 100).length;
   const friendlyCnt = DISPLAY_FACTIONS.filter((f) => {
-    const r = game.factionRep[f] ?? 0;
+    const r = effRep[f] ?? 0;
     return r >= 50 && r < 100;
   }).length;
-  const hostileCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) < 0).length;
+  const hostileCnt = DISPLAY_FACTIONS.filter((f) => (effRep[f] ?? 0) < 0).length;
   const crimes = getCrimeRecord(game);
   const oathbroken = isPlayerOathbreaker(game);
   const crimeTotal = crimes.assaults + crimes.thefts + crimes.murders;
@@ -96,18 +97,19 @@ export function TobReputationTab({ game, setShowFactions, renderCharTabs, applyU
           <div className="grid grid-cols-2 gap-2">
             {DISPLAY_FACTIONS.map((fid) => {
               const rep = game.factionRep[fid] ?? 0;
-              const status = rep >= 100 ? 'Allied' : rep >= 50 ? 'Friendly' : rep >= 0 ? 'Neutral' : 'Hostile';
+              const eff = effRep[fid] ?? rep;
+              const status = eff >= 100 ? 'Allied' : eff >= 50 ? 'Friendly' : eff >= 0 ? 'Neutral' : 'Hostile';
               const cls =
-                rep >= 100
+                eff >= 100
                   ? 'text-[#4ade80]'
-                  : rep >= 50
+                  : eff >= 50
                     ? 'text-[#5eead4]'
-                    : rep >= 0
+                    : eff >= 0
                       ? 'text-[#38bdf8]'
                       : 'text-[#f87171]';
               const barColor =
-                rep >= 100 ? '#4ade80' : rep >= 50 ? '#5eead4' : rep >= 0 ? '#38bdf8' : '#f87171';
-              const barPct = Math.max(0, Math.min(100, Math.round(((rep + 100) / 200) * 100)));
+                eff >= 100 ? '#4ade80' : eff >= 50 ? '#5eead4' : eff >= 0 ? '#38bdf8' : '#f87171';
+              const barPct = Math.max(0, Math.min(100, Math.round(((eff + 100) / 200) * 100)));
               const ritual = FACTION_RITUAL_PROTOCOLS[fid];
               return (
                 <div
@@ -118,8 +120,17 @@ export function TobReputationTab({ game, setShowFactions, renderCharTabs, applyU
                     <span className="font-bold text-[#e4f1f3] truncate">
                       {getFactionDisplayName(fid, game.sultans)}
                     </span>
-                    <span className={`text-[11px] font-bold shrink-0 ${cls}`}>
-                      {rep <= PATROL_HATRED_THRESHOLD && fid !== 'merchants' ? 'Hunting you' : status} ({rep >= 0 ? `+${rep}` : rep})
+                    <span
+                      className={`text-[11px] font-bold shrink-0 ${cls}`}
+                      title={
+                        eff !== rep
+                          ? `Effective ${eff >= 0 ? `+${eff}` : eff} (base ${rep >= 0 ? `+${rep}` : rep}) — bent by rooted fungus, disguises, Sultan relics, or a ledger shard`
+                          : undefined
+                      }
+                    >
+                      {eff <= PATROL_HATRED_THRESHOLD && fid !== 'merchants' ? 'Hunting you' : status} (
+                      {eff >= 0 ? `+${eff}` : eff}
+                      {eff !== rep ? ` · base ${rep >= 0 ? `+${rep}` : rep}` : ''})
                     </span>
                   </div>
                   <div className="relative w-full h-1 bg-[#061013]">

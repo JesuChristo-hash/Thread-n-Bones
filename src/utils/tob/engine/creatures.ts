@@ -2,11 +2,13 @@
  * Caverns of Tob engine: how a creature takes its turn.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { SPORE_PUFFER_GLOWCRUST_CHANCE, hasCondition } from '../tobBody';
 import { isActorUnderNormality } from '../tobChrono';
 import { COMPANION_DRINK_AT, COMPANION_SHOT_RANGE, getDraughtHeal, pickDraught } from '../tobCompanions';
 import { isChromePyramid } from '../tobEndgame';
 import { areActorsHostile, hasTileLineOfSight, selectNpcTarget } from '../tobFactions';
 import { FEUD_WAKE_RANGE } from '../tobFeuds';
+import { WOUND_TOUGHNESS_FLOOR } from '../tobFoulAir';
 import { buildEffectiveFactionRep } from '../tobHistory';
 import type { GridPoint } from '../tobPathfinding';
 import { SPOT_RANGE } from '../tobStealth';
@@ -30,8 +32,11 @@ import {
   getDiseaseExposureChance,
   getMissileAmmoKind,
   getShotsLeft,
+  hasCybernetic,
+  hasRespiratorGear,
   rollToughnessSave,
 } from './stats';
+import { infectActorCondition } from './body';
 import { isZoneTileWalkable } from './joinery';
 import { isMindSpared, keepHeldPlace, runCisternMind } from './sump';
 import {
@@ -410,9 +415,18 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
               : `Toxic spores sear your lungs (-${sporeDmg} HP, Poisoned)!`,
             'damage'
           );
-          if (!v.glowcrust && nextRand(state) < getDiseaseExposureChance(v, 0.25)) {
-            v.glowcrust = true;
-            pushLog(state, 'Spores root on your skin — you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+          if (
+            !v.golem &&
+            !hasCondition(v, 'glowcrust') &&
+            !hasCybernetic(v, 'filter_lung') &&
+            !hasRespiratorGear(v) &&
+            nextRand(state) <
+              Math.max(
+                SPORE_PUFFER_GLOWCRUST_CHANCE * WOUND_TOUGHNESS_FLOOR,
+                getDiseaseExposureChance(v, SPORE_PUFFER_GLOWCRUST_CHANCE)
+              )
+          ) {
+            infectActorCondition(state, v, 'glowcrust');
           }
           if (v.hp <= 0) {
             killPlayer(state, `Suffocated by a Spore Puffer in ${state.zoneName}`);

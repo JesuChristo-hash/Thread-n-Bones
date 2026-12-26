@@ -79,16 +79,36 @@ const base = E.createInitialTobState('BODY-1');
   const bareAv = E.getActorAV(s.player);
   const bareDv = E.getActorDV(s.player);
   E.infectActorCondition(s, s.player, 'glowcrust');
+  check(
+    'Glowcrust onset applies no AV/DV change yet and does not root early',
+    E.hasCondition(s.player, 'glowcrust', 'onset') &&
+      !s.player.glowcrust &&
+      E.getActorAV(s.player) === bareAv &&
+      E.getActorDV(s.player) === bareDv &&
+      !s.player.bodyParts.some((bp) => bp.equipped?.isFungus)
+  );
   const active = E.performWait({ ...s, turn: s.turn + E.CONDITION_ONSET_TURNS });
   const fungalPart = active.player.bodyParts.find((bp) => bp.equipped?.isFungus);
+  const hiveBase = active.factionRep.hive ?? 0;
+  const hiveEff = E.buildEffectiveFactionRep(active.factionRep, active.player, active.sultans).hive ?? 0;
   check(
-    'Active Glowcrust roots onto an eligible limb (+2 AV, -1 DV, isFungus)',
+    'Active Glowcrust roots onto an eligible limb (+FUNGUS_AV AV, FUNGUS_DV DV, light, isFungus, +FUNGUS_HIVE_REP hive rep)',
     Boolean(fungalPart) &&
-      fungalPart?.equipped?.av === 2 &&
-      fungalPart?.equipped?.dv === -1 &&
-      E.getActorAV(active.player) === bareAv + 3 &&
-      E.getActorDV(active.player) === bareDv - 2,
-    `part=${fungalPart?.id}, av=${E.getActorAV(active.player)} vs ${bareAv + 3}, dv=${E.getActorDV(active.player)} vs ${bareDv - 2}`
+      fungalPart?.equipped?.av === E.FUNGUS_AV &&
+      fungalPart?.equipped?.dv === E.FUNGUS_DV &&
+      Boolean(fungalPart?.equipped?.lightSource) &&
+      E.getActorAV(active.player) === bareAv + 1 + E.FUNGUS_AV &&
+      E.getActorDV(active.player) === bareDv - 1 + E.FUNGUS_DV &&
+      hiveEff === hiveBase + E.FUNGUS_HIVE_REP &&
+      !E.canHostFungus(fungalPart!),
+    `part=${fungalPart?.id}, av=${E.getActorAV(active.player)} vs ${bareAv + 1 + E.FUNGUS_AV}, dv=${E.getActorDV(active.player)} vs ${bareDv - 1 + E.FUNGUS_DV}, hive=${hiveEff} vs ${hiveBase + E.FUNGUS_HIVE_REP}`
+  );
+  const reloaded = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(active).payload)))!;
+  check(
+    'Rooted Glowcrust survives save/load round-trip with hive standing intact',
+    reloaded.player.bodyParts.some((bp) => bp.equipped?.isFungus) &&
+      (E.buildEffectiveFactionRep(reloaded.factionRep, reloaded.player, reloaded.sultans).hive ?? 0) ===
+        hiveBase + E.FUNGUS_HIVE_REP
   );
 
   const triedUnequip = E.performUnequipPart(active, fungalPart!.id);
@@ -121,9 +141,13 @@ const base = E.createInitialTobState('BODY-1');
   check('canHostFungus refuses floating and bound shard slots', !E.canHostFungus(boundFloating));
 
   const cured = E.cureActorCondition(active, active.player, 'glowcrust');
+  const hiveAfterCure = E.buildEffectiveFactionRep(active.factionRep, active.player, active.sultans).hive ?? 0;
   check(
-    'Curing Glowcrust removes condition and strips fungal growth',
-    cured && !E.hasCondition(active.player, 'glowcrust') && !active.player.bodyParts.some((bp) => bp.equipped?.isFungus)
+    'Curing Glowcrust removes condition, strips fungal growth, and clears Hive standing bonus',
+    cured &&
+      !E.hasCondition(active.player, 'glowcrust') &&
+      !active.player.bodyParts.some((bp) => bp.equipped?.isFungus) &&
+      hiveAfterCure === hiveBase
   );
 }
 

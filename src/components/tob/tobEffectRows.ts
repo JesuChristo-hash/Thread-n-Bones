@@ -8,7 +8,7 @@ import {
   CONDITION_DEFS, CONDITION_ONSET_TURNS, CYBERNETIC_DEFS, DEFECT_DEFS, MUTATION_DEFS, type AttrKey, type ConditionId, type TobGameState,
   getActorCarryCap, getActorCarryWeight, getDominationStatus, getInstalledCybernetics, getPlayerHeatThirstMultiplier,
   getStatDrain, getTotalStatDrain, getWardMax, hasCondition, isOverburdened, isPlayerChilled, isPlayerOathbreaker,
-  EXOTIC_COOK_DEFS, GLAZE_BEGUILE_BONUS, getBracedTurns, knowsRecipe,
+  EXOTIC_COOK_DEFS, FUNGUS_AV, FUNGUS_DV, FUNGUS_HIVE_REP, GLAZE_BEGUILE_BONUS, getBracedTurns, knowsRecipe,
 } from '../../utils/tobEngine';
 import { VOW_ORDER, getVowRefusal } from '../../utils/tob/tobVows';
 
@@ -40,7 +40,7 @@ const dishCure = (state: TobGameState, kind: 'spore_cap' | 'beast_organ'): strin
 function conditionRow(state: TobGameState, id: ConditionId): EffectRow | null {
   const p = state.player;
   const record = p.conditions?.find((c) => c.id === id);
-  // Caught in the wild, Glotrot and Glowcrust set only the old flag: no onset, and nothing to grow later.
+  // Caught in the wild, Glotrot sets only the old flag: no onset, and nothing to grow later.
   const flagged = (id === 'glotrot' && p.glotrot) || (id === 'glowcrust' && p.glowcrust);
   if (!record && !flagged && !hasCondition(p, id)) return null;
   const onset = record?.stage === 'onset';
@@ -53,9 +53,12 @@ function conditionRow(state: TobGameState, id: ConditionId): EffectRow | null {
       return { ...base, tone: '#f472b6', effect: 'Your tongue is rotting. You cannot speak, so no one will trade, talk or give you work.', lasts: 'Until cured', cure: `${DRAUGHT}${broth}, or ${PHYSICKER}: they need only look.` };
     case 'glowcrust': {
       const limb = p.bodyParts.find((bp) => bp.equipped?.isFungus);
+      const rootedNote = `Luminous Glowcrust (+${FUNGUS_AV} AV, ${FUNGUS_DV} DV, sheds light, +${FUNGUS_HIVE_REP} Spore Hive standing)`;
       return {
         ...base, tone: '#c084fc',
-        effect: `Fungus hardens your skin: +1 AV, -1 DV.${limb ? ` It has rooted on your ${limb.label} too (+2 AV, -1 DV, sheds light), where nothing else can be worn.` : ''}`,
+        effect: onset
+          ? `Nothing yet. Once it takes hold: +1 AV, -1 DV, and ${rootedNote} roots on a limb, where nothing else can be worn.`
+          : `Fungus hardens your skin: +1 AV, -1 DV.${limb ? ` It has rooted on your ${limb.label} too (+${FUNGUS_AV} AV, ${FUNGUS_DV} DV, sheds light, +${FUNGUS_HIVE_REP} Spore Hive standing), where nothing else can be worn.` : ''}`,
         lasts: lasts('it roots on a limb'), cure: `${DRAUGHT}${broth}, or ${PHYSICKER}.`,
       };
     }

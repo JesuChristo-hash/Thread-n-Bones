@@ -16,6 +16,10 @@ export interface ActorCondition {
 export type HungerState = 'sated' | 'hungry' | 'famished';
 
 export const CONDITION_ONSET_TURNS = 120;
+export const FUNGUS_AV = 2;
+export const FUNGUS_DV = -1;
+export const FUNGUS_HIVE_REP = 150;
+export const SPORE_PUFFER_GLOWCRUST_CHANCE = 0.25;
 export const HUNGER_HUNGRY_TURNS = 400;
 export const HUNGER_FAMISHED_TURNS = 900;
 export const RAPID_ADVANCE_FIRST = 5;
@@ -84,16 +88,16 @@ export function hasCondition(
 export function syncLegacyConditionFlags(actor: ConditionActorLike): void {
   const list = actor.conditions ?? [];
   actor.glotrot = list.some((c) => c.id === 'glotrot');
-  actor.glowcrust = list.some((c) => c.id === 'glowcrust');
+  actor.glowcrust = list.some((c) => c.id === 'glowcrust' && c.stage === 'active');
 }
 
-/** Whether a limb slot can host a rooted fungal growth. Refuses severed, floating, missile, or bound slots. */
-export function canHostFungus<TItem extends DynamicItemLike & { bound?: string }>(
+/** Whether a limb slot can host a rooted fungal growth. Refuses severed, floating, missile, bound, or already-fungal slots. */
+export function canHostFungus<TItem extends DynamicItemLike & { bound?: string; isFungus?: boolean }>(
   part: DynamicBodyPartLike<TItem>
 ): boolean {
   if (part.severed) return false;
   if (part.slot === 'floating' || part.slot === 'missile') return false;
-  if (part.equipped?.bound) return false;
+  if (part.equipped?.bound || part.equipped?.isFungus) return false;
   return true;
 }
 
@@ -106,13 +110,13 @@ export function makeFungalGrowthItem(id: string, slot: string) {
     slot,
     glyph: '*',
     color: '#a3e635',
-    av: 2,
-    dv: -1,
+    av: FUNGUS_AV,
+    dv: FUNGUS_DV,
     lightSource: true,
     isFungus: true,
     weight: 0,
     valueDrams: 0,
-    description: 'A living shelf-fungus rooted in your flesh (+2 AV, -1 DV, sheds light). Only a cure can strip it.',
+    description: `A living shelf-fungus rooted in your flesh (+${FUNGUS_AV} AV, ${FUNGUS_DV} DV, sheds light, +${FUNGUS_HIVE_REP} Spore Hive standing). Only a cure can strip it.`,
   };
 }
 

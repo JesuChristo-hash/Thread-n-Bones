@@ -2,6 +2,7 @@
  * Caverns of Tob engine: fire, acid, steam, electricity, and statuses.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { hasCondition } from '../tobBody';
 import { POWER_CELL_DEFS } from '../tobArtifacts';
 import { isActorUnderNormality, stepSpaceTimeVortices, suppressAstralEffects } from '../tobChrono';
 import { ACID_WALL_DAMAGE, STEAM_TURNS, survivesAcid } from '../tobCollisions';
@@ -47,6 +48,7 @@ import {
 } from './stats';
 import { damageWallTile } from './walls';
 import { breatheSmoke, isFoulAirFor } from './foulAir';
+import { infectActorCondition } from './body';
 import { getTicGround } from './joinery';
 import { BODY_TEMP_MAX, BODY_TEMP_MIN } from './quests';
 import { isBraced } from './held';
@@ -612,9 +614,16 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
     }
 
     // Fungal Marshes spore infection
-    if (a.isPlayer && !a.glowcrust && !hasCybernetic(a, 'filter_lung') && !hasRespiratorGear(a) && state.zoneName.includes('Fungal Marshes') && nextRand(state) < getDiseaseExposureChance(a, 0.015)) {
-      a.glowcrust = true;
-      pushLog(state, 'Luminous spores take root on your skin — you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+    if (
+      a.isPlayer &&
+      !a.golem &&
+      !hasCondition(a, 'glowcrust') &&
+      !hasCybernetic(a, 'filter_lung') &&
+      !hasRespiratorGear(a) &&
+      state.zoneName.includes('Fungal Marshes') &&
+      nextRand(state) < getDiseaseExposureChance(a, 0.015)
+    ) {
+      infectActorCondition(state, a, 'glowcrust');
     }
   }
 

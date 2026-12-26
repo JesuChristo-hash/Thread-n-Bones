@@ -2,7 +2,17 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## The ten gaps, closed (latest)
+## Wearable fungus (latest)
+
+Not yet clicked through in a live browser.
+
+- **Sources:** Spore Puffer spore-cloud attacks (`engine/creatures.ts`, `SPORE_PUFFER_GLOWCRUST_CHANCE = 0.25` with `WOUND_TOUGHNESS_FLOOR`), Fungal Marshes ambient spores (`engine/chemistry.ts`, `0.015`/tick), and Mycelial Stalker wounds (`tobFoulAir.ts` `WOUND_TAINT`, `0.3`). Respirators and `filter_lung` block all three.
+- **Effect:** onset (`CONDITION_ONSET_TURNS = 120`) applies no AV/DV change and does not root early (`syncLegacyConditionFlags`). Once active, skin gives `+1 AV, -1 DV` and `Luminous Glowcrust` roots onto a hash-chosen eligible limb (`feudRoll` in `engine/body.ts`: `FUNGUS_AV = +2`, `FUNGUS_DV = -1`, `lightSource`, `isFungus`, refusing `floating`, `missile`, `bound`, and already-fungal slots). Rooted fungus grants `+FUNGUS_HIVE_REP` (`+150`) Spore Hive effective standing in `buildEffectiveFactionRep` (`tobHistory.ts`), calming unprovoked Spore Hive creatures.
+- **Screen:** `tobEffectRows.ts` (onset says `"Nothing yet"`, active names the limb + Hive standing), `TobInventoryTab.tsx` (`ROOTED` badge), `CavernsOfTobScreen.tsx` (`openSwap` blocked, popup `Swap`/`Unequip` show refusal bar), `TobReputationTab.tsx` (shows effective standing alongside base when bent), and Look card `BEWARE` lines.
+- **Way out & saves:** Corpus Draught, `Purified Mycelial Broth` (`spore_cap`), or a water-priest's purge clears both condition and rooted limb item (and drops the Hive standing bonus). Round-trips cleanly across `serializeTobPayload` → `hydrateTobPayload`.
+- **Gate & 168-run honest bench (`BENCH-1..24`, 7 builds):** `npm run tob:gate` **37/37** (`Wiring: 0 new, 0 out of date, 0 known gaps, 35 known and fine`; `check-tob-invariance.ts` `3792/3792`). Honest bench: **144/168** finished (vs. `146/168` baseline on seeds 1–24), **24 died**, **0 `STUCK`**; caught `glowcrust` in **35/168** runs (`30/35` finished), `rooted` in **25/168** runs (`22/25` finished).
+
+## The ten gaps, closed
 
 `scripts/tob-wiring-known.txt` holds no GAP lines any more. Words and numbers: `src/utils/tob/tobFoulAir.ts` (pure). Rules: `engine/foulAir.ts`. Guard: `scripts/check-tob-foul-air.ts`, which gets everything the way a pilgrim does and stages nothing by hand; the vents are in `check-tob-act3-sump.ts`.
 
@@ -27,7 +37,6 @@
 - **Playtests:** routes, odd routes, Act III (both starts), Golem, companion and contracts: none `STUCK` that was the game's fault. Two rules in `playtest-tob-companion.ts` cried wolf on new seeds and were corrected; it now finishes all six scenarios on `TALLY-2`, `-3` and `-4`. Some fixed seeds end in an honest death now, before their point is reached, so play another: `TALLY-1` (a mantis at -6), `ODD-1` for `beeline` and `oathbreaker` (the Cherub; `ODD-2` to `-4` finish) and for `part-swallowed` (three foes at -7; `ODD-2` and `ODD-3` finish).
 - A trader can fall asleep in the only doorway of a house and shut in whoever sleeps behind them until morning. Nobody is locked out for good, so it was left alone.
 - **Not played by any bot:** Burrowing Claws and the recoiler (checks, and by hand in the browser). Firedamp too: bots hardly dig stone.
-- **Still unreachable, and not on the old list:** the wearable fungus. Puffers and the Fungal Marshes set only the plain `glowcrust` flag, so it never roots on a limb. `infectActorCondition(state, v, 'glowcrust')` in both places would do it, but it takes an armour slot from the player: ask the user first.
 
 ## Afflictions tab, slower digging, Rapid Advancement on Qud's timing
 

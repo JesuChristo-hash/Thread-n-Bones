@@ -12,6 +12,7 @@ import {
   makeFungalGrowthItem,
   syncLegacyConditionFlags,
 } from '../tobBody';
+import { feudRoll } from '../tobFeuds';
 import type { MutationId, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, pushLog } from './core';
 import { MUTATION_DEFS } from './defs';
@@ -79,7 +80,11 @@ export function tickActorConditions(state: TobGameState): void {
     });
 
     if (cond.id === 'glowcrust') {
-      const host = state.player.bodyParts.find((bp) => canHostFungus(bp));
+      const hosts = state.player.bodyParts.filter((bp) => canHostFungus(bp));
+      const host =
+        hosts.length > 0
+          ? hosts[feudRoll(state.seed, state.owX, state.owY, state.depth, `fungus-limb:${state.turn}`) % hosts.length]
+          : undefined;
       if (host) {
         if (host.equipped && !host.equipped.bound) {
           state.player.inventory = [...state.player.inventory, host.equipped];

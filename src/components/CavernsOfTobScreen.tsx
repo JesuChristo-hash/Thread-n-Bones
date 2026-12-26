@@ -2402,7 +2402,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const carryCap = getActorCarryCap(p);
 
   const openSwap = (part: InvPart) => {
-    if (part.severed) return;
+    if (part.severed || part.equipped?.isFungus) return;
     setInvSwapPartId(part.id);
     setInvSwapIdx(0);
   };
@@ -2438,8 +2438,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const acts: PopAction[] = [];
     if (popupPart) {
       const part = popupPart;
-      acts.push({ key: 'swap', hot: 'W', label: `Swap ${part.label}…`, tone: '#fde68a', run: () => openSwap(part) });
-      acts.push({ key: 'unequip', hot: 'U', label: 'Unequip', tone: '#fca5a5', run: () => applyUpdate((prev) => performUnequipPart(prev, part.id)) });
+      const fungusBar = part.equipped?.isFungus ? 'Rooted in your flesh; only a cure can strip it' : null;
+      acts.push({ key: 'swap', hot: 'W', label: `Swap ${part.label}…`, bar: fungusBar, tone: '#fde68a', run: () => openSwap(part) });
+      acts.push({ key: 'unequip', hot: 'U', label: 'Unequip', bar: fungusBar, tone: '#fca5a5', run: () => applyUpdate((prev) => performUnequipPart(prev, part.id)) });
     }
     if (inPack && !it.unidentified && it.slot && (it.kind === 'weapon' || it.kind === 'armor')) {
       acts.push({ key: 'equip', hot: 'E', label: 'Equip', tone: '#bbf7d0', run: () => applyUpdate((prev) => performUseOrEquipItem(prev, id)) });

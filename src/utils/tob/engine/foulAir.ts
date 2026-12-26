@@ -77,7 +77,7 @@ export function taintWound(state: TobGameState, attacker: TobActor, victim: TobA
   if (!taint) return;
   if (taint.drain && getStatDrain(victim, taint.drain) >= WOUND_DRAIN_MAX) return;
   if (taint.condition && victim.conditions?.some((c) => c.id === taint.condition)) return;
-  if (taint.condition === 'ash_lung' && (hasRespiratorGear(victim) || hasCybernetic(victim, 'filter_lung'))) return;
+  if ((taint.condition === 'ash_lung' || taint.condition === 'glowcrust') && (hasRespiratorGear(victim) || hasCybernetic(victim, 'filter_lung'))) return;
   if (nextRand(state) >= Math.max(taint.chance * WOUND_TOUGHNESS_FLOOR, getDiseaseExposureChance(victim, taint.chance))) return;
   pushLog(state, taint.line, 'damage');
   if (taint.condition) infectActorCondition(state, victim, taint.condition);

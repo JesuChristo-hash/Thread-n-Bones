@@ -62,11 +62,24 @@ for (const [name, taint] of Object.entries(E.WOUND_TAINT)) {
     s = waitN(s, 900);
     check('...no deeper than the limit', E.getStatDrain(s.player, taint.drain) === E.WOUND_DRAIN_MAX, `${E.getStatDrain(s.player, taint.drain)}`);
   }
-  check('...and the Look card says so', new RegExp(taint.drain ? taint.drain.toUpperCase() : 'Salt-Palsy|Ash-Lung').test(E.getWoundNote(name)), E.getWoundNote(name));
+  check('...and the Look card says so', new RegExp(taint.drain ? taint.drain.toUpperCase() : 'Salt-Palsy|Ash-Lung|Glowcrust').test(E.getWoundNote(name)), E.getWoundNote(name));
 }
 {
   const masked = waitN(foe(wearing(room(1), 'Filter Respirator Mask'), 'Kiln Penitent', X + 1, Y, { hp: 9999, maxHp: 9999 }), 400);
   check('A respirator keeps kiln-ash out', !E.hasCondition(masked.player, 'ash_lung'));
+  const pufferMasked = waitN(foe(wearing(room(1), 'Filter Respirator Mask'), 'Spore Puffer', X + 1, Y, { hp: 9999, maxHp: 9999 }), 120);
+  check('A respirator keeps Spore Puffer spores out', !E.hasCondition(pufferMasked.player, 'glowcrust'));
+  let puff = foe(room(1), 'Spore Puffer', X + 1, Y, { hp: 9999, maxHp: 9999 });
+  for (let i = 0; i < 200 && !E.hasCondition(puff.player, 'glowcrust'); i++) puff = waitN(puff, 1);
+  check('A Spore Puffer cloud infects with Glowcrust onset', E.hasCondition(puff.player, 'glowcrust', 'onset'));
+  const puffRooted = waitN(puff, E.CONDITION_ONSET_TURNS + 2);
+  const calmPuffer = { ...E.buildTemplateEnemy({ ...puffRooted }, tpl('Spore Puffer'), X + 2, Y, 1), provoked: false };
+  check(
+    'Rooted Glowcrust calms the Spore Hive (unprovoked)',
+    puffRooted.player.bodyParts.some((bp) => bp.equipped?.isFungus) &&
+      E.isHostileToPlayer(puff, calmPuffer) &&
+      !E.isHostileToPlayer(puffRooted, calmPuffer)
+  );
   check('A legendary or named one counts as its base', E.getWoundNote('Old Nipper (Brine Crab)') !== '' && E.getWoundNote('Chrome Templar Squire') === '');
 }
 

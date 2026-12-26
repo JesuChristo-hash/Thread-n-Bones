@@ -600,11 +600,15 @@ export {
   ASH_LUNG_THIRST_MULT,
   CONDITION_DEFS,
   CONDITION_ONSET_TURNS,
+  FUNGUS_AV,
+  FUNGUS_DV,
+  FUNGUS_HIVE_REP,
   HUNGER_FAMISHED_TURNS,
   HUNGER_HUNGRY_TURNS,
   RAPID_ADVANCE_BONUS,
   RAPID_ADVANCE_EVERY,
   RAPID_ADVANCE_FIRST,
+  SPORE_PUFFER_GLOWCRUST_CHANCE,
   BOUGHT_RANK_MAX,
   canHostFungus,
   getHungerState,
@@ -615,6 +619,7 @@ export {
   makeFungalGrowthItem,
   syncLegacyConditionFlags,
 } from './tob/tobBody';
+export { buildEffectiveFactionRep } from './tob/tobHistory';
 export type { ActorCondition, ConditionId, HungerState } from './tob/tobBody';
 export {
   cureActorCondition,

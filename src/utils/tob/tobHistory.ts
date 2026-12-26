@@ -1,3 +1,4 @@
+import { FUNGUS_HIVE_REP } from './tobBody';
 import { EVICTED_ROBOT_CAP, type LedgerMark } from './tobFugitive';
 import type { FactionId } from './tobFactions';
 import type { LiquidKind } from './tobLiquids';
@@ -140,7 +141,7 @@ export function buildEffectiveFactionRep(
   baseRep: Record<FactionId, number>,
   actor: {
     inventory?: Array<{ sultanIdx?: number }>;
-    bodyParts?: Array<{ equipped?: { sultanIdx?: number; disguiseFaction?: FactionId; bound?: LedgerMark } | null }>;
+    bodyParts?: Array<{ equipped?: { sultanIdx?: number; disguiseFaction?: FactionId; bound?: LedgerMark; isFungus?: boolean } | null }>;
   },
   sultans: HistorySultanLike[] | undefined
 ): Record<FactionId, number> {
@@ -158,13 +159,17 @@ export function buildEffectiveFactionRep(
       disguises.add(bp.equipped.disguiseFaction);
     }
   }
+  const hasFungus = (actor.bodyParts ?? []).some((bp) => Boolean(bp.equipped?.isFungus));
   // The Fugitive's shard: Eater machines read the ledger, so no disguise or relic moves them past their orders.
   const evicted = (actor.bodyParts ?? []).some((bp) => bp.equipped?.bound === 'shard');
-  if (seenSultans.size === 0 && disguises.size === 0 && !evicted) return baseRep;
+  if (seenSultans.size === 0 && disguises.size === 0 && !evicted && !hasFungus) return baseRep;
 
   const effective: Record<FactionId, number> = { ...baseRep };
   for (const df of disguises) {
     effective[df] = (effective[df] ?? 0) + 150;
+  }
+  if (hasFungus) {
+    effective.hive = (effective.hive ?? 0) + FUNGUS_HIVE_REP;
   }
   for (const sIdx of seenSultans) {
     const sultan = sultans[sIdx];

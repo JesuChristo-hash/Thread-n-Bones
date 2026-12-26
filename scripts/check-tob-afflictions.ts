@@ -81,9 +81,18 @@ while (E.hasCondition(ripe.player, 'ash_lung', 'onset') && waited < 10) {
 }
 check('...and it takes hold when it said it would', waited > 0 && waited <= 3 && row(ripe, 'ash_lung')!.lasts === 'Active until cured', `${waited}`);
 check('A disease caught in the wild (the old flag alone) has a row too', Boolean(row(withP({ glotrot: true }), 'glotrot')) && Boolean(row(withP({ glowcrust: true }), 'glowcrust')));
+const glowOnset = row(cond('glowcrust', 'onset'), 'glowcrust')!;
+check(
+  'Glowcrust onset says Nothing yet and promises the Hive standing',
+  /Nothing yet/.test(glowOnset.effect) && glowOnset.effect.includes(`+${E.FUNGUS_HIVE_REP} Spore Hive`)
+);
 let rooted = cond('glowcrust', 'onset', base.turn - 119);
 for (let i = 0; i < 3; i++) rooted = E.performWait(rooted);
-check('A rooted Glowcrust names its limb', /has rooted on your /.test(row(rooted, 'glowcrust')!.effect));
+check(
+  'A rooted Glowcrust names its limb and Hive standing',
+  /has rooted on your /.test(row(rooted, 'glowcrust')!.effect) &&
+    row(rooted, 'glowcrust')!.effect.includes(`+${E.FUNGUS_HIVE_REP} Spore Hive`)
+);
 
 // ── 4. The cures it names work ───────────────────────────────────────────────
 const draught = E.ITEM_TEMPLATES.find((t) => t.name === 'Corpus Draught')!;
