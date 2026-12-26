@@ -14,16 +14,12 @@ import {
   ALL_NON_PLAYER_FACTIONS, type Attributes, type BodyPart, CYBERNETIC_DEFS, type CyberneticId, type FactionId,
   type LiquidKind, type LogTone, MUTATION_DEFS, type MutationId, type TobActor, type TobGameState, type TobItem,
 } from '../../utils/tobEngine';
+import { VIEW_COLS, VIEW_ROWS } from '../../utils/tob/tobCamera';
 import { formatDice } from '../TobActionBar';
 
 export const TILE_W = 22;
 
 export const TILE_H = 26;
-
-/** Phase 24A: the playfield shows this many tiles; larger maps scroll under a camera (tobCamera). */
-export const VIEW_COLS = 40;
-
-export const VIEW_ROWS = 25;
 
 export const CANVAS_W = VIEW_COLS * TILE_W;
 

@@ -751,11 +751,14 @@ export function drawTobMinimap({ phase, minimapRef, camera, game }: DrawTobMinim
 
   if (camera.mapW > camera.cols || camera.mapH > camera.rows) {
     const lw = Math.max(1, Math.round(dpr));
-    const fx = edge(camera.x, ox);
-    const fy = edge(camera.y, oy);
+    // A map narrower or shorter than the view is framed at its own edge, not past it.
+    const fx = edge(Math.max(0, camera.x), ox);
+    const fy = edge(Math.max(0, camera.y), oy);
+    const fx1 = edge(Math.min(camera.mapW, camera.x + camera.cols), ox);
+    const fy1 = edge(Math.min(camera.mapH, camera.y + camera.rows), oy);
     ctx.strokeStyle = 'rgba(94, 234, 212, 0.8)';
     ctx.lineWidth = lw;
-    ctx.strokeRect(fx + lw / 2, fy + lw / 2, edge(camera.x + camera.cols, ox) - fx - lw, edge(camera.y + camera.rows, oy) - fy - lw);
+    ctx.strokeRect(fx + lw / 2, fy + lw / 2, fx1 - fx - lw, fy1 - fy - lw);
   }
 
   // The pilgrim: a bright cell with a dark ring, so it reads over any ground.

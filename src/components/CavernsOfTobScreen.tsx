@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import { TobEffectsLayer } from './TobEffectsLayer';
-import { getCamera, isTileInView, screenToTile, TobCamera } from '../utils/tob/tobCamera';
+import { getCamera, isTileInView, screenToTile, TobCamera, VIEW_COLS, VIEW_ROWS } from '../utils/tob/tobCamera';
 import { formatDice } from './TobActionBar';
 import {
   CharacterBuildConfig, createInitialTobState, DEFAULT_BUILD, describeTile, getActorAV,
@@ -73,7 +73,7 @@ import { TobTradeWindow } from './tob/TobTradeWindow';
 import { drawTobMinimap, drawTobPlayfield } from './tob/tobPlayfield';
 import {
   ActorPortrait, CANVAS_H, CANVAS_W, type CharTab, type InvPart, type PackRow, type PopAction,
-  TILE_H, TILE_W, VIEW_COLS, VIEW_ROWS, getVerdictChoices, shotsText,
+  TILE_H, TILE_W, getVerdictChoices, shotsText,
 } from './tob/tobScreenShared';
 
 export interface CavernsOfTobScreenProps {

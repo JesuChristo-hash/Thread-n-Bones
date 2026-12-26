@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { isCommittedLf } from './tobSourceEol';
 import * as E from '../src/utils/tobEngine';
-import { clampCameraAxis, getCamera, getViewBounds, isTileInView, screenToTile, tileToScreen } from '../src/utils/tob/tobCamera';
+import { clampCameraAxis, getCamera, getViewBounds, isTileInView, screenToTile, tileToScreen, VIEW_COLS, VIEW_ROWS } from '../src/utils/tob/tobCamera';
 import { compressZoneRecord, rescaleEdgeEntry, resolveScreenEdgeStep, getSubScreenBiome } from '../src/utils/tob/tobZones';
 
 let passed = 0;
@@ -22,8 +22,6 @@ function check(name: string, ok: boolean, detail = ''): void {
 type S = E.TobGameState;
 const TW = 22;
 const TH = 26;
-const VIEW_COLS = 40;
-const VIEW_ROWS = 25;
 const walkable = (k: string) => E.isWalkableTile(k as E.TileKind) || k === 'door';
 /** A copy whose map, actors and pilgrim the checks may change freely. */
 const clone = (s: S): S => ({
@@ -75,11 +73,18 @@ const clone = (s: S): S => ({
     }
   }
   check('every focus gives a view inside the map that shows the focus', inside);
-  const legacy = getCamera(39, 24, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH);
-  check('a 40x25 map never scrolls', legacy.x === 0 && legacy.y === 0 && getCamera(20, 12, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH).x === 0);
-  check('a map smaller than the view sits at the origin', clampCameraAxis(10, 40, 20) === 0);
+  // The canvas is stretched over a 1023x601 box: a view of another shape squashes every sprite.
+  const stretch = (1023 / (VIEW_COLS * TW)) / (601 / (VIEW_ROWS * TH));
+  check('the view has the shape of its box, so sprites keep theirs', Math.abs(stretch - 1) < 0.02, stretch.toFixed(3));
+  const legacyAt = (x: number, y: number) => getCamera(x, y, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH);
+  check('a 40x25 map is centred sideways and never scrolls that way', [0, 20, 39].every((x) => legacyAt(x, 12).x === (40 - VIEW_COLS) / 2));
+  check('a 40x25 map scrolls up and down only to its own edges', legacyAt(0, 0).y === 0 && legacyAt(39, 24).y === 25 - VIEW_ROWS);
+  let legacyShown = true;
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 40; x++) if (!isTileInView(legacyAt(x, y), x, y)) legacyShown = false;
+  check('every tile of a 40x25 map can be brought into view', legacyShown);
+  check('a map smaller than the view sits in the middle', clampCameraAxis(10, 40, 20) === -10 && clampCameraAxis(0, 40, 40) === 0);
   const strata = getCamera(55, 35, E.STRATUM_MAP_W, E.STRATUM_MAP_H, VIEW_COLS, VIEW_ROWS, TW, TH);
-  check('a stratum clamps at its own far corner', strata.x === 16 && strata.y === 11, `${strata.x},${strata.y}`);
+  check('a stratum clamps at its own far corner', strata.x === E.STRATUM_MAP_W - VIEW_COLS && strata.y === E.STRATUM_MAP_H - VIEW_ROWS, `${strata.x},${strata.y}`);
 }
 
 // ── 3. tileToScreen / screenToTile ──────────────────────────────────────────────
@@ -107,7 +112,7 @@ const clone = (s: S): S => ({
   check('view bounds cover the view plus a margin, clamped to the map', b.x0 === c.x - 1 && b.y0 === c.y - 1 && b.x1 === Math.min(E.SURFACE_MAP_W - 1, c.x + c.cols) && b.y1 === Math.min(E.SURFACE_MAP_H - 1, c.y + c.rows));
   const small = getCamera(5, 5, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH);
   const sb = getViewBounds(small);
-  check('legacy view bounds stay inside 40x25', sb.x0 === 0 && sb.y0 === 0 && sb.x1 === 39 && sb.y1 === 24);
+  check('legacy view bounds stay inside 40x25', sb.x0 === 0 && sb.y0 === 0 && sb.x1 === 39 && sb.y1 === Math.min(24, VIEW_ROWS));
 }
 
 // ── 4. Zone sizes and spawns ────────────────────────────────────────────────────
@@ -307,13 +312,15 @@ check('population scales with the map', E.withMapDims(40, 25, () => E.scaleForZo
   check('the legacy map is read as 40x25', s.mapW === 40 && s.mapH === 25 && s.tiles.length === L && s.visible.length === L && s.explored.length === L);
   check('hydrate binds the engine to the legacy map', E.MAP_W === 40 && E.MAP_H === 25);
   const cam = getCamera(s.player.x, s.player.y, s.mapW!, s.mapH!, VIEW_COLS, VIEW_ROWS, TW, TH);
-  check('the legacy camera is clamped to the origin', cam.x === 0 && cam.y === 0);
+  check('the legacy camera is centred sideways and clamped to the map', cam.x === (40 - VIEW_COLS) / 2 && cam.y >= 0 && cam.y <= 25 - VIEW_ROWS);
   const vb = getViewBounds(cam);
   let readable = true;
   for (let y = vb.y0; y <= vb.y1; y++) for (let x = vb.x0; x <= vb.x1; x++) if (!s.tiles[E.idxOf(x, y)]) readable = false;
   check('every tile the legacy view draws exists', readable);
-  const br = screenToTile(cam, VIEW_COLS * TW - 1, VIEW_ROWS * TH - 1);
-  check('the legacy bottom-right pixel is tile 39,24', !!br && br.x === 39 && br.y === 24);
+  const corner = tileToScreen(getCamera(39, 24, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH), 39, 24);
+  const br = screenToTile(getCamera(39, 24, 40, 25, VIEW_COLS, VIEW_ROWS, TW, TH), corner.x + TW - 1, corner.y + TH - 1);
+  check('the legacy bottom-right corner reads as tile 39,24', !!br && br.x === 39 && br.y === 24);
+  check('the empty strip beside a legacy map hits nothing', screenToTile(cam, 1, 5) === null && screenToTile(cam, VIEW_COLS * TW - 1, 5) === null);
   const cached = Object.values(s.zoneCache)[0];
   check('the legacy cache record restores at 40x25 with its dug tile', !!cached && cached.tiles.length === L && cached.mapW === 40 && cached.tiles[dugAt].kind === 'floor');
 

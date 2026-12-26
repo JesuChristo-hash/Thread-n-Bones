@@ -2,10 +2,17 @@
  * Phase 24A: the local map's scrolling camera. Pure: it reads no state and draws nothing.
  *
  * The playfield shows `cols` x `rows` tiles of a map that can be larger. The camera's origin is a whole tile,
- * centred on its focus and clamped so the view never leaves the map; a map no larger than the view sits at
- * (0, 0). Every layer that draws on the playfield and every pointer test converts through `tileToScreen` and
+ * centred on its focus and clamped so the view never leaves the map; a map smaller than the view sits in the
+ * middle of it, so its origin is negative. Every layer that draws on the playfield and every pointer test converts through `tileToScreen` and
  * `screenToTile`, so terrain, sprites, cursors, aim lines and effects stay on the same pixels.
  */
+
+/**
+ * Tiles the playfield shows. The canvas is stretched to fill its box (1023x601 of the 1280x720 stage), so
+ * these must keep `cols * 22` by `rows * 26` close to that shape or every sprite comes out squashed.
+ */
+export const VIEW_COLS = 46;
+export const VIEW_ROWS = 23;
 
 export interface TobCamera {
   /** Map tile shown in the view's top-left corner. */
@@ -21,9 +28,10 @@ export interface TobCamera {
   tileH: number;
 }
 
-/** Whole-tile origin that centres `focus` and keeps the view inside a map of `mapLen` tiles. */
+/** Whole-tile origin that centres `focus` and keeps the view inside a map of `mapLen` tiles; a shorter map is centred. */
 export function clampCameraAxis(focus: number, viewLen: number, mapLen: number): number {
-  const max = Math.max(0, mapLen - viewLen);
+  const max = mapLen - viewLen;
+  if (max < 0) return Math.ceil(max / 2);
   return Math.max(0, Math.min(max, Math.round(focus - (viewLen - 1) / 2)));
 }
 
