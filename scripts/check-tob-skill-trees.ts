@@ -104,6 +104,10 @@ check('Manual pickup clears droppedByPlayer', Boolean(pickedBack && !pickedBack.
 
 // 2. Elder completion quote does not prepend errand nag ("Still dropping").
 let wordTest = E.createInitialTobState('WORD', { ...E.DEFAULT_BUILD, startingVillage: 'oakhaven' });
+/** Landmarks stand elsewhere in every world: ask the world the check is in. */
+const standsAt = (st: E.TobGameState, id: E.LandmarkId) => st.overworld.find((t) => t.landmarkId === id)!;
+const spireAt = standsAt(town, 'spindle_spire');
+const [wellsAt, pitAt, act2SpireAt] = (['rust_wells', 'golgotha_pit', 'spindle_spire'] as const).map((id) => standsAt(wordTest, id));
 const wElder = wordTest.enemies.find((e) => E.isTownElder(wordTest, e))!;
 wordTest = E.performMoveOrAttack(wordTest, wElder.x - wordTest.player.x, wElder.y - wordTest.player.y);
 wordTest = {
@@ -115,7 +119,7 @@ wordTest = E.performMoveOrAttack(wordTest, wElder.x - wordTest.player.x, wElder.
 const wQuote = wordTest.enemies.find((e) => e.id === wElder.id)?.npcQuote ?? '';
 check('Elder main-quest completion suppresses errand nag', !wQuote.includes('Still dropping') && wQuote.includes('It is rising'), wQuote);
 const pylonLead = wordTest.quests.find((q) => q.id === ACT2_QUEST_ID);
-check('Completing The Falling Water logs Act II: The Souring Tide', Boolean(pylonLead && !pylonLead.completed && pylonLead.kind === 'act2' && pylonLead.placeDepth === 2 && pylonLead.placeX === 13 && pylonLead.placeY === 15));
+check('Completing The Falling Water logs Act II: The Souring Tide', Boolean(pylonLead && !pylonLead.completed && pylonLead.kind === 'act2' && pylonLead.placeDepth === 2 && pylonLead.placeX === wellsAt.x && pylonLead.placeY === wellsAt.y));
 
 // ── Batch 2: Tomb escalation & Spindle Spire Sanctum ──────────────────────────
 const tombs = town.sultans.filter((su) => su.historicSiteCoords);
@@ -127,7 +131,7 @@ const cherubState: E.TobGameState = {
   quests: town.quests.map((q) => (q.kind === 'main' ? { ...q, progress: MAIN_STEP.CHERUB } : q)),
 };
 const cherubPlace = E.getQuestPlace(cherubState, cherubState.quests.find((q) => q.kind === 'main')!);
-check('MAIN_STEP.CHERUB points to Spindle Spire (29, 3) depth 5', Boolean(cherubPlace && cherubPlace.x === 29 && cherubPlace.y === 3 && cherubPlace.depth === 5));
+check('MAIN_STEP.CHERUB points to Spindle Spire depth 5', Boolean(cherubPlace && cherubPlace.x === spireAt.x && cherubPlace.y === spireAt.y && cherubPlace.depth === 5));
 
 // Enter Tomb 2 at Stratum -1 (no relic yet), then descend to Stratum -2 (relic + Reliquary-Keeper).
 const tomb2 = tombs[1];
@@ -189,7 +193,7 @@ const townMerchants = town.enemies.filter((e) => e.isMerchant);
 check('Town merchants start with tightened water purses (<= 70 dr)', townMerchants.length > 0 && townMerchants.every((m) => (m.waterDrams ?? 0) <= 70));
 
 // ── Balance Batch 3: Chrome Cherub threat & elemental mod accessibility ────────
-let spireSanctum: E.TobGameState = { ...town, owX: 29, owY: 3, viewMode: 'local', depth: 4 };
+let spireSanctum: E.TobGameState = { ...town, owX: spireAt.x, owY: spireAt.y, viewMode: 'local', depth: 4 };
 const sAt = spireSanctum.player.y * E.MAP_W + spireSanctum.player.x;
 spireSanctum.tiles = spireSanctum.tiles.slice();
 spireSanctum.tiles[sAt] = { ...spireSanctum.tiles[sAt], kind: 'stairs_down' };
@@ -202,7 +206,7 @@ check('Elemental weapon mods are more accessible (2/2/3 bits)', WEAPON_MOD_DEFS.
 // ── Act II: The Souring Tide full pipeline ───────────────────────────────────
 // 1. Rust Wells -2 and Golgotha Pit -3 each set a guardian over their part (it spills when the guardian dies).
 const carried = (st: E.TobGameState, id: string) => st.enemies.find((e) => e.isGuardian)?.inventory.find((i) => i.id === id);
-let rw: E.TobGameState = { ...wordTest, owX: 13, owY: 15, viewMode: 'local', depth: 1 };
+let rw: E.TobGameState = { ...wordTest, owX: wellsAt.x, owY: wellsAt.y, viewMode: 'local', depth: 1 };
 const rwAt = rw.player.y * E.MAP_W + rw.player.x;
 rw.tiles = rw.tiles.slice();
 rw.tiles[rwAt] = { ...rw.tiles[rwAt], kind: 'stairs_down' };
@@ -210,7 +214,7 @@ rw = E.performWait(E.performStairs(rw, 'down')); // parts are set down on arriva
 const reg = carried(rw, 'act2-regulator');
 check('Rust Wells Stratum -2 spawns Chrome-Lined Regulator, guarded', Boolean(reg));
 
-let gp: E.TobGameState = { ...rw, owX: 25, owY: 16, viewMode: 'local', depth: 2 };
+let gp: E.TobGameState = { ...rw, owX: pitAt.x, owY: pitAt.y, viewMode: 'local', depth: 2 };
 const gpAt = gp.player.y * E.MAP_W + gp.player.x;
 gp.tiles = gp.tiles.slice();
 gp.tiles[gpAt] = { ...gp.tiles[gpAt], kind: 'stairs_down' };
@@ -228,13 +232,13 @@ const act2Name = act2Mid.quests.find((q) => q.kind === 'act2')!;
 check('Holding both parts advances Act II to ACT2_STEP.NAME', act2Name.progress === ACT2_STEP.NAME);
 check('Corrupted Fourth-Reign Slate is granted', act2Mid.player.inventory.some((i) => i.id === 'act2-fourth-slate'));
 
-// 3. Unlocking the Fourth Name advances Act II to ACT2_STEP.PYLON pointing to Spindle Spire (29, 3) depth 6.
+// 3. Unlocking the Fourth Name advances Act II to ACT2_STEP.PYLON pointing to Spindle Spire depth 6.
 act2Mid = { ...act2Mid, fourthNameKnown: true };
 act2Mid = E.performWait(act2Mid);
 const act2Pylon = act2Mid.quests.find((q) => q.kind === 'act2')!;
 check('Knowing Fourth Name advances Act II to ACT2_STEP.PYLON', act2Pylon.progress === ACT2_STEP.PYLON);
 const act2Place = E.getQuestPlace(act2Mid, act2Pylon);
-check('ACT2_STEP.PYLON points to Spindle Spire (29, 3) depth 6', Boolean(act2Place && act2Place.x === 29 && act2Place.y === 3 && act2Place.depth === 6));
+check('ACT2_STEP.PYLON points to Spindle Spire depth 6', Boolean(act2Place && act2Place.x === act2SpireAt.x && act2Place.y === act2SpireAt.y && act2Place.depth === 6));
 
 // 4. Resolving Pylon with 'weir' consumes parts, completes Act II, and sets pylonEnding === 'weir'.
 const weirEnd = E.performResolvePylon(act2Mid, 'weir');

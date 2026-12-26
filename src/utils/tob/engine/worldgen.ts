@@ -5,7 +5,7 @@
 import { floodZoneSeed, getFloodBasins } from '../tobEndings';
 import type { SultanDomain } from '../tobHistory';
 import type { LiquidKind } from '../tobLiquids';
-import { hashUnit } from '../tobOverworldArt';
+import { hashTile, hashUnit } from '../tobOverworldArt';
 import { FLOOD_LAYOUT, SUMP_LAYOUT } from '../tobSump';
 import {
   type FrontierOriginBiome,
@@ -104,11 +104,11 @@ function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
     for (let x = 0; x < LEGACY_OW_W; x++) {
       let biome: OverworldBiome;
       let customName: string | null = null;
-      let landmarkId: LandmarkId | undefined;
       let settlementId: SettlementId | undefined;
       let originBiome: OverworldBiome | undefined;
 
-      // 3 Named Settlements + 3 Named Destination Landmarks
+      // 3 named settlements, then three tiles of plain ground. The named landmarks used to stand on those three
+      // (spreadLandmarks sets them now); they still draw nothing, so every later tile keeps its roll.
       if (x === 18 && y === 12) {
         biome = 'settlement';
         settlementId = 'oakhaven';
@@ -126,16 +126,10 @@ function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
         customName = 'Spindle Bazaar';
       } else if (x === 13 && y === 15) {
         biome = 'kiln_ruins';
-        landmarkId = 'rust_wells';
-        customName = 'The Rust Wells';
       } else if (x === 25 && y === 16) {
-        biome = 'fungal_marshes';
-        landmarkId = 'golgotha_pit';
-        customName = 'Golgotha Pit';
+        biome = 'brine_reef';
       } else if (x === 29 && y === 3) {
         biome = 'mountains';
-        landmarkId = 'spindle_spire';
-        customName = 'Spindle Spire';
       } else {
         // Southeastern Salt Lake
         const lakeDist = Math.hypot((x - lakeCx) * 0.85, (y - lakeCy) * 1.15);
@@ -172,7 +166,7 @@ function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
         biome,
         settlementId,
         originBiome,
-        landmarkId,
+        landmarkId: undefined,
         name: customName || meta.name,
         glyph: meta.glyph,
         color: meta.color,
@@ -190,8 +184,8 @@ function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
   const frontierPool = tiles.filter((t) => {
     if (t.x < 3 || t.x >= LEGACY_OW_W - 3 || t.y < 3 || t.y >= OW_H - 3) return false;
     if (t.biome !== 'salt_dunes' && t.biome !== 'kiln_ruins' && t.biome !== 'fungal_marshes') return false;
-    if (t.landmarkId || t.settlementId) return false;
-    return reservedAnchors.every(([ax, ay]) => Math.hypot(t.x - ax, t.y - ay) >= 4.5);
+    if (t.settlementId) return false;
+    return FIXED_SITES.every((a) => Math.hypot(t.x - a.x, t.y - a.y) >= FRONTIER_GAP);
   });
   if (frontierPool.length > 0) {
     let fSeed = (rng.rngState ^ 0x517cc1b7) >>> 0;
@@ -228,7 +222,63 @@ function generateOldWorld(rng: { rngState: number }): OverworldTile[] {
 
 /** The world a seed makes: the old forty columns, drawn from the run's RNG, and the far shore beyond them. */
 export function generateOverworld(rng: { rngState: number }, seed: string): OverworldTile[] {
-  return addFarShore(generateOldWorld(rng), seed);
+  return spreadLandmarks(addFarShore(generateOldWorld(rng), seed), seed);
+}
+
+/** The three named towns and the three Sultan tombs (SITE_COORDS in tobHistory): the same in every world. */
+const FIXED_SITES = [
+  { x: 18, y: 12 }, { x: 7, y: 17 }, { x: 31, y: 6 },
+  { x: 9, y: 6 }, { x: 34, y: 12 }, { x: 19, y: 21 },
+];
+/** The old world's hamlet keeps at least this many tiles from every fixed site. */
+const FRONTIER_GAP = 6;
+
+/**
+ * Where each named landmark may stand, and the ground it asks for between it and every town, tomb and other
+ * landmark. The Spire keeps to the northeast mountains, as the elder says; the first errand's Rust Wells stay
+ * within reach of Oakhaven; Golgotha lies out past the river country.
+ */
+const LANDMARK_SITES: Array<{
+  id: LandmarkId; name: string; biome: OverworldBiome; ground: OverworldBiome[]; gap: number;
+  within: (x: number, y: number, fromOakhaven: number) => boolean;
+}> = [
+  {
+    id: 'spindle_spire', name: 'Spindle Spire', biome: 'mountains', ground: ['mountains'], gap: 9,
+    within: (x, y) => x >= 34 && x < OW_W - 1 && y >= 1 && y <= 6,
+  },
+  {
+    id: 'rust_wells', name: 'The Rust Wells', biome: 'kiln_ruins', ground: ['kiln_ruins', 'bone_jungle', 'glass_steppe'], gap: 7.5,
+    within: (x, y, d) => x >= 2 && y >= 2 && y < OW_H - 2 && d <= 13,
+  },
+  {
+    id: 'golgotha_pit', name: 'Golgotha Pit', biome: 'fungal_marshes', ground: ['fungal_marshes', 'bone_jungle'], gap: 7.5,
+    within: (x, y, d) => x >= 20 && x < OW_W - 2 && y >= 2 && y < OW_H - 2 && d >= 11 && d <= 22,
+  },
+];
+
+/**
+ * Sets the three named landmarks down, well apart. Drawn from the seed by hash alone, never the run's RNG. A world
+ * with no ground at the full gap takes the roomiest it has. New worlds only: a save keeps its landmarks where
+ * they were, so never call this from hydrate.
+ */
+function spreadLandmarks(world: OverworldTile[], seed: string): OverworldTile[] {
+  const placed: Array<{ x: number; y: number }> = [...FIXED_SITES, ...world.filter((t) => t.settlementId === 'frontier_village')];
+  for (const site of LANDMARK_SITES) {
+    const salt = hashSeed(`${seed || 'tob'}:landmark:${site.id}`);
+    const open = world
+      .filter(
+        (t) =>
+          !t.settlementId && !t.landmarkId && site.ground.includes(t.biome) &&
+          site.within(t.x, t.y, Math.hypot(t.x - FIXED_SITES[0].x, t.y - FIXED_SITES[0].y))
+      )
+      .map((t) => ({ t, gap: Math.min(...placed.map((p) => Math.hypot(p.x - t.x, p.y - t.y))), h: hashTile(t.x, t.y, salt) }));
+    const want = Math.min(site.gap, Math.max(...open.map((o) => o.gap)));
+    const { t } = open.filter((o) => o.gap >= want).reduce((a, b) => (b.h < a.h ? b : a));
+    const meta = BIOME_META[site.biome];
+    Object.assign(t, { landmarkId: site.id, name: site.name, biome: site.biome, glyph: meta.glyph, color: meta.color });
+    placed.push(t);
+  }
+  return world;
 }
 
 /**

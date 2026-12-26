@@ -2,7 +2,16 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Codex turn-ins & debt sweep (latest)
+## Landmarks spread out (latest)
+
+- The Spire, the Rust Wells and Golgotha stood at fixed coordinates from the forty-column world: the Spire was 3.6 tiles from Spindle Bazaar in every run and the far shore held nothing. `spreadLandmarks` (`engine/worldgen.ts`) now sets them by seed hash over all fifty columns. The Spire keeps to the northeast mountains, 9 tiles from any town where there is room (never under 7.5); the other two keep 7.5 from every town, tomb and landmark (never under 7); the old hamlet keeps 6 (was 4.5).
+- New worlds only. A save keeps its landmarks where they were. The run's RNG is untouched: every start zone rolls as before.
+- `tob-invariance-baseline.txt` was rewritten on purpose: only the tiles the landmarks and hamlets left or took, and the overworld hashes, moved.
+- Guarded by `check-tob-far-shore.ts` (60 seeds). Seen on the map in the browser.
+- 168-run honest bench (`BENCH-1..24`, 7 builds): **160/168 complete** (155 before), 8 died, 0 `STUCK`. Finished runs take 17,050 turns on average (14,170 before): the roads are longer. The one thirst death (`BENCH-16` `gunwing`) is the same on the old map, on the same turn.
+- Not done: a larger world map. It would need a scrolling overworld view, since fifty columns fill the screen at a readable tile size.
+
+## Codex turn-ins & debt sweep
 
 Verified in a live browser (`http://localhost:3000/`, Stratum `-1`: `Burned Relay Fuse` inline brief bar wraps cleanly with zero `2× Tie..` clipping, action popup drops `line-clamp-3`, read `Data-Slate: Saboth Breaker of Spindles` and verified `Studied · Paper value with Thal` badge on `L Look`, **0 console errors**).
 
