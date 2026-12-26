@@ -485,7 +485,12 @@ export function runCisternMind(state: TobGameState, npc: TobActor, target: TobAc
           patchSump(state, { consoleWork: Math.max(0, (state.sump?.consoleWork ?? 0) - CONSOLE_SETBACK) });
           pushLog(state, 'The blow knocks your hands off the console: the session drops back.', 'damage');
         }
-        if (v.hp <= 0) killPlayer(state, 'Crushed by the Cistern-Mind’s pressure');
+        if (v.hp <= 0)
+          killPlayer(state, 'Crushed by the Cistern-Mind’s pressure', {
+            kind: 'blast',
+            killerName: npc.name,
+            killerFaction: npc.faction,
+          });
       } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
       else if (!v.isFollower && !v.isBoss && !v.isDormantBody && v.grudgeId !== npc.id) {
         // Whatever the pressure caught and left standing turns on the Mind.
@@ -1020,7 +1025,7 @@ export function workSumpSeal(state: TobGameState, nx: number, ny: number): TobGa
       state.player.poisonTurns = (state.player.poisonTurns ?? 0) + PLUG_SPORE_POISON;
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${spore} SPORES`, color: '#86efac' });
       pushLog(state, `You hack at the Bio-Plug (-${dmg}, ${left} left). It coughs spores in your face (-${spore} HP, poisoned).`, 'combat');
-      if (state.player.hp <= 0 && killPlayer(state, 'Choked by the Bio-Plug’s spores')) return state;
+      if (state.player.hp <= 0 && killPlayer(state, 'Choked by the Bio-Plug’s spores', { kind: 'spores', killerName: 'Bio-Plug' })) return state;
     }
     return spend();
   }

@@ -4,6 +4,7 @@
  */
 import { canBurrowWall } from '../tobMatter';
 import type { OverworldBiome, TileCell, TobGameState, WallMaterial } from './model';
+import { ROOM_PROP_RULES, isRoomPropFeature } from '../tobProps';
 import { MAP_H, MAP_W, attrMod, cloneForMutation, getMapDims, idxOf, inBounds, pushLog } from './core';
 import { getClawsProfile } from '../tobMutations';
 import { CHROME_DIG_MOD, getActorEffectiveStr, getActorWeapons, getBaseMutationRank, getStrengthBreachDamage, hasDiggingClaws } from './stats';
@@ -90,6 +91,42 @@ export function getWallSmashRefusal(tile: TileCell): string | null {
   return 'The stone wall will not yield to blows. A pickaxe, or acid to crack it first, would.';
 }
 
+/** Pass B: damage a smashable room prop (chair, brazier, altar, curio_harp, tombstone). */
+export function damageFurnitureTile(
+  state: TobGameState,
+  x: number,
+  y: number,
+  dmg: number,
+  sourceLabel: string
+): boolean {
+  if (!inBounds(x, y)) return false;
+  const i = idxOf(x, y);
+  const tile = state.tiles[i];
+  if (tile.kind !== 'furniture' || !isRoomPropFeature(tile.feature)) return false;
+  const rule = ROOM_PROP_RULES[tile.feature];
+  const maxHp = tile.maxWallHp ?? rule.smashHp;
+  const nextHp = (tile.wallHp ?? maxHp) - dmg;
+  if (nextHp <= 0) {
+    state.tiles[i] = {
+      ...tile,
+      kind: 'floor',
+      feature: undefined,
+      epitaph: undefined,
+      wallHp: undefined,
+      maxWallHp: undefined,
+    };
+    pushLog(state, `${sourceLabel} shatters the ${rule.label.toLowerCase()}!`, 'combat');
+    state.recentPopups.push({ x, y, text: 'SMASHED', color: '#cbd5e1' });
+    state.pendingAudio.push('clang');
+  } else {
+    state.tiles[i] = { ...tile, wallHp: nextHp, maxWallHp: maxHp };
+    pushLog(state, `${sourceLabel} chips the ${rule.label.toLowerCase()} (${nextHp}/${maxHp} HP).`, 'combat');
+    state.recentPopups.push({ x, y, text: `-${dmg}`, color: '#cbd5e1' });
+    state.pendingAudio.push('clang');
+  }
+  return true;
+}
+
 export function damageWallTile(
   state: TobGameState,
   x: number,
@@ -101,6 +138,10 @@ export function damageWallTile(
 ): void {
   if (x <= 0 || y <= 0 || x >= MAP_W - 1 || y >= MAP_H - 1) return;
   const tile = state.tiles[idxOf(x, y)];
+  if (tile.kind === 'furniture' && isRoomPropFeature(tile.feature)) {
+    damageFurnitureTile(state, x, y, dmg, sourceLabel);
+    return;
+  }
   if (tile.kind !== 'wall' && tile.kind !== 'vault_door') return;
 
   const mat: WallMaterial = tile.material ?? (tile.kind === 'vault_door' ? 'chrome' : 'stone');

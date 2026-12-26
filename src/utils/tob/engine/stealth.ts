@@ -7,6 +7,7 @@ import { getFactionDisplayName } from '../tobFactions';
 import { ACT2_QUEST_ID, ACT2_STEP } from '../tobQuests';
 import {
   BOND_BREAK_REP,
+  DARK_SPOT_RANGE,
   EYELESS,
   LIFT_NOISE,
   OOZE_REACH_BURN,
@@ -51,6 +52,18 @@ export const LITURGY_ID = 'act2-liturgy-strip';
 /** The pilgrim stands in the dark (night above, anywhere below) with no light carried and no fire near. */
 export function isPilgrimInShadow(state: TobGameState): boolean {
   return state.viewMode === 'local' && isDarkAt(state.depth, getClockPhase(state.turn)) && !isPlayerLit(state);
+}
+
+/**
+ * Pass B: the exact Batch 6 detection radius around the pilgrim (5 dark vs. 9 lit, adjusted for Quiet Step).
+ * Pure/render-safe: drives both the canvas radial falloff ring and the sky-widget telemetry.
+ */
+export function getPilgrimDetectionRadius(state: TobGameState): { radius: number; dark: boolean; lit: boolean } {
+  const dark = state.viewMode === 'local' && isDarkAt(state.depth, getClockPhase(state.turn));
+  const lit = isPlayerLit(state);
+  const base = dark && !lit ? DARK_SPOT_RANGE : SPOT_RANGE;
+  const radius = hasSkill(state.player, 'wf_quiet') ? Math.max(1, base - QUIET_TILES) : base;
+  return { radius, dark, lit };
 }
 
 function hasDarkSight(a: TobActor): boolean {
@@ -198,7 +211,7 @@ export function performLift(prev: TobGameState, dx: number, dy: number): TobGame
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${burn} ACID`, color: '#a3e635' });
     pushLog(state, `You reach into the ${npc.name} to the elbow; its acid bites (-${burn} HP).`, 'damage');
     rustActorGear(state, state.player, OOZE_REACH_RUST, ['hand', 'arm'], `the ${npc.name}`);
-    if (state.player.hp <= 0 && killPlayer(state, `Dissolved reaching into ${npc.name}`)) return state;
+    if (state.player.hp <= 0 && killPlayer(state, `Dissolved reaching into ${npc.name}`, { kind: 'acid', killerName: npc.name, killerFaction: npc.faction })) return state;
   }
   if (clean) {
     const take = npc.purseLifted ? 0 : getPurseTake(npc.waterDrams ?? 0);

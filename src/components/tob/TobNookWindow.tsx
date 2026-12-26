@@ -6,7 +6,7 @@ import {
   getUsedLicensePoints, hasCybernetic, performInstallCybernetic, performRedeemCreditWedge,
   performUninstallCybernetic,
 } from '../../utils/tobEngine';
-import { ALL_CYBERNETICS } from './tobScreenShared';
+import { ALL_CYBERNETICS, ModalPixelIcon } from './tobScreenShared';
 
 interface TobNookWindowProps {
   setShowNook: (v: boolean | ((open: boolean) => boolean)) => void;
@@ -25,14 +25,17 @@ export function TobNookWindow({ setShowNook, p, applyUpdate }: TobNookWindowProp
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#1b4a59] pb-2">
-          <div>
-            <span className="text-base font-bold tracking-[0.14em] text-[#67e8f9]">
-              BECOMING NOOK &middot; CHROME SURGICAL POD
-            </span>
-            <span className="ml-3 text-xs text-[#38bdf8]">Water: {p.waterDrams}$</span>
-            <span className="ml-3 text-xs text-[#fde047]">
-              License: {getUsedLicensePoints(getInstalledCybernetics(p))}/{p.licenseTier ?? 4}
-            </span>
+          <div className="flex items-center gap-2">
+            <ModalPixelIcon id="nook" size={26} />
+            <div>
+              <span className="text-base font-bold tracking-[0.14em] text-[#67e8f9]">
+                BECOMING NOOK &middot; CHROME SURGICAL POD
+              </span>
+              <span className="ml-3 text-xs text-[#38bdf8]">Water: {p.waterDrams}$</span>
+              <span className="ml-3 text-xs text-[#fde047]">
+                License: {getUsedLicensePoints(getInstalledCybernetics(p))}/{p.licenseTier ?? 4}
+              </span>
+            </div>
           </div>
           <button
             type="button"

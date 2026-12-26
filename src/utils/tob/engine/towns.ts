@@ -4,14 +4,18 @@
  */
 import { type CrimeRecord, emptyCrimeRecord } from '../tobCrime';
 import { PURGE_HEARD } from '../tobFugitive';
-import { type Routine, dealSleepSpots, getRoutine } from '../tobStealth';
+import { type Routine, dealSleepSpots, getRoutine, hashText } from '../tobStealth';
+import { ROOM_PROP_RULES, buildTombstoneEpitaph, pickRoomPropFeature } from '../tobProps';
 import type { NpcServiceKind } from '../tobVillages';
 import type { TileFeature, TobActor, TobGameState } from './model';
 import {
+  LEGACY_MAP_H,
+  LEGACY_MAP_W,
   MAP_H,
   MAP_W,
   cloneForMutation,
   getActorAt,
+  getMapDims,
   idxOf,
   inBounds,
   isHostileToPlayer,
@@ -33,6 +37,7 @@ import { settleHoardItems } from './hoard';
 import { cureActorCondition } from './body';
 import { advanceScheduler } from './scheduler';
 import { workDoor } from './doors';
+import { getSumpStratumHere } from './sump';
 
 // ============================================================================
 // Phase 12.3: Crime, Witnesses & Provocation
@@ -270,6 +275,129 @@ export function followRoutine(state: TobGameState, npc: TobActor): void {
  * On arrival in a town, everyone is already where the hour puts them (the clock ran while you were away).
  * Arrival-only work (the archive rubbing) runs here too. Once per zone entry (installZoneMap clears the key).
  */
+/**
+ * Pass B: hash-placed lived-in room props (chair, brazier, altar, curio_harp, tombstone).
+ * Purely hash-deterministic (zero nextRand, zero nextId), guarded by `furnishedPropZones` so destroyed/woken
+ * props never respawn, and skipped on legacy 40x25 maps and authored Deep Sump strata.
+ * Enforces the `furnishHomes` single-open-run 8-neighbor ring test so props never cork corridors.
+ */
+export function settleRoomProps(state: TobGameState): void {
+  if (state.viewMode !== 'local') return;
+  const dims = getMapDims(state);
+  if (dims.w === LEGACY_MAP_W && dims.h === LEGACY_MAP_H) return;
+  if (getSumpStratumHere(state) !== null) return;
+  const zoneKey = getZoneKeyHere(state);
+  if (state.furnishedPropZones?.includes(zoneKey)) return;
+  state.furnishedPropZones = [...(state.furnishedPropZones ?? []), zoneKey];
+
+  const inTown = isInSettlementTown(state);
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const biome = owTile?.biome ?? 'salt_dunes';
+  const ring: Array<[number, number]> = [
+    [0, -1], [1, -1], [1, 0], [1, 1],
+    [0, 1], [-1, 1], [-1, 0], [-1, -1],
+  ];
+  const card: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const isBlockedSpot = (i: number): boolean => {
+    const x = i % MAP_W;
+    const y = Math.floor(i / MAP_W);
+    const t = state.tiles[i];
+    if (
+      t.kind !== 'floor' ||
+      (t.feature && t.feature !== 'hut_floor') ||
+      t.liquid ||
+      t.openDoor ||
+      t.isBecomingNook ||
+      t.isAscensionPylon ||
+      t.container ||
+      t.sluice ||
+      (t.gasTurns ?? 0) > 0 ||
+      (t.fireTurns ?? 0) > 0 ||
+      (t.steamTurns ?? 0) > 0 ||
+      (t.normalityTurns ?? 0) > 0 ||
+      (t.forceWallTurns ?? 0) > 0
+    ) {
+      return true;
+    }
+    if (getActorAt(state, x, y)) return true;
+    if (state.groundItems.some((it) => it.x === x && it.y === y)) return true;
+    const around = ring.map(([dx, dy]) => state.tiles[idxOf(x + dx, y + dy)]);
+    if (
+      around.some(
+        (a) =>
+          !a ||
+          a.kind === 'door' ||
+          a.kind === 'vault_door' ||
+          a.kind === 'stairs_down' ||
+          a.kind === 'stairs_up' ||
+          a.kind === 'shrine' ||
+          a.openDoor ||
+          a.isBecomingNook ||
+          a.isAscensionPylon
+      )
+    ) {
+      return true;
+    }
+    const wallAdj = card.some(([dx, dy]) => {
+      const a = state.tiles[idxOf(x + dx, y + dy)];
+      return a && a.kind === 'wall';
+    });
+    if (!wallAdj) return true;
+    // Exact furnishHomes single-open-run ring test: filling this tile cannot split open space.
+    const open = around.map((a) => isWalkableTile(a.kind));
+    return open.filter((o, k) => o && !open[(k + 7) % 8]).length !== 1;
+  };
+
+  const candidates: number[] = [];
+  for (let y = 2; y < dims.h - 2; y++) {
+    for (let x = 2; x < dims.w - 2; x++) {
+      const i = idxOf(x, y);
+      if (!isBlockedSpot(i)) candidates.push(i);
+    }
+  }
+  if (candidates.length === 0) return;
+
+  candidates.sort(
+    (a, b) =>
+      hashText(`${state.seed}|propslot|${zoneKey}|${a}`) -
+        hashText(`${state.seed}|propslot|${zoneKey}|${b}`) || a - b
+  );
+  const target = state.depth > 0 ? 5 : 3;
+  const placed: Array<{ x: number; y: number }> = [];
+  let hasTombstone = state.tiles.some((t) => t.feature === 'tombstone');
+
+  for (const i of candidates) {
+    if (placed.length >= target) break;
+    const x = i % MAP_W;
+    const y = Math.floor(i / MAP_W);
+    if (placed.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) < 3)) continue;
+    // Re-check single-open-run after prior placements.
+    if (isBlockedSpot(i)) continue;
+    const t = state.tiles[i];
+    const feature = pickRoomPropFeature(state.seed, zoneKey, x, y, {
+      depth: state.depth,
+      inTown,
+      inHut: t.feature === 'hut_floor',
+      biome,
+      hasTombstone,
+    });
+    const rule = ROOM_PROP_RULES[feature];
+    state.tiles[i] = {
+      ...t,
+      kind: 'furniture',
+      feature,
+      wallHp: rule.smashHp,
+      maxWallHp: rule.smashHp,
+      epitaph:
+        feature === 'tombstone'
+          ? buildTombstoneEpitaph(state.seed, zoneKey, x, y, state.recentDeaths ?? [], state.sultans ?? [], state.depth)
+          : undefined,
+    };
+    if (feature === 'tombstone') hasTombstone = true;
+    placed.push({ x, y });
+  }
+}
+
 /** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
 export function settleOnArrival(state: TobGameState): void {
   settleTally(state);
@@ -281,6 +409,7 @@ export function settleOnArrival(state: TobGameState): void {
   seatNewElder(state);
   settleRoutines(state);
   placeCherubConduit(state);
+  settleRoomProps(state);
   if (state.enemies.some((e) => e.purge === 'new')) {
     for (const e of state.enemies) if (e.purge === 'new') e.purge = 'heard';
     pushLog(state, PURGE_HEARD, 'damage');

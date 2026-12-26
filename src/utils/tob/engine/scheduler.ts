@@ -233,7 +233,7 @@ function runTurn(state: TobGameState): void {
         }
       }
       if (state.player.hp <= 0) {
-        killPlayer(state, `Bled out in ${state.zoneName}`);
+        killPlayer(state, `Bled out in ${state.zoneName}`, { kind: 'bleed' });
         return;
       }
     }
@@ -318,7 +318,7 @@ function runTurn(state: TobGameState): void {
       state.player.hp -= 1;
       pushLog(state, 'Your throat cracks from dehydration (-1 HP)!', 'damage');
       if (state.player.hp <= 0) {
-        killPlayer(state, `Died of thirst in ${state.zoneName}`);
+        killPlayer(state, `Died of thirst in ${state.zoneName}`, { kind: 'thirst' });
         return;
       }
     }

@@ -76,6 +76,12 @@ export const FEATURE_ANIMATION: Record<TileFeature, AnimateRule> = {
   rust_vent: refuse('The vent breathes the slurry back out as orange mist.'),
   manifold_governor: refuse('The Governor already thinks, in its narrow way, about heat. It has no room for anything else.'),
   verdict_console: refuse('The console answers to a signature, not to slurry: it reads the spray as a malformed request and ignores it.'),
+  // Pass B: lived-in room props.
+  chair: wake('Chair', 'wood'),
+  brazier: wake('Brazier', 'flame'),
+  altar: wake('Altar', 'stone'),
+  curio_harp: wake('Harp', 'wood'),
+  tombstone: wake('Tombstone', 'stone'),
 };
 
 /** Bare tiles, read when the tile carries no feature. */

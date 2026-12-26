@@ -6,6 +6,7 @@
  * Wet, frozen, scorched and stone tiles never catch. What is left when a tile burns out is `burnOut`.
  */
 import { isWaterLike, type LiquidKind } from './tobLiquids';
+import { ROOM_PROP_RULES } from './tobProps';
 
 /** Surface biomes whose bare ground is dry undergrowth. Marshes are too wet, dunes and salt too bare. */
 export const UNDERGROWTH_BIOMES: ReadonlySet<string> = new Set(['bone_jungle', 'banana_grove']);
@@ -30,6 +31,9 @@ const FEATURE_FUEL: Record<string, number> = {
   // Act III: the Sump's flood-wrack and the living plug it chokes, dry enough to burn on stone strata.
   flotsam: 4,
   bio_plug: 8,
+  // Pass B: wooden room props burn; stone/iron props resist.
+  chair: ROOM_PROP_RULES.chair.fuelTurns,
+  curio_harp: ROOM_PROP_RULES.curio_harp.fuelTurns,
 };
 const KIND_FUEL: Record<string, number> = { ...FEATURE_FUEL, door: 6 };
 

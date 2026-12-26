@@ -1,3 +1,4 @@
+import { ROOM_PROP_RULES } from './tobProps';
 import { SUMP_LORE, SUMP_STRATA_LORE } from './tobSump';
 
 export interface LoreEntry {
@@ -811,6 +812,11 @@ const FEATURE_LORE: Record<string, string[]> = {
   rust_vent: [SUMP_STRATA_LORE.rust_vent],
   manifold_governor: [SUMP_STRATA_LORE.manifold_governor],
   verdict_console: [SUMP_STRATA_LORE.verdict_console],
+  chair: [ROOM_PROP_RULES.chair.lore],
+  brazier: [ROOM_PROP_RULES.brazier.lore],
+  altar: [ROOM_PROP_RULES.altar.lore],
+  curio_harp: [ROOM_PROP_RULES.curio_harp.lore],
+  tombstone: [ROOM_PROP_RULES.tombstone.lore],
 };
 
 export function getTerrainLore(ctx: TerrainLoreContext): string {

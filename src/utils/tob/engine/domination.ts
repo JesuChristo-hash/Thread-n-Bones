@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { swapActorBodies } from '../tobMind';
+import { type DeathKind, formatDeathEpitaph, inferDeathKind } from '../tobProps';
 import { getTetherPainThreshold } from '../tobMutations';
 import { refuseToDie } from './skills';
 import type { TobActor, TobGameState } from './model';
@@ -160,7 +161,11 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
 }
 
 /** Ends the run, unless the body that just died was only a dominated host or inside Precognition. Returns true if it ended. */
-export function killPlayer(state: TobGameState, cause: string): boolean {
+export function killPlayer(
+  state: TobGameState,
+  cause: string,
+  meta?: { kind?: DeathKind; killerName?: string; killerFaction?: string }
+): boolean {
   if (state.gameOver) return true;
   // The blow that ended a vision may have more behind it: they were struck in a time that is gone.
   if (state.timelineReverted !== undefined) return false;
@@ -173,8 +178,19 @@ export function killPlayer(state: TobGameState, cause: string): boolean {
     return false;
   }
   if (refuseToDie(state, cause)) return false;
+  const kind = inferDeathKind(cause, meta?.kind);
+  const partial = {
+    kind,
+    cause,
+    killerName: meta?.killerName,
+    killerFaction: meta?.killerFaction,
+    zoneName: state.zoneName,
+    depth: state.depth,
+    turn: state.turn,
+  };
   state.gameOver = true;
   state.deathCause = cause;
+  state.deathProvenance = { ...partial, epitaph: formatDeathEpitaph(state.player.name, partial) };
   state.pendingAudio.push('death');
   return true;
 }

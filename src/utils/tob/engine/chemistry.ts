@@ -8,6 +8,7 @@ import { isActorUnderNormality, stepSpaceTimeVortices, suppressAstralEffects } f
 import { ACID_WALL_DAMAGE, STEAM_TURNS, survivesAcid } from '../tobCollisions';
 import { POISON_GAS_DAMAGE, POISON_GAS_TURNS, SLEEP_GAS_SAVE, SLEEP_GAS_STUN } from '../tobFoulAir';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from '../tobFire';
+import { ACID_MELT_FURNITURE, type DeathKind } from '../tobProps';
 import { hasGolemWard } from '../tobGolem';
 import { isWaterLike } from '../tobLiquids';
 import { STAIN_DURATION, canBurrowWall, getGasKind } from '../tobMatter';
@@ -147,6 +148,21 @@ export function corrodeWithAcid(state: TobGameState, x: number, y: number, poten
     state.tiles[i] = { ...tile, kind: 'rubble', liquid: { kind: 'acid', drams: 1 } };
     pushLog(state, 'The acid eats the door off its hinges.', 'combat');
     state.recentPopups.push({ x, y, text: 'EATEN', color: '#a3e635' });
+    return;
+  }
+  if (tile.kind === 'furniture' && !tile.container && tile.feature && ACID_MELT_FURNITURE.has(tile.feature)) {
+    const what = tile.feature.replace(/_/g, ' ');
+    state.tiles[i] = {
+      ...tile,
+      kind: 'floor',
+      feature: undefined,
+      epitaph: undefined,
+      wallHp: undefined,
+      maxWallHp: undefined,
+      liquid: { kind: 'acid', drams: 1 },
+    };
+    pushLog(state, `The acid dissolves the ${what} into sludge.`, 'combat');
+    state.recentPopups.push({ x, y, text: 'MELTED', color: '#a3e635' });
     return;
   }
   const mat = tile.kind === 'vault_door' ? 'vault' : tile.material ?? 'stone';
@@ -337,6 +353,10 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       }
     }
   }
+  const lethal: { hit: { cause: string; kind: DeathKind; killerName?: string } | null } = { hit: null };
+  const notePlayerHit = (cause: string, kind: DeathKind, killerName?: string) => {
+    if (state.player.hp <= 0 && !lethal.hit) lethal.hit = { cause, kind, killerName };
+  };
   for (const a of allActors) {
     if (a.hp <= 0) continue;
     a.temp = a.temp ?? 25;
@@ -367,6 +387,8 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
           if (a.isPlayer) {
             pushLog(state, tGear ? 'Insulated gear blunts the flames (-1 HP).' : 'Flames sear you for 3 damage!', 'damage');
             triggerCustomMealEffect(state, 'on_fire_damage');
+            const fk = getFireKiller(state, a);
+            notePlayerHit(fk ? `Incinerated by ${fk.name}’s fire` : `Burned to ash in ${state.zoneName}`, 'fire', fk?.name);
           }
         }
       }
@@ -404,6 +426,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
             a.glotrot = true;
             pushLog(state, 'Caustic fumes blister your throat — you have contracted GLOTROT!', 'damage');
           }
+          notePlayerHit(`Dissolved by caustic acid in ${state.zoneName}`, 'acid');
         }
       }
     }
@@ -424,6 +447,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         rustActorGear(state, a, RUST_CHANCE.gas, ['body', 'head', 'face', 'arm'], 'The corrosive cloud');
         if (a.isPlayer) {
           pushLog(state, hasRespiratorGear(a) ? `Respirator dampens the corrosive cloud (-${gDmg} HP).` : `Corrosive gas sears you (-${gDmg} HP)!`, 'damage');
+          notePlayerHit(`Dissolved in a corrosive cloud in ${state.zoneName}`, 'acid');
         } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
           registerAssault(state, a);
         }
@@ -436,7 +460,10 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         a.poisonTurns = Math.max(a.poisonTurns, POISON_GAS_TURNS);
         a.hp -= POISON_GAS_DAMAGE;
         a.hitFlash = 1;
-        if (a.isPlayer) pushLog(state, `Toxic vapour chokes you (-${POISON_GAS_DAMAGE} HP, poisoned)!`, 'damage');
+        if (a.isPlayer) {
+          pushLog(state, `Toxic vapour chokes you (-${POISON_GAS_DAMAGE} HP, poisoned)!`, 'damage');
+          notePlayerHit(`Suffocated in toxic gas in ${state.zoneName}`, 'spores');
+        }
       }
     }
     if (!isFlying && tile.liquid && !tile.civicWater && tile.liquid.drams >= 2 && !(tile.iceTurns && tile.iceTurns > 0)) {
@@ -453,7 +480,10 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         if (a.isPlayer) pushLog(state, 'Water soaking your gear quenches the flames.', 'info');
       } else if (a.stain.liquid === 'acid' && !hasGolemWard(a, 'acid')) {
         a.hp -= 1;
-        if (a.isPlayer) pushLog(state, 'Acid soaking your gear stings (-1 HP).', 'damage');
+        if (a.isPlayer) {
+          pushLog(state, 'Acid soaking your gear stings (-1 HP).', 'damage');
+          notePlayerHit(`Dissolved by acid-soaked gear in ${state.zoneName}`, 'acid');
+        }
       }
       if (a.stain) {
         const nextTurns = a.stain.turns - 1;
@@ -594,6 +624,8 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       if (a.isPlayer) {
         pushLog(state, bDmg === 1 ? 'Your insulation dampens the burn (-1 HP).' : 'You burn for 3 damage!', 'damage');
         triggerCustomMealEffect(state, 'on_fire_damage');
+        const fk = getFireKiller(state, a);
+        notePlayerHit(fk ? `Incinerated by ${fk.name}’s fire` : `Burned to ash in ${state.zoneName}`, 'fire', fk?.name);
       }
     }
     // The pilgrim's are spent by advanceScheduler, a lost turn each (engine/held.ts).
@@ -625,7 +657,10 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       const pGear = hasRespiratorGear(a);
       const pDmg = pGear ? 1 : 2;
       a.hp -= pDmg;
-      if (a.isPlayer) pushLog(state, pGear ? 'Respirator filters ease the venom (-1 HP).' : 'Venom courses through your veins (-2 HP).', 'damage');
+      if (a.isPlayer) {
+        pushLog(state, pGear ? 'Respirator filters ease the venom (-1 HP).' : 'Venom courses through your veins (-2 HP).', 'damage');
+        notePlayerHit(`Succumbed to venom in ${state.zoneName}`, 'poison');
+      }
       if (a.poisonTurns > 0 && rollToughnessSave(a, pGear ? 10 : 14, () => nextRand(state)).success) {
         a.poisonTurns = Math.max(0, a.poisonTurns - 1);
         if (a.isPlayer && a.poisonTurns === 0) {
@@ -659,9 +694,12 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
     handleEnemyDeath(state, e, getFireKiller(state, e));
   }
 
-  if (state.player.hp <= 0 && !state.gameOver && killPlayer(state, 'Claimed by fire, acid, or cavern affliction')) {
-    state.player.hp = 0;
-    pushLog(state, 'You collapse in the caverns.', 'damage');
+  if (state.player.hp <= 0 && !state.gameOver) {
+    const finalCause = lethal.hit?.cause ?? `Claimed by the caverns in ${state.zoneName}`;
+    if (killPlayer(state, finalCause, lethal.hit ? { kind: lethal.hit.kind, killerName: lethal.hit.killerName } : undefined)) {
+      state.player.hp = 0;
+      pushLog(state, 'You collapse in the caverns.', 'damage');
+    }
   }
   tickDominationTether(state);
 }

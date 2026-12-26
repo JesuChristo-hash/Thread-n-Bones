@@ -7,12 +7,13 @@ import {
   Map as MapIcon, Menu, Shield, Swords, Users,
 } from 'lucide-react';
 import { EXCESS_SHARE, isLightVow } from '../../utils/tob/tobVows';
-import { TURNS_PER_HOUR, type TobTime, formatClockReadout } from '../../utils/tob/tobTime';
+import { TURNS_PER_HOUR, type TobTime, formatClockReadout, getTobTime } from '../../utils/tob/tobTime';
+import { SLEEP_WINDOW_END, SLEEP_WINDOW_START } from '../../utils/tob/tobStealth';
 import {
   AMMO_LABELS, COMBAT_VERB_DEFS, MUTATION_DEFS, type MutationId, PLAY_MODE_DEFS, type TobActor,
   type TobGameState, type WeaponProfile, getActorEffectiveAgi, getActorEffectiveEgo, getActorEffectiveInt,
   getActorEffectiveQuickness, getActorEffectiveStr, getActorEffectiveTou, getActorEffectiveWil, getBearing, getCompanions,
-  getLockedHostileTarget, getMissileAmmoKind, getPlayerMissileWeapon, getPsychicGlimmer, getShotsLeft, getWornAV,
+  getLockedHostileTarget, getMissileAmmoKind, getPilgrimDetectionRadius, getPlayerMissileWeapon, getPsychicGlimmer, getShotsLeft, getWornAV,
   hasVisibleHostile, isAdjacentToBecomingNook, isOverburdened, performAttackNearest, performCycleStance,
   performCycleTargetLock, performEnterHere, performExitToOverworld, performPassBy, performPickup, performRest,
   performToggleSprint, performWait,
@@ -321,11 +322,54 @@ interface TobSidebarProps {
   logContainerRef: React.RefObject<HTMLDivElement | null>;
 }
 
+/** Pass B: compact horizon/moon strip tied directly to Batch 6 clock (21:00–05:00 sleep window) and 5/9t detection radius. */
+function TobSkyWidget({ game }: { game: TobGameState }) {
+  const clk = getTobTime(game.turn);
+  const det = getPilgrimDetectionRadius(game);
+  const sleeping = clk.hourFloat >= SLEEP_WINDOW_START || clk.hourFloat < SLEEP_WINDOW_END;
+  const pct = Math.max(0, Math.min(1, clk.hourFloat / 24));
+  const orbX = 8 + pct * 224;
+  const daylight = Math.sin(((clk.hourFloat - 6) / 12) * Math.PI);
+  const orbY = clk.hourFloat >= 6 && clk.hourFloat <= 18 ? 24 - Math.max(0, daylight) * 16 : 10 + Math.abs(Math.cos((clk.hourFloat / 24) * Math.PI * 2)) * 4;
+  const isSun = clk.hourFloat >= 6 && clk.hourFloat < 19;
+  const sleepLeftW = (SLEEP_WINDOW_END / 24) * 240;
+  const sleepRightX = (SLEEP_WINDOW_START / 24) * 240;
+  const sleepRightW = 240 - sleepRightX;
+  const stealthText = det.dark ? (det.lit ? `LIT ${det.radius}t` : `SHADOW ${det.radius}t`) : `DAY ${det.radius}t`;
+  return (
+    <div className="px-1.5 pt-1.5 pb-1 border-b border-[#1c3d47] bg-[#050d10] shrink-0" data-sky-widget="1">
+      <svg viewBox="0 0 240 28" className="w-full h-[28px] border border-[#1d3e47] block bg-[#061016]">
+        {/* Sleep window shading: 00:00–05:00 and 21:00–24:00 */}
+        <rect x={0} y={0} width={sleepLeftW} height={28} fill="rgba(99, 102, 241, 0.24)" />
+        <rect x={sleepRightX} y={0} width={sleepRightW} height={28} fill="rgba(99, 102, 241, 0.24)" />
+        <line x1={sleepLeftW} y1={0} x2={sleepLeftW} y2={28} stroke="rgba(165, 180, 252, 0.45)" strokeWidth={1} strokeDasharray="2 2" />
+        <line x1={sleepRightX} y1={0} x2={sleepRightX} y2={28} stroke="rgba(165, 180, 252, 0.45)" strokeWidth={1} strokeDasharray="2 2" />
+        {/* Horizon silhouette */}
+        <path d="M0 24 L26 20 L54 23 L88 18 L122 22 L158 17 L194 22 L222 19 L240 23 L240 28 L0 28 Z" fill="#0d2229" />
+        {/* Current time vertical tick */}
+        <line x1={orbX} y1={0} x2={orbX} y2={28} stroke={isSun ? 'rgba(253, 224, 71, 0.35)' : 'rgba(165, 243, 252, 0.35)'} strokeWidth={1} />
+        {/* Sun / Moon orb */}
+        <circle cx={orbX} cy={orbY} r={isSun ? 4 : 3.5} fill={isSun ? '#fde047' : '#e0f2fe'} />
+        {!isSun && <circle cx={orbX + 1.5} cy={orbY - 0.8} r={2.8} fill="#061016" />}
+      </svg>
+      <div className="flex items-center justify-between gap-1 text-[9px] leading-tight mt-0.5 font-mono">
+        <span className={sleeping ? 'text-[#c7d2fe] font-bold' : 'text-[#7fa4ad]'}>
+          {sleeping ? 'TOWNS ASLEEP (21–05)' : `D${clk.day} · ${formatClockReadout(clk)}`}
+        </span>
+        <span className={det.dark && !det.lit ? 'text-[#5eead4] font-bold' : det.lit ? 'text-[#fde68a] font-bold' : 'text-[#7fa4ad]'}>
+          {stealthText}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function TobSidebar({ game, minimapRef, nearbyObjects, setShowDestinations, travelTo, openCharTab, logContainerRef }: TobSidebarProps) {
   return (
     <div className="w-[256px] shrink-0 h-full bg-[#081519] flex flex-col min-h-0">
       {game.viewMode === 'local' && (
         <>
+          <TobSkyWidget game={game} />
           {/* Live Zone Minimap */}
           <div className="p-1.5 border-b border-[#1c3d47] bg-[#050d10] shrink-0">
             <canvas

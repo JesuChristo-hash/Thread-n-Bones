@@ -10,6 +10,7 @@ import {
 import type { PackSectionId } from '../../utils/tob/tobEquipment';
 import type { SumpVerdict } from '../../utils/tob/tobSump';
 import { type ItemSpriteInput, buildItemSpriteRects } from '../../utils/tob/tobItemSprites';
+import { type ModalIconId, buildModalIconRects } from '../../utils/tob/tobModalIcons';
 import { canChooseQuietEnding } from '../../utils/tob/tobCompanionArc';
 import {
   ALL_NON_PLAYER_FACTIONS, type Attributes, type BodyPart, CYBERNETIC_DEFS, type CyberneticId, type FactionId,
@@ -121,6 +122,32 @@ export const ItemSprite: React.FC<{
       viewBox={`0 0 ${built.w} ${built.h}`}
       shapeRendering="crispEdges"
       data-item-sprite={built.key}
+      className={`shrink-0 ${className ?? ''}`}
+    >
+      {built.rects.map((rect, i) => (
+        <rect key={i} x={rect.x} y={rect.y} width={1} height={1} fill={rect.fill} />
+      ))}
+    </svg>
+  );
+};
+
+/**
+ * Pass B: crisp negative-space pixel-calligraphy icon for modals, tombstones, and death cards.
+ */
+export const ModalPixelIcon: React.FC<{
+  id: ModalIconId;
+  size?: number;
+  className?: string;
+}> = ({ id, size = 32, className }) => {
+  const built = buildModalIconRects(id, true);
+  const width = Math.max(12, Math.round((size * built.w) / built.h));
+  return (
+    <svg
+      width={width}
+      height={size}
+      viewBox={`0 0 ${built.w} ${built.h}`}
+      shapeRendering="crispEdges"
+      data-modal-icon={id}
       className={`shrink-0 ${className ?? ''}`}
     >
       {built.rects.map((rect, i) => (

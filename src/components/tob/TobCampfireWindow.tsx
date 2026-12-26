@@ -10,7 +10,7 @@ import {
   compileCombinatorialMeal, getCarriedLiquidDrams, getRestBlocker, hasVisibleHostile, knowsRecipe, performBoilBrackish,
   performCookCustomMeal, performCookExoticMeal, performCookMeal, performRest,
 } from '../../utils/tobEngine';
-import { LIQUID_COLORS } from './tobScreenShared';
+import { LIQUID_COLORS, ModalPixelIcon } from './tobScreenShared';
 
 interface TobCampfireWindowProps {
   game: TobGameState;
@@ -72,10 +72,12 @@ export function TobCampfireWindow({ game, p, cookIngA, cookIngB, setShowCampfire
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
-        <div>
-          <span className="text-base font-bold tracking-[0.14em] text-[#fde68a]">
-            CAMPFIRE COOKING &amp; UTILITY FLASKS
-          </span>
+        <div className="flex items-center gap-2.5">
+          <ModalPixelIcon id="campfire" size={26} />
+          <div>
+            <span className="text-base font-bold tracking-[0.14em] text-[#fde68a]">
+              CAMPFIRE COOKING &amp; UTILITY FLASKS
+            </span>
           {(p.mealBuff || p.customMeal) && (
             <div className="mt-0.5">
           {p.mealBuff && (
@@ -95,6 +97,7 @@ export function TobCampfireWindow({ game, p, cookIngA, cookIngB, setShowCampfire
               Hostiles in sight &mdash; the fire won&apos;t catch.
             </div>
           )}
+          </div>
         </div>
         <button
           type="button"

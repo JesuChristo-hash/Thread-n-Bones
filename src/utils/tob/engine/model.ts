@@ -9,6 +9,7 @@ import type { ActorStain, ExoticIngredientKind, GasKind } from '../tobMatter';
 import type { MetamorphosisForm, PrecogState } from '../tobPrecog';
 import type { AttrDrainMap, ImprintedZone, WritLedger } from '../tobWildcards';
 import type { CompanionArcState } from '../tobCompanionArc';
+import type { DeathProvenance, RecentDeathRecord } from '../tobProps';
 import type { SidePerks, SideQuestId, SideQuestOutcome, SideQuestRecord } from '../tobSideQuests';
 import type { GolemMake } from '../tobGolem';
 import type { AnimateMaterial } from '../tobAnimate';
@@ -85,7 +86,13 @@ export type TileFeature =
   | 'heat_vent'
   | 'rust_vent'
   | 'manifold_governor'
-  | 'verdict_console';
+  | 'verdict_console'
+  // Pass B: lived-in room props (tobProps.ts, hash-placed in settleOnArrival)
+  | 'chair'
+  | 'brazier'
+  | 'altar'
+  | 'curio_harp'
+  | 'tombstone';
 
 export type OverworldBiome =
   | 'salt_dunes'
@@ -353,6 +360,8 @@ export interface TileCell {
   openDoor?: boolean;
   /** Burned out (tobFire): ash that will not catch again. */
   scorched?: boolean;
+  /** Pass B: engraved inscription on a `tombstone` tile (hash-derived or from recentDeaths). */
+  epitaph?: string;
 }
 
 export interface Attributes {
@@ -1038,6 +1047,12 @@ export interface TobGameState {
   nextId: number;
   gameOver: boolean;
   deathCause: string | null;
+  /** Pass B: structured real provenance for TobGameOverWindow (null while alive / reverted by Precog). */
+  deathProvenance?: DeathProvenance | null;
+  /** Pass B: recent fallen followers, legendaries, and bosses commemorated on tombstones (capped at 12). */
+  recentDeaths?: RecentDeathRecord[];
+  /** Pass B: zone keys already furnished with hash-placed room props (prevents respawn after smash/wake). */
+  furnishedPropZones?: string[];
   victory?: boolean;
   victoryDismissed?: boolean;
   victorySummary?: string | null;

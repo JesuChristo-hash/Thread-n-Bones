@@ -2,7 +2,41 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Pass A — Inventory QoL & Inline Pixel Sprites (latest)
+## Pass B — Terminal Unity, Readable Lighting & Lived-In Props (latest)
+
+Pass B of the Qud UI alignment landed with full Producer → Consumer → Persister → Renderer wiring, `npm run tob:gate` **42/42** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 34 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, `check-tob-passb.ts` **36/36**, `check-tob-foul-air.ts` green, the 168-run honest bench **158/168 complete, 10 died, 0 `STUCK`**, and the 4-point Chromium eye test on `Salt Taur` (`http://localhost:3000/`, **0 console errors**). Rule zero kept: `TobHud.tsx` live stats, `BITS`/`GLIM`, minimap, and Nearby Objects radar untouched.
+
+### What landed
+
+- **`src/utils/tob/tobModalIcons.ts`** (pure, LF, zero RNG): 17 `ModalIconId` pixel-calligraphy grids (`skull`, `decapitation`, `fire`, `acid`, `poison`, `bleed`, `thirst`, `psychic`, `blast`, `laser`, `spores`, `tombstone`, `pylon`, `nook`, `verdict`, `campfire`, `trophy`) with `#05080c` contrast halo. Rendered via `<ModalPixelIcon />` in Campfire (`campfire`), Nook (`nook`), Pylon (`pylon`), Verdict (`verdict`), Victory (`trophy`), `TobGameOverWindow` death cards, and `TobInspectCard` tombstones.
+- **`src/utils/tob/tobProps.ts`** (pure, LF, zero RNG): 5 `RoomPropFeature` types (`chair`, `brazier`, `altar`, `curio_harp`, `tombstone`) with exhaustive `ROOM_PROP_RULES`, `ACID_MELT_FURNITURE`, `DeathKind` / `DEATH_KIND_ICON`, `DeathProvenance`, `RecentDeathRecord`, `inferDeathKind`, `formatDeathEpitaph`, and hash-only `buildTombstoneEpitaph` / `pickRoomPropFeature`.
+- **Engine consumers & persistence:**
+  - `tobAnimate.ts` exhaustive `FEATURE_ANIMATION` rows for all 5 props (Spray-a-Brain wakes cleanly); `tobFire.ts` burns `chair` and `curio_harp` (`fuelTurns: 6`).
+  - `tobStealth.ts` exports `SLEEP_WINDOW_START = 21`, `SLEEP_WINDOW_END = 5`; `getPilgrimDetectionRadius(state)` (`engine/stealth.ts`, re-exported via `tobEngine.ts`) exposes exact 5 dark vs. 9 lit stealth ring radius; `isPlayerLit` (`engine/stats.ts`) counts `brazier`.
+  - `damageFurnitureTile` (`engine/walls.ts`) wired through `damageWallTile`, forced melee attack (`actions.ts`), acid puddles (`chemistry.ts`), and acid/thermal grenades (`grenades.ts`).
+  - `settleRoomProps(state)` (`engine/towns.ts`) runs hash-only inside `settleOnArrival`, guarded by `furnishedPropZones`, skipping legacy `40×25` maps, Sump strata, and active hazard/gas/fire/steam/normality/force-wall tiles, enforcing the single-open-run ring test and non-adjacency to doors/stairs/shrines.
+  - Real death provenance: `killPlayer(state, cause, meta?)` (`domination.ts`) records `state.deathProvenance` across all callsites (`bosses.ts`, `chemistry.ts`, `combat.ts`, `creatures.ts`, `grenades.ts`, `liquids.ts`, `missiles.ts`, `scheduler.ts`, `stealth.ts`, `sump.ts`, `tinkering.ts`); `handleEnemyDeath` appends fallen followers/legendaries/bosses to `state.recentDeaths` (capped at 12). Initialized/cleared in `newGame.ts`, `precog.ts`, and `saves.ts`.
+  - Labels/epitaphs/lore in `look.ts`, `tobLore.ts`, and 5 bespoke stamps in `FURNITURE_SPRITES` (`tobLocalTiles.ts`).
+- **UI:**
+  - `tobPlayfield.ts`: Batch 6 radial darkness falloff gradient + dashed stealth-boundary ring at exact `getPilgrimDetectionRadius(game).radius`.
+  - `TobHud.tsx`: compact `TobSkyWidget` (`data-sky-widget="1"`) above Live Zone Minimap showing sun/moon orb, shaded `21:00–05:00` sleep window, and `DAY 9t` / `SHADOW 5t` / `TOWNS ASLEEP`. Minimap, Nearby, and Message Log untouched.
+  - `TobMenuWindows.tsx` & `CavernsOfTobScreen.tsx`: `tob_terminal_crt` toggle (`[data-toggle-crt="1"]`, default ON) and `pointer-events-none` scanline + vignette overlay (`[data-terminal-crt="1|0"]`).
+  - `TobEndingWindows.tsx`: engraved provenance death card (`data-death-card="1"`, `data-death-kind`) and modal pixel icons.
+  - `TobInspectCard.tsx`: `[data-tombstone-epitaph="1"]` epitaph readout with `<ModalPixelIcon id="tombstone" size={28} />`.
+- **Mid-pass catches:**
+  - `settleRoomProps` initially placed props on active gas tiles when `ventBreach` ran before `settleOnArrival` (caught by `check-tob-foul-air.ts`); fixed by excluding `gasTurns`, `fireTurns`, `steamTurns`, `normalityTurns`, and `forceWallTurns > 0`.
+  - `grenades.ts` only called `damageWallTile` on `wall`/`vault_door` (caught by `check-tob-passb.ts`); fixed to melt `ACID_MELT_FURNITURE` on acid blasts and damage room props on thermal blasts.
+- **Gates (`scripts/check-tob-passb.ts`, `scripts/check-tob-wiring.ts`):**
+  - Added wiring Checks 7 (`DeathKind` → valid `ModalIconId` + rectangular grids) and 8 (`RoomPropFeature` in `tobAnimate.ts`, `FURNITURE_SPRITES`, `look.ts`, `tobLore.ts`).
+  - `check-tob-passb.ts` **36/36** zero-staging checks green (hygiene, registry exhaustiveness, `settleOnArrival` placement & idempotence, `40×25` exclusion, ring/door invariant, brazier 5→9t lighting, bump interactions, smash persistence, acid melts chair / spares altar, Spray-a-Brain wakes, real `fireBy` provenance, `recentDeaths`, save/load, Precognition rollback).
+- **168-run honest bench (`BENCH-1..24` × 7 builds):** **158/168 complete, 10 died, 0 `STUCK`** (`default` 24/24, `salt_taur` 24/24, `gunwing` 24/24, `mind_scribe` 19/24, `praetorian` 24/24, `artifex` 19/24, `apostle_static` 24/24).
+- **4-point Chromium eye test (`Salt Taur`, `http://localhost:3000/`, 0 console errors):**
+  - CRT toggle (`[data-terminal-crt="1"]` ↔ `"0"` via `[data-toggle-crt="1"]`): inline sprites & small HUD numerals stay crisp under scanlines (`step_14_shot_1.png`).
+  - Campfire modal `<svg data-modal-icon="campfire">` renders sharp with `#05080c` halo (`step_18_media_0.png`).
+  - `Shard-Gate Hold — Stratum -1` live playfield: radial 5-tile darkness falloff + dashed stealth ring, `[data-sky-widget="1"]` (`DAY 9t` / `SHADOW 5t` + `21:00–05:00` sleep-window bands) above minimap/Nearby/Log, bespoke `Carved Chair` distinct from floor/rubble (`step_86_shot_1.png`).
+  - Look (`L`) on `Carved Chair` at `(53, 9)`: clean `[data-testid="tob-inspect-card"]` with zero clipping (`step_117_shot_1.png`). Tombstone epitaph card and `TobGameOverWindow` death provenance card covered by `check-tob-passb.ts` (36/36).
+
+## Pass A — Inventory QoL & Inline Pixel Sprites
 
 Pass A of the Qud UI alignment landed with full Producer → Consumer → Persister → Renderer wiring, `npm run tob:gate` **41/41** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 34 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, and live Chromium verification on `Salt-Taur` (non-humanoid 15-slot body plan) with **0 console errors**. Rule zero kept: `TobHud.tsx` live stats, `BITS`/`GLIM`, minimap, and Nearby Objects radar untouched.
 

@@ -110,7 +110,10 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
     );
     state.pendingAudio.push('hurt');
     if (state.player.hp <= 0) {
-      killPlayer(state, `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`);
+      killPlayer(state, `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`, {
+        kind: 'electric',
+        killerName: target.unidentifiedName || 'artifact',
+      });
     }
   } else if (outcome.result === 'brick' && !target.questId) {
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);

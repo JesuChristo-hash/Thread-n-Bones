@@ -537,7 +537,17 @@ export function resolveSingleWeaponSwing(
 
   if (defender.hp <= 0) {
     if (defender.isPlayer) {
-      if (killPlayer(state, `Slain by ${attacker.name} in ${state.zoneName}`)) {
+      const headSevered = defender.bodyParts.some((bp) => bp.slot === 'head' && bp.severed);
+      const cause = headSevered
+        ? `Decapitated by ${attacker.name} in ${state.zoneName}`
+        : `Slain by ${attacker.name} in ${state.zoneName}`;
+      if (
+        killPlayer(state, cause, {
+          kind: headSevered ? 'decapitation' : 'melee',
+          killerName: attacker.name,
+          killerFaction: attacker.faction,
+        })
+      ) {
         pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
       }
     } else {
@@ -903,7 +913,12 @@ export function resolveHostileMentalAttack(
   state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} PSY`, color: '#e879f9' });
   if (defender.isPlayer) {
     state.pendingAudio.push('hurt');
-    if (defender.hp <= 0) killPlayer(state, `Mind shattered by ${attacker.name} in ${state.zoneName}`);
+    if (defender.hp <= 0)
+      killPlayer(state, `Mind shattered by ${attacker.name} in ${state.zoneName}`, {
+        kind: 'psychic',
+        killerName: attacker.name,
+        killerFaction: attacker.faction,
+      });
   } else if (defender.hp <= 0) {
     handleEnemyDeath(state, defender, attacker);
   }
@@ -1015,6 +1030,19 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
     }
   }
   if (!creditedToPlayer && !enemy.isTemporalClone && !enemy.isFollower) noteQuarryLostToWild(state, enemy);
+
+  // Pass B: remember fallen companions, legendaries, and bosses for procedural tombstones (capped at 12).
+  if (enemy.isFollower || enemy.isLegendary || enemy.isBoss) {
+    const rec = {
+      name: enemy.name,
+      killerName: killer?.name,
+      cause: killer ? `Slain by ${killer.name}` : `Fell in ${state.zoneName}`,
+      zoneName: state.zoneName,
+      depth: state.depth,
+      turn: state.turn,
+    };
+    state.recentDeaths = [...(state.recentDeaths ?? []), rec].slice(-12);
+  }
 
   if (isOathbreaking) {
     getPilotBody(state).oathbreaker = true;

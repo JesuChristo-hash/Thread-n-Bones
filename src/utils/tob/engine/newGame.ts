@@ -402,6 +402,7 @@ export function createInitialTobState(
     nextId: idGen.nextId,
     gameOver: false,
     deathCause: null,
+    deathProvenance: null,
     pendingAudio: [],
     recentPopups: [],
   };

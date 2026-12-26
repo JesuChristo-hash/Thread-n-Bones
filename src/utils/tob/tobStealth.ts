@@ -115,9 +115,12 @@ export function hashText(s: string): number {
 }
 
 /** Hours (fractional) this person goes to bed and gets up: bed 21:00-23:00, up 05:00-06:30. */
+export const SLEEP_WINDOW_START = 21;
+export const SLEEP_WINDOW_END = 5;
+
 export function getSleepHours(seed: string, name: string): { bed: number; rise: number } {
   const h = hashText(`${seed}|sleep|${name}`);
-  return { bed: 21 + (h % 5) * 0.5, rise: 5 + ((h >>> 4) % 4) * 0.5 };
+  return { bed: SLEEP_WINDOW_START + (h % 5) * 0.5, rise: SLEEP_WINDOW_END + ((h >>> 4) % 4) * 0.5 };
 }
 
 /**

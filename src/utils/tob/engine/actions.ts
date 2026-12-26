@@ -4,6 +4,7 @@
  */
 import { isArcActor } from '../tobCompanionArc';
 import { getLockedItemRefusal } from '../tobItemMeta';
+import { isRoomPropFeature } from '../tobProps';
 import { getFactionDisplayName, isKinOfHost } from '../tobFactions';
 import { LIQUID_DEFS, normalizeMixture, takeLiquidFromPool } from '../tobLiquids';
 import { type ClockPhase, formatClockReadout, getTobTime, turnsUntilPhase } from '../tobTime';
@@ -33,7 +34,7 @@ import {
 import { createItemFromTemplate } from './items';
 import { restockMerchantIfDue } from './merchants';
 import { getHarvest } from './population';
-import { getWallDig, getWallSmashRefusal, strikeWall } from './walls';
+import { damageFurnitureTile, getWallDig, getWallSmashRefusal, strikeWall } from './walls';
 import { clearPitonAnchor } from './hoard';
 import { bearsSeal } from './worldgen';
 import { canTalkDown, inspectShrine } from './sultans';
@@ -41,7 +42,7 @@ import { talkToQuestFolk } from './quests';
 import { openDungeonContainer } from './containers';
 import { checkSumpCordon, workSumpSeal } from './sump';
 import { canStepPast, isWaterPriest, settleOnArrival } from './towns';
-import { WAKE_TURNS } from './stealth';
+import { WAKE_TURNS, makeNoise } from './stealth';
 import { type CrimeSceneInput, reportCrime, warnBeforeTheft } from './crime';
 import { resolveMeleeAttack, swapPlacesWithPlayer } from './combat';
 import { snapBackFromDomination } from './domination';
@@ -157,6 +158,14 @@ export function performMoveOrAttack(
 
   if (forceAttack) {
     const fTile = state.tiles[idxOf(nx, ny)];
+    // Pass B: forced attack / dig smashes lived-in room props.
+    if (fTile.kind === 'furniture' && isRoomPropFeature(fTile.feature)) {
+      const dmg = Math.max(4, 4 + Math.max(0, attrMod(state.player.attrs.str)));
+      damageFurnitureTile(state, nx, ny, dmg, 'You');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
     // Phase 22: digging is deliberate. A wall the pilgrim can work (pickaxe, cracked, salt, vault door) is dug.
     const dig = getWallDig(state, fTile, nx, ny);
     if (dig) {
@@ -219,6 +228,24 @@ export function performMoveOrAttack(
     if (!openDungeonContainer(state, nx, ny)) return state;
     state.player.energy -= 100;
     advanceScheduler(state);
+    return state;
+  }
+  if (tile.kind === 'furniture' && tile.feature === 'tombstone') {
+    pushLog(state, tile.epitaph ? `Tombstone: "${tile.epitaph}"` : 'The slab has weathered smooth.', 'info');
+    return state;
+  }
+  if (tile.kind === 'furniture' && tile.feature === 'curio_harp') {
+    pushLog(state, 'You brush the brass strings; a clear chord rings down the corridor.', 'info');
+    state.recentPopups.push({ x: nx, y: ny, text: '♪ CHIME', color: '#fde68a' });
+    makeNoise(state, nx, ny, 4, true);
+    state.pendingAudio.push('pickup');
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+  if (tile.kind === 'furniture' && tile.feature === 'brazier') {
+    if ((state.player.temp ?? 25) < 25) state.player.temp = 25;
+    pushLog(state, 'You warm your hands over the iron brazier’s steady pitch-embers.', 'info');
     return state;
   }
   const isInterior = nx > 0 && ny > 0 && nx < MAP_W - 1 && ny < MAP_H - 1;

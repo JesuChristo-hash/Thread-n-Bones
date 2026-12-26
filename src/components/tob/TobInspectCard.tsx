@@ -9,7 +9,7 @@ import {
   GAS_DEFS, GAS_LOOK, getGasKind, getThreatRating, getVentNotice, getWoundNote, isAtWork, isHostileToPlayer, isOpenDoorway,
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
-import { ActorPortrait, ItemSprite, LIQUID_COLORS, renderGearComparison } from './tobScreenShared';
+import { ActorPortrait, ItemSprite, LIQUID_COLORS, ModalPixelIcon, renderGearComparison } from './tobScreenShared';
 
 interface TobInspectCardProps {
   inspectCardSide: 'left' | 'right';
@@ -246,6 +246,18 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
       {!inspectCardData.actor && inspectCardData.items.length === 0 && (
         <div className="text-[10px] italic text-[#9ec2cb] leading-snug">
           {terrainLoreAt(inspectCardData.x, inspectCardData.y)}
+        </div>
+      )}
+
+      {inspectCardData.tile.feature === 'tombstone' && (
+        <div
+          className="flex items-start gap-2 border border-[#334155] bg-[#040a0d] p-2 text-[10px] text-[#cbd5e1]"
+          data-tombstone-epitaph="1"
+        >
+          <ModalPixelIcon id="tombstone" size={28} />
+          <div className="leading-snug font-mono">
+            {inspectCardData.tile.epitaph ?? 'In memory of an unnamed pilgrim.'}
+          </div>
         </div>
       )}
 

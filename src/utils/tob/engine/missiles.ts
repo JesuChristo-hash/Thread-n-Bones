@@ -360,7 +360,11 @@ export function fireEnemyBolt(
     if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
   }
   if (defender.isPlayer && defender.hp <= 0) {
-    killPlayer(state, `${isThermal ? 'Incinerated' : 'Struck down'} by ${/^The |['’]s /.test(attacker.name) ? '' : 'a '}${attacker.name} in ${state.zoneName}`);
+    killPlayer(
+      state,
+      `${isThermal ? 'Incinerated' : 'Struck down'} by ${/^The |['’]s /.test(attacker.name) ? '' : 'a '}${attacker.name} in ${state.zoneName}`,
+      { kind: isThermal ? 'laser' : 'melee', killerName: attacker.name, killerFaction: attacker.faction }
+    );
   } else if (!defender.isPlayer && defender.hp <= 0) {
     handleEnemyDeath(state, defender, attacker);
   }

@@ -566,7 +566,7 @@ function finishLiquidVerb(
     }
   }
   for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
-  if (state.player.hp <= 0 && !state.gameOver) killPlayer(state, cause);
+  if (state.player.hp <= 0 && !state.gameOver) killPlayer(state, cause, { kind: liquid === 'acid' ? 'acid' : liquid === 'lava' ? 'fire' : undefined });
 }
 
 export function performPourLiquid(
@@ -966,7 +966,7 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
     }
   }
 
-  if (p.hp <= 0 && !state.gameOver) killPlayer(state, `Drank ${label.toLowerCase()} in ${state.zoneName}`);
+  if (p.hp <= 0 && !state.gameOver) killPlayer(state, `Drank ${label.toLowerCase()} in ${state.zoneName}`, { kind: liquid === 'acid' ? 'acid' : liquid === 'lava' ? 'fire' : 'poison' });
   for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
   p.energy -= 100;
   state.pendingAudio.push('drink');

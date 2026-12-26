@@ -12,6 +12,8 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ITEM_TEMPLATES } from '../src/utils/tobEngine';
 import { ALL_ITEM_SPRITE_KEYS, ITEM_SPRITE_GRIDS, resolveItemSpriteKey } from '../src/utils/tob/tobItemSprites';
+import { ALL_MODAL_ICON_IDS, MODAL_ICON_GRIDS } from '../src/utils/tob/tobModalIcons';
+import { ALL_DEATH_KINDS, ALL_ROOM_PROP_FEATURES, DEATH_KIND_ICON } from '../src/utils/tob/tobProps';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KNOWN_FILE = 'scripts/tob-wiring-known.txt';
@@ -129,6 +131,28 @@ const localTilesSrc = rules.get('src/utils/tob/tobLocalTiles.ts') ?? '';
 for (const feat of allTileFeatures) {
   if (!new RegExp(`\\b${feat}\\s*:`).test(animateSrc)) found.set(`feature-animate ${feat}`, 'missing from tobAnimate.ts FEATURE_ANIMATION');
   if (!new RegExp(`'${feat}'|\\b${feat}\\s*:`).test(localTilesSrc)) found.set(`feature-tile ${feat}`, 'missing from tobLocalTiles.ts');
+}
+
+// 7. Pass B: every DeathKind maps to a valid ModalIconId, and every modal icon grid is rectangular and valid.
+for (const dk of ALL_DEATH_KINDS) {
+  const icon = DEATH_KIND_ICON[dk];
+  if (!icon || !MODAL_ICON_GRIDS[icon]) found.set(`death-icon ${dk}`, 'DeathKind does not map to a valid ModalIconId');
+}
+for (const id of ALL_MODAL_ICON_IDS) {
+  const spec = MODAL_ICON_GRIDS[id];
+  const w = spec?.grid[0]?.length ?? 0;
+  const bad = !spec || w === 0 || spec.grid.some((row) => row.length !== w || [...row].some((ch) => ch !== '.' && !spec.palette[ch]));
+  if (bad) found.set(`modal-icon ${id}`, 'modal icon grid is empty, ragged, or references missing palette token');
+}
+
+// 8. Pass B: every RoomPropFeature must be wired in FEATURE_ANIMATION, FURNITURE_SPRITES, look.ts, and tobLore.ts.
+const lookSrc = rules.get('src/utils/tob/engine/look.ts') ?? '';
+const loreSrc = rules.get('src/utils/tob/tobLore.ts') ?? '';
+for (const prop of ALL_ROOM_PROP_FEATURES) {
+  if (!new RegExp(`\\b${prop}\\s*:`).test(animateSrc)) found.set(`prop-animate ${prop}`, 'missing from tobAnimate.ts');
+  if (!new RegExp(`\\b${prop}\\s*:\\s*\\{`).test(localTilesSrc)) found.set(`prop-stamp ${prop}`, 'missing bespoke FURNITURE_SPRITES stamp in tobLocalTiles.ts');
+  if (!new RegExp(`\\b${prop}\\s*:`).test(lookSrc)) found.set(`prop-look ${prop}`, 'missing from look.ts FEATURE_NAME');
+  if (!new RegExp(`\\b${prop}\\s*:`).test(loreSrc)) found.set(`prop-lore ${prop}`, 'missing from tobLore.ts');
 }
 
 const known = new Map<string, string>();

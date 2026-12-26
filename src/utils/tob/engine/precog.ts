@@ -65,6 +65,7 @@ export function restorePrecogAnchor(state: TobGameState, reason: string): boolea
   state.rngState = anchorRng;
   state.gameOver = false;
   state.deathCause = null;
+  state.deathProvenance = null;
   billPrecogCooldown(state);
   bindStateMap(state);
   computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);

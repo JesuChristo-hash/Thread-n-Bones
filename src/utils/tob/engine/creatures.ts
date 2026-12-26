@@ -430,7 +430,11 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
             infectActorCondition(state, v, 'glowcrust');
           }
           if (v.hp <= 0) {
-            killPlayer(state, `Suffocated by a Spore Puffer in ${state.zoneName}`);
+            killPlayer(state, `Suffocated by a Spore Puffer in ${state.zoneName}`, {
+              kind: 'spores',
+              killerName: 'Spore Puffer',
+              killerFaction: npc.faction,
+            });
           }
         } else if (v.hp <= 0) {
           handleEnemyDeath(state, v, npc);
@@ -475,7 +479,11 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       st.temp = (st.temp ?? 25) + 40;
       state.recentPopups.push({ x: st.x, y: st.y, text: `-${sdmg} NOVA`, color: '#fb923c' });
       if (st.isPlayer && st.hp <= 0) {
-        killPlayer(state, `Vaporized by ${npc.name}'s Phase II shockwave`);
+        killPlayer(state, `Vaporized by ${npc.name}'s Phase II shockwave`, {
+          kind: 'blast',
+          killerName: npc.name,
+          killerFaction: npc.faction,
+        });
       } else if (!st.isPlayer && st.hp <= 0) {
         handleEnemyDeath(state, st, npc);
       }
@@ -553,7 +561,11 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
           victim.hitFlash = 1;
           state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
           if (victim.isPlayer && victim.hp <= 0) {
-            killPlayer(state, `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`);
+            killPlayer(state, `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`, {
+              kind: 'blast',
+              killerName: npc.name,
+              killerFaction: npc.faction,
+            });
           } else if (!victim.isPlayer && victim.hp <= 0) {
             handleEnemyDeath(state, victim, npc);
           }

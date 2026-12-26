@@ -8,6 +8,7 @@ import { STEAM_TURNS } from '../tobCollisions';
 import { isChromePyramid } from '../tobEndgame';
 import { isWaterLike } from '../tobLiquids';
 import { getLockedItemRefusal } from '../tobItemMeta';
+import { ACID_MELT_FURNITURE, isRoomPropFeature } from '../tobProps';
 import { RUST_CHANCE } from '../tobRust';
 import type { TobActor, TobGameState } from './model';
 import {
@@ -257,7 +258,7 @@ export function performThrowGrenade(
     detonateCatalogGrenade(state, kind, targetX, targetY);
     if (state.player.hp <= 0 && !state.gameOver) {
       pushLog(state, 'You are caught in your own blast.', 'damage');
-      if (killPlayer(state, 'Consumed by your own ' + item.name)) {
+      if (killPlayer(state, 'Consumed by your own ' + item.name, { kind: 'blast', killerName: item.name })) {
         state.player.hp = 0;
         return state;
       }
@@ -285,6 +286,25 @@ export function performThrowGrenade(
         continue;
       }
       if (tile.kind === 'pillar' || tile.kind === 'shrine') continue;
+      if (tile.kind === 'furniture' && !tile.container && interior) {
+        if (kind === 'acid' && tile.feature && ACID_MELT_FURNITURE.has(tile.feature)) {
+          state.tiles[idxOf(tx, ty)] = {
+            ...tile,
+            kind: 'floor',
+            feature: undefined,
+            epitaph: undefined,
+            wallHp: undefined,
+            maxWallHp: undefined,
+            liquid: { kind: 'acid', drams: 4 },
+            iceTurns: 0,
+          };
+          state.recentPopups.push({ x: tx, y: ty, text: 'MELTED', color: '#a3e635' });
+          continue;
+        }
+        if (kind === 'thermal' && isRoomPropFeature(tile.feature)) {
+          damageWallTile(state, tx, ty, 10, 'Thermal blast', false, true);
+        }
+      }
       if (tile.kind === 'door' && (kind === 'thermal' || kind === 'acid')) {
         tile.kind = 'rubble';
       }
@@ -339,7 +359,7 @@ export function performThrowGrenade(
 
   if (state.player.hp <= 0 && !state.gameOver) {
     pushLog(state, 'You are caught in your own blast.', 'damage');
-    if (killPlayer(state, `Consumed by your own ${item.name}`)) {
+    if (killPlayer(state, `Consumed by your own ${item.name}`, { kind: item.grenadeKind === 'acid' ? 'acid' : item.grenadeKind === 'thermal' ? 'fire' : 'blast', killerName: item.name })) {
       state.player.hp = 0;
       return state;
     }

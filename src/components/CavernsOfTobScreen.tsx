@@ -151,6 +151,7 @@ function pickInspectCardSide(targetX: number, playerX: number, cam: TobCamera): 
 }
 
 const TOB_MOTION_KEY = 'tob_motion';
+const TOB_CRT_KEY = 'tob_terminal_crt';
 const TOB_TIPS_SEEN_KEY = 'tob_first_tips_seen';
 const TOB_KEYMAP_KEY = 'tob_keymap';
 
@@ -512,6 +513,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setMotionOn(next);
     try {
       window.localStorage.setItem(TOB_MOTION_KEY, next ? 'on' : 'off');
+    } catch {}
+  };
+  const [terminalCrt, setTerminalCrt] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(TOB_CRT_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const toggleTerminalCrt = () => {
+    const next = !terminalCrt;
+    setTerminalCrt(next);
+    try {
+      window.localStorage.setItem(TOB_CRT_KEY, next ? 'on' : 'off');
     } catch {}
   };
   const saveKeymap = useCallback((next: TobKeymap) => {
@@ -2996,7 +3011,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     (p.genotype === 'mutant' ? (p.mutationPoints ?? 0) + (getRapidAdvanceChoices(game).length > 0 ? p.rapidAdvancePending ?? 0 : 0) : 0);
 
   return (
-    <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative">
+    <div
+      className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative"
+      data-terminal-crt={terminalCrt ? '1' : '0'}
+    >
+      {terminalCrt && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-50"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0px, rgba(0, 0, 0, 0.14) 1px, transparent 1px, transparent 3px), radial-gradient(ellipse at center, transparent 58%, rgba(2, 6, 10, 0.42) 100%)',
+          }}
+        />
+      )}
       {/* =====================================================================
           TOP TELEMETRY RIBBON (26px vitals + 22px attributes, effects & panel keys)
          ===================================================================== */}
@@ -3093,7 +3121,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               setCloudHandle={setCloudHandle} cloudBusy={cloudBusy} handleCloudPush={handleCloudPush}
               handleCloudPull={handleCloudPull} cloudStatus={cloudStatus} bgmVol={bgmVol}
               updateBgmVol={updateBgmVol} sfxVol={sfxVol} updateSfxVol={updateSfxVol}
-              toggleMotion={toggleMotion} motionOn={motionOn} setShowControlsGuide={setShowControlsGuide}
+              toggleMotion={toggleMotion} motionOn={motionOn} toggleTerminalCrt={toggleTerminalCrt} terminalCrt={terminalCrt} setShowControlsGuide={setShowControlsGuide}
               game={game} setSaveMeta={setSaveMeta} setPhase={setPhase} onExit={onExit}
             />
           )}

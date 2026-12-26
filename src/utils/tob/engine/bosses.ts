@@ -120,7 +120,12 @@ export function runCherubReaping(state: TobGameState, npc: TobActor, target: Tob
       state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} REAP`, color: '#fde047' });
       if (v.isPlayer) {
         pushLog(state, `The Gilded Reaping cuts into you for ${dmg} damage!`, 'damage');
-        if (v.hp <= 0) killPlayer(state, `Reaped by ${npc.name}'s gilded halberd`);
+        if (v.hp <= 0)
+          killPlayer(state, `Reaped by ${npc.name}'s gilded halberd`, {
+            kind: 'decapitation',
+            killerName: npc.name,
+            killerFaction: npc.faction,
+          });
       } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
       else if (!v.isFollower && !v.isBoss && !v.isDormantBody && v.grudgeId !== npc.id) {
         // Quirk batch 6: whatever the arc cut and left standing turns on the Cherub, whatever its colours.

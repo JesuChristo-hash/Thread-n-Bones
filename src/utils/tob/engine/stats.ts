@@ -487,7 +487,7 @@ export function isPlayerLit(state: TobGameState): boolean {
       const y = p.y + dy;
       if (!inBounds(x, y)) continue;
       const t = state.tiles[idxOf(x, y)];
-      if (t && (t.feature === 'torch' || t.feature === 'hearth' || (t.fireTurns ?? 0) > 0)) return true;
+      if (t && (t.feature === 'torch' || t.feature === 'hearth' || t.feature === 'brazier' || (t.fireTurns ?? 0) > 0)) return true;
     }
   }
   return false;

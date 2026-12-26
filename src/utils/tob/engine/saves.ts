@@ -749,6 +749,7 @@ export async function loadTobCheckpoint(): Promise<TobGameState | null> {
   if (loaded) {
     loaded.gameOver = false;
     loaded.deathCause = null;
+    loaded.deathProvenance = null;
     loaded.player.hp = Math.max(1, loaded.player.maxHp);
     pushLog(loaded, 'Roleplay Checkpoint restored. Time rewinds to your last safe settlement.', 'water');
   }

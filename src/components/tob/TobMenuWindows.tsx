@@ -23,6 +23,8 @@ interface TobPauseMenuProps {
   updateSfxVol: (val: number) => void;
   toggleMotion: () => void;
   motionOn: boolean;
+  toggleTerminalCrt: () => void;
+  terminalCrt: boolean;
   setShowControlsGuide: React.Dispatch<React.SetStateAction<boolean>>;
   game: TobGameState;
   setSaveMeta: React.Dispatch<React.SetStateAction<TobSaveMeta | null>>;
@@ -32,7 +34,7 @@ interface TobPauseMenuProps {
 
 export function TobPauseMenu({
   setShowPauseMenu, cloudEnabled, cloudHandle, setCloudHandle, cloudBusy, handleCloudPush, handleCloudPull,
-  cloudStatus, bgmVol, updateBgmVol, sfxVol, updateSfxVol, toggleMotion, motionOn, setShowControlsGuide, game,
+  cloudStatus, bgmVol, updateBgmVol, sfxVol, updateSfxVol, toggleMotion, motionOn, toggleTerminalCrt, terminalCrt, setShowControlsGuide, game,
   setSaveMeta, setPhase, onExit,
 }: TobPauseMenuProps) {
   return (
@@ -130,6 +132,16 @@ export function TobPauseMenu({
           >
             <span>Map animation (shots, hits, fire and water)</span>
             <strong className={motionOn ? 'text-[#5eead4]' : 'text-[#7fa4ad]'}>{motionOn ? 'ON' : 'OFF'}</strong>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTerminalCrt}
+            aria-pressed={terminalCrt}
+            data-toggle-crt="1"
+            className="w-full flex items-center justify-between text-xs text-[#e4f1f3] cursor-pointer"
+          >
+            <span>Terminal scanlines &amp; vignette</span>
+            <strong className={terminalCrt ? 'text-[#5eead4]' : 'text-[#7fa4ad]'}>{terminalCrt ? 'ON' : 'OFF'}</strong>
           </button>
         </div>
 

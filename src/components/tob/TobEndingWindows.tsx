@@ -16,7 +16,8 @@ import {
   performDismissPylonPrompt, performDismissVerdictPrompt, performDismissVictory, performResolvePylon,
   performResolveVerdict, getGolemBar,
 } from '../../utils/tobEngine';
-import { VERDICT_TONES, getVerdictChoices } from './tobScreenShared';
+import { DEATH_KIND_ICON, inferDeathKind } from '../../utils/tob/tobProps';
+import { ModalPixelIcon, VERDICT_TONES, getVerdictChoices } from './tobScreenShared';
 import { TobGolemWindow } from './TobGolemWindow';
 
 interface TobPylonWindowProps {
@@ -41,7 +42,8 @@ export function TobPylonWindow({ game, applyUpdate, keyRef }: TobPylonWindowProp
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
       <div className="w-[520px] bg-[#08151b] border-2 border-[#38bdf8] p-5 shadow-2xl space-y-3">
         <div className="flex items-center justify-between border-b border-[#1b3d4a] pb-2">
-          <span className="text-sm font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">
+          <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">
+            <ModalPixelIcon id="pylon" size={24} />
             Ascension Pylon · Stratum -{game.depth}
           </span>
           <button
@@ -154,7 +156,10 @@ export function TobVerdictWindow({ game, applyUpdate }: TobVerdictWindowProps) {
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
       <div className="w-[540px] bg-[#08151a] border-2 border-[#38bdf8] shadow-2xl">
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#1f444f]">
-          <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">Verdict Console · The Cistern Sanctum</span>
+          <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">
+            <ModalPixelIcon id="verdict" size={22} />
+            Verdict Console · The Cistern Sanctum
+          </span>
           <button
             type="button"
             onClick={() => applyUpdate((prev) => performDismissVerdictPrompt(prev))}
@@ -210,6 +215,9 @@ export function TobVictoryWindow({ game, p, applyUpdate, setPhase }: TobVictoryW
   return (
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
       <div className="w-[480px] bg-[#09161b] border-2 border-[#facc15] p-6 text-center shadow-2xl">
+        <div className="flex justify-center mb-2">
+          <ModalPixelIcon id="trophy" size={44} />
+        </div>
         <div className="text-xs tracking-[0.28em] text-[#fde047] uppercase mb-1">
           {game.pylonEnding === 'weir'
             ? 'The Souring Tide · Restored'
@@ -290,17 +298,31 @@ export function TobGameOverWindow({
   game, p, setGame, setLookCursor, setTargetingAbility, setTargetingMissile, setTargetingGrenadeId,
   setTargetingPour, setTargetingSplashId, setAutoExploring, setPhase, onExit,
 }: TobGameOverWindowProps) {
+  const cause = game.deathProvenance?.cause ?? game.deathCause ?? 'Claimed by the caverns';
+  const kind = game.deathProvenance?.kind ?? inferDeathKind(cause);
+  const iconId = DEATH_KIND_ICON[kind];
+  const epitaph = game.deathProvenance?.epitaph ?? `Here lies ${p.name}\n${cause}\nTurn ${game.turn} · ${game.zoneName}`;
   return (
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
-      <div className="w-[440px] bg-[#0a1316] border-2 border-[#ef4444] p-6 text-center shadow-2xl">
+      <div
+        className="w-[460px] bg-[#0a1316] border-2 border-[#ef4444] p-6 text-center shadow-2xl"
+        data-death-card="1"
+        data-death-kind={kind}
+      >
+        <div className="flex justify-center mb-2">
+          <ModalPixelIcon id={iconId} size={48} />
+        </div>
         <div className="text-xs tracking-[0.28em] text-[#f87171] uppercase mb-1">
           Life Extinguished
         </div>
         <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
           YOU HAVE PERISHED
         </div>
-        <div className="text-sm text-[#e4f1f3] mb-4">{game.deathCause}</div>
-        <div className="text-xs text-[#92b8c2] mb-5">
+        <div className="mx-auto mb-4 max-w-[380px] border border-[#334155] bg-[#060c0f] px-4 py-3 text-xs leading-relaxed text-[#cbd5e1] whitespace-pre-line font-mono">
+          {epitaph}
+        </div>
+        <div className="text-[11px] text-[#92b8c2] mb-5">
+          {game.deathProvenance?.killerName ? <>Felled by <strong className="text-[#fca5a5]">{game.deathProvenance.killerName}</strong> · </> : null}
           Stratum {game.depth} · Level {p.level} · Turn {game.turn}
         </div>
         <div className="flex items-center justify-center gap-3 flex-wrap">

@@ -15,7 +15,7 @@ import {
   type LiquidKind, type MutationId, type SkillId, OW_H, OW_W, type OverworldBiome, PHIAL_THROW_RANGE, SPLASH_RANGE,
   type TobActor, type TobGameState, VESSEL_DEFS, bindStateMap, checkShot, GAS_DEFS, getCorpseThrowRange,
   getGasKind, getQuestInterest,
-  getQuestMarkers, getTelegraphedTiles, idxOf, inBounds, isActorThermallyDetected, isHostileToPlayer,
+  getQuestMarkers, getTelegraphedTiles, getPilgrimDetectionRadius, idxOf, inBounds, isActorThermallyDetected, isHostileToPlayer,
   isOpaqueTile, isOpenDoorway, isVesselItem, owIdxOf,
 } from '../../utils/tobEngine';
 import { CANVAS_H, CANVAS_W, LIQUID_COLORS, TILE_H, TILE_W } from './tobScreenShared';
@@ -548,6 +548,43 @@ export function drawTobPlayfield({
     if (tint) {
       ctx.fillStyle = tint;
       ctx.fillRect(camera.x * TILE_W, camera.y * TILE_H, CANVAS_W, CANVAS_H);
+    }
+  }
+
+  // Pass B: radial light falloff & Batch 6 stealth detection ring (5 dark vs. 9 lit, adjusted for Quiet Step).
+  {
+    const det = getPilgrimDetectionRadius(game);
+    if (det.dark) {
+      const pcx = game.player.x * TILE_W + TILE_W / 2;
+      const pcy = game.player.y * TILE_H + TILE_H / 2;
+      const rx = det.radius * TILE_W;
+      const ry = det.radius * TILE_H;
+      const outer = Math.max(rx, ry) * 2.1;
+      const scaleY = ry / rx;
+      ctx.save();
+      ctx.translate(pcx, pcy);
+      ctx.scale(1, scaleY);
+      const grad = ctx.createRadialGradient(0, 0, rx * 0.65, 0, 0, outer);
+      if (det.lit) {
+        grad.addColorStop(0, 'rgba(253, 224, 71, 0.05)');
+        grad.addColorStop(0.45, 'rgba(4, 10, 14, 0)');
+        grad.addColorStop(0.62, 'rgba(3, 8, 12, 0.20)');
+        grad.addColorStop(1, 'rgba(2, 6, 10, 0.42)');
+      } else {
+        grad.addColorStop(0, 'rgba(45, 212, 191, 0.02)');
+        grad.addColorStop(0.42, 'rgba(4, 10, 16, 0.04)');
+        grad.addColorStop(0.58, 'rgba(3, 8, 16, 0.30)');
+        grad.addColorStop(1, 'rgba(2, 6, 12, 0.56)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(-outer * 2, -outer * 2, outer * 4, outer * 4);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = det.lit ? 'rgba(251, 191, 36, 0.34)' : 'rgba(94, 234, 212, 0.32)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

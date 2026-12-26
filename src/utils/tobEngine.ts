@@ -394,6 +394,7 @@ export {
   getLiftOdds,
   getLiftRefusal,
   getNpcSpotRange,
+  getPilgrimDetectionRadius,
   getSleepersInEarshot,
   isPilgrimInShadow,
   performLift,
