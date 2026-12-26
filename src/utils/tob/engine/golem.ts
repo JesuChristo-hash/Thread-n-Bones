@@ -4,6 +4,7 @@
  */
 import { buildBodyPlanParts } from '../tobAnatomy';
 import { areActorsHostile } from '../tobFactions';
+import { getLockedItemRefusal } from '../tobItemMeta';
 import {
   GOLEM_CATALYST_DRAMS,
   GOLEM_DEAF,
@@ -49,7 +50,7 @@ export interface GolemStores {
 export function getGolemStores(state: TobGameState): GolemStores {
   const p = state.player;
   const catalysts: GolemStores['catalysts'] = p.inventory
-    .filter((it) => isVesselItem(it) && it.liquidKind && !it.unidentified && getVesselDrams(it) >= GOLEM_CATALYST_DRAMS)
+    .filter((it) => isVesselItem(it) && it.liquidKind && !it.unidentified && !it.locked && getVesselDrams(it) >= GOLEM_CATALYST_DRAMS)
     .map((it) => ({ id: it.id, liquid: it.liquidKind as LiquidKind, drams: getVesselDrams(it) }));
   if (p.waterDrams >= GOLEM_CATALYST_DRAMS) catalysts.push({ id: GOLEM_RESERVE, liquid: 'water', drams: p.waterDrams });
   const weight = (it: TobItem) => ((it.diceCount ?? 1) * ((it.diceSides ?? 4) + 1)) / 2 + (it.dmgBonus ?? 0) + (it.basePV ?? 0);
@@ -108,6 +109,17 @@ export function performAssembleGolem(prev: TobGameState, recipe: GolemRecipe): T
   if (prev.gameOver || prev.viewMode !== 'local' || !prev.pylonPromptOpen) return prev;
   const state = cloneForMutation(prev);
   const bar = getGolemBar(prev);
+  const lockedPart = !bar
+    ? prev.player.inventory.find(
+        (it) =>
+          it.locked &&
+          (it.id === recipe.weaponId || it.id === recipe.coreId || it.id === recipe.vesselId)
+      )
+    : undefined;
+  if (lockedPart) {
+    pushLog(state, getLockedItemRefusal(lockedPart, 'sacrifice to the Golem'), 'info');
+    return state;
+  }
   const plan = bar ? null : previewGolem(prev, recipe);
   if (!plan) {
     pushLog(state, `${bar ?? 'Something the recipe names is not in your pack'}.`, 'info');

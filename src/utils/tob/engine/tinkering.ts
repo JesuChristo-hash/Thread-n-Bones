@@ -23,6 +23,7 @@ import { PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from '../to
 import { SLATE_DECODE_INT, SLATE_NOTE_INT } from '../tobReactions';
 import { RUST_REPAIR_COST, canScourRust, getRustServiceCost } from '../tobRust';
 import { MAGNET_CUFF_BONUS_BITS } from '../tobHoard';
+import { getLockedItemRefusal, isItemProtectedFromBulk } from '../tobItemMeta';
 import { hasMagnetCuff } from './hoard';
 import { isSaltWellFreeService } from './sideQuests';
 import type { AmmoKind, TinkerRecipeId, TobActor, TobGameState, TobItem } from './model';
@@ -159,6 +160,10 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   if (!item || item.kind === 'consumable' || item.questId) return prev;
 
   const state = cloneForMutation(prev);
+  if (item.locked) {
+    pushLog(state, getLockedItemRefusal(item, 'scrap'), 'info');
+    return state;
+  }
   if (judgeStolenBreakup(state, item, 'Scrap it again to break it up anyway.')) return state;
   const { bits: gain, tier, tierCount } = computeActorDisassembleYield(state.player, item);
   const locker = hydrateBitLocker(state.player.bitLocker);
@@ -184,6 +189,7 @@ export const SCRAP_JUNK_MAX_VALUE = 150;
  * Spares Capacitor Coils, Collector Curios, crysteel, zetachrome and anything worth `SCRAP_JUNK_MAX_VALUE`+.
  */
 export function isScrapJunk(item: TobItem): boolean {
+  if (isItemProtectedFromBulk(item)) return false;
   if (item.questId || item.unidentified || item.curioPatron) return false;
   if (item.salvageOddment && !item.capacitorCharge) return true;
   if (item.kind !== 'weapon' && item.kind !== 'armor') return false;
@@ -263,6 +269,7 @@ function getItemDesign(item: TobItem): { template: ItemTemplate; recipeId?: Tink
 export function getReverseEngineerBar(player: TobActor, item: TobItem): string | null {
   if (item.unidentified) return 'Examine it first';
   if (item.questId) return 'It is promised to someone';
+  if (item.locked) return 'Locked — unlock it first';
   const design = getItemDesign(item);
   if (!design) return 'One of a kind: it cannot be copied';
   const known = design.recipeId

@@ -75,17 +75,18 @@ interface GolemItem {
   basePV?: number;
   maxPV?: number;
   corpse?: { level: number; maxHp: number };
+  locked?: boolean;
 }
 
-/** A weapon that can be given up to the frame. Quest goods, bound marks and dead metal cannot. */
+/** A weapon that can be given up to the frame. Quest goods, bound marks, locked gear and dead metal cannot. */
 export function isGolemArmament(it: GolemItem): boolean {
-  return it.kind === 'weapon' && (it.slot === 'hand' || it.slot === 'missile') && !it.unidentified && !it.questId && !it.bound && it.sultanIdx === undefined;
+  return it.kind === 'weapon' && (it.slot === 'hand' || it.slot === 'missile') && !it.unidentified && !it.questId && !it.bound && !it.locked && it.sultanIdx === undefined;
 }
 
 /** How good a heart something makes, or null: a body by how much of a body it was, a face by its bearer. A Sultan's relic is a middling
  * one: every pilgrim comes to the Pylon with three, so only something great, killed and carried there, does better. */
 export function getGolemCoreTier(it: GolemItem): GolemTier | null {
-  if (it.questId || it.bound) return null;
+  if (it.questId || it.bound || it.locked) return null;
   if (it.sultanIdx !== undefined && it.kind === 'relic') return 2;
   if (it.corpse) return it.corpse.level >= 12 || it.corpse.maxHp >= 90 ? 3 : it.corpse.level >= 7 || it.corpse.maxHp >= 45 ? 2 : 1;
   if (it.slot === 'face' && /severed face/i.test(it.name)) return (it.egoBonus ?? 1) >= 4 ? 3 : (it.egoBonus ?? 1) >= 3 ? 2 : 1;

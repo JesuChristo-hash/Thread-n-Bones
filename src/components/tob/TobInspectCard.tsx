@@ -9,7 +9,7 @@ import {
   GAS_DEFS, GAS_LOOK, getGasKind, getThreatRating, getVentNotice, getWoundNote, isAtWork, isHostileToPlayer, isOpenDoorway,
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
-import { ActorPortrait, LIQUID_COLORS, renderGearComparison } from './tobScreenShared';
+import { ActorPortrait, ItemSprite, LIQUID_COLORS, renderGearComparison } from './tobScreenShared';
 
 interface TobInspectCardProps {
   inspectCardSide: 'left' | 'right';
@@ -219,10 +219,14 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
         <div className="space-y-1 border-t border-[#16313a] pt-1">
           {inspectCardData.items.slice(0, 2).map((it) => (
             <div key={it.id} className="text-[10px]">
-              <div className="font-bold" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
-                {it.unidentified ? `? ${it.unidentifiedName || 'Artifact'}` : it.name}{' '}
-                <span className="text-[#38bdf8]">({it.valueDrams}$)</span>
+              <div className="font-bold flex items-center gap-1.5" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                <ItemSprite item={it} size={18} />
+                {it.important && <span className="text-[#fde047] shrink-0">★</span>}
+                <span className="truncate">{it.unidentified ? `? ${it.unidentifiedName || 'Artifact'}` : it.name}</span>
+                {it.locked && <span className="px-1 border border-[#fb923c]/70 text-[9px] text-[#fdba74] shrink-0">LOCK</span>}
+                <span className="text-[#38bdf8] ml-auto shrink-0">({it.valueDrams}$)</span>
               </div>
+              {it.note && <div className="text-[9px] italic text-[#99f6e4] mt-0.5">Note: {it.note}</div>}
               {!it.unidentified && renderGearComparison(it, p)}
               {!it.unidentified && (() => {
                 const prov = getItemProvenance(it, game.sultans);

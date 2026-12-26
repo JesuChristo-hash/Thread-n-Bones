@@ -7,6 +7,7 @@ import { suppressAstralEffects } from '../tobChrono';
 import { STEAM_TURNS } from '../tobCollisions';
 import { isChromePyramid } from '../tobEndgame';
 import { isWaterLike } from '../tobLiquids';
+import { getLockedItemRefusal } from '../tobItemMeta';
 import { RUST_CHANCE } from '../tobRust';
 import type { TobActor, TobGameState } from './model';
 import {
@@ -222,6 +223,11 @@ export function performThrowGrenade(
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId && i.grenadeKind);
   if (!item || !item.grenadeKind || !inBounds(targetX, targetY)) return prev;
+  if (item.locked) {
+    const state = cloneForMutation(prev);
+    pushLog(state, getLockedItemRefusal(item, 'throw'), 'info');
+    return state;
+  }
 
   const dist = Math.hypot(targetX - prev.player.x, targetY - prev.player.y);
   const state = cloneForMutation(prev);

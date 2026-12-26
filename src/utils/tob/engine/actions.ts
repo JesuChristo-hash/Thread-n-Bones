@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { isArcActor } from '../tobCompanionArc';
+import { getLockedItemRefusal } from '../tobItemMeta';
 import { getFactionDisplayName, isKinOfHost } from '../tobFactions';
 import { LIQUID_DEFS, normalizeMixture, takeLiquidFromPool } from '../tobLiquids';
 import { type ClockPhase, formatClockReadout, getTobTime, turnsUntilPhase } from '../tobTime';
@@ -393,6 +394,10 @@ export function performDropItem(prev: TobGameState, itemId: string): TobGameStat
   const state = cloneForMutation(prev);
   if (item.questId) {
     pushLog(state, `You keep the ${item.name}. Someone is waiting for it.`, 'info');
+    return state;
+  }
+  if (item.locked) {
+    pushLog(state, getLockedItemRefusal(item, 'drop'), 'info');
     return state;
   }
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);

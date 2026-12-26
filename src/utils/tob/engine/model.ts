@@ -495,6 +495,10 @@ export interface TobItem {
   acidWader?: boolean;
   examineBonus?: number;
   craftedByPlayer?: boolean;
+  /** Pass A: player QoL flags (never transferred on duplication or merchant sale). */
+  locked?: boolean;
+  important?: boolean;
+  note?: string;
 }
 
 export interface BodyPart {

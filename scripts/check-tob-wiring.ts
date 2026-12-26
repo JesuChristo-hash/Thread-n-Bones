@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ITEM_TEMPLATES } from '../src/utils/tobEngine';
+import { ALL_ITEM_SPRITE_KEYS, ITEM_SPRITE_GRIDS, resolveItemSpriteKey } from '../src/utils/tob/tobItemSprites';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KNOWN_FILE = 'scripts/tob-wiring-known.txt';
@@ -89,6 +91,45 @@ for (const id of gases) if (!clouds.includes(id) && !new RegExp(`gasKind\\s*[:=]
 // 4. A list row that lights up on onMouseEnter also does so when the list opens under a resting mouse: Enter then
 // takes a row the player never pointed at. Use onMouseMove.
 for (const [file, text] of ui) if (/\bonMouseEnter=/.test(text)) found.set(`hover ${file}`, 'onMouseEnter fires under a resting mouse; use onMouseMove');
+
+// 5. Pass A: every ITEM_TEMPLATE must resolve to a real sprite key, and every sprite key must be used by a template or dynamic archetype.
+const usedSpriteKeys = new Set<string>();
+for (const tpl of ITEM_TEMPLATES) {
+  const key = resolveItemSpriteKey(tpl);
+  if (!key || !ITEM_SPRITE_GRIDS[key]) {
+    found.set(`sprite ${tpl.name}`, 'ITEM_TEMPLATES entry does not resolve to an ITEM_SPRITE_GRIDS key');
+  } else {
+    usedSpriteKeys.add(key);
+  }
+}
+const dynamicArchetypes = [
+  { kind: 'consumable', color: '#fff', corpse: { name: 'x', diedTurn: 0, level: 1, maxHp: 1 } },
+  { kind: 'consumable', color: '#fff', isBook: true },
+  { kind: 'consumable', color: '#fff', isRepWrit: true },
+  { kind: 'consumable', color: '#fff', reprogrammable: true },
+  { kind: 'relic', color: '#fff', salvageOddment: true },
+  { kind: 'relic', color: '#fff', sultanIdx: 0 },
+  { kind: 'relic', color: '#fff', unidentified: true },
+  { kind: 'limb', color: '#fff' },
+  { kind: 'consumable', color: '#fff', exoticIngredient: 'spore_cap' },
+];
+for (const arch of dynamicArchetypes) {
+  const key = resolveItemSpriteKey(arch);
+  if (key && ITEM_SPRITE_GRIDS[key]) usedSpriteKeys.add(key);
+}
+for (const key of ALL_ITEM_SPRITE_KEYS) {
+  if (!usedSpriteKeys.has(key)) found.set(`dead-sprite ${key}`, 'sprite key in ALL_ITEM_SPRITE_KEYS is not used by any template or dynamic archetype');
+}
+
+// 6. Pass A: every TileFeature in model.ts must be accounted for in tobAnimate.ts (FEATURE_ANIMATION) and tobLocalTiles.ts.
+const featureBlock = /export type TileFeature =([\s\S]*?);/.exec(model)?.[1] ?? '';
+const allTileFeatures = [...featureBlock.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+const animateSrc = rules.get('src/utils/tob/tobAnimate.ts') ?? '';
+const localTilesSrc = rules.get('src/utils/tob/tobLocalTiles.ts') ?? '';
+for (const feat of allTileFeatures) {
+  if (!new RegExp(`\\b${feat}\\s*:`).test(animateSrc)) found.set(`feature-animate ${feat}`, 'missing from tobAnimate.ts FEATURE_ANIMATION');
+  if (!new RegExp(`'${feat}'|\\b${feat}\\s*:`).test(localTilesSrc)) found.set(`feature-tile ${feat}`, 'missing from tobLocalTiles.ts');
+}
 
 const known = new Map<string, string>();
 for (const line of readFileSync(join(ROOT, KNOWN_FILE), 'utf8').replace(/\r/g, '').split('\n')) {

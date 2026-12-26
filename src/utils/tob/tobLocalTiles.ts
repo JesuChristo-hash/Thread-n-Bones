@@ -10,6 +10,11 @@ import type {
   WallMaterial,
 } from '../tobEngine';
 import type { LiquidKind } from './tobLiquids';
+import {
+  ITEM_SPRITE_GRIDS,
+  type ItemSpriteInput,
+  resolveItemSpriteKey,
+} from './tobItemSprites';
 
 export const LOCAL_TILE_W = 22;
 export const LOCAL_TILE_H = 26;
@@ -123,18 +128,7 @@ export type LocalTileLike = Pick<
   | 'scorched'
 >;
 
-export interface LocalGroundItemInput {
-  kind: string;
-  color: string;
-  unidentified?: boolean;
-  recoilerKind?: string;
-  reprogrammable?: boolean;
-  cyberneticId?: string;
-  ingredientKind?: string;
-  grenadeKind?: string;
-  isRanged?: boolean;
-  questId?: string;
-}
+export type LocalGroundItemInput = ItemSpriteInput;
 
 export interface LocalBiomeArtPalette {
   ground: string;
@@ -1449,165 +1443,8 @@ const FIRE_STAMP: StampSpec = {
   ],
 };
 
-// Ground Item 1:1 Pixel Art (centered in 22x26 with dark halo)
-export const GROUND_ITEM_SPRITES: Record<string, readonly string[]> = {
-  weapon: [
-    '...........33.',
-    '..........323.',
-    '.........32.3.',
-    '........32.2..',
-    '.......32.2...',
-    '......32.2....',
-    '..4..32.2.....',
-    '...432.2......',
-    '....422.......',
-    '...2.44.......',
-    '..22..4.......',
-    '.43...........',
-  ],
-  ranged: [
-    '..............',
-    '.........4....',
-    '...3333333333.',
-    '..22220022243.',
-    '.222.22222....',
-    '.22....2.2....',
-    '.22....22.....',
-    '.2............',
-  ],
-  armor: [
-    '..322....223..',
-    '.32222..22223.',
-    '.22.233332.22.',
-    '..2.22..22.2..',
-    '...22.44.22...',
-    '...22.00.22...',
-    '...22222222...',
-    '...22.22.22...',
-    '...322..223...',
-    '....222222....',
-  ],
-  consumable: [
-    '....4444....',
-    '.....33.....',
-    '.....22.....',
-    '....3..2....',
-    '...3.00.2...',
-    '...322222...',
-    '..32322222..',
-    '..32222222..',
-    '..22222222..',
-    '...222222...',
-    '....3333....',
-  ],
-  waterskin: [
-    '....33333.....',
-    '...3.....3.44.',
-    '..3.....224...',
-    '..3...2222....',
-    '..3..23..22...',
-    '..3.23.22.22..',
-    '...22..22..2..',
-    '...222....22..',
-    '....2222222...',
-    '.....22222....',
-  ],
-  grenade: [
-    '....33334...',
-    '...3..3.44..',
-    '...3.222....',
-    '...322222...',
-    '...023.22...',
-    '....24442...',
-    '....22022...',
-    '....22222...',
-    '....24442...',
-    '.....222....',
-  ],
-  relic: [
-    '......44......',
-    '.....4..4.....',
-    '....333333....',
-    '..332....233..',
-    '.432..44..234.',
-    '.42..4334..24.',
-    '.432..44..234.',
-    '..332....233..',
-    '....333333....',
-    '.....2..2.....',
-    '....444444....',
-  ],
-  unidentified: [
-    '..4.........',
-    '...333333...',
-    '..322..223..',
-    '..22....23..',
-    '.......23...',
-    '......23....',
-    '.....23.....',
-    '.....22.....',
-    '............',
-    '.....44.....',
-    '.....44.....',
-  ],
-  ammo: [
-    '..3...3...3.',
-    '.33..33..33.',
-    '.44..44..44.',
-    '.23..23..23.',
-    '.22..22..22.',
-    '.22..22..22.',
-    '.22..22..22.',
-    '.44..44..44.',
-    '............',
-  ],
-  ingredient: [
-    '.........33...',
-    '...33...3223..',
-    '..3223..223...',
-    '...222.22.....',
-    '.....222..33..',
-    '.....22..3223.',
-    '....4444.22...',
-    '....22222.....',
-    '...2.22.......',
-    '..2..2........',
-  ],
-  recoiler: [
-    '........4...',
-    '.......3....',
-    '.......3....',
-    '..33333333..',
-    '.3220000223.',
-    '.32.4..4.23.',
-    '.3220000223.',
-    '.3224224223.',
-    '.3222222223.',
-    '..33333333..',
-  ],
-  implant: [
-    '...4......4...',
-    '....333333....',
-    '.4.322..223.4.',
-    '..32.4334.23..',
-    '..32.3443.23..',
-    '..32.4334.23..',
-    '.4.322..223.4.',
-    '....333333....',
-    '...4......4...',
-  ],
-  limb: [
-    '..33..........',
-    '.3233.........',
-    '..3222........',
-    '....2.22......',
-    '.....2.22.....',
-    '......2.22....',
-    '.......2223...',
-    '........3323..',
-    '.........33...',
-  ],
-};
+// Ground Item 1:1 Pixel Art (shared with React UI via tobItemSprites.ts; centered in 22x26 with dark halo)
+export const GROUND_ITEM_SPRITES = ITEM_SPRITE_GRIDS;
 
 // ---------------------------------------------------------------------------
 // Pixel-exact drawing helpers on 22x26 offscreen canvas
@@ -3075,14 +2912,7 @@ export function drawOpenDoorwayOnCanvas(
 }
 
 export function resolveGroundItemSpriteKey(item: LocalGroundItemInput): string {
-  if (item.unidentified) return 'unidentified';
-  if (item.recoilerKind || item.reprogrammable) return 'recoiler';
-  if (item.cyberneticId) return 'implant';
-  if (item.ingredientKind) return 'ingredient';
-  if (item.grenadeKind) return 'grenade';
-  if (item.isRanged) return 'ranged';
-  if (item.kind === 'waterskin') return 'waterskin';
-  return GROUND_ITEM_SPRITES[item.kind] ? item.kind : 'relic';
+  return resolveItemSpriteKey(item) ?? 'relic';
 }
 
 export function drawLocalGroundItemOnCanvas(
@@ -3111,7 +2941,7 @@ export function drawLocalGroundItemOnCanvas(
     drawStamp(
       octx,
       {
-        grid: GROUND_ITEM_SPRITES[key] ?? GROUND_ITEM_SPRITES.relic,
+        grid: ITEM_SPRITE_GRIDS[key as keyof typeof ITEM_SPRITE_GRIDS] ?? ITEM_SPRITE_GRIDS.relic,
         halo: true,
         palette: {
           2: mainColor,

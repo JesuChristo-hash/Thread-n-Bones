@@ -507,7 +507,13 @@ export {
 } from './tob/engine/explore';
 export type { TravelTarget } from './tob/engine/explore';
 export { describeTile, getThreatRating } from './tob/engine/look';
-export { performUnequipPart, performUseOrEquipItem } from './tob/engine/itemUse';
+export {
+  performSetItemNote,
+  performToggleItemImportant,
+  performToggleItemLock,
+  performUnequipPart,
+  performUseOrEquipItem,
+} from './tob/engine/itemUse';
 export {
   BOIL_TURNS_PER_DRAM,
   BRACKISH_NAUSEA_DC,

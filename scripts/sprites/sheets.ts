@@ -60,7 +60,34 @@ const tiles:Group[]=[
 // ---- items: sprite is by category, tint is the item's own colour
 const tint:any={weapon:'#cbd5e1',armor:'#a8a29e',waterskin:'#38bdf8'};
 const items:Group[]=[{title:'GROUND ITEMS (one shape per category; main colour changes per item)',cells:Object.keys(L.GROUND_ITEM_SPRITES).map(k=>({name:k,draw:(c:any)=>{
- const flag:any={unidentified:{unidentified:true},recoiler:{recoilerKind:'x'},implant:{cyberneticId:'x'},ingredient:{ingredientKind:'x'},grenade:{grenadeKind:'x'},ranged:{isRanged:true}}[k]??{};
+ const flag:any={
+  axe:{kind:'weapon',weaponClass:'axe'},
+  dagger:{kind:'weapon',weaponClass:'short_blade'},
+  cudgel:{kind:'weapon',weaponClass:'cudgel'},
+  pickaxe:{kind:'weapon',isPickaxe:true},
+  helmet:{kind:'armor',slot:'head'},
+  mask:{kind:'armor',slot:'face'},
+  cloak:{kind:'armor',slot:'back'},
+  gloves:{kind:'armor',slot:'hand'},
+  boots:{kind:'armor',slot:'feet'},
+  floating:{kind:'armor',slot:'floating'},
+  tonic:{kind:'consumable',tonicKind:'salve'},
+  book:{kind:'consumable',isBook:true},
+  datadisk:{kind:'consumable',dataDiskRecipeId:'thermal_grenade'},
+  gadget:{kind:'consumable',gadgetKind:'force_bracelet'},
+  spray:{kind:'consumable',isSprayABrain:true},
+  gem:{kind:'relic',isTradeGood:true},
+  credit_wedge:{kind:'relic',isCreditWedge:true},
+  writ:{kind:'consumable',isRepWrit:true},
+  scrap:{kind:'relic',salvageOddment:true},
+  corpse:{kind:'consumable',corpse:{name:'x',diedTurn:0,level:1,maxHp:10}},
+  unidentified:{unidentified:true},
+  recoiler:{recoilerKind:'x'},
+  implant:{cyberneticId:'x'},
+  ingredient:{ingredientKind:'x'},
+  grenade:{grenadeKind:'x'},
+  ranged:{isRanged:true},
+ }[k]??{};
  const it={kind:k,color:tint[k]??'#5eead4',...flag};const got=L.resolveGroundItemSpriteKey(it);if(got!==k)errs.push('item '+k+' -> '+got);L.drawLocalGroundItemOnCanvas(c,it,0,0,TW,TH)}}))}];
 // ---- overworld
 const ow=(name:string,center:any,seed:number,m=-1):Cell=>({name,draw:c=>{const n=m<0?1:3;const ts:any[]=[];for(let y=0;y<n;y++)for(let x=0;x<n;x++){const mid=n==1||(x==1&&y==1);const on=!mid&&(nbMask(m,center)(x,y) as any)===center;ts.push({x,y,visited:true,...(mid||on?center:{biome:'salt_dunes'})})}

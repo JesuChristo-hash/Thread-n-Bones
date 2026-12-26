@@ -6,6 +6,7 @@ import { getArtsTaughtBy } from '../tobArts';
 import { getFencePrice, isFenceNever, pickTownFence } from '../tobCollisions';
 import { emptyCrimeRecord, getOverworldHazardTier, isWardenLike } from '../tobCrime';
 import { areActorsHostile } from '../tobFactions';
+import { getLockedItemRefusal, isItemProtectedFromBulk } from '../tobItemMeta';
 import {
   CONTRACT_ABANDON_REP,
   CONTRACT_OFFER_TURNS,
@@ -448,7 +449,7 @@ export interface StolenGoodsOffer {
 export function getStolenGoodsOffer(state: TobGameState, npc: TobActor): StolenGoodsOffer | null {
   if (state.gameOver || npc.provoked || isHostileToPlayer(state, npc)) return null;
   if (getTownFence(state)?.id !== npc.id) return null;
-  const items = state.player.inventory.filter((it) => it.stolenFrom && !it.questId);
+  const items = state.player.inventory.filter((it) => it.stolenFrom && !it.questId && !isItemProtectedFromBulk(it));
   if (items.length === 0) return null;
   return { items, drams: items.reduce((n, it) => n + getFencePrice(it.valueDrams), 0) };
 }
@@ -457,7 +458,17 @@ export function getStolenGoodsOffer(state: TobGameState, npc: TobActor): StolenG
 export function performFenceStolenGoods(prev: TobGameState, npcId: string): TobGameState {
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   const offer = npcPrev ? getStolenGoodsOffer(prev, npcPrev) : null;
-  if (!npcPrev || !offer) return prev;
+  if (!npcPrev || !offer) {
+    if (npcPrev && !npcPrev.provoked && !isHostileToPlayer(prev, npcPrev) && getTownFence(prev)?.id === npcPrev.id) {
+      const lockedStolen = prev.player.inventory.find((it) => it.stolenFrom && !it.questId && it.locked);
+      if (lockedStolen) {
+        const state = cloneForMutation(prev);
+        pushLog(state, getLockedItemRefusal(lockedStolen, 'fence'), 'info');
+        return state;
+      }
+    }
+    return prev;
+  }
   const state = cloneForMutation(prev);
   const ids = new Set(offer.items.map((it) => it.id));
   state.player.inventory = state.player.inventory.filter((it) => !ids.has(it.id));
@@ -485,6 +496,12 @@ export function performSellToFence(prev: TobGameState, npcId: string): TobGameSt
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   const offer = npcPrev ? getFenceOffer(prev, npcPrev) : null;
   if (!npcPrev || !offer || isHostileToPlayer(prev, npcPrev)) return prev;
+  const parcel = prev.player.inventory.find((it) => it.questId === offer.questId);
+  if (parcel?.locked) {
+    const state = cloneForMutation(prev);
+    pushLog(state, getLockedItemRefusal(parcel, 'fence'), 'info');
+    return state;
+  }
   const state = cloneForMutation(prev);
   const q = state.quests.find((o) => o.id === offer.questId)!;
   state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);

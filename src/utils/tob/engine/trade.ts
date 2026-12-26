@@ -12,6 +12,7 @@ import {
   isKinOfHost,
 } from '../tobFactions';
 import { buildEffectiveFactionRep } from '../tobHistory';
+import { getLockedItemRefusal, stripItemQoLFlags } from '../tobItemMeta';
 import { MIND_TRADE_NUDGE } from '../tobReactions';
 import { type BarterQuote, type TradeTerms, computeBarterQuote, computeTradeTerms, getTradeStock } from '../tobTrade';
 import { TONGUE_EGO } from '../tobSkills';
@@ -154,7 +155,7 @@ export function quoteBarterTrade(
 ): BarterQuote<TobItem> {
   return computeBarterQuote<TobItem>({
     stock: getTradeStock<TobItem>(npc),
-    satchel: state.player.inventory.filter((it) => !it.questId && !it.recipeLeaf && !isKnownStolen(it, npc.faction)),
+    satchel: state.player.inventory.filter((it) => !it.questId && !it.recipeLeaf && !it.locked && !isKnownStolen(it, npc.faction)),
     buyIds,
     sellIds,
     terms: getTradeTerms(state, npc),
@@ -175,6 +176,12 @@ export function performBarterTrade(
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   if (!npcPrev || !canBarterWith(prev, npcPrev)) return prev;
+  const lockedSell = prev.player.inventory.find((it) => sellIds.includes(it.id) && it.locked);
+  if (lockedSell) {
+    const state = cloneForMutation(prev);
+    pushLog(state, getLockedItemRefusal(lockedSell, 'sell'), 'info');
+    return state;
+  }
   const quote = quoteBarterTrade(prev, npcPrev, buyIds, sellIds);
   if (quote.status === 'empty' || quote.status === 'stale') return prev;
 
@@ -203,7 +210,7 @@ export function performBarterTrade(
   }
   state.player.inventory = state.player.inventory.filter((it) => !sold.has(it.id));
 
-  const received = quote.sells.map((it) => ({ ...it, x: undefined, y: undefined }));
+  const received = quote.sells.map((it) => stripItemQoLFlags({ ...it, x: undefined, y: undefined }));
   if (npc.isMerchant) npc.shopStock = [...(npc.shopStock ?? []), ...received];
   else npc.inventory = [...npc.inventory, ...received];
 

@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { actorHasHands } from '../tobAnatomy';
+import { getLockedItemRefusal } from '../tobItemMeta';
 import {
   type AnimateMaterial,
   type AnimateWake,
@@ -321,6 +322,11 @@ export function getCorpseThrowRange(item: TobItem): number {
 export function performThrowItem(prev: TobGameState, itemId: string, targetX: number, targetY: number): TobGameState {
   const item = prev.player.inventory.find((i) => i.id === itemId);
   if (!item) return prev;
+  if (item.locked) {
+    const state = cloneForMutation(prev);
+    pushLog(state, getLockedItemRefusal(item, 'throw'), 'info');
+    return state;
+  }
   if (item.grenadeKind) return performThrowGrenade(prev, itemId, targetX, targetY);
   if (!item.corpse || prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
   const state = cloneForMutation(prev);

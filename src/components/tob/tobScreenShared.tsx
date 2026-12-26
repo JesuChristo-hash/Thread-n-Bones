@@ -9,6 +9,7 @@ import {
 } from '../../utils/tob/tobActorSprites';
 import type { PackSectionId } from '../../utils/tob/tobEquipment';
 import type { SumpVerdict } from '../../utils/tob/tobSump';
+import { type ItemSpriteInput, buildItemSpriteRects } from '../../utils/tob/tobItemSprites';
 import { canChooseQuietEnding } from '../../utils/tob/tobCompanionArc';
 import {
   ALL_NON_PLAYER_FACTIONS, type Attributes, type BodyPart, CYBERNETIC_DEFS, type CyberneticId, type FactionId,
@@ -90,6 +91,44 @@ export const ActorPortrait: React.FC<{ actor: ActorSpriteInput; size?: number }>
 };
 
 export const PilgrimPortrait = ActorPortrait;
+
+/**
+ * Pass A: inline pixel-calligraphy item sprite (SVG) backed by tobItemSprites.ts.
+ * Falls back to ASCII glyph only if the item kind is genuinely unmapped.
+ */
+export const ItemSprite: React.FC<{
+  item: ItemSpriteInput & { glyph?: string };
+  size?: number;
+  className?: string;
+}> = ({ item, size = 16, className }) => {
+  const built = buildItemSpriteRects(item, true);
+  if (!built) {
+    return (
+      <span
+        data-item-sprite-fallback="1"
+        className={`inline-flex items-center justify-center font-bold shrink-0 ${className ?? ''}`}
+        style={{ width: size, height: size, color: item.unidentified ? '#e879f9' : item.color }}
+      >
+        {item.unidentified ? '?' : item.glyph ?? '?'}
+      </span>
+    );
+  }
+  const width = Math.max(8, Math.round((size * built.w) / built.h));
+  return (
+    <svg
+      width={width}
+      height={size}
+      viewBox={`0 0 ${built.w} ${built.h}`}
+      shapeRendering="crispEdges"
+      data-item-sprite={built.key}
+      className={`shrink-0 ${className ?? ''}`}
+    >
+      {built.rects.map((rect, i) => (
+        <rect key={i} x={rect.x} y={rect.y} width={1} height={1} fill={rect.fill} />
+      ))}
+    </svg>
+  );
+};
 
 // ============================================================================
 // Phase 2.1: 12x12 Procedural Pixel World, Loot, & Bestiary Sprites

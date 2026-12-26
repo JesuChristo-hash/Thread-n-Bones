@@ -34,7 +34,6 @@ untested performRitualShareLore -- OK: on screen since before this check; no scr
 untested performCycleTargetLock -- OK: on screen since before this check; no script plays it yet
 untested performCharge -- OK: on screen since before this check; no script plays it yet
 untested performDisarm -- OK: on screen since before this check; no script plays it yet
-untested performReverseEngineerItem -- OK: on screen since before this check; no script plays it yet
 untested performBuildBlueprint -- OK: on screen since before this check; no script plays it yet
 untested performSwapPowerCell -- OK: on screen since before this check; no script plays it yet
 untested performCraftTinkerItem -- OK: on screen since before this check; no script plays it yet

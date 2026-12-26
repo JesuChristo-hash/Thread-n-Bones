@@ -5,6 +5,7 @@ import type React from 'react';
 import {
   type BodyRegionId, PACK_SECTIONS, type PackSectionId, getPackSection,
 } from '../../utils/tob/tobEquipment';
+import { ITEM_NOTE_MAX_LEN } from '../../utils/tob/tobItemMeta';
 import { RUST_REPAIR_COST, describeRustPenalty, isRustProne } from '../../utils/tob/tobRust';
 import {
   type BodyPart, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
@@ -18,7 +19,7 @@ import {
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
 import {
-  type InvPart, KeyHint, LIQUID_COLORS, type PackRow, PilgrimPortrait, type PopAction, renderGearComparison,
+  type InvPart, ItemSprite, KeyHint, LIQUID_COLORS, type PackRow, PilgrimPortrait, type PopAction, renderGearComparison,
 } from './tobScreenShared';
 
 interface TobInventoryTabProps {
@@ -75,10 +76,13 @@ interface TobInventoryTabProps {
   invPopupIdx: number;
   closeItemPopup: () => void;
   popupPart: BodyPart | null;
-  invPopupMode: 'mods' | 'actions' | 'look';
+  invPopupMode: 'mods' | 'actions' | 'look' | 'note';
   popupModRows: WeaponModKind[];
   setInvPopupIdx: React.Dispatch<React.SetStateAction<number>>;
-  setInvPopupMode: React.Dispatch<React.SetStateAction<'mods' | 'actions' | 'look'>>;
+  setInvPopupMode: React.Dispatch<React.SetStateAction<'mods' | 'actions' | 'look' | 'note'>>;
+  invNoteDraft: string;
+  setInvNoteDraft: React.Dispatch<React.SetStateAction<string>>;
+  saveItemNote: (itemId: string, raw: string) => void;
   runPopupAction: (a: PopAction | undefined) => void;
   setInvSwapPartId: React.Dispatch<React.SetStateAction<string | null>>;
   swapOptions: { key: string; item: TobItem | null; }[];
@@ -94,8 +98,8 @@ export function TobInventoryTab({
   weaponsTitle, weapons, bodyRegions, eqIdx, setInvEquipIdx, openItemPopup, openSwap, beginGrenadeTargeting,
   packRows, pkIdx, packCollapsed, setInvPackIdx, togglePackSection, itemStatLine, cursorPart, cursorItem,
   cursorRow, tkIdx, setInvTinkerIdx, blueprints, rustedGear, popupItem, swapPart, popupActions, invPopupIdx,
-  closeItemPopup, popupPart, invPopupMode, popupModRows, setInvPopupIdx, setInvPopupMode, runPopupAction,
-  setInvSwapPartId, swapOptions, swIdx, setInvSwapIdx, applySwap,
+  closeItemPopup, popupPart, invPopupMode, popupModRows, setInvPopupIdx, setInvPopupMode, invNoteDraft,
+  setInvNoteDraft, saveItemNote, runPopupAction, setInvSwapPartId, swapOptions, swIdx, setInvSwapIdx, applySwap,
 }: TobInventoryTabProps) {
   const fitsCount = (part: InvPart) =>
     p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
@@ -129,14 +133,21 @@ export function TobInventoryTab({
   );
   const renderItemDetail = (it: TobItem, inPack: boolean) => (
     <div className="flex flex-col gap-2">
-      <div>
-        <div className="text-sm font-bold leading-tight" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
-          <span className="mr-1.5">{it.unidentified ? '?' : it.glyph}</span>
-          {it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}
+      <div className="flex items-start gap-2.5">
+        <div className="border border-[#1f444f] bg-[#050d10] p-1 shrink-0">
+          <ItemSprite item={it} size={28} />
         </div>
-        <div className="text-[10px] uppercase tracking-wider text-[#5eead4] mt-0.5">
-          {packCategory(it)}
-          {it.slot ? ` · ${it.slot}` : ''} · {getItemWeight(it)}# · {it.valueDrams}$
+        <div className="min-w-0">
+          <div className="text-sm font-bold leading-tight flex items-center gap-1" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+            {it.important && <span className="text-[#fde047] shrink-0" title="Important">★</span>}
+            <span className="truncate">{it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}</span>
+            {it.locked && <span className="px-1 border border-[#fb923c]/70 text-[9px] text-[#fdba74] shrink-0">LOCK</span>}
+          </div>
+          <div className="text-[10px] uppercase tracking-wider text-[#5eead4] mt-0.5">
+            {packCategory(it)}
+            {it.slot ? ` · ${it.slot}` : ''} · {getItemWeight(it)}# · {it.valueDrams}$
+          </div>
+          {it.note && <div className="text-[11px] italic text-[#99f6e4] mt-0.5">Note: {it.note}</div>}
         </div>
       </div>
       <div className="text-xs leading-relaxed text-[#cfe3e8]">
@@ -458,7 +469,10 @@ export function TobInventoryTab({
                                     ROOTED
                                   </span>
                                 )}
-                                <span className="truncate font-bold max-w-[190px]" style={{ color: part.equipped.color }}>
+                                {part.equipped.important && <span className="text-[#fde047] text-[10px] shrink-0" title="Important">★</span>}
+                                {part.equipped.locked && <span className="px-1 border border-[#fb923c]/70 text-[9px] font-bold text-[#fdba74] shrink-0" title="Locked">LOCK</span>}
+                                <ItemSprite item={part.equipped} size={14} />
+                                <span className="truncate font-bold max-w-[170px]" style={{ color: part.equipped.color }}>
                                   {part.equipped.name}
                                 </span>
                               </>
@@ -577,16 +591,31 @@ export function TobInventoryTab({
                         setInvPackIdx(i);
                       }}
                       onClick={() => openItemPopup(it)}
-                      className={`flex items-center gap-2 pl-7 pr-3 py-[2px] text-xs cursor-pointer border-l-2 ${
-                                  isCur ? 'bg-[#12303a] border-[#fde047]' : i === pkIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
+                      className={`flex items-center gap-1.5 pl-6 pr-3 py-[2px] text-xs cursor-pointer border-l-2 ${
+                                  isCur
+                                    ? 'bg-[#12303a] border-[#fde047]'
+                                    : it.important
+                                      ? 'bg-[#1d1807]/60 border-[#fde047]/45 hover:bg-[#241e09]/80'
+                                      : i === pkIdx
+                                        ? 'bg-[#0c1f25] border-transparent'
+                                        : 'border-transparent hover:bg-[#0c2026]'
                                 }`}
                     >
-                      <span className="w-4 text-center font-bold shrink-0" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
-                        {it.glyph}
-                      </span>
-                      <span className="truncate" style={{ color: it.unidentified ? '#e879f9' : isCur ? '#ecfeff' : '#b7d6de' }}>
+                      <ItemSprite item={it} size={16} />
+                      {it.important && <span className="text-[#fde047] text-[10px] shrink-0" title="Important">★</span>}
+                      <span className="truncate" style={{ color: it.unidentified ? '#e879f9' : isCur ? '#ecfeff' : it.important ? '#fef3c7' : '#b7d6de' }}>
                         {it.unidentified ? `? ${it.unidentifiedName || 'Strange Artifact'}` : it.name}
                       </span>
+                      {it.locked && (
+                        <span className="px-1 border border-[#fb923c]/70 text-[9px] font-bold text-[#fdba74] shrink-0" data-item-locked="1" title="Locked">
+                          LOCK
+                        </span>
+                      )}
+                      {it.note && (
+                        <span className="truncate max-w-[140px] italic text-[10px] text-[#99f6e4]/90" data-item-note="1" title={it.note}>
+                          {it.note}
+                        </span>
+                      )}
                       {it.rusted && (
                         <span className="px-1 border border-[#c2410c] text-[9px] font-bold text-[#fdba74] shrink-0" title={describeRustPenalty(it)}>
                           RUST
@@ -612,11 +641,14 @@ export function TobInventoryTab({
                   <div className="px-3 py-1 border-t border-[#1f444f] shrink-0 min-h-[54px] max-h-[68px] text-[11px] leading-snug overflow-hidden" data-inv-brief="1">
                     {focus ? (
                       <>
+                        {focus.important && <span className="text-[#fde047] mr-1">★</span>}
                         <span className="font-bold" style={{ color: focus.unidentified ? '#e879f9' : focus.color }}>
                           {focus.unidentified ? focus.unidentifiedName || 'Strange Artifact' : focus.name}
                         </span>
                         <span className="text-[#67e8f9]"> {itemStatLine(focus)}</span>
+                        {focus.locked && <span className="text-[#fdba74]"> · [LOCKED]</span>}
                         {focus.rusted && <span className="text-[#fdba74]"> · rusted: {describeRustPenalty(focus)}</span>}
+                        {focus.note && <span className="text-[#99f6e4] italic"> · &ldquo;{focus.note}&rdquo;</span>}
                         <span className="block line-clamp-2 text-[#9ec2cb]">{focus.unidentified ? 'An unidentified artifact.' : itemBlurb(focus)}</span>
                       </>
                     ) : (
@@ -874,11 +906,19 @@ export function TobInventoryTab({
                 data-item-popup={it.id}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-3 py-1.5 border-b border-[#1f444f] flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-sm font-bold truncate" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
-                    <span className="mr-1.5">{it.unidentified ? '?' : it.glyph}</span>
-                    {it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}
-                  </span>
+                <div className="px-3 py-2 border-b border-[#1f444f] flex items-center justify-between gap-2.5 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="border border-[#2f6370] bg-[#050d10] p-1 shrink-0" data-item-popup-sprite="1">
+                      <ItemSprite item={it} size={44} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold truncate flex items-center gap-1.5" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                        {it.important && <span className="text-[#fde047] shrink-0" title="Important">★</span>}
+                        <span className="truncate">{it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}</span>
+                      </div>
+                      {it.note && <div className="text-[10px] italic text-[#99f6e4] truncate">{it.note}</div>}
+                    </div>
+                  </div>
                   <button type="button" onClick={closeItemPopup} className="text-[11px] font-bold text-[#9ab7be] hover:text-white cursor-pointer shrink-0">
                     [Esc]
                   </button>
@@ -900,8 +940,59 @@ export function TobInventoryTab({
                       Stolen from {getFactionDisplayName(it.stolenFrom, game.sultans)}
                     </span>
                   )}
+                  {it.important && <span className="text-[#fde047] font-bold" data-important-badge="1">Important</span>}
+                  {it.locked && <span className="text-[#fdba74] font-bold" data-locked-badge="1">Locked</span>}
                 </div>
-                {invPopupMode === 'look' ? (
+                {invPopupMode === 'note' ? (
+                  <div className="p-3 flex flex-col gap-2">
+                    <label className="text-[10px] uppercase tracking-wider text-[#99f6e4]">
+                      Item note (max {ITEM_NOTE_MAX_LEN} chars, blank clears)
+                    </label>
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={ITEM_NOTE_MAX_LEN}
+                      value={invNoteDraft}
+                      data-item-note-input="1"
+                      onChange={(e) => setInvNoteDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          saveItemNote(it.id, invNoteDraft);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setInvPopupMode('actions');
+                        }
+                      }}
+                      placeholder="e.g. save for deep strata"
+                      className="w-full px-2 py-1.5 bg-[#050d10] border border-[#5eead4]/70 text-xs text-[#e4f1f3] focus:outline-none focus:border-[#fde047]"
+                    />
+                    <div className="flex items-center gap-2 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => saveItemNote(it.id, invNoteDraft)}
+                        className="px-2.5 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] font-bold uppercase text-[#bbf7d0] cursor-pointer"
+                      >
+                        Save [Enter]
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => saveItemNote(it.id, '')}
+                        className="px-2.5 py-1 bg-[#2a1212] hover:bg-[#3f1a1a] border border-[#f87171]/70 font-bold uppercase text-[#fecaca] cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInvPopupMode('actions')}
+                        className="ml-auto px-2.5 py-1 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] font-bold uppercase text-[#9ab7be] cursor-pointer"
+                      >
+                        Back [Esc]
+                      </button>
+                    </div>
+                  </div>
+                ) : invPopupMode === 'look' ? (
                   <div className="flex-1 min-h-0 overflow-y-auto p-3">{renderItemDetail(it, false)}</div>
                 ) : invPopupMode === 'mods' ? (
                   <div className="flex-1 min-h-0 overflow-y-auto py-1">
@@ -1009,10 +1100,12 @@ export function TobInventoryTab({
                       {opt.item ? (
                         <>
                           <div className="flex items-center gap-2">
-                            <span className="font-bold" style={{ color: opt.item.color }}>
-                              <span className="mr-1.5">{opt.item.glyph}</span>
+                            <ItemSprite item={opt.item} size={15} />
+                            {opt.item.important && <span className="text-[#fde047] text-[10px]">★</span>}
+                            <span className="font-bold truncate" style={{ color: opt.item.color }}>
                               {opt.item.name}
                             </span>
+                            {opt.item.locked && <span className="px-1 border border-[#fb923c]/70 text-[9px] font-bold text-[#fdba74] shrink-0">LOCK</span>}
                             <span className="ml-auto text-[10px] text-[#67e8f9]">{itemStatLine(opt.item)}</span>
                             <span className="text-[11px] text-[#7fa4ad]">{getItemWeight(opt.item)}#</span>
                           </div>

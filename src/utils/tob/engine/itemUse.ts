@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { POWER_CELL_DEFS } from '../tobArtifacts';
+import { getItemDisplayLabel, sanitizeItemNote } from '../tobItemMeta';
 import { CAPACITOR_RECHARGE_AMOUNT, CENSER_RADIUS, PITON_AV_BONUS, PITON_TURNS, SONGBIRD_NOISE_RADIUS } from '../tobHoard';
 import { makeNoise } from './stealth';
 import { cureActorCondition } from './body';
@@ -1012,4 +1013,77 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
     }
     state.pendingAudio.push('mutation');
   }
+}
+
+/** Update an item copy-on-write whether it lives in the pilgrim's pack or on a body part. */
+function updatePlayerItem(state: TobGameState, itemId: string, fn: (it: TobItem) => TobItem): TobItem | null {
+  const invIdx = state.player.inventory.findIndex((i) => i.id === itemId);
+  if (invIdx >= 0) {
+    const next = fn(state.player.inventory[invIdx]);
+    state.player.inventory = state.player.inventory.map((it, idx) => (idx === invIdx ? next : it));
+    return next;
+  }
+  const partIdx = state.player.bodyParts.findIndex((bp) => bp.equipped?.id === itemId);
+  if (partIdx >= 0) {
+    const part = state.player.bodyParts[partIdx];
+    const next = fn(part.equipped!);
+    state.player.bodyParts = state.player.bodyParts.map((bp, idx) => (idx === partIdx ? { ...bp, equipped: next } : bp));
+    return next;
+  }
+  return null;
+}
+
+/** Pass A: toggle `locked` on a pack or equipped item. Costs zero time, touches zero RNG. */
+export function performToggleItemLock(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const hasItem =
+    prev.player.inventory.some((i) => i.id === itemId) ||
+    prev.player.bodyParts.some((bp) => bp.equipped?.id === itemId);
+  if (!hasItem) return prev;
+  const state = cloneForMutation(prev);
+  const updated = updatePlayerItem(state, itemId, (it) => ({ ...it, locked: it.locked ? undefined : true }));
+  if (!updated) return prev;
+  pushLog(state, `${updated.locked ? 'Locked' : 'Unlocked'} ${getItemDisplayLabel(updated)}.`, 'system');
+  return state;
+}
+
+/** Pass A: toggle `important` on a pack or equipped item. Costs zero time, touches zero RNG. */
+export function performToggleItemImportant(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const hasItem =
+    prev.player.inventory.some((i) => i.id === itemId) ||
+    prev.player.bodyParts.some((bp) => bp.equipped?.id === itemId);
+  if (!hasItem) return prev;
+  const state = cloneForMutation(prev);
+  const updated = updatePlayerItem(state, itemId, (it) => ({ ...it, important: it.important ? undefined : true }));
+  if (!updated) return prev;
+  pushLog(
+    state,
+    updated.important
+      ? `Marked ${getItemDisplayLabel(updated)} important.`
+      : `Unmarked ${getItemDisplayLabel(updated)}.`,
+    'system'
+  );
+  return state;
+}
+
+/** Pass A: attach, replace, or clear a short player note on a pack or equipped item. Costs zero time, touches zero RNG. */
+export function performSetItemNote(prev: TobGameState, itemId: string, rawNote: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const hasItem =
+    prev.player.inventory.some((i) => i.id === itemId) ||
+    prev.player.bodyParts.some((bp) => bp.equipped?.id === itemId);
+  if (!hasItem) return prev;
+  const state = cloneForMutation(prev);
+  const clean = sanitizeItemNote(rawNote);
+  const updated = updatePlayerItem(state, itemId, (it) => ({ ...it, note: clean }));
+  if (!updated) return prev;
+  pushLog(
+    state,
+    clean
+      ? `Noted on ${getItemDisplayLabel(updated)}: "${clean}".`
+      : `Cleared note on ${getItemDisplayLabel(updated)}.`,
+    'system'
+  );
+  return state;
 }

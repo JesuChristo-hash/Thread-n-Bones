@@ -1,3 +1,5 @@
+import { stripItemQoLFlags } from './tobItemMeta';
+
 export interface SpaceTimeVortex {
   id: string;
   x: number;
@@ -101,6 +103,9 @@ export interface ChronoItemLike {
   recipeLeaf?: string;
   /** Bound to its bearer (the Fugitive's shard): never copied into another's keeping. */
   bound?: string;
+  locked?: boolean;
+  important?: boolean;
+  note?: string;
   x?: number;
   y?: number;
 }
@@ -190,13 +195,13 @@ export function suppressAstralEffects(
 }
 
 export function cloneItemDeep<TItem extends ChronoItemLike>(item: TItem, nextIdFn: () => number): TItem {
-  return {
+  return stripItemQoLFlags({
     ...item,
     id: `clone-item-${nextIdFn()}`,
     mods: item.mods ? [...item.mods] : undefined,
     x: undefined,
     y: undefined,
-  };
+  });
 }
 
 /** One of a kind: quest goods, a Sultan's relic, a bound mark, the duplicators themselves. No copy is ever made of these. */

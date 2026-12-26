@@ -94,7 +94,11 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     }
     const items = state.groundItems.filter((it) => it.x === x && it.y === y);
     if (items.length > 0) {
-      parts.push(`Items: ${items.map((it) => it.name).join(', ')}`);
+      parts.push(
+        `Items: ${items
+          .map((it) => `${it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}${it.note ? ` [${it.note}]` : ''}`)
+          .join(', ')}`
+      );
     }
   }
 

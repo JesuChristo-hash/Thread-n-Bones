@@ -34,9 +34,10 @@ import {
   performEndTalk, performLeaveTrade, performDropItem, performOpenParcel, canOpenParcel, performRepairRust,
   getRustRepairBar, getRustedGear,
   canBurrowWall, getRapidAdvanceChoices, hasDiggingClaws, performBurrowStep, performImprintRecoiler,
-  performTriggerImprintedRecoiler,
+  performTriggerImprintedRecoiler, performToggleItemLock, performToggleItemImportant, performSetItemNote,
   SKILL_DEFS, type SkillId, getSkillRefusal, getSkillTargets, performUseSkill,
 } from '../utils/tobEngine';
+import { comparePackItems } from '../utils/tob/tobItemMeta';
 import { getSkillActions } from '../utils/tob/tobSkills';
 import { TobContainerWindow } from './TobContainerWindow';
 import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '../utils/tob/tobEquipment';
@@ -434,7 +435,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [packCollapsed, setPackCollapsed] = useState<PackSectionId[]>([]);
   const [invPopup, setInvPopup] = useState<{ itemId: string; partId?: string } | null>(null);
   const [invPopupIdx, setInvPopupIdx] = useState(0);
-  const [invPopupMode, setInvPopupMode] = useState<'actions' | 'mods' | 'look'>('actions');
+  const [invPopupMode, setInvPopupMode] = useState<'actions' | 'mods' | 'look' | 'note'>('actions');
+  const [invNoteDraft, setInvNoteDraft] = useState('');
 
   // Character creation: keyboard driven list navigation (handler is rebuilt each render).
   useEffect(() => {
@@ -2247,14 +2249,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.kind === 'limb') return 'Limbs';
     return 'Relics';
   };
-  // One order for every item list (pack and both sides of a barter): category, then name.
-  const groupItems = (items: TobItem[]) => {
-    const shown = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
-    return PACK_CATEGORY_ORDER.map((cat) => ({
+  // One order for every item list (pack and both sides of a barter): category, important first, then name.
+  const groupItems = (items: TobItem[]) =>
+    PACK_CATEGORY_ORDER.map((cat) => ({
       cat,
-      items: items.filter((it) => packCategory(it) === cat).sort((a, b) => shown(a).localeCompare(shown(b))),
+      items: items.filter((it) => packCategory(it) === cat).sort(comparePackItems),
     })).filter((g) => g.items.length > 0);
-  };
   const tradeGroupHead = (cat: string, count: number) => (
     <div className="flex items-center justify-between px-1 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
       <span>{cat}</span>
@@ -2264,9 +2264,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const packGroups = groupItems(p.inventory);
   const packItems = packGroups.flatMap((g) => g.items);
   // Phase 23: the Equipment tab files the pack under nine sections, each one collapsible.
-  const shownItemName = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
   const packSections = PACK_SECTIONS.map((sec) => {
-    const items = p.inventory.filter((it) => getPackSection(it) === sec.id).sort((a, b) => shownItemName(a).localeCompare(shownItemName(b)));
+    const items = p.inventory.filter((it) => getPackSection(it) === sec.id).sort(comparePackItems);
     return { ...sec, items, weight: Math.round(items.reduce((n, it) => n + getItemWeight(it), 0) * 10) / 10 };
   }).filter((sec) => sec.items.length > 0);
   const packRows: PackRow[] = packSections.flatMap((sec): PackRow[] => [
@@ -2533,7 +2532,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
     }
     if (inPack && it.corpse) {
-      acts.push({ key: 'throw', hot: 'T', label: `Throw as bait (${getCorpseThrowRange(it)})`, bar: !local ? 'Only in a zone' : null, tone: '#fed7aa', run: () => beginGrenadeTargeting(id) });
+      acts.push({ key: 'throw', hot: 'T', label: `Throw as bait (${getCorpseThrowRange(it)})`, bar: it.locked ? 'Locked — unlock it first' : !local ? 'Only in a zone' : null, tone: '#fed7aa', run: () => beginGrenadeTargeting(id) });
       acts.push({ key: 'butcher', hot: 'B', label: 'Butcher at a campfire', bar: !local ? 'Only in a zone' : null, tone: '#fdba74', run: () => applyUpdate((prev) => performButcherCorpse(prev, id)) });
     }
     if (inPack && canOpenParcel(game, it)) {
@@ -2541,14 +2540,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (inPack && canScrap(it)) {
       const y = computeActorDisassembleYield(p, it);
-      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits, ${y.tierCount}${y.tier})`, bar: it.questId ? 'Someone is waiting for it' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
+      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits, ${y.tierCount}${y.tier})`, bar: it.questId ? 'Someone is waiting for it' : it.locked ? 'Locked — unlock it first' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
       if (!it.unidentified && (it.kind === 'weapon' || it.kind === 'armor')) {
         acts.push({ key: 'reveng', hot: 'R', label: 'Reverse engineer', bar: getReverseEngineerBar(p, it), tone: '#a5f3fc', run: () => applyUpdate((prev) => performReverseEngineerItem(prev, id)) });
       }
     }
     if (inPack) {
-      acts.push({ key: 'drop', hot: 'G', label: 'Drop', bar: !local ? 'Only in a zone' : it.questId ? 'Someone is waiting for it' : null, tone: '#fca5a5', run: () => applyUpdate((prev) => performDropItem(prev, id)) });
+      acts.push({ key: 'drop', hot: 'G', label: 'Drop', bar: !local ? 'Only in a zone' : it.questId ? 'Someone is waiting for it' : it.locked ? 'Locked — unlock it first' : null, tone: '#fca5a5', run: () => applyUpdate((prev) => performDropItem(prev, id)) });
     }
+    acts.push({ key: 'important', hot: 'H', label: it.important ? 'Unmark important' : 'Mark important', tone: '#fde047', run: () => applyUpdate((prev) => performToggleItemImportant(prev, id)), stay: true });
+    acts.push({ key: 'lock', hot: 'K', label: it.locked ? 'Unlock' : 'Lock', tone: '#fb923c', run: () => applyUpdate((prev) => performToggleItemLock(prev, id)), stay: true });
+    acts.push({ key: 'note', hot: 'A', label: it.note ? 'Edit note…' : 'Add note…', tone: '#99f6e4', run: () => { setInvNoteDraft(it.note ?? ''); setInvPopupMode('note'); }, stay: true });
     acts.push({ key: 'look', hot: 'L', label: 'Look', tone: '#e4f1f3', run: () => setInvPopupMode('look'), stay: true });
     acts.push({ key: 'cancel', hot: 'Esc', label: 'Cancel', tone: '#9ab7be', run: () => undefined });
     return acts;
@@ -2566,6 +2568,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     const up = k === 'ArrowUp' || k === '8';
     const down = k === 'ArrowDown' || k === '2';
+    if (invPopupMode === 'note') {
+      if (k === 'Escape') {
+        setInvPopupMode('actions');
+        return true;
+      }
+      return false;
+    }
     if (invPopupMode === 'look') {
       if (k === 'Escape' || k === 'Backspace' || k === 'l' || k === 'L' || k === 'Enter') setInvPopupMode('actions');
       return true;
@@ -3332,6 +3341,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               popupItem={popupItem} swapPart={swapPart} popupActions={popupActions} invPopupIdx={invPopupIdx}
               closeItemPopup={closeItemPopup} popupPart={popupPart} invPopupMode={invPopupMode}
               popupModRows={popupModRows} setInvPopupIdx={setInvPopupIdx} setInvPopupMode={setInvPopupMode}
+              invNoteDraft={invNoteDraft} setInvNoteDraft={setInvNoteDraft}
+              saveItemNote={(itemId, raw) => {
+                applyUpdate((prev) => performSetItemNote(prev, itemId, raw));
+                setInvPopupMode('actions');
+              }}
               runPopupAction={runPopupAction} setInvSwapPartId={setInvSwapPartId} swapOptions={swapOptions}
               swIdx={swIdx} setInvSwapIdx={setInvSwapIdx} applySwap={applySwap}
             />

@@ -2,7 +2,29 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Landmarks spread out (latest)
+## Pass A — Inventory QoL & Inline Pixel Sprites (latest)
+
+Pass A of the Qud UI alignment landed with full Producer → Consumer → Persister → Renderer wiring, `npm run tob:gate` **41/41** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 34 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, and live Chromium verification on `Salt-Taur` (non-humanoid 15-slot body plan) with **0 console errors**. Rule zero kept: `TobHud.tsx` live stats, `BITS`/`GLIM`, minimap, and Nearby Objects radar untouched.
+
+### What landed
+
+- **`src/utils/tob/tobItemMeta.ts`** (pure, LF, zero RNG): `ITEM_NOTE_MAX_LEN = 80`, `sanitizeItemNote`, `getItemDisplayLabel`, `getLockedItemRefusal`, `isItemProtectedFromBulk`, `comparePackItems` (pins `important` items first), and `stripItemQoLFlags`.
+- **`src/utils/tob/tobItemSprites.ts`** (pure, LF, zero RNG): single shared 33-key `ItemSpriteKey` / `ITEM_SPRITE_GRIDS` registry (`resolveItemSpriteKey` returns `null` for unknown kinds, no silent `'relic'` default), `buildItemSpriteRects` with `#05080c` contrast halo. `tobLocalTiles.ts` re-exports `GROUND_ITEM_SPRITES` and delegates `resolveGroundItemSpriteKey` to it; `scripts/sprites/sheets.ts` exercises all 33 keys.
+- **Engine consumers (`TobItem.locked?`, `important?`, `note?` in `model.ts`):**
+  - Producers (0 turn cost, 0 RNG, work on pack and equipped items): `performToggleItemLock`, `performToggleItemImportant`, `performSetItemNote` (`engine/itemUse.ts`, re-exported via `tobEngine.ts`).
+  - `locked` enforced in engine: `performDropItem` (`actions.ts`), `quoteBarterTrade`/`performBarterTrade` (`trade.ts`), `performDisassembleItem`/`isScrapJunk`/`getReverseEngineerBar`/`performReverseEngineerItem`/`performScrapAllJunk` (`tinkering.ts`), `performThrowItem` (`corpses.ts`), `performThrowGrenade` (`grenades.ts`), `isGolemArmament`/`getGolemCoreTier`/`getGolemStores`/`performAssembleGolem` (`tobGolem.ts`, `golem.ts`), `getStolenGoodsOffer`/`performFenceStolenGoods`/`performSellToFence` (`contracts.ts`).
+  - `important` pins in pack/satchel sorting (`comparePackItems`) and spares from `Scrap Junk` and bulk fencing.
+  - `note` appears on ground Look (`describeTile` in `look.ts`) and is normalized on load (`saves.ts`); all 3 fields round-trip backward-compatibly in `saves.ts` and revert exactly with `rngState` under Precognition (`precog.ts`).
+  - Explicit flag stripping via `stripItemQoLFlags` in `cloneItemDeep` (`tobChrono.ts` — Polygel/Cloning/Fugue) and merchant barter transfer (`trade.ts`).
+- **UI (`<ItemSprite />` in `tobScreenShared.tsx`, `TobInventoryTab.tsx`, `TobTradeWindow.tsx`, `TobInspectCard.tsx`, `CavernsOfTobScreen.tsx`):**
+  - Inline pixel SVG sprites replace ASCII `it.glyph` in pack rows, body rows, quick-swap popup, centered item popup (zoomed 44px preview), Look detail, Trade panes, and ground item Look cards.
+  - Popup actions `[H]` Mark important, `[K]` Lock, `[A]` Add/edit note (inline editor `invPopupMode === 'note'`); `LOCK` / `★` / italic note badges across pack, body, brief, Trade satchel (`disabled` when locked), and Inspect card.
+- **Gates (`scripts/check-tob-item-qol.ts`, `scripts/check-tob-wiring.ts`):**
+  - New zero-staging suite `check-tob-item-qol.ts` exercises real `salt_taur` + `fugitive` runs, real overworld exit/re-entry (`settleOnArrival`), real merchant/fence/Golem/Polygel consumers, save/load, and Precognition rollback.
+  - `check-tob-wiring.ts` now audits 100% `ITEM_TEMPLATES` sprite coverage, zero dead sprite keys, and `TileFeature` presence in `tobAnimate.ts` and `tobLocalTiles.ts`. Removed now-covered `untested performReverseEngineerItem` from `scripts/tob-wiring-known.txt`.
+- **Minor notes (out of Pass A scope):** `Folded Carbide Battleaxe` and `Fullerite Battleaxe` lack `weaponClass: 'axe'` in `itemTemplates.ts`, so they display the sword sprite instead of the axe sprite (left untouched to avoid shifting combat weapon-skill classification). Chromium verification ran live on `Salt-Taur` (`Alt+Shift+Q`, 0 console errors); Fugitive origin is locked in the clean browser profile and was verified in `check-tob-item-qol.ts`.
+
+## Landmarks spread out
 
 - The Spire, the Rust Wells and Golgotha stood at fixed coordinates from the forty-column world: the Spire was 3.6 tiles from Spindle Bazaar in every run and the far shore held nothing. `spreadLandmarks` (`engine/worldgen.ts`) now sets them by seed hash over all fifty columns. The Spire keeps to the northeast mountains, 9 tiles from any town where there is room (never under 7.5); the other two keep 7.5 from every town, tomb and landmark (never under 7); the old hamlet keeps 6 (was 4.5).
 - New worlds only. A save keeps its landmarks where they were. The run's RNG is untouched: every start zone rolls as before.

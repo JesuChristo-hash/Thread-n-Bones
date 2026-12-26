@@ -9,6 +9,7 @@ import { seatFloatingGear, syncActorDynamicAnatomy } from '../tobBuilds';
 import { PATROL_HATRED_THRESHOLD } from '../tobCrime';
 import { isChromePyramid } from '../tobEndgame';
 import { ALL_NON_PLAYER_FACTIONS, hydrateFactionRep } from '../tobFactions';
+import { sanitizeItemNote } from '../tobItemMeta';
 import { enrichSultanRecords, stampHistoricSitesOnOverworld } from '../tobHistory';
 import {
   TOB_META_KEY,
@@ -345,7 +346,11 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   // Two blades once shared the name Vibrokhopesh; the one that never vibrated is the Resonant Khopesh.
   const rename = (it: any) =>
     it.kind === 'weapon' && !it.isVibro && /(^|\s)Vibrokhopesh$/.test(it.name ?? '') ? { ...it, name: it.name.replace('Vibrokhopesh', 'Resonant Khopesh') } : it;
-  const settle = (it: any) => (it ? settleModdedItem(retuneSavedItem(rename(it)), firesCells(it)) : it);
+  const settle = (it: any) => {
+    if (!it) return it;
+    const base = settleModdedItem(retuneSavedItem(rename(it)), firesCells(it));
+    return typeof base.note === 'string' ? { ...base, note: sanitizeItemNote(base.note) } : base;
+  };
   // Phase 23 containers keep their loot in the tile, so it is settled like ground items.
   const settleTiles = (tiles: any) =>
     Array.isArray(tiles)

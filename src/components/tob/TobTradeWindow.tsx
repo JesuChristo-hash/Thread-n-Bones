@@ -13,7 +13,7 @@ import {
   getTradeSellPrice, getTradeTerms, isOverburdened, isPlayerOathbreaker, performLeaveTrade,
   performRitualBuySecret, performRitualRecruit, performRitualShareLore, performWaterRitual,
 } from '../../utils/tobEngine';
-import { ActorPortrait, renderGearComparison } from './tobScreenShared';
+import { ActorPortrait, ItemSprite, renderGearComparison } from './tobScreenShared';
 
 interface TobTradeWindowProps {
   tradeNpc: TobActor;
@@ -242,8 +242,9 @@ export function TobTradeWindow({
                     >
                       <div className="flex justify-between gap-2 text-xs">
                         <span className="flex items-center gap-1.5 min-w-0">
+                          <ItemSprite item={item} size={15} />
                           <span style={{ color: item.color }} className="font-bold truncate">
-                            [{item.glyph}] {item.name}
+                            {item.name}
                           </span>
                           {item.isTradeGood && tradeGoodBadge}
                           {wornIds.has(item.id) && (
@@ -301,12 +302,13 @@ export function TobTradeWindow({
                 {g.items.map((item) => {
                   const staged = stagedSellIds.includes(item.id);
                   const refused = knownStolen(item);
+                  const locked = Boolean(item.locked);
                   return (
                     <button
                       key={item.id}
                       type="button"
                       aria-pressed={staged}
-                      disabled={!canBarter || refused}
+                      disabled={!canBarter || refused || locked}
                       onClick={() => toggleTradeItem('sellIds', item.id)}
                       className={`w-full text-left px-2.5 py-2 border cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                   staged
@@ -316,15 +318,20 @@ export function TobTradeWindow({
                     >
                       <div className="flex justify-between gap-2 text-xs">
                         <span className="flex items-center gap-1.5 min-w-0">
+                          <ItemSprite item={item} size={15} />
+                          {item.important && <span className="text-[#fde047] text-[10px] shrink-0">★</span>}
                           <span style={{ color: item.color }} className="font-bold truncate">
-                            [{item.glyph}] {sellLabel(item)}
+                            {sellLabel(item)}
                           </span>
                           {item.isTradeGood && tradeGoodBadge}
+                          {item.note && <span className="italic text-[10px] text-[#99f6e4]/90 truncate max-w-[110px]">{item.note}</span>}
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
                           <span className="text-[10px] text-[#67e8f9]">{itemStatLine(item)}</span>
                           <span className="text-[10px] text-[#7fa4ad]">{getItemWeight(item)}#</span>
-                          {refused ? (
+                          {locked ? (
+                            <span className="text-[#fdba74] font-bold">locked</span>
+                          ) : refused ? (
                             <span className="text-[#fca5a5] font-bold">stolen</span>
                           ) : (
                             <span className="text-[#4ade80] font-bold">
