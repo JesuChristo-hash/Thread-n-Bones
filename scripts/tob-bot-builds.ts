@@ -49,5 +49,8 @@ export function pickBuildPlan(p: E.TobActor): BuildPlan {
   if (vow === "mind" && p.attrs.wil > p.attrs.ego)
     return { vow, attrs: ["wil", "wil", "tou"], skills: ["rs_open_hand", ...WILL, ...GRIT, ...GUARD, ...FEET] };
   const plan = PLANS[vow];
-  return { vow, attrs: plan.attrs, skills: plan.skills(cls ? WEAPON_TREES[cls] : []) };
+  const skills = plan.skills(cls ? WEAPON_TREES[cls] : []);
+  // One who starts out able to Parley (a Consul) learns to bring them along as well, before anything else.
+  const envoy = p.skills?.includes("ps_parley") && process.env.PILGRIM_PARLEY !== "0";
+  return { vow, attrs: plan.attrs, skills: envoy ? ["ps_convert", ...skills, "ps_rally"] : skills };
 }

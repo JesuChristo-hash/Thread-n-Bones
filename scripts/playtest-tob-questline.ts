@@ -214,7 +214,7 @@ export function summarize(bot: Pilgrim, outcome: string): string {
     `outcome: ${outcome}`,
     `turn ${bot.s.turn}, level ${bot.s.player.level}, ${bot.actions} actions, ${bot.assists} assists, hp ${bot.s.player.hp}/${bot.s.player.maxHp}`,
     `worst single action: -${bot.worstHit.dmg} in ${bot.worstHit.where}`,
-    `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.shots} shots, ${bot.grenades} grenades, ${bot.modsFitted} mods, ${bot.cellsSwapped} cells, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
+    `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.retreats} retreats, ${bot.shots} shots, ${bot.grenades} grenades, ${bot.modsFitted} mods, ${bot.cellsSwapped} cells, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
     `upkeep: ${bot.meals} meals, ${bot.cures} cures, ${bot.surges} rapid advancements, ${bot.foreseen} deaths foreseen, ${bot.reloads} reloads; powers ${JSON.stringify(bot.powersUsed)}`,
     `kitchen: ${bot.kitchen.describe()}`,
     ...bot.milestones.map(

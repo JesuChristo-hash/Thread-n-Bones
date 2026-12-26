@@ -12,7 +12,7 @@ import { buildSeveredFaceMeta } from '../tobBuilds';
 import { LIMB_GUARD_TURNS, getSeverChance, rollQudPenetrations } from '../tobCombat';
 import { leavesCorpse } from '../tobCorpses';
 import { getKillRepCost } from '../tobCrime';
-import { canPierceForceBubble } from '../tobEndgame';
+import { canPierceForceBubble, isChromePyramid } from '../tobEndgame';
 import { ALL_NON_PLAYER_FACTIONS, getFactionDisplayName } from '../tobFactions';
 import { getFeudAid } from '../tobFeuds';
 import { isConductiveLiquid } from '../tobLiquids';
@@ -216,7 +216,7 @@ export function resolveSingleWeaponSwing(
 
   if ((defender.forceBubbleTurns ?? 0) > 0 && !canPierceForceBubble(attacker, weapon.name)) {
     const label = defender.isPlayer ? 'Your Force Bubble' : `The ${defender.name}'s chrome forcefield`;
-    pushLog(state, `${label} deflects ${attacker.isPlayer ? 'your' : `${attacker.name}'s`} ${weapon.name}! (Use EMP, Normality, or Phase Cannon)`, 'mutation');
+    pushLog(state, `${label} deflects ${attacker.isPlayer ? 'your' : `${attacker.name}'s`} ${weapon.name}! ${isChromePyramid(defender) ? '(Its own salvo opens it; so do EMP, Normality and a Phase Cannon)' : '(Use EMP, Normality, or Phase Cannon)'}`, 'mutation');
     state.recentPopups.push({ x: defender.x, y: defender.y, text: 'SHIELDED', color: '#22d3ee' });
     state.pendingAudio.push('clang');
     return;

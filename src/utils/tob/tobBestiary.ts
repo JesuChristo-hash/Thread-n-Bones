@@ -164,7 +164,7 @@ export const PHASE7_BESTIARY: Phase7EnemyTemplate[] = [
     color: '#e2e8f0',
     minDepth: 5,
     maxDepth: 99,
-    hp: 220,
+    hp: 260,
     av: 14,
     dv: 4,
     quickness: 95,

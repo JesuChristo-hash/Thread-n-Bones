@@ -106,7 +106,7 @@ E.answerMiss(w, swinger, w.player);
 check('Wind answers one miss a turn', first === w.turn && w.rngState === dice && !w.player.missedThisBlow);
 
 // ── Teeth ─────────────────────────────────────────────────────────────────────
-check('The surface and the first two strata are as they were in Act I', [0, 1, 2].every((d) => getTeeth(d, 1) === 0));
+check('The surface and the first stratum are as their creatures are in Act I, and the second is not', [0, 1].every((d) => getTeeth(d, 1) === 0) && getTeeth(2, 1) > 0);
 check('The surface never sours', getTeeth(0, 3) === 0);
 check('Deeper and later is never softer', [1, 2, 3].every((a) => Array.from({ length: 9 }, (_, d) => getTeeth(d + 1, a as 1 | 2 | 3) >= getTeeth(d, a as 1 | 2 | 3)).every(Boolean)) && getTeeth(20, 3) === TEETH_MAX);
 const deep = { ...E.createInitialTobState('BUILDS', { ...E.DEFAULT_BUILD }), depth: 5 };

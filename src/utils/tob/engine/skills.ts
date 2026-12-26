@@ -2,6 +2,7 @@
  * Caverns of Tob engine: skill actions, what the pilgrim does with what they know (table in ../tobSkills).
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { isChromePyramid } from '../tobEndgame';
 import { findChargeLandingTile } from '../tobCombat';
 import {
   BERSERK_TURNS,
@@ -106,7 +107,7 @@ export function getSkillTargets(state: TobGameState, id: SkillId): TobActor[] {
 /** Why a creature at peace will not be won over, or null. Render-safe. */
 export function getWinOverRefusal(state: TobGameState, npc: TobActor): string | null {
   if (npc.isMerchant || npc.faction === 'merchants' || npc.npcService || isTownElder(state, npc)) return `${npc.name} has a life here to get back to.`;
-  if (npc.isBoss || npc.isGuardian || npc.auditTruce) return `${npc.name} answers to something older than you.`;
+  if (npc.isBoss || npc.isGuardian || npc.auditTruce || isChromePyramid(npc)) return `${npc.name} answers to something older than you.`;
   if (npc.aiRole === 'turret' || npc.animated?.rooted) return `${npc.name} cannot follow anyone.`;
   const kept = state.enemies.find((e) => e.wonOver && e.isFollower && e.hp > 0);
   return kept ? `You already keep faith with ${kept.name}.` : null;
@@ -435,7 +436,7 @@ export function performUseSkill(prev: TobGameState, id: SkillId, x?: number, y?:
     }
     case 'ps_parley':
     case 'ps_convert': {
-      const spoke = id === 'ps_parley' && (foe.isBoss || foe.isGuardian || foe.aiRole === 'turret');
+      const spoke = id === 'ps_parley' && (foe.isBoss || foe.isGuardian || foe.aiRole === 'turret' || isChromePyramid(foe));
       const check = resolveMentalContest(p, foe, () => nextRand(state), { bonus: 1, defenseBonus: Math.floor(Math.max(0, foe.level - 1) / 2) });
       if (spoke || !check.success) {
         pushLog(state, spoke ? `${foe.name} was not made to listen.` : `${foe.name} hears you out and is not moved (${check.attackScore} vs MA ${check.defenseMA}).`, 'info');

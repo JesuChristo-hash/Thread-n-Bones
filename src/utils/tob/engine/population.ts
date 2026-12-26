@@ -483,8 +483,8 @@ export function populateStratum(
       ? 0
       : scaleForZoneSize(Math.round(Math.min(18, 6 + spawnDepth * 2) * floodWild * (sumpKind ? SUMP_CROWD_FACTOR : 1)));
   // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
-  // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
-  // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
+  // only EMP, Normality, a Phase Cannon or the opening its own salvo leaves (payForSalvo) touch it. Uncapped,
+  // Spindle Spire -6 held three on average (up to seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
   // Act III: once the ledger is shattered or amended, no Sultanate machine of this kind wakes again.
   const pyramidCap =
     sumpKind === 'spillway' || state.sump?.verdict === 'shatter' || state.sump?.verdict === 'amend'

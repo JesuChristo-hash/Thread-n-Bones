@@ -3,9 +3,13 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { CONDUIT_REAP_FACTOR } from '../tobStealth';
+import { hasTileLineOfSight } from '../tobFactions';
+import { type GuardianBlow, getGuardianBlow } from '../tobGuardians';
+import type { DeathKind } from '../tobProps';
 import type { BossId, TobActor, TobGameState } from './model';
-import { MAP_H, MAP_W, idxOf, inBounds, pushLog, randInt } from './core';
-import { buildBodyParts, getActorAV } from './stats';
+import { MAP_H, MAP_W, getActorAt, idxOf, inBounds, isSightBlocked, pushLog, randInt } from './core';
+import { buildBodyParts, getActorAV, rustActorGear } from './stats';
+import { isZoneTileWalkable } from './joinery';
 import { handleEnemyDeath } from './combat';
 import { killPlayer } from './domination';
 import { soakWard } from './vows';
@@ -37,6 +41,56 @@ export function getCherubReapTiles(x: number, y: number): number[] {
 export const PYRAMID_LOCK_TURNS = 2;
 /** Turns a Chrome Pyramid's forcefield stays down before it can snap back. */
 export const PYRAMID_SHIELD_REST = 4;
+/** What each marked tile of a salvo does to whoever is still on it. Armour does not count: it was marked for two turns. */
+export const PYRAMID_SALVO_DAMAGE: readonly [number, number] = [32, 52];
+/** What its distortion field does to whoever it strikes at arm's length, whatever they wear and whether the blow lands or not. */
+export const PYRAMID_DISTORTION: readonly [number, number] = [6, 16];
+
+/** The Pyramid's distortion field closes on whoever stands beside it. A Force Bubble keeps it off. */
+export function distortNeighbour(state: TobGameState, npc: TobActor, v: TobActor): void {
+  if (v.hp <= 0 || (v.forceBubbleTurns ?? 0) > 0) return;
+  const dmg = randInt(state, PYRAMID_DISTORTION[0], PYRAMID_DISTORTION[1]);
+  v.hp -= soakWard(state, v, dmg);
+  v.hitFlash = 1;
+  if (v.isPlayer || state.visible[idxOf(v.x, v.y)] === 1) {
+    state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} WARP`, color: '#a5b4fc' });
+    pushLog(state, `The air around the ${npc.name} folds, and ${v.isPlayer ? 'you fold' : `the ${v.name} folds`} with it (-${dmg} HP). Armour is no help.`, v.isPlayer ? 'damage' : 'combat');
+  }
+  if (v.hp > 0) return;
+  if (v.isPlayer) killPlayer(state, `Folded flat by a ${npc.name}'s distortion field`, { kind: 'blast', killerName: npc.name, killerFaction: npc.faction });
+  else handleEnemyDeath(state, v, npc);
+}
+
+/** Salvos a Chrome Pyramid's rack holds; after that it forges each one out of its own hull, for this much health. */
+export const PYRAMID_RACK = 4;
+export const PYRAMID_FORGE_COST = 15;
+
+/**
+ * What a salvo costs the Pyramid that fired it: its forcefield has to part to let the missiles out (the opening a
+ * pilgrim who stepped clear is owed), and an empty rack is refilled from its hull. It never forges itself to death.
+ * Only for salvos meant for the pilgrim's side: opened for the wild as well, one Pyramid in four was dead of it
+ * before the pilgrim ever saw it.
+ */
+export function payForSalvo(state: TobGameState, npc: TobActor): void {
+  const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
+  if ((npc.forceBubbleTurns ?? 0) > 0) {
+    npc.forceBubbleTurns = 0;
+    npc.shieldDownAt = state.turn;
+    if (seen) {
+      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD DOWN!', color: '#38bdf8' });
+      pushLog(state, `The ${npc.name}'s forcefield parts to let the salvo out. It needs ${PYRAMID_SHIELD_REST} turns to recharge: strike now!`, 'crit');
+    }
+  }
+  npc.salvosFired = (npc.salvosFired ?? 0) + 1;
+  if (npc.salvosFired <= PYRAMID_RACK) return;
+  const cost = Math.min(PYRAMID_FORGE_COST, npc.hp - 1);
+  if (cost <= 0) return;
+  npc.hp -= cost;
+  if (seen) {
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: `-${cost} HULL`, color: '#cbd5e1' });
+    pushLog(state, `Its rack empty, the ${npc.name} presses the next missiles out of its own hull (-${cost} HP).`, 'combat');
+  }
+}
 /** The 3x3 a Chrome Pyramid's Swarm Rack locks round its mark, centre in the middle of the list. */
 export function getPyramidSalvoTiles(x: number, y: number): number[] {
   const out: number[] = [];
@@ -82,6 +136,130 @@ export function getTelegraphs(state: TobGameState): Array<{ by: string; tiles: n
     .map((e) => ({ by: e.id, tiles: e.windup!.tiles, movesLeft: Math.max(0, getStrikeTurn(e.windup!) - state.turn + 1) }));
 }
 
+interface MarkedBlow {
+  damage: readonly [number, number];
+  bonus?: number;
+  least: number;
+  tag: string;
+  color: string;
+  hurtLine: string;
+  epitaph: string;
+  death: DeathKind;
+  /** Said in sight when something it cut and left standing turns on it. */
+  grudge: (v: TobActor) => string;
+  onHit?: (v: TobActor) => void;
+}
+
+/**
+ * Lands a telegraphed blow on everyone still standing on its tiles: a Force Bubble turns it, AV and wards soften
+ * it, deaths go through killPlayer and handleEnemyDeath. How many were there, bubbled or not.
+ */
+function landMarkedBlow(state: TobGameState, npc: TobActor, tiles: ReadonlySet<number>, blow: MarkedBlow): number {
+  const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
+  const struck = [state.player, ...state.enemies].filter((a) => a.id !== npc.id && a.hp > 0 && tiles.has(idxOf(a.x, a.y)));
+  for (const v of struck) {
+    if ((v.forceBubbleTurns ?? 0) > 0) {
+      state.recentPopups.push({ x: v.x, y: v.y, text: 'BUBBLE', color: '#22d3ee' });
+      continue;
+    }
+    const dmg = Math.max(blow.least, randInt(state, blow.damage[0], blow.damage[1]) + (blow.bonus ?? 0) - getActorAV(v));
+    v.hp -= soakWard(state, v, dmg);
+    v.hitFlash = 1;
+    state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} ${blow.tag}`, color: blow.color });
+    if (v.isPlayer) pushLog(state, `${blow.hurtLine} for ${dmg} damage!`, 'damage');
+    blow.onHit?.(v);
+    if (v.isPlayer) {
+      if (v.hp <= 0) killPlayer(state, blow.epitaph, { kind: blow.death, killerName: npc.name, killerFaction: npc.faction });
+    } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
+    else if (!v.isFollower && !v.isBoss && !v.isDormantBody && v.grudgeId !== npc.id) {
+      // Quirk batch 6: whatever the blow cut and left standing turns on its dealer, whatever its colours.
+      v.grudgeId = npc.id;
+      v.aiState = 'hunting';
+      v.lastSeenPlayer = { x: npc.x, y: npc.y };
+      if (seen) pushLog(state, blow.grudge(v), 'combat');
+    }
+  }
+  return struck.length;
+}
+
+/** Every tile a guardian's blow will strike: open ground it can see round itself, or round its mark. */
+function getGuardianBlowTiles(state: TobGameState, npc: TobActor, target: TobActor, blow: GuardianBlow): number[] {
+  const c = blow.shape === 'leap' ? target : npc;
+  const out: number[] = [];
+  for (let y = c.y - blow.radius; y <= c.y + blow.radius; y++)
+    for (let x = c.x - blow.radius; x <= c.x + blow.radius; x++) {
+      if (!inBounds(x, y) || (x === npc.x && y === npc.y) || !isZoneTileWalkable(state.tiles[idxOf(x, y)])) continue;
+      if (hasTileLineOfSight(state.tiles, MAP_W, MAP_H, c.x, c.y, x, y, isSightBlocked)) out.push(idxOf(x, y));
+    }
+  return out;
+}
+
+/** An Act II guardian finishes the blow it has marked. True when that took its turn. */
+export function landGuardianBlow(state: TobGameState, npc: TobActor): boolean {
+  const blow = getGuardianBlow(npc.id);
+  if (!blow || !npc.windup) return false;
+  const firesAt = getStrikeTurn(npc.windup);
+  // A mark it was kept from (stunned, or the pilgrim left and came back) lapses, and so does a leap while pinned.
+  if (state.turn > firesAt + 2 || (blow.shape === 'leap' && (npc.pinnedTurns ?? 0) > 0)) {
+    npc.windup = null;
+    return false;
+  }
+  if (state.turn < firesAt) {
+    npc.energy -= 100;
+    return true;
+  }
+  const marked = npc.windup.tiles;
+  npc.windup = null;
+  npc.reapCooldown = blow.cooldown;
+  const seen = state.visible[idxOf(npc.x, npc.y)] === 1 || marked.some((i) => state.visible[i] === 1);
+  if (seen) pushLog(state, blow.landLine, 'crit');
+  const struck = landMarkedBlow(state, npc, new Set(marked), {
+    ...blow,
+    color: blow.shape === 'tide' ? '#fb923c' : '#e2e8f0',
+    grudge: (v) => `The ${v.name} turns on ${npc.name.split(' ')[0]} for that.`,
+    onHit: (v) => {
+      if (blow.bleed > 0) v.bleedTurns = Math.max(v.bleedTurns, blow.bleed);
+      if (blow.rust > 0) rustActorGear(state, v, blow.rust, ['body', 'arm', 'head', 'face', 'back', 'feet'], 'The red tide');
+    },
+  });
+  if (struck === 0 && seen) pushLog(state, 'It strikes only empty ground.', 'info');
+  if (blow.shape === 'leap') {
+    // It lands in the middle of its mark, or as near as there is room.
+    const cx = marked.reduce((n, i) => n + (i % MAP_W), 0) / marked.length;
+    const cy = marked.reduce((n, i) => n + Math.floor(i / MAP_W), 0) / marked.length;
+    const off = (i: number) => Math.hypot((i % MAP_W) - cx, Math.floor(i / MAP_W) - cy);
+    const at = marked.filter((i) => !getActorAt(state, i % MAP_W, Math.floor(i / MAP_W))).sort((a, b) => off(a) - off(b))[0];
+    if (at !== undefined) {
+      npc.x = at % MAP_W;
+      npc.y = Math.floor(at / MAP_W);
+    }
+  }
+  state.pendingAudio.push('clang');
+  npc.energy -= 100;
+  return true;
+}
+
+/** An Act II guardian marks the ground for its heavy blow, if its foe is in reach of it. True when that took its turn. */
+export function markGuardianBlow(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
+  const blow = getGuardianBlow(npc.id);
+  if (!blow || npc.windup) return false;
+  if ((npc.reapCooldown ?? 0) > 0) {
+    npc.reapCooldown = (npc.reapCooldown ?? 1) - 1;
+    return false;
+  }
+  if (!target || !sees || dist < blow.from || dist > blow.within) return false;
+  if (blow.shape === 'leap' && (npc.pinnedTurns ?? 0) > 0) return false;
+  const tiles = getGuardianBlowTiles(state, npc, target, blow);
+  if (tiles.length === 0) return false;
+  npc.windup = { turn: state.turn, tiles, firesAt: state.turn + blow.warning };
+  if (state.visible[idxOf(npc.x, npc.y)] === 1 || target.isPlayer) {
+    pushLog(state, blow.warnLine, 'crit');
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WINDING UP', color: '#fde047' });
+  }
+  npc.energy -= 100;
+  return true;
+}
+
 /**
  * The Cherub's heavy blow, on a two-step cycle. Beside its target and off cooldown, it raises the halberd and
  * locks the eight tiles around it (logged, drawn and shown on the Look card). It strikes on its next action,
@@ -108,34 +286,18 @@ export function runCherubReaping(state: TobGameState, npc: TobActor, target: Tob
     const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
     if (seen) pushLog(state, `${npc.name} brings the halberd round in a gilded arc!`, 'crit');
     const bonus = (npc.bossPhase ?? 1) >= 2 ? CHERUB_REAP_PHASE2_BONUS : 0;
-    const struck = [state.player, ...state.enemies].filter((a) => a.id !== npc.id && a.hp > 0 && tiles.has(idxOf(a.x, a.y)));
-    for (const v of struck) {
-      if ((v.forceBubbleTurns ?? 0) > 0) {
-        state.recentPopups.push({ x: v.x, y: v.y, text: 'BUBBLE', color: '#22d3ee' });
-        continue;
-      }
-      const dmg = Math.max(8, randInt(state, CHERUB_REAP_DAMAGE[0], CHERUB_REAP_DAMAGE[1]) + bonus - getActorAV(v));
-      v.hp -= soakWard(state, v, dmg);
-      v.hitFlash = 1;
-      state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} REAP`, color: '#fde047' });
-      if (v.isPlayer) {
-        pushLog(state, `The Gilded Reaping cuts into you for ${dmg} damage!`, 'damage');
-        if (v.hp <= 0)
-          killPlayer(state, `Reaped by ${npc.name}'s gilded halberd`, {
-            kind: 'decapitation',
-            killerName: npc.name,
-            killerFaction: npc.faction,
-          });
-      } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
-      else if (!v.isFollower && !v.isBoss && !v.isDormantBody && v.grudgeId !== npc.id) {
-        // Quirk batch 6: whatever the arc cut and left standing turns on the Cherub, whatever its colours.
-        v.grudgeId = npc.id;
-        v.aiState = 'hunting';
-        v.lastSeenPlayer = { x: npc.x, y: npc.y };
-        if (seen) pushLog(state, `The ${v.name} wheels on ${npc.name}: the Reaping has made an enemy of it.`, 'combat');
-      }
-    }
-    if (struck.length === 0 && seen) pushLog(state, 'The arc cuts only air.', 'info');
+    const struck = landMarkedBlow(state, npc, tiles, {
+      damage: CHERUB_REAP_DAMAGE,
+      bonus,
+      least: 8,
+      tag: 'REAP',
+      color: '#fde047',
+      hurtLine: 'The Gilded Reaping cuts into you',
+      epitaph: `Reaped by ${npc.name}'s gilded halberd`,
+      death: 'decapitation',
+      grudge: (v) => `The ${v.name} wheels on ${npc.name}: the Reaping has made an enemy of it.`,
+    });
+    if (struck === 0 && seen) pushLog(state, 'The arc cuts only air.', 'info');
     state.pendingAudio.push('clang');
     npc.energy -= 100;
     return true;

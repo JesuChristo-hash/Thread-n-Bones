@@ -5,6 +5,7 @@
  * - A dominated host's own kind treat the pilgrim as one of theirs, until wronged; bosses and guardians never.
  * Run: npx tsx scripts/check-tob-quirks.ts
  */
+import { getCreatureLore } from '../src/utils/tob/tobLore';
 import * as E from '../src/utils/tobEngine';
 import { areActorsHostile, isKinOfHost } from '../src/utils/tob/tobFactions';
 import { getFuel, survivesFire, UNDERGROWTH_FUEL } from '../src/utils/tob/tobFire';
@@ -1139,7 +1140,7 @@ function clearAround(s: E.TobGameState, r: number, far: number): E.TobGameState 
   const bulk = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: cx + dx, y: cy + dy, dx, dy })).find((p) => s.tiles[p.y * w + p.x].material === 'chrome')!;
   const tiles = s.tiles.slice();
   tiles[bulk.y * w + bulk.x] = { ...tiles[bulk.y * w + bulk.x], kind: 'floor', material: undefined };
-  let k = E.performMoveOrAttack({ ...s, tiles, player: { ...s.player, x: bulk.x, y: bulk.y } }, -bulk.dx, -bulk.dy);
+  let k = E.performMoveOrAttack({ ...s, tiles, player: { ...s.player, x: bulk.x, y: bulk.y, hp: 999, maxHp: 999 } }, -bulk.dx, -bulk.dy);
   check('torn open, the conduit is gone', k.conduitBroken === true && k.tiles[conduitAt].feature !== 'conduit');
   const slowed = E.performWait(staged(k));
   const slowCd = slowed.enemies.find((e) => e.isBoss)!.reapCooldown ?? 0;
@@ -1594,6 +1595,50 @@ const hasCan = (s: E.TobGameState) => s.player.inventory.some((i) => i.id === 's
     hit = swarmedAt(stood);
   }
   check('...and standing in it is a hit', hit && stood.player.hp < start.player.hp, `hp ${stood.player.hp}`);
+
+  // Neither the salvo nor the field beside it asks what the pilgrim wears.
+  const plated = { ...start.player, hp: 9000, maxHp: 9000, baseAV: 200 };
+  let shelled: E.TobGameState = { ...start, player: plated };
+  for (let i = 0; i < 6 && !swarmedAt(shelled); i++) shelled = E.performWait(shelled);
+  const shell = 9000 - shelled.player.hp;
+  check('a salvo strikes through any armour, for what it says', swarmedAt(shelled) && shell >= E.PYRAMID_SALVO_DAMAGE[0] && shell <= E.PYRAMID_SALVO_DAMAGE[1], `-${shell}`);
+  const close = (bubble: number) => E.performWait({ ...start, player: { ...plated, forceBubbleTurns: bubble }, enemies: [{ ...pyr, x: px + 1, specialCooldown: 99 }] });
+  const folded = 9000 - close(0).player.hp;
+  const folds = close(0).logs.filter((l) => /Armour is no help/.test(l.text)).length;
+  check('beside it the air folds the pilgrim, whatever they wear', folds > 0 && folded >= folds * E.PYRAMID_DISTORTION[0] && folded <= folds * E.PYRAMID_DISTORTION[1], `-${folded} in ${folds}`);
+  check('...but not through a Force Bubble', close(9).player.hp === 9000);
+  check('...and its Look card warns of both', /No armour answers/.test(getCreatureLore('Chrome Pyramid')));
+
+  // The salvo opens the Pyramid's own field, and an empty rack is paid for in hull.
+  const pyrIn = (st: E.TobGameState) => st.enemies.find((e) => e.id === 'pyr')!;
+  let shut: E.TobGameState = { ...start, player: { ...start.player, hp: 9000, maxHp: 9000 }, enemies: [{ ...pyr, forceBubbleTurns: 99 }] };
+  let wasUp = true;
+  for (let i = 0; i < 6 && !(pyrIn(shut).salvosFired ?? 0); i++) {
+    wasUp = (pyrIn(shut).forceBubbleTurns ?? 0) > 0;
+    shut = E.performWait(shut);
+  }
+  check('a salvo opens the field of the Pyramid that fires it, and says so', wasUp && pyrIn(shut).salvosFired === 1 && (pyrIn(shut).forceBubbleTurns ?? 0) === 0 && shut.logs.some((l) => /parts to let the salvo out/.test(l.text)));
+  let rest = shut;
+  for (let i = 0; i < E.PYRAMID_SHIELD_REST - 1; i++) rest = E.performWait({ ...rest, player: { ...rest.player, hp: 9000 } });
+  check('...for the whole of its recharge', (pyrIn(rest).forceBubbleTurns ?? 0) === 0);
+  let spent = shut;
+  let whole = pyrIn(spent).hp;
+  for (let i = 0; i < 120 && (pyrIn(spent).salvosFired ?? 0) <= E.PYRAMID_RACK; i++) {
+    whole = pyrIn(spent).hp;
+    spent = E.performWait({ ...spent, player: { ...spent.player, hp: 9000 } });
+  }
+  check(`its rack holds ${E.PYRAMID_RACK} salvos for nothing, and the next costs it hull`, whole === pyr.hp && pyrIn(spent).hp === pyr.hp - E.PYRAMID_FORGE_COST, `${whole} then ${pyrIn(spent).hp}`);
+  const prey = { ...pyr, id: 'prey', name: 'Salt Coyote', faction: 'beasts' as E.FactionId, x: px + 5, y: py, hp: 9000, maxHp: 9000, provoked: undefined };
+  let wild: E.TobGameState = { ...start, factionRep: { ...start.factionRep, robots: 500 }, enemies: [{ ...pyr, provoked: undefined, forceBubbleTurns: 99 }, prey] };
+  let shotAtPrey = false;
+  for (let i = 0; i < 12; i++) {
+    wild = E.performWait(wild);
+    shotAtPrey ||= wild.logs.some((l) => /unleashes a Swarm Rack/.test(l.text));
+  }
+  check('a salvo at the wild opens nothing', shotAtPrey && (pyrIn(wild).forceBubbleTurns ?? 0) > 0 && !pyrIn(wild).salvosFired, `shield ${pyrIn(wild).forceBubbleTurns}`);
+  let husk: E.TobGameState = { ...spent, enemies: [{ ...pyrIn(spent), hp: 5 }] };
+  for (let i = 0; i < 20; i++) husk = E.performWait({ ...husk, player: { ...husk.player, hp: 9000 } });
+  check('...but it never forges itself to death', pyrIn(husk)?.hp === 1, `${pyrIn(husk)?.hp}`);
 
   // A creature burning to death in a torch's fire is the torch's kill, not the pilgrim's.
   const fy = bareYard(2, [{ id: 'quarry', x: px + 3, y: py, hp: 1, maxHp: 30 }]);

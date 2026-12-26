@@ -2,7 +2,68 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Bot Coverage Upgrade, Recoiler Bug Fix & Unified Balance Matrix (latest)
+## Not a walk in the park (latest)
+
+The user does not want the game easy. The last pass had cut what a Chrome Pyramid costs, and careless play cost almost nothing anywhere.
+
+- **Bench by who plays:** `playtest-tob-bench.ts --skill=expert,careless,newcomer`, table 1a, with health bars lost and scares per run. Targets: expert 80-90%, careless about half, newcomer seldom.
+- **Chrome Pyramid:** hull 260 (was 220); a salvo does 32-52 to whoever still stands on its marks (was 6-20); its distortion field does 6-16 to whoever it strikes at arm's length. Neither asks about armour; a Force Bubble stops both. It can no longer be parleyed, won over or beguiled (it can still be dominated). Its Look card says so. Pyramids in old saves keep their old hull.
+- **Teeth** (`tobTeeth.ts`): from stratum -2 (was -3), +4 in the Souring (was +3), 6 HP a point (was 4). The surface and stratum -1 are untouched.
+- **Guardians' own bonus lowered** (`GUARDIAN_BLOWS`: Oxblood teeth 1, health x3.2; Marrowgrin 0, x2.4), since the stratum's teeth stack under it. Left alone, Marrowgrin took Consul to 4/12.
+- **Tried and dropped:** 3 teeth a stratum with full damage (expert 7/15); three quarters of teeth as damage (Marrowgrin killed 3 Consuls in 3).
+
+| `BENCH-1..8`, 7 builds | wins | health bars lost a run |
+|---|---|---|
+| Expert | 52/56 (93%) | 1.7 |
+| Careless | 37/56 (66%) | 2.5 |
+| Newcomer (measured just before the guardians were eased) | 2/56 (4%) | 2.8 |
+
+Before this pass, on a smaller and rougher sample (4 builds, 6 seeds, the same kinds of player): 23, 22 and 8 of 24. The 12 roles won 40/48 before the guardians were eased (`MATRIX-1..4`; 68/72 before this pass). The thin builds, after: Consul 8/12, Hydrarch 7/12 (`MATRIX-1..12`). Expert and careless both sit a little above their targets. No `STUCK` anywhere. Pyramid: 36 turns to kill (median), 64 HP lost (mean; 16 before), worst fight 91 turns (235 before).
+
+- **The Pyramid is the wall:** it kills 15 of the 23 experts and careless players who die, and 28 of the 54 newcomers, at Spindle Spire -5 and -6. If real first-timers bounce off it, lower `PYRAMID_SALVO_DAMAGE` before anything else.
+- `playtest-tob-oddroutes.ts` and `routes`: 21 of 24 outcomes complete, 3 `DIED` (two to a Chrome Templar Squire, `heist` to the Bounty Warden as before).
+- `playtest-tob-systems.ts` `burrow-recoiler`: its staged hound died to the harder stratum -2 before the jump it tests, so it is staged sturdier now, and says so if it dies.
+- Seen in the browser: the field's hit, its log line and the Look card. Not seen: the new refusals to Parley, Win Over and Beguiling.
+
+## Guardians, Parley and the Chrome Pyramid
+
+Three balance steps after the bot repairs below, each benched before and after.
+
+- **Act II guardians** (`src/utils/tob/tobGuardians.ts`, `engine/bosses.ts`). The wild now leaves them alone, as it does the Cherub (`areActorsHostile`): 54 in 138 used to die unseen, now none. Each has a marked blow with two moves' warning: Oxblood's red tide (two steps round it, may rust), Marrowgrin's leap (the 3x3 it marks, bleeds; it lands there). More health and teeth, by row. Four extra teeth on Marrowgrin killed 15 Consuls in 24 (with no Parley), so it has two.
+- **Guardian art.** `boss_oxblood` and `boss_marrowgrin` were never drawn: the sprite was looked up by the unwrapped name (Caustic Ooze, Ossuary Hound). Fixed in `resolveActorSpriteId`.
+- **The bot parleys** (`Pilgrim.parley`, `court`), and an envoy buys Win Over first (`tob-bot-builds.ts`). `PILGRIM_PARLEY=0` turns both off.
+- **Chrome Pyramid.** A salvo at the pilgrim's side opens its own forcefield for the usual `PYRAMID_SHIELD_REST`; past `PYRAMID_RACK` (4) salvos each costs it `PYRAMID_FORGE_COST` (15) hull, never its last point. Salvos at the wild open nothing.
+- **Bench flag:** `playtest-tob-bench.ts --lanes=N` (default 10).
+
+**Bench, before and after** (honest):
+
+| | before | after |
+|---|---|---|
+| `BENCH-1..24`, 7 builds | 161/168 | 164/168, 4 died, 0 `STUCK` |
+| 12 roles, `MATRIX-1..6` | 66/72 | 68/72 |
+| Consul, `MATRIX-1..24` | 12/24 | 18/24 (4/24 without Parley, while Marrowgrin still had four extra teeth) |
+| Guardian: turns to kill (median), HP lost (mean), unseen deaths | 3, 2.2, 54 | 6, 5.3, 0 |
+| Pyramid: turns to kill (median, worst), HP lost (mean), shielded | 55, 359, 42.5, 56% | 27, 235, 16.4, 28% |
+
+**How much of a win is the bot's skill** (default, salt_taur, gunwing, mind_scribe on `BENCH-1..6`, 24 runs an arm, so rough): full bot 23; ignoring half its dodges and healing 22; no vow, skills or ranks 18; that plus no powers, skill actions, cooking or vaults, and half its dodges and healing ignored 8. Reactions matter little; building and knowing the systems matter most. Nearly every death is at Spindle Spire -5 and -6.
+
+Seen in the browser: both guardians' marks, blows, Look card and art; the Pyramid's opening and hull cost. Not seen there: Parley and Win Over (no UI change). `heist` in `playtest-tob-oddroutes.ts` still ends `DIED`; `sump-gently` now completes.
+
+## Bot repairs
+
+Scripts only: no engine, UI or balance change. The boss, tonic and `mind_scribe` readings in the next section came from faulty instruments; use these instead.
+
+- **Refused attacks no longer freeze a fight** (`tob-pilgrim-bot.ts`, `spentTime`). A refusal such as "No clear approach" is a new state that costs no time, and `act()` alone calls it success. An Artifex (MATRIX-2, no vaults) stood for ever behind its own Field Turret. Ask `spentTime(before)` whenever a verb can refuse.
+- **Healing.** `getHealWorth` (`tob-bot-tactics.ts`, pure) says what an item gives in a fight; under 8% of full health (`HEAL_WORTH_SHARE`) it is not worth the beat, and witchwood never is beside a foe. Then the Force Bubble, then `retreat()`: stairs it knows, over them (nothing follows), rest, back; at most 3 a stratum. Most of the 40 "tonics" pilgrims died with were jerky (+6).
+- **Boss table is one row per fight** (`BossFight`, from `getTelemetry().bossFights`): killed, left open, slew the pilgrim, or fell unseen. TTK runs from first wound to death, counting only turns in sight. `hpLost` includes blows from the boss's company.
+- **`playtest-tob-bench.ts`:** with `--act3` a run is complete only if every branch is, and the branches' fights and deaths are counted; `full` now includes the presets (`mind_scribe` was missing); `--build=ID,ID`; every build is checked against the creation budgets (`role_syzygyrior_wind` spent 11 of 10); the ablation table shows how many baseline runs used what an arm removes. An arm few runs lean on proves nothing.
+- **`playtest-tob-systems.ts`:** `burrow-recoiler` passed only on SYS-1. Its 30 cells were overwritten with 0, and staged moves left sight at the old tile: move the pilgrim only with `placePilgrim`. It passes on SYS-1 to SYS-8.
+- **Bench** (`BENCH-1..24`, 7 builds, honest): 161/168, 7 died, 0 `STUCK` (was 157/168); `mind_scribe` 21/24, up from 18. On MATRIX seeds, 64 paired games went from 57 to 60 wins and none was lost that had been won.
+- **What the repaired tables say, not acted on:** Act II guardians hurt nobody in 63 of 77 meetings, and 49 more fell before the pilgrim ever saw them. The Chrome Pyramid already has a re-shield rest (`PYRAMID_SHIELD_REST`); in a separate probe the 99-turn opening shield was about a quarter of the time it stood in sight. Consul wins 12 of 24 (7 with the old bot); with the old bot it won 10 of 12 under the Vow of Iron against 4 of 12 under the Still Mind.
+- **`playtest-tob-side-quests.ts`:** the Cistern Siphoner can be at peace with the pilgrim, and keeps the valve until it is struck, robbed or won over. The playtest now strikes it.
+- **Not done:** the bot never uses Parley or buys persuasion skills. In `playtest-tob-oddroutes.ts` on ODD-1, `heist` and `sump-gently` still end `DIED`, before and after these repairs (one 57 HP action at level 3 on the road; the Abyss at Spindle Spire -6).
+
+## Bot Coverage Upgrade, Recoiler Bug Fix & Unified Balance Matrix
 
 Closed the bot myopia, persistence/mode fuzzing, missing-verb systems, and balance-matrix gaps strictly for Caverns of Tob (no other modes touched). Uncovered and fixed a **real engine bug** in `performActivateRecoiler` (`src/utils/tob/engine/travel.ts`) where activating an Oakhaven Recoiler stranded companions in `zoneCache` under a legacy 3-part cache key instead of migrating them via `state.retinue` with `makeZoneCacheKey`.
 

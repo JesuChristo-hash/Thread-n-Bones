@@ -32,6 +32,18 @@ function openBeside(bot: Pilgrim, x: number, y: number): { x: number; y: number 
   });
 }
 
+/** Staged move: puts the pilgrim on a tile and looks round from there, or every "in sight" rule reads the old tile. */
+function placePilgrim(bot: Pilgrim, x: number, y: number): void {
+  const s: E.TobGameState = {
+    ...bot.s,
+    player: { ...bot.s.player, x, y },
+    visible: new Uint8Array(bot.s.visible.length),
+    explored: new Uint8Array(bot.s.explored),
+  };
+  E.computeFov(s.tiles, x, y, E.getStateFovRadius(s), s.visible, s.explored);
+  bot.s = s;
+}
+
 function reloadCheck(bot: Pilgrim, label: string): void {
   const before = bot.s;
   bot.fuzzReload();
@@ -73,6 +85,8 @@ function walkToBecomingNook(bot: Pilgrim): void {
   const nx = idx % w;
   const ny = Math.floor(idx / w);
   if (cheb(bot.s.player, { x: nx, y: ny }) <= 1) return;
+  // No path is offered over ground not yet seen: find the way there first.
+  if (bot.s.explored[idx] !== 1) bot.explore(() => bot.s.explored[idx] === 1, 2000);
   const stand = AROUND.map(([dx, dy]) => ({ x: nx + dx, y: ny + dy }))
     .filter((c) => {
       const t = bot.s.tiles[c.y * w + c.x];
@@ -84,7 +98,7 @@ function walkToBecomingNook(bot: Pilgrim): void {
   }
   const spot = openBeside(bot, nx, ny);
   must(spot, "Becoming Nook is walled off");
-  bot.s = { ...bot.s, player: { ...bot.s.player, x: spot!.x, y: spot!.y } };
+  placePilgrim(bot, spot!.x, spot!.y);
   bot.mark("staged: stepped beside Becoming Nook after path was blocked");
 }
 
@@ -132,7 +146,7 @@ function crossBorder(bot: Pilgrim, dx: number, dy: number): void {
   if (!reached) {
     // Fallback: move directly onto the nearest open border cell only after verifying one exists.
     const c = open[0];
-    bot.s = { ...bot.s, player: { ...bot.s.player, x: c.x, y: c.y } };
+    placePilgrim(bot, c.x, c.y);
     bot.mark(`staged: moved to open border (${c.x},${c.y}) on ${bot.s.zoneName}`);
   }
 
@@ -292,7 +306,7 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
       reprogrammable: true,
       description: "Reprogrammable test recoiler.",
     };
-    const pool = { arrow: 0, slug: 0, cell: 30, ...bot.s.player.ammoPool };
+    const pool = { arrow: 0, slug: 0, ...bot.s.player.ammoPool, cell: 30 };
     bot.s = {
       ...bot.s,
       player: {
@@ -311,6 +325,8 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
       .sort((a, b) => cheb(a, town) - cheb(b, town))[0];
     bot.goTo({ x: wild.x, y: wild.y, depth: 2 });
     const palId = makeFollower(bot, "burrower");
+    // Whether it is carried along is the question here, not whether it outlives stratum -2.
+    bot.s = { ...bot.s, enemies: bot.s.enemies.map((e) => (e.id === palId ? { ...e, hp: 2000, maxHp: 2000 } : e)) };
 
     let brokeWall = false;
     let firedampSeen = false;
@@ -344,7 +360,7 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
             return nt && E.isWalkableTile(nt.kind) && !bot.s.enemies.some((e) => e.x === c.x && e.y === c.y);
           });
         if (!stand) continue;
-        bot.s = { ...bot.s, player: { ...bot.s.player, x: stand.x, y: stand.y } };
+        placePilgrim(bot, stand.x, stand.y);
         const dx = wx - stand.x;
         const dy = wy - stand.y;
         wallsTried++;
@@ -374,6 +390,7 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
     );
 
     // Jump to Oakhaven via Oakhaven Recoiler (2 cells spent, follower intact).
+    must(bot.s.enemies.some((e) => e.id === palId), "the staged follower died before the jump, so the jump proves nothing");
     const cellsBefore = E.getActorAmmoCount(bot.s.player, "cell");
     bot.act(E.performActivateRecoiler);
     must(bot.s.owX === town.x && bot.s.owY === town.y && bot.s.depth === 0, `Oakhaven Recoiler failed: ${said(bot)}`);
@@ -400,7 +417,7 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
         return t.kind === "floor" && !t.liquid && !bot.s.enemies.some((e) => e.x === x && e.y === y) && Boolean(openBeside(bot, x, y));
       });
       if (freeIdx >= 0) {
-        bot.s = { ...bot.s, player: { ...bot.s.player, x: freeIdx % w, y: Math.floor(freeIdx / w) } };
+        placePilgrim(bot, freeIdx % w, Math.floor(freeIdx / w));
         hostSpot = openBeside(bot, bot.s.player.x, bot.s.player.y);
       }
     }
@@ -510,8 +527,9 @@ const SCENARIOS: Record<string, (seed: string) => Pilgrim> = {
     const skin = E.makeVesselItem({ nextId: bot.s.nextId + 500 }, "waterskin");
     bot.s = {
       ...bot.s,
-      player: { ...bot.s.player, inventory: [...bot.s.player.inventory, skin], x: px, y: py },
+      player: { ...bot.s.player, inventory: [...bot.s.player.inventory, skin] },
     };
+    placePilgrim(bot, px, py);
     bot.act((s) => E.performFillVessel(s, skin.id));
     const filled = bot.s.player.inventory.find((it) => it.id === skin.id)!;
     const heldBrackish = getVesselDrams(filled);

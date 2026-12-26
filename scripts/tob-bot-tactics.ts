@@ -321,6 +321,29 @@ export function pickGrenadeThrow(
 
 // --- 4. Survival ---------------------------------------------------------------
 
+export interface BotHeal {
+  kind: string;
+  healHp?: number;
+  tonicKind?: string;
+  ingredientKind?: string;
+}
+
+/** A heal must give back this share of full health to be worth a beat with a foe on you. */
+export const HEAL_WORTH_SHARE = 0.08;
+
+/**
+ * HP a consumable gives in a fight, salve's slow part included; 0 for what is no heal at all. Witchwood can
+ * stun whoever chews it, so beside a foe it counts for nothing.
+ */
+export function getHealWorth(it: BotHeal, ctx: { flesh?: boolean; beside?: boolean } = {}): number {
+  if (it.kind !== "consumable" || !it.healHp) return 0;
+  if (it.ingredientKind === "witchwood" && ctx.beside) return 0;
+  // Food is not a tonic: the Vow of Flesh halves only the latter (and witchwood).
+  const tonic = Boolean(it.tonicKind) || it.ingredientKind === "witchwood";
+  const now = tonic && ctx.flesh ? Math.ceil(it.healHp / 2) : it.healHp;
+  return now + (it.tonicKind === "salve" ? (ctx.flesh ? 8 : 12) : 0);
+}
+
 export type SurvivalAction =
   | "heal_tonic"
   | "force_bubble"

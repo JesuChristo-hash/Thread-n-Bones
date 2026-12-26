@@ -2474,8 +2474,9 @@ export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
     return 'special_animated_wall';
   }
   if (actor.bossId === 'cistern_mind' || lower === 'the cistern-mind') return 'boss_cistern_mind';
-  if (lower.includes('oxblood')) return 'boss_oxblood';
-  if (lower.includes('marrowgrin')) return 'boss_marrowgrin';
+  // By the whole name: unwrapped, "Oxblood the Rust-Warden (Legendary Caustic Ooze)" is only an ooze.
+  if (/\boxblood\b/i.test(actor.name ?? '')) return 'boss_oxblood';
+  if (/\bmarrowgrin\b/i.test(actor.name ?? '')) return 'boss_marrowgrin';
   // Only the Cherub draws as the Cherub: another boss falls through to a silhouette of its own name or slug.
   if ((actor.isBoss && (actor.bossId ?? 'cherub') === 'cherub') || id.startsWith('boss-') || lower.includes('chrome cherub') || actor.spriteSlug === 'cherub') {
     return 'boss_chrome_cherub';

@@ -16,6 +16,9 @@ function hashText(s: string): number {
 }
 
 const CREATURE_RULES: Array<[RegExp, string]> = [
+  // Act II's guardians, before the broader words their names contain (/warden/ among them).
+  [/oxblood/i, "A red pond that got up. Tools stand in it to the hilt, all of them orange. When it heaps itself high it is about to be somewhere else: two steps around it, in every direction."],
+  [/marrowgrin/i, "A hound of other animals' bones, grown quick on whatever the chutes send down. It flattens before it leaps, and it leaps at the ground you were on. It has never once walked past meat."],
   [/mehmed/i, "Wears cistern-rust like regalia and tallies every drop ever borrowed from beneath the flagstones. He remembers debts longer than the aqueducts remember rain."],
   [/odile/i, "Sun-browned and soil-kneed, with a hoe she uses as a walking stick, a pointer and occasionally a verdict. She knows every row by name."],
   [/pell/i, "Smells of goat and woodsmoke, and is never more than three steps from a goat. He whistles to them in a language with no vowels."],
@@ -41,7 +44,7 @@ const CREATURE_RULES: Array<[RegExp, string]> = [
   [/warden/i, "Stands at the exact geometric center of an unwritten ordinance. Polite enough while your hands stay visible; catastrophically efficient the turn they do not."],
   [/dromad|merchant|caravan|trader/i, "Smells faintly of clove-resin, salted brine, and inventory margins tuned to the fourth decimal place. Half a dozen sealed pouches click together beneath the robes like nervous teeth."],
   [/hologram decoy/i, "A shivering silhouette of refracted lies spun from capacitor froth. Even when it stares straight through you, monsters swear it insulted their lineage."],
-  [/chrome pyramid/i, "A levitating sermon in mirrored alloy, older than the strata it patrols. Its force-bubble hums like a struck tuning fork right before the Swarm Rack teaches you modesty."],
+  [/chrome pyramid/i, "A levitating sermon in mirrored alloy, older than the strata it patrols. Its force-bubble hums like a struck tuning fork right before the Swarm Rack teaches you modesty. The bubble has to open to let the missiles out, and the missiles have to come from somewhere. No armour answers either the missiles or the folding air beside it: leave the marked ground, and do not linger at arm's length."],
   [/chrome cherub/i, "A gilded reliquary given hydraulics, laser optics, and an unshakeable conviction that pilgrims belong in the ash-tray."],
   [/intake-mother/i, "A brine crab the size of a cart, grown to the shape of the hole it sits in. Accepts water, meat and family. Everything else is a door-to-door caller."],
   [/intake brood/i, "This year's crabs, already wider than a shield. They go where the Mother goes, and eat what the Mother leaves."],

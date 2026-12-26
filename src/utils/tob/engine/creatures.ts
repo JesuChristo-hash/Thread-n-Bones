@@ -44,6 +44,11 @@ import {
   PYRAMID_LOCK_TURNS,
   PYRAMID_SHIELD_REST,
   getPyramidSalvoTiles,
+  PYRAMID_SALVO_DAMAGE,
+  distortNeighbour,
+  landGuardianBlow,
+  markGuardianBlow,
+  payForSalvo,
   getStrikeTurn,
   isCherub,
   runCherubReaping,
@@ -258,6 +263,8 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   }
 
   if (npc.isFollower) {
+    // Won over mid-swing: whatever it had marked is let go.
+    if (npc.windup) npc.windup = null;
     if (npc.aiRole === 'decoy') {
       npc.energy -= 100;
       return;
@@ -524,7 +531,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
     if (!npc.windup && targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
       const prismBonus = targetActor.bodyParts.some((bp) => !bp.severed && bp.equipped?.antiLock) ? ANTI_LOCK_EXTRA_TURNS : 0;
-      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y), firesAt: state.turn + PYRAMID_LOCK_TURNS + prismBonus };
+      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y), firesAt: state.turn + PYRAMID_LOCK_TURNS + prismBonus, atPilgrim: Boolean(targetActor.isPlayer || targetActor.isFollower) };
       if (state.visible[idxOf(npc.x, npc.y)] === 1 || targetActor.isPlayer) {
         pushLog(state, `The ${npc.name}'s Swarm Rack whirs and locks on${targetActor.isPlayer ? ' to you' : ` to the ${targetActor.name}`}: the ground around ${targetActor.isPlayer ? 'you' : 'it'} is marked.${prismBonus > 0 ? ' Your Anti-Lock Prism scrambles the lock for a moment!' : ''} Get clear!`, 'crit');
         state.recentPopups.push({ x: npc.x, y: npc.y, text: 'LOCKING ON', color: '#fb923c' });
@@ -533,7 +540,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       return;
     }
     if (npc.windup) {
-      const locked = npc.windup.tiles;
+      const { tiles: locked, atPilgrim } = npc.windup;
       npc.windup = null;
       npc.specialCooldown = 2;
       const mid = locked[Math.floor(locked.length / 2)] ?? locked[0];
@@ -556,7 +563,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
             state.recentPopups.push({ x: bx, y: by, text: 'BUBBLE', color: '#22d3ee' });
             continue;
           }
-          const dmg = randInt(state, 2, 16) + 4;
+          const dmg = randInt(state, PYRAMID_SALVO_DAMAGE[0], PYRAMID_SALVO_DAMAGE[1]);
           victim.hp -= soakWard(state, victim, dmg);
           victim.hitFlash = 1;
           state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
@@ -571,6 +578,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
           }
         }
       }
+      if (atPilgrim) payForSalvo(state, npc);
       npc.energy -= 100;
       return;
     }
@@ -608,8 +616,10 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     npc.energy -= 100;
     return;
   }
+  if (landGuardianBlow(state, npc)) return;
   if (feedOnCarrion(state, npc, targetActor, dist, seesTarget)) return;
   if (keepHeldPlace(state, npc, targetActor, dist, seesTarget)) return;
+  if (markGuardianBlow(state, npc, targetActor, seesTarget, dist)) return;
 
   if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasClearShot(state, npc, targetActor) && nextRand(state) < 0.6) {
     const bolt = npc.bolt ?? { name: 'sun-bolt', dice: 1, sides: 6, bonus: 2 };
@@ -620,6 +630,7 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
   if (targetActor && dist === 1) {
     resolveMeleeAttack(state, npc, targetActor);
+    if (isChromePyramid(npc) && npc.hp > 0) distortNeighbour(state, npc, targetActor);
     npc.energy -= 100;
     return;
   }

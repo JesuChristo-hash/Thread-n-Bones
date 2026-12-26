@@ -20,6 +20,8 @@ import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
 import {
   BotGearItem,
+  getHealWorth,
+  HEAL_WORTH_SHARE,
   pickGrenadeThrow,
   pickRangedTarget,
   pickSlotUpgrade,
@@ -32,6 +34,19 @@ import { getRustPenalty } from "../src/utils/tob/tobRust";
 
 export class PilgrimDied extends Error {}
 export class PilgrimStuck extends Error {}
+
+/** One meeting with a boss or guardian, from first sight to whatever ended it. Turns away from it do not count. */
+export interface BossFight {
+  label: string;
+  /** `open`: still alive when the run ended, or left behind. `unseen`: it fell before the pilgrim ever saw it. */
+  outcome: "killed" | "open" | "slew" | "unseen";
+  /** Turns it stood in sight; of those, how many behind a forcefield; and how many after it was first hurt. */
+  sight: number;
+  shielded: number;
+  sinceBlow: number;
+  /** HP the pilgrim lost, net, with this the nearest boss in sight. Its company's blows are in here too. */
+  hpLost: number;
+}
 
 export interface BotOptions {
   assist: boolean;
@@ -52,6 +67,11 @@ export interface BotOptions {
   /** Looked at after every action; anything but null is a broken rule and stops the run as STUCK. */
   watch?: (now: E.TobGameState, before: E.TobGameState) => string | null;
 }
+
+/** How far it will walk to stairs to break off a fight: with room to do it, and with a foe already beside it. */
+const RETREAT_STEPS = 14;
+const RETREAT_DASH = 4;
+const RETREATS_PER_STRATUM = 3;
 
 const sign = (n: number) => (n > 0 ? 1 : n < 0 ? -1 : 0);
 const DIRS: Array<[number, number]> = [
@@ -80,6 +100,9 @@ const POWER_ORDER: E.MutationId[] = [
   "burgeoning",
 ];
 
+/** Below this share of its health, a pilgrim counts itself frightened. */
+const SCARE_AT = 0.35;
+
 /** Turns of extra care after a vision ended in death: the same blows are coming, on the same dice. */
 const WARY_TURNS = 60;
 
@@ -96,6 +119,7 @@ export class Pilgrim {
   modsFitted = 0;
   cellsSwapped = 0;
   reloads = 0;
+  retreats = 0;
   drinks = 0;
   upgrades = 0;
   bounces = 0;
@@ -129,6 +153,15 @@ export class Pilgrim {
   /** What this pilgrim is building toward; undefined builds nothing (PILGRIM_BUILD=0, or an assisted run). */
   readonly plan: BuildPlan | undefined;
   private readonly powered: boolean;
+  /**
+   * The share of warnings it heeds: telegraphs, its own wounds, foresight. 1 plays like an expert who never looks
+   * away; PILGRIM_HEED=0.5 like someone playing fast. Which ones slip by is fixed, so a run repeats.
+   */
+  private readonly heed: number;
+  private warnings = 0;
+  /** Health lost over the run, in whole health bars, and how often it fell below `SCARE_AT`. */
+  barsLost = 0;
+  scares = 0;
 
   constructor(
     s: E.TobGameState,
@@ -138,6 +171,8 @@ export class Pilgrim {
     this.maxActions = opts.maxActions ?? 250_000;
     const envReload = Number(process.env.PILGRIM_RELOAD_EVERY ?? 0);
     this.reloadEvery = opts.reloadEvery ?? (Number.isFinite(envReload) && envReload > 0 ? Math.floor(envReload) : 0);
+    const heed = Number(process.env.PILGRIM_HEED ?? 1);
+    this.heed = opts.assist || !Number.isFinite(heed) ? 1 : heed;
     this.powered = (opts.powers ?? !opts.assist) && process.env.PILGRIM_POWERS !== "0";
     this.plan = opts.assist || process.env.PILGRIM_BUILD === "0" ? undefined : pickBuildPlan(s.player);
   }
@@ -165,8 +200,7 @@ export class Pilgrim {
   dramsPeak = 0;
   thirstNearMisses = 0;
   bitsPeak = 0;
-  readonly bossStats: Record<string, { fights: number; kills: number; turns: number; dmgTaken: number }> = {};
-  private readonly activeBosses = new Map<string, { label: string; turns: number; dmgTaken: number }>();
+  private readonly bossFights = new Map<string, BossFight & { name: string; hurt: boolean }>();
 
   private bossLabelOf(e: E.TobActor): string | null {
     if (e.bossId === "cistern_mind") return "Cistern-Mind";
@@ -184,51 +218,49 @@ export class Pilgrim {
     const dt = Math.max(0, this.s.turn - before.turn);
     if (dt > 0 && (p.waterDrams <= 5 || (p.thirst ?? 0) >= 80)) this.thirstNearMisses++;
 
+    const { w } = E.getMapDims(this.s);
     const sameZone =
       before.viewMode === "local" &&
       this.s.viewMode === "local" &&
       before.zoneName === this.s.zoneName &&
       before.depth === this.s.depth;
-    if (!sameZone) {
-      this.activeBosses.clear();
-      return;
-    }
-
-    const { w } = E.getMapDims(this.s);
-    const seenBosses: Array<{ e: E.TobActor; label: string; dist: number }> = [];
-    for (const e of this.s.enemies) {
-      const label = this.bossLabelOf(e);
-      if (!label) continue;
-      if (this.s.visible[e.y * w + e.x] === 1 && E.isHostileToPlayer(this.s, e)) {
-        const dist = Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
-        seenBosses.push({ e, label, dist });
-        if (!this.activeBosses.has(e.id)) {
-          this.activeBosses.set(e.id, { label, turns: 0, dmgTaken: 0 });
-          const st = (this.bossStats[label] ??= { fights: 0, kills: 0, turns: 0, dmgTaken: 0 });
-          st.fights++;
+    let nearest: BossFight | null = null;
+    let nearestAt = Infinity;
+    if (this.s.viewMode === "local")
+      for (const e of this.s.enemies) {
+        const label = this.bossLabelOf(e);
+        if (!label || this.s.visible[e.y * w + e.x] !== 1 || !E.isHostileToPlayer(this.s, e)) continue;
+        let f = this.bossFights.get(e.id);
+        if (!f) {
+          f = { label, name: e.name, outcome: "open", sight: 0, shielded: 0, sinceBlow: 0, hpLost: 0, hurt: false };
+          this.bossFights.set(e.id, f);
         }
-        this.activeBosses.get(e.id)!.turns += Math.min(20, Math.max(1, dt));
+        const was = before.enemies.find((o) => o.id === e.id);
+        if (f.hurt) f.sinceBlow += dt;
+        else if (was && e.hp < was.hp) f.hurt = true;
+        f.sight += dt;
+        if ((e.forceBubbleTurns ?? 0) > 0) f.shielded += dt;
+        const dist = Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+        if (dist < nearestAt) [nearest, nearestAt] = [f, dist];
       }
-    }
+    if (nearest) nearest.hpLost += Math.max(0, before.player.hp - p.hp);
 
-    const lost = Math.max(0, before.player.hp - p.hp);
-    if (lost > 0 && seenBosses.length > 0 && before.player.maxHp === p.maxHp) {
-      const nearest = seenBosses.sort((a, b) => a.dist - b.dist)[0];
-      const rec = this.activeBosses.get(nearest.e.id);
-      if (rec) rec.dmgTaken += lost;
-    }
-
-    for (const [id, rec] of [...this.activeBosses.entries()]) {
-      const stillAlive = this.s.enemies.some((e) => e.id === id);
-      const mindDown = rec.label === "Cistern-Mind" && Boolean(this.s.sump?.mindSilenced);
-      const cherubDown = rec.label === "Chrome Cherub" && Boolean(this.s.cherubBroken);
-      if (!stillAlive || mindDown || cherubDown) {
-        const st = (this.bossStats[rec.label] ??= { fights: 0, kills: 0, turns: 0, dmgTaken: 0 });
-        st.kills++;
-        st.turns += rec.turns;
-        st.dmgTaken += rec.dmgTaken;
-        this.activeBosses.delete(id);
+    // Gone from a stratum the pilgrim is still on: dead, seen or not.
+    if (sameZone)
+      for (const e of before.enemies) {
+        const label = this.bossLabelOf(e);
+        if (!label || this.s.enemies.some((o) => o.id === e.id && o.hp > 0)) continue;
+        const f = this.bossFights.get(e.id);
+        if (f) f.outcome = "killed";
+        else if (E.isHostileToPlayer(before, e))
+          this.bossFights.set(e.id, { label, name: e.name, outcome: before.visible[e.y * w + e.x] === 1 ? "killed" : "unseen", sight: 0, shielded: 0, sinceBlow: 0, hpLost: 0, hurt: false });
       }
+    // The Cistern-Mind can be silenced at its console, still standing.
+    if (this.s.sump?.mindSilenced)
+      for (const f of this.bossFights.values()) if (f.label === "Cistern-Mind") f.outcome = "killed";
+    if (this.s.gameOver) {
+      const killer = this.s.deathProvenance?.killerName ?? this.s.deathCause ?? "";
+      for (const f of this.bossFights.values()) if (f.outcome === "open" && killer.includes(f.name)) f.outcome = "slew";
     }
   }
 
@@ -237,7 +269,12 @@ export class Pilgrim {
     dramsPeak: number;
     thirstNearMisses: number;
     bitsPeak: number;
-    bossStats: Record<string, { fights: number; kills: number; turns: number; dmgTaken: number }>;
+    bossFights: BossFight[];
+    /** How often a run leaned on each thing an ablation arm takes away: an arm nobody leaned on proves nothing. */
+    used: { tonics: number; shots: number; cooking: number; vaults: number };
+    retreats: number;
+    barsLost: number;
+    scares: number;
     act: 1 | 2 | 3;
     depth: number;
     zoneName: string;
@@ -254,7 +291,16 @@ export class Pilgrim {
       dramsPeak: this.dramsPeak,
       thirstNearMisses: this.thirstNearMisses,
       bitsPeak: this.bitsPeak,
-      bossStats: structuredClone(this.bossStats),
+      bossFights: [...this.bossFights.values()].map(({ name: _name, hurt: _hurt, ...f }) => f),
+      used: {
+        tonics: this.tonics,
+        shots: this.shots,
+        cooking: Object.values(this.kitchen.dishes).reduce((n, k) => n + (k ?? 0), 0),
+        vaults: this.kitchen.vaults,
+      },
+      retreats: this.retreats,
+      barsLost: this.barsLost,
+      scares: this.scares,
       act,
       depth: this.s.depth,
       zoneName: this.s.zoneName,
@@ -303,6 +349,11 @@ export class Pilgrim {
       this.note(`foresaw a death at T${before.turn} in ${before.zoneName} and came back`);
     }
     const lost = before.player.hp - this.s.player.hp;
+    if (!before.domination && !this.s.domination) {
+      if (lost > 0) this.barsLost += lost / Math.max(1, before.player.maxHp);
+      const share = (a: E.TobActor) => a.hp / Math.max(1, a.maxHp);
+      if (share(this.s.player) < SCARE_AT && share(before.player) >= SCARE_AT) this.scares++;
+    }
     if (
       lost > this.worstHit.dmg &&
       this.s.player.maxHp === before.player.maxHp
@@ -490,6 +541,19 @@ export class Pilgrim {
     return this.letBe.size === 0 ? this.s : { ...this.s, enemies: this.s.enemies.filter((e) => !this.isLetBe(e)) };
   }
 
+  /** Whether the last action cost anything. A refusal comes back as a new state too, so `act` alone cannot tell. */
+  private spentTime(before: E.TobGameState): boolean {
+    const now = this.s;
+    return (
+      now.turn !== before.turn ||
+      now.player.energy !== before.player.energy ||
+      now.player.x !== before.player.x ||
+      now.player.y !== before.player.y ||
+      now.viewMode !== before.viewMode ||
+      now.depth !== before.depth
+    );
+  }
+
   /** Fights until nothing hostile is in sight. */
   fight(limit = 400): void {
     let quarry: string | null = null;
@@ -506,6 +570,8 @@ export class Pilgrim {
         return;
       }
       if (!this.hostileInSight()) {
+        // The rest are dealt with: over to whoever was talked out of it, before they think better of it.
+        if (this.court(6)) continue;
         // A foe that slipped out of sight (a turret round a corner) is still there: keep after it a while.
         const last = quarry
           ? this.s.enemies.find((e) => e.id === quarry)
@@ -549,7 +615,11 @@ export class Pilgrim {
           )[0];
         if (seen) quarry = seen.id;
       }
-      if (this.act(E.performAttackNearest)) continue;
+      // "No clear approach" costs no time. Taken for a blow, it froze the world: the bot's own Field Turret stood
+      // between it and a Red Stray, never got a turn to fire, and the fight never ended (MATRIX-2, an Artifex).
+      const asked = this.s;
+      this.act(E.performAttackNearest);
+      if (this.spentTime(asked)) continue;
       // Nothing in reach: walk at the nearest foe in sight (a turret will not come to you).
       const { w } = E.getMapDims(this.s);
       const p = this.s.player;
@@ -599,8 +669,9 @@ export class Pilgrim {
             (dx || dy) &&
             E.isWalkableTile(this.s.tiles[(p.y + dy) * w + p.x + dx]?.kind),
         );
-        if (!go || !this.act((s) => E.performMoveOrAttack(s, go[0], go[1])))
-          this.act(E.performWait);
+        const stood = this.s;
+        if (go) this.act((s) => E.performMoveOrAttack(s, go[0], go[1]));
+        if (!this.spentTime(stood)) this.act(E.performWait);
       } else this.act(E.performWait);
     }
   }
@@ -625,15 +696,23 @@ export class Pilgrim {
    * the beat to melee. `huntOnly` (chasing one quarry) skips the shooting, so a hunt still closes in.
    */
   combatBeat(huntOnly = false): boolean {
-    if (this.dodge()) return true;
-    if (this.lookAhead()) return true;
+    if (this.heeds() && this.dodge()) return true;
+    if (this.heeds() && this.lookAhead()) return true;
     if (this.blinkAway()) return true;
-    if (this.triage()) return true;
+    if (this.heeds() && this.triage()) return true;
     if (this.usePower()) return true;
+    if (!huntOnly && this.parley()) return true;
     if (this.useSkill()) return true;
     if (this.throwGrenade()) return true;
     if (!huntOnly && this.shoot()) return true;
     return false;
+  }
+
+  /** Whether it notices this time (`heed`). */
+  private heeds(): boolean {
+    if (this.heed >= 1) return true;
+    this.warnings = (Math.imul(this.warnings, 1103515245) + 12345 + this.s.turn) >>> 0;
+    return ((this.warnings >>> 16) % 100) / 100 < this.heed;
   }
 
   /** Throws a safe 3x3 grenade at a group, boss, or shielded/mechanical foe when one is in range. */
@@ -839,6 +918,64 @@ export class Pilgrim {
     return false;
   }
 
+  /** Whoever a Parley last quieted, while Win Over might still bring it along. */
+  private courting: string | null = null;
+
+  /** Odds that Parley or Win Over moves it, by the rule in engine/skills.ts (level and Ego against Mental Armor). */
+  private persuadeOdds(e: E.TobActor): number {
+    const p = this.s.player;
+    const need = E.getMentalArmor(e) + Math.floor(Math.max(0, e.level - 1) / 2) - (p.level + E.attrMod(E.getActorEffectiveEgo(p)) + 1);
+    return Math.max(0, Math.min(1, (9 - Math.max(1, need)) / 8));
+  }
+
+  /**
+   * An envoy's way through a fight: talk the worst of them out of it when outnumbered, outmatched or hurt, and
+   * bring it along if Win Over is learned. PILGRIM_PARLEY=0 turns both off.
+   */
+  private parley(): boolean {
+    const p = this.s.player;
+    if (!this.powered || process.env.PILGRIM_PARLEY === "0" || this.s.domination || !p.skills?.includes("ps_parley")) return false;
+    if (this.court(1)) return true;
+    const foes = this.visibleHostiles();
+    if (foes.length === 0 || E.getSkillRefusal(this.s, "ps_parley")) return false;
+    const recruiting = E.hasSkill(p, "ps_convert") && !E.getSkillRefusal(this.s, "ps_convert") && !this.s.enemies.some((e) => e.wonOver && e.isFollower && e.hp > 0);
+    const hard = foes.some((e) => e.isBoss || e.isGuardian || e.level > p.level);
+    if (!recruiting && foes.length < 2 && !hard && p.hp > p.maxHp * 0.6) return false;
+    const mark = E.getSkillTargets(this.s, "ps_parley")
+      .filter((e) => !e.isBoss && !e.isGuardian && e.aiRole !== "turret" && !/Chrome Pyramid/.test(e.name) && this.persuadeOdds(e) >= 0.4)
+      .sort((a, b) => b.maxHp * (b.level + 5) - a.maxHp * (a.level + 5))[0];
+    if (!mark || !this.spendSkill("ps_parley", mark.x, mark.y)) return false;
+    const now = this.s.enemies.find((e) => e.id === mark.id);
+    if (now && !E.isHostileToPlayer(this.s, now) && recruiting && !E.getWinOverRefusal(this.s, now)) this.courting = now.id;
+    return true;
+  }
+
+  /** Steps up to whoever Parley quieted, if within `reach` of standing beside it, and asks it along. True when that took time. */
+  private court(reach: number): boolean {
+    if (!this.courting || !this.local) return false;
+    const e = this.s.enemies.find((o) => o.id === this.courting);
+    const p = this.s.player;
+    if (!e || e.isFollower || (e.calmTurns ?? 0) <= 0 || E.getSkillRefusal(this.s, "ps_convert")) {
+      this.courting = null;
+      return false;
+    }
+    const gap = Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+    if (gap <= 1) {
+      this.courting = null;
+      return this.spendSkill("ps_convert", e.x, e.y);
+    }
+    if (gap > reach + 1) return false;
+    const { w } = E.getMapDims(this.s);
+    const lit = E.getTelegraphedTiles(this.s);
+    const step = DIRS.map(([dx, dy]) => ({ dx, dy, x: p.x + dx, y: p.y + dy }))
+      .filter((c) => (c.dx || c.dy) && E.isWalkableTile(this.s.tiles[c.y * w + c.x]?.kind) && !lit.has(c.y * w + c.x) && !this.s.enemies.some((o) => o.x === c.x && o.y === c.y))
+      .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+    if (!step) return false;
+    const stood = this.s;
+    this.act((s) => E.performMoveOrAttack(s, step.dx, step.dy));
+    return this.spentTime(stood);
+  }
+
   private raiseBubble(): boolean {
     const ab = this.s.player.abilities.find((a) => a.id === "force_bubble");
     if (!ab || ab.cooldownLeft > 0 || (this.s.player.forceBubbleTurns ?? 0) > 0)
@@ -850,13 +987,19 @@ export class Pilgrim {
     return (this.s.player.forceBubbleTurns ?? 0) > 0;
   }
 
-  /** Hurt with foes in sight: the strongest tonic in the pack, else a Force Bubble. */
+  /**
+   * Hurt with foes in sight: a tonic worth the beat, else a Force Bubble, else away up the stairs. A strip of
+   * jerky (+6) against blows of fifty is no answer: bots used to chew through thirty of them and die full.
+   */
   triage(): boolean {
     const p = this.s.player;
+    const beside = this.visibleHostiles().some((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1);
+    const worth = (it: E.TobItem) => getHealWorth(it, { flesh: p.vow === "flesh", beside });
     const tonic = p.inventory
-      .filter((it) => it.kind === "consumable" && (it.healHp ?? 0) > 0)
-      .sort((a, b) => (b.healHp ?? 0) - (a.healHp ?? 0))[0];
+      .filter((it) => !it.locked && worth(it) >= p.maxHp * HEAL_WORTH_SHARE)
+      .sort((a, b) => worth(b) - worth(a))[0];
     const bubble = p.abilities.find((a) => a.id === "force_bubble");
+    const healAt = this.s.turn < this.waryUntil ? 0.75 : undefined;
     const choice = pickSurvivalAction({
       hp: p.hp,
       maxHp: p.maxHp,
@@ -867,14 +1010,74 @@ export class Pilgrim {
         bubble && bubble.cooldownLeft <= 0 && (p.forceBubbleTurns ?? 0) <= 0,
       ),
       hasFreshVessel: false,
-      healAt: this.s.turn < this.waryUntil ? 0.75 : undefined,
+      healAt,
     });
     if (choice === "heal_tonic" && tonic) {
       this.tonics++;
       return this.act((s) => E.performUseOrEquipItem(s, tonic.id));
     }
-    if (choice === "force_bubble") return this.raiseBubble();
+    if (choice === "force_bubble" && this.raiseBubble()) return true;
+    if (p.hp <= p.maxHp * (healAt ?? 0.45)) return this.retreat();
     return false;
+  }
+
+  private retreating = false;
+  /** Retreats made from each stratum: past `RETREATS_PER_STRATUM` the fight is had out. */
+  private readonly retreatsFrom = new Map<string, number>();
+
+  /**
+   * Breaks off a losing fight as a player would: to stairs it knows, over them (nothing follows), rest, and
+   * back. Only up, or down to a stratum already walked. True when it spent time on it.
+   */
+  private retreat(): boolean {
+    if (!this.powered || this.retreating || !this.local || this.s.domination || this.s.precog) return false;
+    const from = `${this.s.owX}:${this.s.owY}:${this.s.depth}`;
+    if ((this.retreatsFrom.get(from) ?? 0) >= RETREATS_PER_STRATUM) return false;
+    const { w } = E.getMapDims(this.s);
+    const below = `${this.s.owX}:${this.s.owY}:${this.s.subX ?? 1}:${this.s.subY ?? 1}:${this.s.depth + 1}`;
+    const ways: Array<{ dir: "up" | "down"; x: number; y: number; steps: number }> = [];
+    this.s.tiles.forEach((t, i) => {
+      if (this.s.explored[i] !== 1) return;
+      const dir = t.kind === "stairs_up" && this.s.depth > 0 ? "up" : t.kind === "stairs_down" && this.s.zoneCache[below] ? "down" : null;
+      if (!dir) return;
+      const [x, y] = [i % w, Math.floor(i / w)];
+      const p = this.s.player;
+      const steps = p.x === x && p.y === y ? 0 : E.getClickWalkPath(this.s, x, y).length || Infinity;
+      ways.push({ dir, x, y, steps });
+    });
+    const way = ways.sort((a, b) => a.steps - b.steps)[0];
+    const p = this.s.player;
+    const gap = Math.min(...this.visibleHostiles().map((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y))));
+    // With a foe at its heels every step is a free blow: only a short dash is worth it, unless shielded.
+    const reach = (p.forceBubbleTurns ?? 0) > 0 ? p.forceBubbleTurns! + 2 : gap > 1 ? RETREAT_STEPS : RETREAT_DASH;
+    if (!way || way.steps > reach) return false;
+
+    this.retreating = true;
+    try {
+      const began = this.s;
+      const depth = this.s.depth;
+      for (let i = 0; i < way.steps + 4 && this.s.depth === depth; i++) {
+        if (this.dodge()) continue;
+        const q = this.s.player;
+        const step = this.s;
+        if (q.x === way.x && q.y === way.y) this.act((s) => E.performStairs(s, way.dir));
+        else {
+          const path = E.getClickWalkPath(this.s, way.x, way.y);
+          const next = path[0]?.x === q.x && path[0]?.y === q.y ? path[1] : path[0];
+          if (!next) break;
+          this.act((s) => E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y));
+        }
+        if (!this.spentTime(step)) break;
+      }
+      this.retreatsFrom.set(from, (this.retreatsFrom.get(from) ?? 0) + 1);
+      if (this.s.depth === depth) return this.spentTime(began);
+      this.retreats++;
+      this.heal();
+      this.stairs(way.dir === "up" ? "down" : "up");
+      return true;
+    } finally {
+      this.retreating = false;
+    }
   }
 
   /** A foe in sight but out of reach, a missile weapon loaded and a clear shot: fire. */

@@ -30,6 +30,8 @@ import {
   describeWay,
 } from '../tobQuests';
 import { ACT3_STEP, VERDICT_SUMMARY, describeAct3Step } from '../tobSump';
+import { TEETH_MAX } from '../tobTeeth';
+import { getGuardianBlow } from '../tobGuardians';
 import { getSettlementBlueprint, resolveSettlementId } from '../tobVillages';
 import type {
   LandmarkId,
@@ -441,10 +443,12 @@ function placeAct2Parts(state: TobGameState): void {
 function buildAct2Guardian(state: TobGameState, tpl: EnemyTemplate, part: (typeof ACT2_PARTS)[number], x: number, y: number, thing: TobItem): TobActor {
   const g = buildTemplateEnemy(state, tpl, x, y, Math.max(0, state.depth - tpl.minDepth));
   g.id = `guardian-${part.id}`;
+  const own = getGuardianBlow(g.id);
   g.name = `${part.guardianName} (Legendary ${tpl.name})`;
   g.isGuardian = true;
+  if (own?.teeth) g.teeth = Math.min(TEETH_MAX, (g.teeth ?? 0) + own.teeth);
   g.color = part.guardianColor;
-  g.maxHp = Math.round(g.maxHp * 2.4) + 30;
+  g.maxHp = Math.round(g.maxHp * (own?.hpFactor ?? 2.4)) + (own?.hpBonus ?? 30);
   g.hp = g.maxHp;
   g.baseAV += 2;
   g.baseDV += 1;

@@ -5,14 +5,16 @@
  * kind: `teeth` on the actor, added where a blow or bolt is read (never baked into its weapon, so nothing it drops
  * is any better for it). Without this, any pilgrim in found armour walked the back half of the game unhurt.
  */
-export const TEETH_FREE_DEPTH = 2;
-export const TEETH_SOURED = 3;
+export const TEETH_PER = 2;
+/** The first stratum is as its creatures are; the second is where a pilgrim learns to look. */
+export const TEETH_FREE_DEPTH = 1;
+export const TEETH_SOURED = 4;
 export const TEETH_ACT3 = 1;
 export const TEETH_MAX = 12;
-export const TEETH_HP = 4;
+export const TEETH_HP = 6;
 
 export function getTeeth(spawnDepth: number, act: 1 | 2 | 3): number {
-  const deep = 2 * Math.max(0, spawnDepth - TEETH_FREE_DEPTH);
+  const deep = TEETH_PER * Math.max(0, spawnDepth - TEETH_FREE_DEPTH);
   // The open sky stays as it was: only what lives below has drunk from it.
   const soured = spawnDepth <= 0 || act === 1 ? 0 : TEETH_SOURED + (act === 3 ? TEETH_ACT3 : 0);
   return Math.min(TEETH_MAX, deep + soured);

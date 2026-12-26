@@ -38,6 +38,16 @@ for (const c of CASES) {
     const depth = E.SIDE_QUEST_META[c.id].depth;
     bot.goTo({ x: target.x, y: target.y, depth });
     bot.fetchHere((it) => it.questId === `side-${c.id}`, E.SIDE_QUEST_META[c.id].itemName);
+    // A guard at peace with the pilgrim keeps what it carries: strike it on purpose (Ctrl + direction).
+    const guard = () => bot.s.enemies.find((e) => e.inventory.some((it) => it.questId === `side-${c.id}`));
+    for (let i = 0; i < 200 && guard(); i++) {
+      const g = guard()!;
+      const [dx, dy] = [g.x - bot.s.player.x, g.y - bot.s.player.y];
+      if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) bot.act((s) => E.performMoveOrAttack(s, dx, dy, true));
+      else if (!bot.bump(g.id, 300)) break;
+      if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+    }
+    bot.fetchHere((it) => it.questId === `side-${c.id}`, E.SIDE_QUEST_META[c.id].itemName);
     if (!bot.s.player.inventory.some((it) => it.questId === `side-${c.id}`)) {
       throw new PilgrimStuck(`did not recover ${E.SIDE_QUEST_META[c.id].itemName}`);
     }

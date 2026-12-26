@@ -2,6 +2,7 @@
  * Caverns of Tob engine: active mutations: performUseAbility.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { isChromePyramid } from '../tobEndgame';
 import { buildTemporalCloneActor, isActorUnderNormality } from '../tobChrono';
 import { isArcActor } from '../tobCompanionArc';
 import { swapActorBodies } from '../tobMind';
@@ -726,6 +727,7 @@ export function performUseAbility(
       targetEnemy.isFollower ||
       targetEnemy.isMerchant ||
       targetEnemy.isBoss ||
+      isChromePyramid(targetEnemy) ||
       targetEnemy.isDormantBody ||
       isArcActor(targetEnemy)
     ) {

@@ -747,11 +747,13 @@ export interface TobActor {
   blamesHost?: string;
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
   /** A telegraphed blow: raised on `turn`, lands on `firesAt` (read `getStrikeTurn`; missing means turn + 1). */
-  windup?: { turn: number; tiles: number[]; firesAt?: number; kind?: 'blast' | 'sweep' } | null;
+  windup?: { turn: number; tiles: number[]; firesAt?: number; kind?: 'blast' | 'sweep'; atPilgrim?: boolean } | null;
   /** Until this turn, no second limb is taken from one of the pilgrim's side (`getSeverChance`). */
   limbGuardUntil?: number;
   /** A Chrome Pyramid's forcefield: the turn it last went down, while it is down. */
   shieldDownAt?: number;
+  /** Salvos a Chrome Pyramid has fired: past PYRAMID_RACK each one costs it hull. */
+  salvosFired?: number;
   /** Cherub turns until it can raise the Gilded Reaping again. */
   reapCooldown?: number;
   isTemporalClone?: boolean;

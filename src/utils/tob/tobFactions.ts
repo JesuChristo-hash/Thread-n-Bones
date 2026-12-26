@@ -434,7 +434,9 @@ export function areActorsHostile(
   if (!aPlayerSide && !bPlayerSide && (actorA.isMerchant || actorB.isMerchant)) return false;
   // Post-audit: the wild leaves the Cherub be, and it them, unless the Reaping made it personal (above). A
   // wandering Chrome Pyramid once broke it unaided while the pilgrim waited elsewhere: Act I for nothing.
-  if (!aPlayerSide && !bPlayerSide && (actorA.isBoss || actorB.isBoss)) return false;
+  // Act II's guardians likewise: two in five fell to the stratum before the pilgrim ever saw them.
+  const setApart = (a: FactionAwareActor) => Boolean(a.isBoss || a.isGuardian);
+  if (!aPlayerSide && !bPlayerSide && (setApart(actorA) || setApart(actorB))) return false;
   // A Sultan's guardian answers to no standing: however well the Zealots think of the pilgrim, the Cherub
   // is the quest's last door, and it must never greet them or turn a bump into small talk.
   // Act II's part guardians likewise.

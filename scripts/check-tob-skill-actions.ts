@@ -202,6 +202,9 @@ const tries = (n: number, fn: (seed: string) => boolean) => Array.from({ length:
   check('...one at a time', !now(E.performUseSkill(two, 'ps_convert', next.x, next.y), next.id)!.isFollower);
   const g = room(['ps_parley'], { ...flat(16), ego: 60 });
   const guard = foe(g, 21, 20, { isGuardian: true });
+  const machine = foe(g, 21, 20, { id: 'pyr', name: 'Chrome Pyramid', faction: 'robots' });
+  const deaf = { ...g, enemies: [machine] };
+  check('A Chrome Pyramid is not talked down', E.isHostileToPlayer(deaf, now(E.performUseSkill(deaf, 'ps_parley'), 'pyr')!));
   check('A guardian is not talked down', E.isHostileToPlayer(g, now(E.performUseSkill(g, 'ps_parley'), guard.id)!));
   const town = E.createInitialTobState('ACTIONS', { ...E.DEFAULT_BUILD });
   check('Townsfolk are not won over', town.enemies.filter((e) => e.isMerchant || e.npcService || E.isTownElder(town, e)).every((e) => E.getWinOverRefusal(town, e) !== null));

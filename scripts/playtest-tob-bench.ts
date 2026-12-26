@@ -3,7 +3,7 @@
  *
  * Two speed tiers:
  *   smoke  - 4 seeds x 12 starting roles (48 honest runs, fast routine check)
- *   full   - 24 seeds across all 12 roles + 6 untested defects + Fugitive
+ *   full   - 24 seeds across all 12 roles + 6 presets + 6 untested defects + Fugitive
  *
  * Usage:
  *   npx tsx scripts/playtest-tob-bench.ts smoke
@@ -16,8 +16,14 @@
  *   --seeds=N          override seed count per build
  *   --from=N           starting seed index (default 1)
  *   --group=NAME       roles | presets | defects | fugitive | all
- *   --act3             extend completed runs through Act III verdict branches
+ *   --build=ID[,ID]    only these builds, whatever their group
+ *   --lanes=N          runs at once (default 10, at most two fewer than the machine's cores)
+ *   --act3             extend completed runs through Act III verdict branches; a run then counts as complete
+ *                      only if every branch does
  *   --ablation         compare baseline vs PILGRIM_BUILD=0 and PILGRIM_WITHOUT=*
+ *   --skill=WHO[,WHO]  who plays: expert (default), careless (heeds half its warnings: telegraphs, wounds,
+ *                      foresight) or newcomer (careless, and builds nothing, uses no powers, skill actions,
+ *                      kitchen or vaults). How hard the game is lies between them, not in the expert alone.
  *   --mode=MODE        roleplay | wander | classic | daily (default roleplay)
  *   --reload-every=N   enable PILGRIM_RELOAD_EVERY fuzzing inside worker runs
  *   --json=FILE        write raw JSON results to FILE
@@ -28,7 +34,7 @@ import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as E from "../src/utils/tobEngine";
-import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
+import { Pilgrim, PilgrimDied, PilgrimStuck, type BossFight } from "./tob-pilgrim-bot";
 import { runMainline, runToPylon } from "./playtest-tob-questline";
 import { ROUTES, runAct3 } from "./playtest-tob-act3";
 
@@ -74,7 +80,13 @@ interface JobResult {
   depth: number;
   zoneName: string;
   killer: string;
-  bossStats: Record<string, { fights: number; kills: number; turns: number; dmgTaken: number }>;
+  bossFights: BossFight[];
+  /** Tonics drunk, shots fired, dishes cooked, vaults opened: what an ablation arm would have taken away. */
+  used: { tonics: number; shots: number; cooking: number; vaults: number };
+  retreats: number;
+  /** Whole health bars lost over the run, and times below a third of one: how dangerous it felt. */
+  barsLost: number;
+  scares: number;
   act3Results?: Record<string, string>;
 }
 
@@ -129,7 +141,7 @@ const ROSTER: BuildSpec[] = [
   { id: "role_praetorian", group: "roles", build: makeTrueKin("praetorian", { str: 4, agi: 2, tou: 3, int: 0, wil: 1, ego: 0 }, "carbide_hand_bones") },
   { id: "role_artifex", group: "roles", build: makeTrueKin("artifex", { str: 0, agi: 3, tou: 2, int: 4, wil: 0, ego: 1 }, "optical_bioscanner", { startingVillage: "spindle_bazaar" }) },
   // High AGI melee True Kin -> Vow of Wind
-  { id: "role_syzygyrior_wind", group: "roles", forceVow: "wind", build: makeTrueKin("syzygyrior", { str: 2, agi: 5, tou: 2, int: 0, wil: 1, ego: 0 }, "spring_tendons") },
+  { id: "role_syzygyrior_wind", group: "roles", forceVow: "wind", build: makeTrueKin("syzygyrior", { str: 2, agi: 5, tou: 2, int: 0, wil: 0, ego: 0 }, "spring_tendons") },
   { id: "role_consul", group: "roles", build: makeTrueKin("consul", { str: 0, agi: 1, tou: 2, int: 1, wil: 2, ego: 4 }, "cranial_faraday_lattice") },
   { id: "role_hydrarch", group: "roles", build: makeTrueKin("hydrarch", { str: 1, agi: 1, tou: 3, int: 1, wil: 4, ego: 0 }, "biodynamic_power_plant") },
 
@@ -149,6 +161,18 @@ const ROSTER: BuildSpec[] = [
   { id: "fugitive_warden", group: "fugitive", build: E.DEFAULT_BUILD, fugitive: true, act3Routes: ["usurp", "void"] },
 ];
 
+/** Every build here must be one a player could make: a bench of impossible pilgrims measures nothing. */
+function checkRoster(): void {
+  for (const { id, build: b } of ROSTER) {
+    const attrs = E.getChargenAttrSpent(b.genotype, b.attrs ?? E.makeBaseAttrs(b.genotype));
+    if (attrs > E.CHARGEN_ATTR_POOL) throw new Error(`${id} spends ${attrs} of ${E.CHARGEN_ATTR_POOL} attribute points`);
+    if (b.genotype !== "mutant") continue;
+    const spend = E.getMutationSpend(b.mutations, b.unstableGenome ?? 0);
+    const budget = E.getMutationBudget(b.morphotype ?? "standard", b.defects ?? []);
+    if (spend > budget) throw new Error(`${id} spends ${spend} of ${budget} mutation points`);
+  }
+}
+
 const ABLATION_ARMS = [
   "baseline",
   "nobuild",
@@ -160,9 +184,21 @@ const ABLATION_ARMS = [
   "no_vaults",
 ] as const;
 
+const USED_BY_ARM = { no_tonics: "tonics", no_shots: "shots", no_cooking: "cooking", no_vaults: "vaults" } as const;
+
 function applyArmEnv(arm: string): void {
   delete process.env.PILGRIM_BUILD;
   delete process.env.PILGRIM_WITHOUT;
+  delete process.env.PILGRIM_HEED;
+  delete process.env.PILGRIM_POWERS;
+  delete process.env.PILGRIM_ACTIONS;
+  if (arm === "careless" || arm === "newcomer") process.env.PILGRIM_HEED = "0.5";
+  if (arm === "newcomer") {
+    process.env.PILGRIM_BUILD = "0";
+    process.env.PILGRIM_POWERS = "0";
+    process.env.PILGRIM_ACTIONS = "0";
+    process.env.PILGRIM_WITHOUT = "cooking,vaults";
+  }
   if (arm === "nobuild") process.env.PILGRIM_BUILD = "0";
   else if (arm.startsWith("no_")) process.env.PILGRIM_WITHOUT = arm.slice(3);
 }
@@ -180,58 +216,81 @@ function runWorkerJob(job: JobSpec): JobResult {
   let outcome: JobResult["outcome"] = "complete";
   let cause = "-";
   const act3Results: Record<string, string> = {};
+  /** Whoever was playing when the run was decided: after the Pylon, the branch that went worst. */
+  let last = bot;
+  const fights: BossFight[] = [];
+  const used = { tonics: 0, shots: 0, cooking: 0, vaults: 0 };
+  let retreats = 0;
+  let barsLost = 0;
+  let scares = 0;
+  const count = (b: Pilgrim) => {
+    const t = b.getTelemetry();
+    fights.push(...t.bossFights);
+    for (const k of Object.keys(used) as Array<keyof typeof used>) used[k] += t.used[k];
+    retreats += t.retreats;
+    barsLost += t.barsLost;
+    scares += t.scares;
+  };
+  const judge = (err: unknown): { outcome: JobResult["outcome"]; cause: string } => ({
+    outcome: err instanceof PilgrimDied ? "DIED" : err instanceof PilgrimStuck ? "STUCK" : "ERROR",
+    cause: (err as Error).message,
+  });
   try {
     if (job.act3) {
       runToPylon(bot);
       const snap = bot.s;
       const routes = spec.act3Routes ?? ["ratify", "shatter", "flood-ratify"];
+      const severity = ["complete", "DIED", "STUCK", "ERROR"];
       for (const rName of routes) {
         const sub = new Pilgrim(snap, { assist: false, reloadEvery: job.reloadEvery });
+        let res: { outcome: JobResult["outcome"]; cause: string } = { outcome: "complete", cause: "-" };
         try {
           runAct3(sub, ROUTES[rName]);
-          act3Results[rName] = "complete";
         } catch (err) {
-          act3Results[rName] = err instanceof PilgrimDied ? `DIED: ${err.message}` : err instanceof PilgrimStuck ? `STUCK: ${err.message}` : `ERROR: ${(err as Error).message}`;
-          if (err instanceof PilgrimStuck) throw err;
+          res = judge(err);
         }
+        act3Results[rName] = res.outcome === "complete" ? "complete" : `${res.outcome}: ${res.cause}`;
+        count(sub);
+        if (severity.indexOf(res.outcome) > severity.indexOf(outcome)) {
+          outcome = res.outcome;
+          cause = `${rName}: ${res.cause}`;
+          last = sub;
+        } else if (outcome === "complete") last = sub;
       }
     } else {
       runMainline(bot, spec.fugitive ? "breach" : "weir");
     }
   } catch (err) {
-    if (err instanceof PilgrimDied) {
-      outcome = "DIED";
-      cause = err.message;
-    } else if (err instanceof PilgrimStuck) {
-      outcome = "STUCK";
-      cause = err.message;
-    } else {
-      outcome = "ERROR";
-      cause = (err as Error).message;
-    }
+    ({ outcome, cause } = judge(err));
   }
-  const tel = bot.getTelemetry();
+  count(bot);
+  const tel = last.getTelemetry();
+  const early = bot.getTelemetry();
   return {
     buildId: spec.id,
     group: spec.group,
     seed: job.seed,
     arm: job.arm,
-    vow: bot.s.player.vow ?? "-",
+    vow: last.s.player.vow ?? "-",
     outcome,
     cause: cause.slice(0, 110),
-    turns: bot.s.turn,
-    level: bot.s.player.level,
-    av: E.getActorAV(bot.s.player),
-    dv: E.getActorDV(bot.s.player),
-    dramsMin: tel.dramsMin,
-    dramsPeak: tel.dramsPeak,
-    thirstNearMisses: tel.thirstNearMisses,
-    bitsPeak: tel.bitsPeak,
+    turns: last.s.turn,
+    level: last.s.player.level,
+    av: E.getActorAV(last.s.player),
+    dv: E.getActorDV(last.s.player),
+    dramsMin: Math.min(early.dramsMin, tel.dramsMin),
+    dramsPeak: Math.max(early.dramsPeak, tel.dramsPeak),
+    thirstNearMisses: early.thirstNearMisses + (last === bot ? 0 : tel.thirstNearMisses),
+    bitsPeak: Math.max(early.bitsPeak, tel.bitsPeak),
     act: tel.act,
     depth: tel.depth,
     zoneName: tel.zoneName,
     killer: tel.killer,
-    bossStats: tel.bossStats,
+    bossFights: fights,
+    used,
+    retreats,
+    barsLost,
+    scares,
     ...(job.act3 ? { act3Results } : {}),
   };
 }
@@ -248,10 +307,10 @@ function avg(nums: number[]): string {
 
 function printReport(results: JobResult[], act3: boolean, ablation: boolean): void {
   const baseline = results.filter((r) => r.arm === "baseline");
-  const builds = [...new Set(baseline.map((r) => r.buildId))];
+  const builds = ROSTER.map((b) => b.id).filter((id) => baseline.some((r) => r.buildId === id));
 
   console.log("\n=== 1. PER-BUILD SUMMARY (baseline) ===");
-  console.log("build                     | vow   | win     | died | stuck | avgTurn | avgLvl | avgAV/DV    | min/pkDr | thirstW | pkBits");
+  console.log("build                     | vow   | win     | died | stuck | avgTurn | avgLvl | avgAV/DV    | min/pkDr | thirstW | pkBits | tonics | retreats");
   for (const id of builds) {
     const rows = baseline.filter((r) => r.buildId === id);
     const won = rows.filter((r) => r.outcome === "complete");
@@ -269,7 +328,9 @@ function printReport(results: JobResult[], act3: boolean, ablation: boolean): vo
       `${avg(rows.map((r) => r.av))}/${avg(rows.map((r) => r.dv))}`.padEnd(11),
       `${Math.min(...rows.map((r) => r.dramsMin))}/${Math.max(...rows.map((r) => r.dramsPeak))}`.padEnd(8),
       avg(rows.map((r) => r.thirstNearMisses)).padEnd(7),
-      String(Math.max(...rows.map((r) => r.bitsPeak))),
+      String(Math.max(...rows.map((r) => r.bitsPeak))).padEnd(6),
+      avg(rows.map((r) => r.used.tonics)).padEnd(6),
+      avg(rows.map((r) => r.retreats)),
     ].join(" | "));
   }
   const totalWon = baseline.filter((r) => r.outcome === "complete").length;
@@ -277,6 +338,15 @@ function printReport(results: JobResult[], act3: boolean, ablation: boolean): vo
   const totalStuck = baseline.filter((r) => r.outcome === "STUCK").length;
   const totalErr = baseline.filter((r) => r.outcome === "ERROR").length;
   console.log(`TOTAL BASELINE: ${totalWon}/${baseline.length} complete | died=${totalDied} | stuck=${totalStuck} | err=${totalErr}`);
+
+  console.log("\n=== 1a. HOW HARD, BY WHO PLAYS ===");
+  console.log("who       | win     | stuck | health bars lost/run | scares (<35%)/run | lvl at death");
+  for (const [arm, label] of [["baseline", "expert"], ["careless", "careless"], ["newcomer", "newcomer"]]) {
+    const rows = results.filter((r) => r.arm === arm);
+    if (rows.length === 0) continue;
+    const won = rows.filter((r) => r.outcome === "complete").length;
+    console.log(`${label.padEnd(9)} | ${`${won}/${rows.length}`.padEnd(7)} | ${String(rows.filter((r) => r.outcome === "STUCK").length).padEnd(5)} | ${avg(rows.map((r) => r.barsLost)).padEnd(20)} | ${avg(rows.map((r) => r.scares)).padEnd(17)} | ${avg(rows.filter((r) => r.outcome === "DIED").map((r) => r.level))}`);
+  }
 
   if (act3) {
     console.log("\n=== 1b. ACT III BRANCHES ===");
@@ -307,7 +377,7 @@ function printReport(results: JobResult[], act3: boolean, ablation: boolean): vo
     for (const d of deaths) {
       byAct.set(d.act, (byAct.get(d.act) ?? 0) + 1);
       byDepth.set(d.depth, (byDepth.get(d.depth) ?? 0) + 1);
-      const short = d.cause.replace(/\s+in\s+.*/, "").slice(0, 48);
+      const short = d.cause.replace(/^[a-z-]+: /, "").replace(/\s+in\s+.*/, "").slice(0, 48);
       byCause.set(short, (byCause.get(short) ?? 0) + 1);
     }
     console.log("  By Act:  ", [...byAct.entries()].sort((a, b) => a[0] - b[0]).map(([a, n]) => `Act ${a}: ${n}`).join(", "));
@@ -318,28 +388,35 @@ function printReport(results: JobResult[], act3: boolean, ablation: boolean): vo
     }
   }
 
-  // Boss telemetry
-  console.log("\n=== 3. BOSS TELEMETRY (baseline) ===");
-  const bossAgg = new Map<string, { kills: number; turns: number[]; dmgs: number[] }>();
-  for (const r of baseline) {
-    for (const [label, st] of Object.entries(r.bossStats)) {
-      if (st.kills === 0) continue;
-      const cur = bossAgg.get(label) ?? { kills: 0, turns: [], dmgs: [] };
-      cur.kills += st.kills;
-      cur.turns.push(st.turns / st.kills);
-      cur.dmgs.push(st.dmgTaken / st.kills);
-      bossAgg.set(label, cur);
-    }
-  }
-  console.log("boss              | kills | avgTTK | maxTTK | avgDmg | maxDmg");
-  for (const [label, cur] of bossAgg) {
+  // Boss telemetry: one row per fight, lost and broken-off ones included.
+  console.log("\n=== 3. BOSS TELEMETRY (baseline, per fight) ===");
+  console.log("met: seen by the pilgrim; open: left alive; slew: killed the pilgrim; unseen: fell before it was ever seen.");
+  console.log("Turns count only while the boss is in sight. TTK runs from its first wound to its death. hpLost is all HP lost");
+  console.log("in sight of it, its company's blows included.");
+  const byBoss = new Map<string, BossFight[]>();
+  for (const f of baseline.flatMap((r) => r.bossFights)) byBoss.set(f.label, [...(byBoss.get(f.label) ?? []), f]);
+  const med = (nums: number[]) => (nums.length ? [...nums].sort((a, b) => a - b)[Math.floor(nums.length / 2)] : "-");
+  console.log("boss              | met | killed | open | slew | unseen | medTTK | avgTTK | maxTTK | shielded | avgLost | maxLost | unhurt");
+  for (const [label, all] of byBoss) {
+    const of = (o: BossFight["outcome"]) => all.filter((f) => f.outcome === o);
+    const met = all.filter((f) => f.outcome !== "unseen");
+    const ttk = of("killed").map((f) => f.sinceBlow);
+    const sight = met.reduce((n, f) => n + f.sight, 0);
+    const lost = met.map((f) => f.hpLost);
     console.log([
       label.padEnd(17),
-      String(cur.kills).padEnd(5),
-      avg(cur.turns).padEnd(6),
-      Math.max(...cur.turns).toFixed(0).padEnd(6),
-      avg(cur.dmgs).padEnd(6),
-      Math.max(...cur.dmgs).toFixed(0),
+      String(met.length).padEnd(3),
+      String(of("killed").length).padEnd(6),
+      String(of("open").length).padEnd(4),
+      String(of("slew").length).padEnd(4),
+      String(of("unseen").length).padEnd(6),
+      String(med(ttk)).padEnd(6),
+      avg(ttk).padEnd(6),
+      String(ttk.length ? Math.max(...ttk) : "-").padEnd(6),
+      `${sight ? Math.round((100 * met.reduce((n, f) => n + f.shielded, 0)) / sight) : 0}%`.padEnd(8),
+      avg(lost).padEnd(7),
+      String(lost.length ? Math.max(...lost) : "-").padEnd(7),
+      `${lost.filter((n) => n === 0).length}/${met.length}`,
     ].join(" | "));
   }
 
@@ -347,18 +424,20 @@ function printReport(results: JobResult[], act3: boolean, ablation: boolean): vo
   if (ablation) {
     console.log("\n=== 4. ABLATION DELTAS (vs baseline) ===");
     const baseRate = baseline.length ? totalWon / baseline.length : 0;
-    console.log("arm         | win     | rate   | delta");
+    console.log("arm         | win     | rate   | delta    | baseline runs that used it");
     for (const arm of ABLATION_ARMS) {
       const rows = results.filter((r) => r.arm === arm);
       if (rows.length === 0) continue;
       const won = rows.filter((r) => r.outcome === "complete").length;
       const rate = won / rows.length;
       const delta = (rate - baseRate) * 100;
+      const crutch = arm as string;
       console.log([
         arm.padEnd(11),
         `${won}/${rows.length}`.padEnd(7),
         `${(rate * 100).toFixed(1)}%`.padEnd(6),
-        `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}pp`,
+        `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}pp`.padEnd(8),
+        crutch in USED_BY_ARM ? `${baseline.filter((r) => r.used[USED_BY_ARM[crutch as keyof typeof USED_BY_ARM]] > 0).length}/${baseline.length}` : "-",
       ].join(" | "));
     }
   }
@@ -381,6 +460,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  checkRoster();
   const tier = args[0] === "full" ? "full" : "smoke";
   const seedsCount = Number(getFlag(args, "seeds") ?? (tier === "full" ? 24 : 4));
   const fromIdx = Number(getFlag(args, "from") ?? 1);
@@ -391,12 +471,20 @@ async function main(): Promise<void> {
   const reloadEvery = Number(getFlag(args, "reload-every") ?? 0);
   const jsonOut = getFlag(args, "json");
 
+  const only = getFlag(args, "build")?.split(",");
+  const unknown = only?.filter((id) => !ROSTER.some((b) => b.id === id)) ?? [];
+  if (unknown.length > 0) throw new Error(`no build ${unknown.join(", ")}: ${ROSTER.map((b) => b.id).join(", ")}`);
   const builds = ROSTER.filter((b) => {
-    if (groupFlag === "all") return b.group !== "presets"; // roles already cover all 12 origins
+    if (only) return only.includes(b.id);
+    if (groupFlag === "all") return b.id !== "default"; // the same pilgrim as role_warden
     return b.group === groupFlag;
   });
+  if (builds.length === 0) throw new Error(`no builds in group "${groupFlag}"`);
 
-  const arms = ablation ? [...ABLATION_ARMS] : ["baseline"];
+  const who = (getFlag(args, "skill") ?? "expert").split(",").map((w) => (w === "expert" ? "baseline" : w));
+  const odd = who.filter((w) => !["baseline", "careless", "newcomer"].includes(w));
+  if (odd.length > 0) throw new Error(`no skill ${odd.join(", ")}: expert, careless, newcomer`);
+  const arms = [...new Set([...(ablation ? ABLATION_ARMS : []), ...who])];
   const jobs: JobSpec[] = [];
   for (const b of builds) {
     for (const arm of arms) {
@@ -408,8 +496,8 @@ async function main(): Promise<void> {
 
   const scriptPath = fileURLToPath(import.meta.url);
   const tsxBin = join(dirname(scriptPath), "..", "node_modules", "tsx", "dist", "cli.mjs");
-  const lanes = Math.max(2, Math.min(8, cpus().length - 2));
-  console.log(`Running ${jobs.length} jobs (${tier}, group=${groupFlag}, seeds=${seedsCount}, mode=${mode}, act3=${act3}, ablation=${ablation}, lanes=${lanes})...`);
+  const lanes = Math.max(1, Math.min(Number(getFlag(args, "lanes") ?? 10), cpus().length - 2));
+  console.log(`Running ${jobs.length} jobs (${tier}, ${only ? `build=${only.join(",")}` : `group=${groupFlag}`}, seeds=${seedsCount}, mode=${mode}, act3=${act3}, ablation=${ablation}, lanes=${lanes})...`);
 
   const results: JobResult[] = [];
   let nextIdx = 0;
@@ -439,9 +527,11 @@ async function main(): Promise<void> {
               outcome: "ERROR",
               cause: `exit ${code}: ${(stderr || stdout).slice(-120).replace(/\s+/g, " ")}`,
               turns: 0, level: 0, av: 0, dv: 0, dramsMin: 0, dramsPeak: 0, thirstNearMisses: 0, bitsPeak: 0,
-              act: 1, depth: 0, zoneName: "?", killer: "worker", bossStats: {},
+              act: 1, depth: 0, zoneName: "?", killer: "worker", bossFights: [],
+              used: { tonics: 0, shots: 0, cooking: 0, vaults: 0 }, retreats: 0, barsLost: 0, scares: 0,
             });
           }
+          if (results.length % 12 === 0) process.stderr.write(`  ${results.length}/${jobs.length} done\n`);
           resolve();
         });
       });
