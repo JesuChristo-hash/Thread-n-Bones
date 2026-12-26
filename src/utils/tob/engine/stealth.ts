@@ -93,10 +93,12 @@ export function getSleepersInEarshot(state: TobGameState, x: number, y: number, 
   return state.enemies.filter((a) => a.asleep && a.hp > 0 && reach.has(idxOf(a.x, a.y)));
 }
 
-export function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): void {
-  if (state.viewMode !== 'local') return;
+/** Returns how many hostiles it set on the pilgrim's trail. */
+export function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): number {
+  if (state.viewMode !== 'local') return 0;
   const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
   let woke = 0;
+  let roused = 0;
   for (const a of state.enemies) {
     if (a.hp <= 0 || !reach.has(idxOf(a.x, a.y))) continue;
     if (a.asleep) {
@@ -108,9 +110,11 @@ export function makeNoise(state: TobGameState, x: number, y: number, steps: numb
     if (alertHostiles && a.aiState !== 'hunting' && !a.feud?.waiting && !a.isFollower && !a.isDormantBody && isHostileToPlayer(state, a)) {
       a.aiState = 'hunting';
       a.lastSeenPlayer = { x, y };
+      roused++;
     }
   }
   if (woke > 0) pushLog(state, woke === 1 ? 'Someone nearby wakes with a start.' : `${woke} sleepers nearby wake with a start.`, 'info');
+  return roused;
 }
 
 /** Why the pilgrim cannot lift from this one (null = they can try). Render-safe. */

@@ -82,6 +82,7 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `powers.ts` | Active mutations: performUseAbility. |
 | `domination.ts` | Wearing another body, and coming home from it. |
 | `precog.ts` | Precognition timeline anchor and Metamorphosis form exit. |
+| `held.ts` | Stuns and freezing on the pilgrim: the turns they cost and the bracing after. |
 | `tactics.ts` | Targeting and the combat verbs: charge, juke, disarm. |
 | `creatures.ts` | How a creature takes its turn. |
 | `companions.ts` | Companion orders and gear. |
@@ -109,11 +110,13 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `itemUse.ts` | Using and wearing items. |
 | `liquids.ts` | Vessels, pouring, splashing, drinking and boiling. |
 | `cooking.ts` | Campfire meals. |
+| `foulAir.ts` | Gas let out by broken vaults, walls and puffers, and what a wound, brine or smoke leaves in the pilgrim. |
+| `recipes.ts` | Rare ingredients, learned recipes, who sells them, and where nectar and its leaf are laid. |
 | `implants.ts` | Cybernetics and Becoming Nooks. |
 | `growth.ts` | Spending points: skills and mutations. |
 | `body.ts` | Conditions, wearable fungus, hunger helpers, and Rapid Advancement. |
 | `skills.ts` | Skill actions: whom they can be aimed at, why not, what they do, and how they rest. |
 | `vows.ts` | The pilgrim's one vow: swearing it, and each vow's rule where a blow lands. |
-| `wildcards.ts` | Stat Drain physicker cures, Blank Faction-Rep Writs, and Reprogrammable Recoilers. |
+| `wildcards.ts` | Stat Drain physicker cures, Blank Faction-Rep Writs, and the Reprogrammable Recoiler (its one stall included). |
 | `tinkering.ts` | Examining, scrapping, building, modding and repairing. |
 | `saves.ts` | Saving, loading, checkpoints and cloud sync, and mending old saves. |

@@ -5,7 +5,7 @@
 import { buildTemporalCloneActor, isActorUnderNormality } from '../tobChrono';
 import { isArcActor } from '../tobCompanionArc';
 import { swapActorBodies } from '../tobMind';
-import { canBurrowWall } from '../tobMatter';
+import { GLAZE_BEGUILE_BONUS, canBurrowWall } from '../tobMatter';
 import { MERCHANT_DOM_MA_BONUS } from '../tobPrecog';
 import {
   getBeguilingCooldown,
@@ -738,7 +738,7 @@ export function performUseAbility(
     }
     const baseRank = Math.max(1, state.player.mutationRanks?.beguiling ?? 1);
     const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
-      bonus: Math.max(0, baseRank - 1),
+      bonus: Math.max(0, baseRank - 1) + ((state.player.tempBeguileTurns ?? 0) > 0 ? GLAZE_BEGUILE_BONUS : 0),
       defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
     });
     ab.cooldownLeft = applyWillpowerCooldown(state.player, getBeguilingCooldown(baseRank));
@@ -820,6 +820,9 @@ export function performUseAbility(
     const { nextPlayer, nextEnemies } = swapActorBodies(state.player, targetEnemy, state.enemies, true);
     state.player = detachNestedRefs(nextPlayer);
     state.enemies = nextEnemies;
+    // A new mind at the wheel: what had the host reeling does not hold it.
+    state.player.stunTurns = 0;
+    state.player.freezeTurns = 0;
     // The host starts level; finishAbility() then charges it for the turn the swap took.
     state.player.energy = 100;
     state.lockedTargetId = null;

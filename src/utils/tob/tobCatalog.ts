@@ -415,7 +415,7 @@ const WEIRD_CONSUMABLES: Phase12ItemTemplate[] = [
     minDepth: 2,
     rarity: 'uncommon',
     lootTags: ['tonic', 'fungal', 'mental', 'organic'],
-    description: 'WIL save (DC 14): clears stun, grants +25 XP, 4 turns phase-blur, and scans secrets. Fail: 2-turn stupor (+10 HP either way).',
+    description: 'WIL save (DC 14): braces you against stuns and freezing for 5 turns, grants +25 XP, 4 turns phase-blur, and scans secrets. Fail: 2-turn stupor (+10 HP either way).',
   },
   {
     name: 'Mnemon-Salt Inhaler',
@@ -441,7 +441,7 @@ const WEIRD_CONSUMABLES: Phase12ItemTemplate[] = [
     minDepth: 1,
     rarity: 'common',
     lootTags: ['tonic', 'mental'],
-    description: 'Steadies rattling nerves: clears stun, normalizes temp, trims cooldowns by 2, and heals 12 HP.',
+    description: 'Steadies rattling nerves: nothing can stun or freeze you for 5 turns. Normalizes temp, trims cooldowns by 2, and heals 12 HP.',
   },
   {
     name: 'Marrow Clot-Spike',
@@ -493,7 +493,7 @@ const WEIRD_CONSUMABLES: Phase12ItemTemplate[] = [
     minDepth: 2,
     rarity: 'rare',
     lootTags: ['tech', 'mental'],
-    description: 'Snaps a tight 3-tile ontological wave: collapses hostile force bubbles and phasing, clears your stun.',
+    description: 'Snaps a tight 3-tile ontological wave: collapses hostile force bubbles and phasing, and braces you against stuns and freezing for 5 turns.',
   },
   {
     name: 'Gilded Nerve-Sap',
@@ -962,7 +962,7 @@ const BIOME_WEAPONS_AND_SHIELDS: Phase12ItemTemplate[] = [
     minDepth: 4,
     rarity: 'rare',
     lootTags: ['weapon', 'brine', 'energy', 'salvage'],
-    description: 'Resonant mining pick that shears stone walls and armor alike (vibro + pickaxe).',
+    description: 'Resonant mining pick that shears walls and armor alike: digs twice as fast as a plain pickaxe, and chrome needs no strong arm (vibro + pickaxe).',
   },
   // Offhand shields (slot: hand, kind: armor)
   {

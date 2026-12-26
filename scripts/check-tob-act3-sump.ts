@@ -120,6 +120,25 @@ const standAt = (s: S, x: number, y: number, extra: Partial<E.TobActor> = {}): S
   check('A step-2 save’s Act III quest gains the later steps on load', migrated.targetCount === ACT3_STEP.DONE);
 }
 
+// ── 1b. The vents' countdown on the Look card ────────────────────────────────
+{
+  let s = toStratum('SUMP3-VENTS', 2);
+  const v = s.tiles.findIndex((t) => t.feature === 'heat_vent');
+  const [vx, vy] = [v % W, Math.floor(v / W)];
+  s = { ...s, enemies: [] };
+  let right = 0;
+  for (let i = 0; i < VENT_PERIOD * 2; i++) {
+    const left = Number(/IN (\d+)t/.exec(E.getVentNotice(s, vx, vy) ?? '')?.[1]);
+    // Standing on it, the heat comes on exactly the turn the count runs out.
+    const after = E.performWait(standAt(s, vx, vy));
+    if (after.logs.slice(s.logs.length).some((l) => /The vent breathes/.test(l.text)) === (left === 1)) right++;
+    s = { ...after, enemies: [] };
+  }
+  check('The Look card counts a heat vent down to the turn it scalds', right === VENT_PERIOD * 2, `${right} of ${VENT_PERIOD * 2}`);
+  check('...on its neighbours too', E.getVentNotice(s, vx + 1, vy) !== null || E.getVentNotice(s, vx - 1, vy) !== null);
+  check('...nowhere else, and a broken Governor stills it', E.getVentNotice({ ...s, sump: { ...s.sump!, governorBroken: true } }, vx, vy) === 'VENT: STILL' && E.getVentNotice({ ...s, depth: 1 }, vx, vy) === null);
+}
+
 // ── 2. The Spillway's feud ──────────────────────────────────────────────────
 {
   const s = toStratum('SUMP3-FEUD', 1);

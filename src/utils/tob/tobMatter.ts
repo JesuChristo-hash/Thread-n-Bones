@@ -18,7 +18,7 @@ export const GAS_DEFS: Record<GasKind, { id: GasKind; name: string; color: strin
   corrosive: { id: 'corrosive', name: 'Corrosive Gas', color: '#a3e635' },
   sleep: { id: 'sleep', name: 'Sleep Gas', color: '#c084fc' },
   poison: { id: 'poison', name: 'Poison Gas', color: '#4ade80' },
-  flammable: { id: 'flammable', name: 'Flammable Vapour', color: '#fb923c' },
+  flammable: { id: 'flammable', name: 'Firedamp', color: '#fb923c' },
 };
 
 export const STAIN_DURATION: Partial<Record<LiquidKind, number>> = {
@@ -30,29 +30,37 @@ export const STAIN_DURATION: Partial<Record<LiquidKind, number>> = {
   lava: 4,
 };
 
+/** Pheromone Glaze: how much easier it makes Beguile, and for how long. */
+export const GLAZE_BEGUILE_BONUS = 4;
+export const GLAZE_TURNS = 120;
+
 export const EXOTIC_COOK_DEFS: Record<
   ExoticIngredientKind,
-  { id: ExoticIngredientKind; name: string; summary: string }
+  { id: ExoticIngredientKind; name: string; summary: string; /** What it is made of and where that is had. */ wants: string }
 > = {
   love_resin: {
     id: 'love_resin',
     name: 'Distilled Pheromone Glaze',
-    summary: '+4 Ego and temporary Beguile aura for 120 turns.',
+    summary: `+4 Ego, and +${GLAZE_BEGUILE_BONUS} to every Beguile, for ${GLAZE_TURNS} turns.`,
+    wants: 'Pheromone Resin, from butchering a fresh Mantis Stalker or any legendary insect',
   },
   nectar_drop: {
     id: 'nectar_drop',
     name: 'Eater’s Nectar Reduction',
-    summary: 'Heals +15 HP; 25% chance of +1 to all attributes, otherwise +4 Max HP.',
+    summary: 'Heals +15 HP and mends stat drain; 25% chance of +1 to all attributes, otherwise +4 Max HP.',
+    wants: 'a Drop of Eater Nectar, sealed in chrome vaults on stratum -3 and deeper',
   },
   spore_cap: {
     id: 'spore_cap',
     name: 'Purified Mycelial Broth',
-    summary: 'Cures Ash-Lung and Salt-Palsy and restores 10 HP.',
+    summary: 'Cures every disease (Glotrot, Glowcrust, Ash-Lung and Salt-Palsy) and restores 10 HP.',
+    wants: 'a Luminous Spore-Cap, from butchering a fresh Spore Puffer or Mycelial Stalker, or under some marsh glow-caps',
   },
   beast_organ: {
     id: 'beast_organ',
     name: 'Searing Heart-Stew',
-    summary: 'Restores 25 HP and purges bleeding and poison.',
+    summary: 'Restores 25 HP, purges bleeding and poison, and mends stat drain.',
+    wants: 'a Beast Heart, from butchering a big fresh beast or ape, or any legendary one',
   },
 };
 
@@ -66,16 +74,8 @@ export function getGasKind(tile: { gasTurns?: number; gasKind?: GasKind }): GasK
 export function isFreshWaterVessel(vessel: {
   liquidKind?: LiquidKind | null;
   liquidDrams?: number;
-  liquidMixture?: Partial<Record<LiquidKind, number>>;
 }): boolean {
-  if ((vessel.liquidDrams ?? 0) <= 0) return false;
-  if (vessel.liquidMixture) {
-    const keys = Object.entries(vessel.liquidMixture)
-      .filter(([, amt]) => (amt ?? 0) > 0)
-      .map(([k]) => k);
-    return keys.length === 1 && keys[0] === 'water';
-  }
-  return vessel.liquidKind === 'water';
+  return (vessel.liquidDrams ?? 0) > 0 && vessel.liquidKind === 'water';
 }
 
 /** Guards pure fresh-water vessels from accidental contamination unless explicitly allowed. */
@@ -83,7 +83,6 @@ export function checkVesselMixGuard(
   vessel: {
     liquidKind?: LiquidKind | null;
     liquidDrams?: number;
-    liquidMixture?: Partial<Record<LiquidKind, number>>;
   },
   incoming: LiquidKind,
   allowContaminate = false

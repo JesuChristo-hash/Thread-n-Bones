@@ -103,7 +103,7 @@ export const TobContainerWindow: React.FC<Props> = ({ game, box, applyUpdate, on
         key={it.id}
         data-box-cursor={isCur ? '1' : undefined}
         data-box-item={it.id}
-        onMouseEnter={() => {
+        onMouseMove={isCur ? undefined : () => {
           setPane(side);
           setCursor((c) => ({ ...c, [side]: i }));
         }}

@@ -1,0 +1,40 @@
+# What scripts/check-tob-wiring.ts finds and lets pass. One per line: <what it prints> -- GAP: ... or -- OK: ...
+# GAP is a feature a player cannot reach or feel yet. OK is code that is fine as it stands.
+# Never add a line to make the check pass: wire the thing up, or ask the user first. Take a line out once it is wired.
+
+rule getTelegraphs -- OK: one contract for telegraphs, asked by the bot and the checks
+rule getSprayRefusal -- OK: asked by the checks; the verb gives the same line itself
+verb performExitGolem -- OK: the R key leaves through performReleaseDomination; the playtests use this one
+rule getActorVessels -- OK: an old helper with nothing left that needs it
+rule isInPrecognition -- OK: asked by the checks
+rule getActorWeapon -- OK: an old helper with nothing left that needs it
+rule getPilgrimMarks -- OK: an old helper with nothing left that needs it
+verb performSetTargetLock -- OK: the screen cycles targets with performCycleTargetLock; checks set one by hand
+rule clearActorSpriteCache -- OK: an old helper with nothing left that needs it
+rule isFlammableMaterial -- OK: an old helper with nothing left that needs it
+rule getLiquidColor -- OK: an old helper with nothing left that needs it
+rule clearLocalTileCache -- OK: an old helper with nothing left that needs it
+rule getFloorLootBudget -- OK: an old helper with nothing left that needs it
+rule getTileLore -- OK: an old helper with nothing left that needs it
+rule resolveScreenEdgeStep -- OK: kept for the checks of old sub-screens
+
+untested performGiveToCompanion -- OK: on screen since before this check; no script plays it yet
+untested performPassAmmo -- OK: on screen since before this check; no script plays it yet
+untested performToggleQuestMarker -- OK: on screen since before this check; no script plays it yet
+untested performCloseDoor -- OK: on screen since before this check; no script plays it yet
+untested performReportAutoExploreStop -- OK: on screen since before this check; no script plays it yet
+untested performReportTravelBlocked -- OK: on screen since before this check; no script plays it yet
+untested performCycleStance -- OK: on screen since before this check; no script plays it yet
+untested performInstallCybernetic -- OK: on screen since before this check; no script plays it yet
+untested performUninstallCybernetic -- OK: on screen since before this check; no script plays it yet
+untested performRedeemCreditWedge -- OK: on screen since before this check; no script plays it yet
+untested performToggleSprint -- OK: on screen since before this check; no script plays it yet
+untested performCommitPrecognition -- OK: on screen since before this check; no script plays it yet
+untested performRitualShareLore -- OK: on screen since before this check; no script plays it yet
+untested performCycleTargetLock -- OK: on screen since before this check; no script plays it yet
+untested performCharge -- OK: on screen since before this check; no script plays it yet
+untested performDisarm -- OK: on screen since before this check; no script plays it yet
+untested performReverseEngineerItem -- OK: on screen since before this check; no script plays it yet
+untested performBuildBlueprint -- OK: on screen since before this check; no script plays it yet
+untested performSwapPowerCell -- OK: on screen since before this check; no script plays it yet
+untested performCraftTinkerItem -- OK: on screen since before this check; no script plays it yet

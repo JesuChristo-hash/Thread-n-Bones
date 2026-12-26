@@ -5,6 +5,7 @@
 import { POWER_CELL_DEFS } from '../tobArtifacts';
 import { isActorUnderNormality, stepSpaceTimeVortices, suppressAstralEffects } from '../tobChrono';
 import { ACID_WALL_DAMAGE, STEAM_TURNS, survivesAcid } from '../tobCollisions';
+import { POISON_GAS_DAMAGE, POISON_GAS_TURNS, SLEEP_GAS_SAVE, SLEEP_GAS_STUN } from '../tobFoulAir';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from '../tobFire';
 import { hasGolemWard } from '../tobGolem';
 import { isWaterLike } from '../tobLiquids';
@@ -30,6 +31,7 @@ import {
   randInt,
 } from './core';
 import {
+  getBaseMutationRank,
   getDiseaseExposureChance,
   getHazardAvoidanceChance,
   getMutationRank,
@@ -44,8 +46,10 @@ import {
   updateHeldItem,
 } from './stats';
 import { damageWallTile } from './walls';
+import { breatheSmoke, isFoulAirFor } from './foulAir';
 import { getTicGround } from './joinery';
 import { BODY_TEMP_MAX, BODY_TEMP_MIN } from './quests';
+import { isBraced } from './held';
 import { spillStore } from './containers';
 import { damageGovernor, tickSumpHazards } from './sump';
 import { getFireKiller } from './bosses';
@@ -222,18 +226,18 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       if ((t.gasTurns ?? 0) > 0) {
         const gKind = getGasKind(t);
         if (gKind === 'flammable') {
-          let nearFire = (t.fireTurns ?? 0) > 0;
-          if (!nearFire) {
-            for (const [fdx, fdy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-              const fx = x + fdx;
-              const fy = y + fdy;
-              if (inBounds(fx, fy) && (state.tiles[idxOf(fx, fy)].fireTurns ?? 0) > 0) {
-                nearFire = true;
-                break;
-              }
-            }
+          // Flame on the tile or beside it, lava, or anyone alight standing in it.
+          let nearFire = [state.player, ...state.enemies].some((a) => a.burnTurns > 0 && a.x === x && a.y === y);
+          let litBy = t.fireBy;
+          for (const [fdx, fdy] of [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
+            if (nearFire || !inBounds(x + fdx, y + fdy)) continue;
+            const f = state.tiles[idxOf(x + fdx, y + fdy)];
+            if ((f.fireTurns ?? 0) <= 0 && f.liquid?.kind !== 'lava') continue;
+            nearFire = true;
+            litBy = f.fireBy;
           }
           if (nearFire) {
+            if ((t.fireTurns ?? 0) <= 0) t.fireBy = litBy;
             t.fireTurns = Math.max(t.fireTurns ?? 0, 4);
             t.gasTurns = 0;
             t.gasDmg = 0;
@@ -269,6 +273,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
     }
   }
   for (const i of burnedOut) burnOutTile(state, i, undergrowth);
+  breatheSmoke(state, burnedOut);
 
   // 1b. Tick Temporal Fugue clones, Normality suppression, and Space-Time Vortices
   state.enemies = state.enemies.filter((e) => {
@@ -408,16 +413,16 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
           registerAssault(state, a);
         }
-      } else if (gKind === 'sleep') {
-        if (!rollToughnessSave(a, 14, () => nextRand(state)).success) {
-          a.stunTurns = Math.max(a.stunTurns ?? 0, 2);
+      } else if (gKind === 'sleep' && isFoulAirFor(a, tile)) {
+        if (!isBraced(state, a) && !rollToughnessSave(a, SLEEP_GAS_SAVE, () => nextRand(state)).success) {
+          a.stunTurns = Math.max(a.stunTurns ?? 0, SLEEP_GAS_STUN);
           if (a.isPlayer) pushLog(state, 'Sleep gas overwhelms you (stunned)!', 'damage');
         }
-      } else if (gKind === 'poison') {
-        a.poisonTurns = Math.max(a.poisonTurns, 3);
-        a.hp -= 2;
+      } else if (gKind === 'poison' && isFoulAirFor(a, tile)) {
+        a.poisonTurns = Math.max(a.poisonTurns, POISON_GAS_TURNS);
+        a.hp -= POISON_GAS_DAMAGE;
         a.hitFlash = 1;
-        if (a.isPlayer) pushLog(state, 'Toxic vapour chokes you (-2 HP, poisoned)!', 'damage');
+        if (a.isPlayer) pushLog(state, `Toxic vapour chokes you (-${POISON_GAS_DAMAGE} HP, poisoned)!`, 'damage');
       }
     }
     if (!isFlying && tile.liquid && !tile.civicWater && tile.liquid.drams >= 2 && !(tile.iceTurns && tile.iceTurns > 0)) {
@@ -545,7 +550,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       a.freezeTurns = 0;
     }
     if (a.temp >= 100 && a.burnTurns === 0) a.burnTurns = 3;
-    if (a.temp <= -20 && a.freezeTurns === 0) a.freezeTurns = 2;
+    if (a.temp <= -20 && a.freezeTurns === 0 && !isBraced(state, a)) a.freezeTurns = 2;
 
     if (a.burnTurns > 0) {
       a.burnTurns -= 1;
@@ -568,10 +573,11 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         triggerCustomMealEffect(state, 'on_fire_damage');
       }
     }
-    if (a.freezeTurns > 0) {
+    // The pilgrim's are spent by advanceScheduler, a lost turn each (engine/held.ts).
+    if (a.freezeTurns > 0 && !a.isPlayer) {
       a.freezeTurns -= 1;
     }
-    if ((a.stunTurns ?? 0) > 0) {
+    if ((a.stunTurns ?? 0) > 0 && !a.isPlayer) {
       a.stunTurns = (a.stunTurns ?? 0) - 1;
     }
     if (thermalImmune && (tile.fireTurns ?? 0) > 0 && a.mealBuff?.id === 'thermal_carapace') {
@@ -667,4 +673,13 @@ export function syncElectricalPool(actor: TobActor, refill = false): void {
   const hadPool = ab.maxCharges > 0;
   ab.maxCharges = maxCharges;
   ab.charges = refill || !hadPool ? maxCharges : Math.min(ab.charges, maxCharges);
+}
+
+/** Sizes every charge pool that depends on a rank to the rank that works now. `refill` also fills them. */
+export function syncRankPools(actor: TobActor, refill = false): void {
+  syncElectricalPool(actor, refill);
+  const light = actor.abilities?.find((a) => a.id === 'light_manipulation');
+  if (!light || !actor.mutations.includes('light_manipulation')) return;
+  light.maxCharges = 3 + getBaseMutationRank(actor, 'light_manipulation');
+  light.charges = refill ? light.maxCharges : Math.min(light.charges, light.maxCharges);
 }

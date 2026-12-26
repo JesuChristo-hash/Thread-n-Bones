@@ -4,12 +4,31 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 
 **The goal, in the user's words:** "have everything qud does, if we can't match the sheer number of things we can get damn close on every system/mechanic at least." As Tob's own work: match the depth, write everything else fresh.
 
+## Start here: brief for Antigravity
+
+You are taking over Caverns of Tob for the next phase. In this order:
+
+1. `git pull`, then `git status -sb`. If there are changes you did not make, stop and ask the user. Commits ahead of origin are the user's to push.
+2. Read `CLAUDE.md` in full. Its "Definition of Done" is the bar. Then read the first section of `docs/TOB_HANDOFF.md`.
+3. Run `npm run tob:gate` before you touch anything, so you know it was green. It takes under a minute.
+4. Agree with the user what the phase contains before you write code. What is parked: side quests, codex turn-ins, junk worth hoarding, and last a Daily leaderboard. Do not invent more.
+
+While you work:
+
+- **Nothing is done because its check passes.** The last phases came back "done" with cooking nobody could learn, gases nothing let out and a recoiler nobody sold, and every creature drawn as the pilgrim. All green. Give each new thing a source in a normal run, a control, a line on screen that matches the rule, and a way out. Then open the game and look at it.
+- **Have the bots meet it.** Bench before and after, 168 runs: `npx tsx scripts/playtest-tob-questline.ts bench 6 <preset> from=<1|7|13|19>`, for the seven builds, about nine at a time. The last column says what each run caught. If nobody caught your new thing in 168 runs, it has no source yet, whatever the code says.
+- **The numbers to beat:** 294 of 336 honest runs finish (146 of 168 on seeds 1-24, 148 of 168 on 25-48). A `STUCK` is always a bug.
+- `scripts/tob-wiring-known.txt` has no gaps in it. Keep it so: a new line needs the user's yes.
+- No `deploy.sh` and no `SKIP_TOB_GATE` unless the user says so. Source and `dist/` go in separate commits.
+
+When you hand back, the first line says what is unfinished. "Engine done, UI next" is unfinished.
+
 ## Where things stand
 
 - `main` holds everything up to the nine redrawn classes and Step 1 (Skills and attributes, balance pass included).
 - **All 7 steps (1, 2, 3A, 3B, 4, 5, 6, and 7)** are implemented and gated (`check-tob-anatomy.ts`, `check-tob-body.ts`, `check-tob-matter.ts`, `check-tob-mind.ts`, `check-tob-wildcards.ts`, `check-tob-companion-arc.ts`, `check-tob-golem.ts`).
 - The bots are retuned and Tally-00 and the Golem have playtests of their own (`docs/TOB_HANDOFF.md`, first section, which also lists what no player can reach yet). Tally-00's errands, writs, the Golem's recipe and the spared Cistern-Mind are built as the user decided, with screens.
-- Next: UI/screen wiring for the verbs still without any, and parked distractions (side quests, codex turn-ins, Daily leaderboard).
+- Every verb now has a control. The GAP list in `scripts/tob-wiring-known.txt` is empty. Next: parked distractions (side quests, codex turn-ins, Daily leaderboard).
 - Gemini's sprite work is in the repo. The playable classes are being redrawn one at a time: see `docs/TOB_SPRITE_HANDOFF.md`.
 - Never build or commit `dist/` in the cloud: the Supabase keys live only in the user's `.env.local`. The user deploys with `deploy.sh`.
 
@@ -21,7 +40,8 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 4. Old saves must load: new state is optional, or filled in by `hydrateTobPayload`.
 5. After a balance change, measure both arms: a bot that builds, and the same body with `PILGRIM_BUILD=0`, which is meant to lose.
 6. Do not fetch the Qud wiki: its robots.txt turns AI tools away. The user pastes from it when a detail matters.
-7. Leave `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldArt.ts` alone while Gemini is working in them. A new creature needs a sprite, so agree who adds it.
+7. Work through "Definition of Done" in `CLAUDE.md` for everything a step adds. Steps 2 to 7 were handed over as done with these missing: Rapid Advancement, committing a vision and exotic cooking had no control; no ingredient could be found; two dishes gave bonuses no rule read; stuns did nothing to the pilgrim; a mute pilgrim could not reach the cure; a peddler could seal the only way down. Every check was green. `npm run tob:gate` now prints what is still unfinished.
+8. Leave `tobActorSprites.ts`, `tobLocalTiles.ts` and `tobOverworldArt.ts` alone while Gemini is working in them. A new creature needs a sprite, so agree who adds it.
 
 ## Step 1, as it landed
 
@@ -44,7 +64,7 @@ Measured, honest runs to the Pylon:
 
 - The INT runs were Pilgrims by calling, with none of the tinker's starting skills. Artifex and Static Apostle, who have them, won 7 of 8.
 - Selling EGO, INT or WIL costs the bot nothing, because it never trades on them, talks or forages. Do not read those 6/6 as proof that dump stats are free.
-- The bot now uses Cryo Glands. It still never uses Phasing, Force Wall, Clairvoyance, Persuasion, Wayfaring or Cooking.
+- The bot now uses Cryo Glands. It still never uses Phasing, Force Wall, Clairvoyance, Persuasion or Wayfaring. It cooks (`scripts/tob-bot-kitchen.ts`).
 
 **Left open from step 1:** Heightened Quickness, Tonic Allergy and Socially Repugnant have no Tob counterpart; no calling starts liked by a faction; no caste starts with a resistance; Toughness gives no offence.
 

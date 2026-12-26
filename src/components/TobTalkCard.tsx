@@ -7,6 +7,9 @@
 import React, { useEffect, useState } from 'react';
 import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  DRAIN_CURE_DRAMS,
+  getTotalStatDrain,
+  performTownCureDrain,
   getBailiffPullRefusal,
   getMachineOrderRefusal,
   performOrderMachine,
@@ -35,6 +38,7 @@ import {
   getTownAdvice,
   getTownRepairQuote,
   isPlayerOathbreaker,
+  isWaterPriest,
   isTownElder,
   isElderWaitingOnErrand,
   getLessonsFrom,
@@ -42,7 +46,11 @@ import {
   performAskForTrial,
   performLearnArt,
   getTeachLineFor,
+  performRitualLearnRecipe,
   performRitualLearnSchematic,
+  performBuyRecipe,
+  getRecipeOffer,
+  type ExoticIngredientKind,
   performNpcService,
   performOpenTrade,
   performStepPast,
@@ -97,6 +105,11 @@ interface Choice {
   run: () => void;
 }
 
+/** What can be had without a word. */
+const MUTE_CHOICES = new Set(['service', 'cure-drain', 'past']);
+/** And of anyone else: only to be let by. */
+const MUTE_PAST = new Set(['past']);
+
 const SPECIALTY_TITLES: Record<string, string> = {
   balanced: 'Trader',
   provisions: 'Provisioner',
@@ -131,7 +144,10 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const id = npc.id;
   const prof = getNpcProfile(npc);
   const interest = getQuestInterest(game, npc);
-  const offer = getContractOffer(game, npc);
+  // Glotrot: only a water-priest opens a card at all, and only to treat it.
+  const mute = p.glotrot;
+  const treats = isWaterPriest(npc);
+  const offer = mute ? null : getContractOffer(game, npc);
   const fence = getFenceOffer(game, npc);
   const stolen = getStolenGoodsOffer(game, npc);
   const open = getContractWith(game, npc);
@@ -143,7 +159,8 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const rep = game.factionRep[npc.faction] ?? 0;
   const oathbroken = isPlayerOathbreaker(game);
   const lessons = getLessonsFrom(game, npc);
-  const arts = getArtOffersFrom(game, npc);
+  const recipe = getRecipeOffer(game, npc);
+  const arts = mute ? [] : getArtOffersFrom(game, npc);
 
   // Quirk batch 7: a telepath may reach for the Fourth Name while Act II asks for it, in the advice slot
   // (the card keeps its six), and anyone who turned on you over a quarrel gets a standoff instead.
@@ -154,7 +171,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const papers = getBailiffPullRefusal(game, npc);
   const order = getMachineOrderRefusal(game, npc);
   const standoff = canTalkDown(game, npc);
-  const remark = standoff ? null : getBodyRemarkFor(game, npc);
+  const remark = standoff || mute ? null : getBodyRemarkFor(game, npc);
   const main: Choice[] = [
     pull !== 'Not now'
       ? {
@@ -201,6 +218,16 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
         setSaid(null);
         applyUpdate((prev) => performAskElder(prev, id));
       },
+    });
+  }
+  if (recipe) {
+    main.push({
+      key: 'recipe',
+      label: `Buy the recipe: ${recipe.name}`,
+      note: `-${recipe.price} dr`,
+      bar: recipe.bar,
+      color: '#f0abfc',
+      run: () => applyUpdate((prev) => performBuyRecipe(prev, id)),
     });
   }
   if (offer) {
@@ -264,7 +291,18 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
         }
   );
   if (prof.serviceLabel) {
-    main.push({ key: 'service', label: prof.serviceLabel, color: '#22d3ee', run: () => applyUpdate((prev) => performNpcService(prev, id)) });
+    main.push({ key: 'service', label: prof.serviceLabel, bar: mute && p.waterDrams < (prof.serviceCost ?? 0) ? `Needs ${prof.serviceCost} dr` : null, color: '#22d3ee', run: () => applyUpdate((prev) => performNpcService(prev, id)) });
+  }
+  if ((npc.npcService === 'purgation' || npc.merchantSpecialty === 'apothecary') && getTotalStatDrain(p) > 0) {
+    const drained = getTotalStatDrain(p);
+    main.push({
+      key: 'cure-drain',
+      label: 'Purge marrow-drain',
+      note: `${DRAIN_CURE_DRAMS} dr · -${drained} drained`,
+      bar: p.waterDrams < DRAIN_CURE_DRAMS ? `Needs ${DRAIN_CURE_DRAMS} dr` : null,
+      color: '#4ade80',
+      run: () => applyUpdate((prev) => performTownCureDrain(prev, id)),
+    });
   }
   if (repair) {
     main.push({
@@ -281,6 +319,12 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   }
   if (canTradeWith(game, npc)) {
     main.push({ key: 'trade', label: 'Trade', note: `they hold ${npc.waterDrams ?? 0} dr${pilgrimReadsMinds(game) ? ' · you hear their real floor' : ''}`, color: '#4ade80', run: () => applyUpdate((prev) => performOpenTrade(prev, id)) });
+  }
+
+  // Nine keys, and Trade comes last: when everything lands on one trader, the recipe waits for a quieter day.
+  if (main.length > 9) {
+    const extra = main.findIndex((c) => c.key === 'recipe');
+    if (extra >= 0) main.splice(extra, 1);
   }
 
   const ritual: Choice[] = [
@@ -336,12 +380,18 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   }
   const teach: Choice[] = lessons.map((l) => ({
     key: `${l.kind}-${l.id}`,
-    label: l.kind === 'skill' ? `Skill: ${l.name}` : `Schematic: ${l.name}`,
+    label: `${l.kind === 'skill' ? 'Skill' : l.kind === 'recipe' ? 'Recipe' : 'Schematic'}: ${l.name}`,
     note: `-${l.price} rep`,
     bar: rep < l.price ? `Needs ${l.price} rep` : null,
-    color: l.kind === 'skill' ? '#fef08a' : '#fdba74',
+    color: l.kind === 'skill' ? '#fef08a' : l.kind === 'recipe' ? '#f0abfc' : '#fdba74',
     run: () =>
-      applyUpdate((prev) => (l.kind === 'skill' ? performRitualLearnSkill(prev, id, l.id as SkillId) : performRitualLearnSchematic(prev, id, l.id))),
+      applyUpdate((prev) => 
+        l.kind === 'skill'
+          ? performRitualLearnSkill(prev, id, l.id as SkillId)
+          : l.kind === 'recipe'
+            ? performRitualLearnRecipe(prev, id, l.id as ExoticIngredientKind)
+            : performRitualLearnSchematic(prev, id, l.id)
+      ),
   }));
   if (!npc.isMerchant && !npc.isFollower && !npc.isBoss) {
     const cost = getRitualRecruitCost(p, npc);
@@ -384,7 +434,8 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       : isReckoner(npc)
         ? [{ key: 'talk', label: 'Ask its business', color: '#fde68a', run: () => setSaid(TALLY_WORDS.business) }, ...past]
         : null;
-  const choices = (arcChoices ?? (standoff ? standoffChoices : view === 'main' ? main : view === 'teach' ? teach : ritual)).slice(0, 6);
+  const muteChoices = mute && !standoff ? main.filter((c) => (treats ? MUTE_CHOICES : MUTE_PAST).has(c.key)) : null;
+  const choices = (muteChoices ?? arcChoices ?? (standoff ? standoffChoices : view === 'main' ? main : view === 'teach' ? teach : ritual)).slice(0, 9);
   const at = Math.max(0, Math.min(choices.length - 1, cursor));
   const choose = (c: Choice | undefined) => {
     if (!c || c.bar) return;
@@ -397,7 +448,8 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       if (view === 'teach') setView('ritual');
       else if (view === 'ritual') setView('main');
       else onClose();
-    } else if (/^[1-6]$/.test(k)) {
+    } else if (/^[1-9]$/.test(k) && Number(k) <= Math.max(6, choices.length)) {
+      // 8 picks the eighth choice when there is one, and is numpad up otherwise.
       setCursor(Number(k) - 1);
       choose(choices[Number(k) - 1]);
     } else if (k === 'ArrowUp' || k === '8') setCursor(Math.max(0, at - 1));
@@ -443,7 +495,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
               </div>
             </div>
             <div className="text-xs leading-relaxed text-[#cfe3e8] italic">
-              &ldquo;{standoff ? 'Give me one reason not to.' : prof.quote}&rdquo;
+              &ldquo;{standoff ? 'Give me one reason not to.' : mute ? (treats ? 'Glotrot. Don’t try to talk, just open wide.' : '…') : prof.quote}&rdquo;
             </div>
             {remark && (
               <div className="text-[11px] leading-snug text-[#fca5a5] italic" data-talk-remark="1">
@@ -459,6 +511,11 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
             {offer && (
               <div className="text-[11px] leading-snug text-[#cfe4e8]" data-talk-offer="1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work · {CONTRACT_KIND_LABELS[offer.kind]}</span> &ldquo;{offer.ask}&rdquo;
+              </div>
+            )}
+            {recipe && !mute && !standoff && view === 'main' && (
+              <div className="text-[11px] leading-snug text-[#cfe4e8]" data-talk-recipe="1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#f0abfc]">Recipe · {recipe.name}</span> {recipe.summary}
               </div>
             )}
             {open && (
@@ -493,7 +550,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
               <div
                 key={c.key}
                 data-talk-choice={c.key}
-                onMouseEnter={() => setCursor(i)}
+                onMouseMove={isCur ? undefined : () => setCursor(i)}
                 onClick={() => choose(c)}
                 title={c.bar ?? undefined}
                 className={`flex items-center gap-2 px-3 py-1 text-xs border-l-2 ${
@@ -512,7 +569,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
         </div>
 
         <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-t border-[#1f444f] text-[11px] shrink-0">
-          <span className="text-[#5e8089]">{standoff ? 'They have not struck yet.' : canTradeWith(game, npc) ? '' : 'They keep nothing to sell.'}</span>
+          <span className="text-[#5e8089]">{standoff ? 'They have not struck yet.' : mute ? (treats ? 'You cannot speak: they can only treat you.' : 'You cannot speak, but you can get by.') : canTradeWith(game, npc) ? '' : 'They keep nothing to sell.'}</span>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">1-{choices.length}</span>

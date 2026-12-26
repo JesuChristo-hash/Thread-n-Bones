@@ -99,7 +99,8 @@ function check(label: string, cond: boolean, detail = ''): void {
     tiles: sleepTiles,
     player: { ...s0.player, attrs: { ...s0.player.attrs, tou: 4 } },
   });
-  check('Sleep gas stuns low-Toughness actor', (slept.player.stunTurns ?? 0) >= 1);
+  // The turns are spent before the action returns (engine/held.ts).
+  check('Sleep gas costs a low-Toughness pilgrim 2 turns', slept.turn === s0.turn + 3, `${slept.turn - s0.turn}`);
 
   // Poison gas
   const poisonTiles = s0.tiles.slice();
@@ -163,17 +164,34 @@ function check(label: string, cond: boolean, detail = ''): void {
     ...s0,
     enemies: [],
     tiles,
-    player: { ...s0.player, burrower: true },
+    player: { ...s0.player, mutations: [...s0.player.mutations, 'burrowing_claws'] },
   };
-  const tunneled = E.performBurrowStep(burrower, wx - px, 0);
+  let tunneled = E.performBurrowStep(burrower, wx - px, 0);
+  const oneBlow = tunneled.tiles[wIdx].kind;
+  for (let i = 0; i < 5 && tunneled.tiles[wIdx].kind === 'wall'; i++) tunneled = E.performBurrowStep(tunneled, wx - px, 0);
   const refusedChrome = E.performBurrowStep(burrower, cx - px, 0);
   check(
     'performBurrowStep breaches plain salt wall and steps in, while refusing chrome',
-    tunneled.tiles[wIdx].kind === 'rubble' &&
+    oneBlow === 'wall' && tunneled.tiles[wIdx].kind === 'rubble' &&
       tunneled.player.x === wx &&
       refusedChrome.tiles[cIdx].kind === 'wall' &&
       refusedChrome.player.x === px
   );
+
+  // The screen sends Ctrl + direction here when a pickaxe is in hand: it must bite as hard as plain digging does.
+  const hand = s0.player.bodyParts.find((b) => b.slot === 'hand')!;
+  const pick = { id: 'pick', name: 'Mining Pickaxe', kind: 'weapon', slot: 'hand', isPickaxe: true, glyph: '/', color: '#fff', weight: 5, valueDrams: 20, description: '' } as E.TobItem;
+  const stone = s0.tiles.slice();
+  stone[wIdx] = { ...stone[wIdx], kind: 'wall', material: 'stone', wallHp: 60, maxWallHp: 60 };
+  const miner: E.TobGameState = {
+    ...s0,
+    enemies: [],
+    tiles: stone,
+    player: { ...s0.player, attrs: { ...s0.player.attrs, str: 24 }, bodyParts: s0.player.bodyParts.map((b) => (b.id === hand.id ? { ...b, equipped: pick } : b)) },
+  };
+  const dug = E.performMoveOrAttack(miner, wx - px, 0, true).tiles[wIdx].wallHp;
+  const burrowed = E.performBurrowStep(miner, wx - px, 0).tiles[wIdx].wallHp;
+  check('Burrowing with a pickaxe counts Strength, as digging does', burrowed === dug && burrowed === 60 - 5, `dig ${dug}, burrow ${burrowed}`);
 }
 
 // 5. Exotic cooking bridges
@@ -181,13 +199,14 @@ function check(label: string, cond: boolean, detail = ''): void {
   const s0 = E.createInitialTobState('MATTER-COOK');
   const baseEgo = E.getActorEffectiveEgo(s0.player);
   const items: E.TobItem[] = [
-    { id: 'ex-love', name: 'Congealed Pheromone Resin', kind: 'consumable', exoticIngredient: 'love_resin', glyph: ',', color: '#f472b6', weight: 1, valueDrams: 10, description: '' },
+    { id: 'ex-love', name: 'Pheromone Resin', kind: 'consumable', exoticIngredient: 'love_resin', glyph: ',', color: '#f472b6', weight: 1, valueDrams: 10, description: '' },
     { id: 'ex-spore', name: 'Luminous Spore-Cap', kind: 'consumable', exoticIngredient: 'spore_cap', glyph: ',', color: '#4ade80', weight: 1, valueDrams: 8, description: '' },
-    { id: 'ex-organ', name: 'Cured Beast Heart', kind: 'consumable', exoticIngredient: 'beast_organ', glyph: ',', color: '#ef4444', weight: 1, valueDrams: 12, description: '' },
+    { id: 'ex-organ', name: 'Beast Heart', kind: 'consumable', exoticIngredient: 'beast_organ', glyph: ',', color: '#ef4444', weight: 1, valueDrams: 12, description: '' },
     { id: 'ex-nectar', name: 'Drop of Eater Nectar', kind: 'consumable', exoticIngredient: 'nectar_drop', glyph: '!', color: '#fde047', weight: 1, valueDrams: 50, description: '' },
   ];
   const withItems: E.TobGameState = {
     ...s0,
+    knownRecipes: [...E.EXOTIC_KINDS],
     enemies: [],
     player: {
       ...s0.player,

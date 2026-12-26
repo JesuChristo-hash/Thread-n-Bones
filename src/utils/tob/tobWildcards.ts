@@ -28,6 +28,12 @@ export const WRIT_SHRINE_CAP = 2;
 export const WRIT_SHRINE_ODDS = 3;
 export const WRIT_VALUE = 180;
 
+/** The one Reprogrammable Recoiler: sold once, on one tinker's (or arms seller's) stall, in one town the seed picks. */
+export const RECOILER_NAME = 'Reprogrammable Recoiler';
+export const RECOILER_VALUE = 120;
+/** Energy Cells, or charge from a socketed cell, that one jump burns (the Oakhaven Recoiler's price). */
+export const RECOILER_CELLS = 2;
+
 export interface WritLedger {
   shrines: number;
   relic?: boolean;

@@ -14,6 +14,7 @@
  */
 import { getVowRefusal } from "../src/utils/tob/tobVows";
 import { type BuildPlan, pickBuildPlan } from "./tob-bot-builds";
+import { Kitchen } from "./tob-bot-kitchen";
 import { isCarrionFeeder } from "../src/utils/tob/tobCorpses";
 import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
@@ -108,6 +109,8 @@ export class Pilgrim {
     level: number;
     actions: number;
   }> = [];
+  /** Butchering, recipes and rare dishes (scripts/tob-bot-kitchen.ts). */
+  readonly kitchen = new Kitchen(this);
   private readonly maxActions: number;
   /** Powers used, by id. */
   readonly powersUsed: Record<string, number> = {};
@@ -143,6 +146,19 @@ export class Pilgrim {
   }
 
   /** Applies one action and keeps the pilgrim upright (assist) or stops at death. */
+  /** What the world gave it, for the bench row: conditions caught, points drained, turns begun in bad air. */
+  caught: Record<string, number> = {};
+
+  private noteCaught(before: E.TobGameState): void {
+    const add = (k: string, n = 1) => (this.caught[k] = (this.caught[k] ?? 0) + n);
+    if (before.player.id !== this.s.player.id) return;
+    for (const c of this.s.player.conditions ?? []) if (!before.player.conditions?.some((b) => b.id === c.id)) add(c.id);
+    const drain = E.getTotalStatDrain(this.s.player) - E.getTotalStatDrain(before.player);
+    if (drain > 0) add("drain", drain);
+    const t = this.local ? this.s.tiles[this.s.player.y * E.getMapDims(this.s).w + this.s.player.x] : undefined;
+    if (t && this.s.turn > before.turn && E.isFoulAirFor(this.s.player, t)) add(`gas_${E.getGasKind(t)}`);
+  }
+
   act(fn: (s: E.TobGameState) => E.TobGameState): boolean {
     if (this.opts.assist && this.s.player.hp < this.s.player.maxHp) {
       // Every action starts at full health: only the quest logic is under test.
@@ -156,6 +172,7 @@ export class Pilgrim {
     const enemiesBefore = before.enemies.length;
     this.s = fn(before);
     this.actions++;
+    this.noteCaught(before);
     if (before.precog && !this.s.precog && this.s.turn <= before.precog.anchorTurn) {
       this.foreseen++;
       this.waryUntil = this.s.turn + WARY_TURNS;
@@ -221,17 +238,17 @@ export class Pilgrim {
     return this.s !== before;
   }
 
-  /** PILGRIM_WITHOUT=gear,tonics,points,shots takes a crutch away, to see which one is carrying a run. */
-  private without(what: "gear" | "tonics" | "points" | "shots"): boolean {
+  /** PILGRIM_WITHOUT=gear,tonics,points,shots,cooking,vaults takes a crutch away, to see which one is carrying a run. */
+  without(what: "gear" | "tonics" | "points" | "shots" | "cooking" | "vaults"): boolean {
     return (process.env.PILGRIM_WITHOUT ?? "").split(",").includes(what);
   }
   private spendPoints(): void {
     const p = this.s.player;
     if (this.powered && process.env.PILGRIM_BUILD !== "0" && !this.s.domination) {
-      // A surge is worth three ranks: the best power that can take all three, or the best that can take any.
+      // Three ranks for the best power there is; what the level does not carry yet wakes later.
       const open = E.getRapidAdvanceChoices(this.s);
       const ranked = [...POWER_ORDER.filter((m) => open.includes(m)), ...open.filter((m) => !POWER_ORDER.includes(m))];
-      const pick = ranked.find((m) => E.getBaseMutationRank(p, m) <= 7) ?? ranked[0];
+      const pick = ranked[0];
       if (pick) {
         this.s = E.performRapidAdvance(this.s, pick);
         this.surges++;
@@ -240,7 +257,7 @@ export class Pilgrim {
     if (this.powered && process.env.PILGRIM_BUILD !== "0" && (p.mutationPoints ?? 0) > 0 && !this.s.domination) {
       // What wins fights first, then whatever else the body has: ranks only, nothing new manifested.
       const order = [...POWER_ORDER, ...p.mutations.filter((m) => !POWER_ORDER.includes(m))];
-      const next = order.find((m) => p.mutations.includes(m) && E.getBaseMutationRank(p, m) < 5);
+      const next = order.find((m) => p.mutations.includes(m) && E.getBoughtMutationRank(p, m) < E.BOUGHT_RANK_MAX);
       if (next) this.s = E.performUpgradeOrLearnMutation(this.s, next);
     }
     const plan = this.plan;
@@ -703,7 +720,8 @@ export class Pilgrim {
       if (!weakest) continue;
       const worn = (weakest.equipped ?? null) as BotGearItem | null;
       const pack = this.s.player.inventory.filter(
-        (it) => !worn || it.kind === worn.kind,
+        // The Ontological Anchor shuts off the wearer's own powers: a choice, never an upgrade.
+        (it) => !it.isOntologicalAnchor && (!worn || it.kind === worn.kind),
       ) as BotGearItem[];
       const pick = pickSlotUpgrade(slot, worn, pack);
       if (!pick) continue;
@@ -762,6 +780,42 @@ export class Pilgrim {
     return E.hasCondition(p, id) || (id === "glotrot" && p.glotrot) || (id === "glowcrust" && p.glowcrust);
   }
 
+  /** Steps by which it got clear of a cloud, for the bench row. */
+  gasSteps = 0;
+
+  /** Standing in gas that hurts: walks the shortest way out of it. False when the air is clean. */
+  leaveFoulAir(): boolean {
+    const p = this.s.player;
+    if (!this.local) return false;
+    const { w, h } = E.getMapDims(this.s);
+    const start = p.y * w + p.x;
+    if (!E.isFoulAirFor(p, this.s.tiles[start])) return false;
+    const from = new Map([[start, start]]);
+    const queue = [start];
+    for (let n = 0; n < queue.length; n++) {
+      const i = queue[n];
+      if (!E.isFoulAirFor(p, this.s.tiles[i])) {
+        let at = i;
+        while (from.get(at) !== start) at = from.get(at)!;
+        this.gasSteps++;
+        this.act((s) => E.performMoveOrAttack(s, (at % w) - p.x, Math.floor(at / w) - p.y));
+        return true;
+      }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const x = (i % w) + dx;
+        const y = Math.floor(i / w) + dy;
+        const j = y * w + x;
+        if (x < 0 || y < 0 || x >= w || y >= h || from.has(j)) continue;
+        const t = this.s.tiles[j];
+        if (!E.isWalkableTile(t.kind) || t.liquid?.kind === "acid" || t.liquid?.kind === "lava" || (t.fireTurns ?? 0) > 0) continue;
+        if (this.s.enemies.some((e) => e.x === x && e.y === y)) continue;
+        from.set(j, i);
+        queue.push(j);
+      }
+    }
+    return false;
+  }
+
   /** Hungry, or down with something a campfire mends: cooks the dish that answers it, else whatever is to hand. */
   keepFed(): void {
     const p = this.s.player;
@@ -769,7 +823,7 @@ export class Pilgrim {
     const palsy = this.carries("salt_palsy");
     const ash = this.carries("ash_lung");
     if (!(p.hungerState || drained || palsy || ash) || !this.local || this.hostileInSight() || this.s.domination) return;
-    const exotic = (kinds: string[]) => p.inventory.find((it) => it.exoticIngredient && kinds.includes(it.exoticIngredient));
+    const exotic = (kinds: string[]) => p.inventory.find((it) => it.exoticIngredient && kinds.includes(it.exoticIngredient) && E.knowsRecipe(this.s, it.exoticIngredient));
     const rare =
       (drained && exotic(["beast_organ", "nectar_drop"])) || ((palsy || ash) && exotic(["spore_cap"])) || (p.hungerState && exotic(["nectar_drop", "love_resin", "spore_cap"]));
     const cook = (fn: (s: E.TobGameState) => E.TobGameState, cures: boolean) => {
@@ -804,7 +858,7 @@ export class Pilgrim {
     }
     const healer = this.s.enemies.find((e) => !E.isHostileToPlayer(this.s, e) && (e.npcService === "purgation" || e.name === "Elder Mehmed"));
     const purse = this.s.player.waterDrams;
-    const wants = (sick() && purse >= 12) || (drained() && purse >= E.DRAIN_CURE_DRAMS + 15);
+    const wants = (sick() && purse >= 25) || (drained() && purse >= E.DRAIN_CURE_DRAMS + 15);
     if (this.s.depth !== 0 || !healer || !wants || !this.bump(healer.id)) return;
     if (sick()) {
       this.act((s) => E.performNpcService(s, healer.id));
@@ -952,7 +1006,8 @@ export class Pilgrim {
       }
       const d = cheb(h, this.s.player);
       const seen = this.s.visible[h.y * w + h.x] === 1;
-      if (seen && d >= 1 && d <= E.getCorpseThrowRange(bait) + 1) {
+      // Close enough to be there before the meal is over: what it sets down, it takes up again.
+      if (seen && d >= 1 && d <= Math.min(3, E.getCorpseThrowRange(bait) + 1)) {
         // At its very feet first (it stops for meat there even mid-fight), else beside it.
         const spot = [{ x: h.x, y: h.y }, ...DIRS.map(([dx, dy]) => ({ x: h.x + dx, y: h.y + dy }))].find(
           (c) =>
@@ -1022,6 +1077,7 @@ export class Pilgrim {
         this.fight();
         continue;
       }
+      if (this.kitchen.stew()) continue;
       const blocker = E.getRestBlocker(this.s);
       if (blocker) {
         for (let w = 0; w < 30 && !this.hostileInSight(); w++)
@@ -1043,6 +1099,7 @@ export class Pilgrim {
       it.kind === "relic" ||
       it.kind === "waterskin" ||
       it.isBook ||
+      Boolean(it.exoticIngredient || it.recipeLeaf) ||
       it.id.startsWith("act2-");
     for (let i = 0; i < 20 && room() < 20; i++) {
       const spare = this.s.player.inventory
@@ -1079,11 +1136,14 @@ export class Pilgrim {
       if (i % 25 === 0) {
         this.lighten();
         this.upgradeGear();
+        this.kitchen.raidVault();
       }
       this.keepWatered();
       this.keepFed();
+      this.kitchen.tend();
       // Upkeep can change what is in sight (a lamp put on, a turn spent drinking): look again first.
       if (this.hostileInSight()) continue;
+      if (this.leaveFoulAir()) continue;
       if (this.s.openContainer) {
         this.act((s) => E.performTakeFromContainer(s, "all"));
         this.act(E.performCloseContainer);
@@ -1104,6 +1164,11 @@ export class Pilgrim {
         if (!wade) return done();
         const tx = this.s.player.x + wade[0];
         const ty = this.s.player.y + wade[1];
+        // Bad air thins out by itself: wait, as the auto-explore line says to.
+        if (this.s.tiles.some((t, n) => this.s.explored[n] === 1 && E.isFoulAirFor(this.s.player, t))) {
+          this.act(E.performWait);
+          continue;
+        }
         const inWay = this.s.enemies.find((e) => e.x === tx && e.y === ty);
         if (inWay && E.canStepPast(this.s, inWay))
           this.act((s) => E.performStepPast(s, inWay.id));
@@ -1136,7 +1201,7 @@ export class Pilgrim {
     const near = (e: E.TobActor) =>
       Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
     const foe = this.s.enemies
-      .filter((e) => E.isHostileToPlayer(this.s, e) && near(e) <= 8)
+      .filter((e) => E.isHostileToPlayer(this.s, e) && near(e) <= 14) // as far as a lamp shows one
       .sort((a, b) => near(a) - near(b))[0];
     if (foe) {
       this.hunt(
@@ -1147,7 +1212,7 @@ export class Pilgrim {
       );
       const still = this.s.enemies.find((e) => e.id === foe.id);
       if (!still) return;
-      if (this.visibleHostiles().includes(still) && near(still) > 1) this.letBe.set(still.id, `${still.x},${still.y}`);
+      if (near(still) > 1) this.letBe.set(still.id, `${still.x},${still.y}`);
     }
     for (let k = 0; k < 6; k++) {
       const step = E.getAutoExploreStep(this.s, true);
@@ -1575,7 +1640,10 @@ export class Pilgrim {
       if (!this.local) this.travel(place.x, place.y);
     }
     this.descendTo(place.depth ?? 0);
-    if (this.s.depth === 0) this.seePhysicker();
+    if (this.s.depth === 0) {
+      this.seePhysicker();
+      this.kitchen.learnInTown();
+    }
   }
 
   quest(kind: E.TobQuest["kind"]): E.TobQuest | undefined {

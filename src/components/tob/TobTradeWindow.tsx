@@ -295,7 +295,7 @@ export function TobTradeWindow({
               {p.inventory.length === 0 ? (
                 <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
               ) : (
-                groupItems(p.inventory.filter((item) => !item.questId)).map((g) => (
+                groupItems(p.inventory.filter((item) => !item.questId && !item.recipeLeaf)).map((g) => (
                 <React.Fragment key={g.cat}>
                 {tradeGroupHead(g.cat, g.items.length)}
                 {g.items.map((item) => {

@@ -179,6 +179,8 @@ export {
   getActorWeapon,
   getActorWeapons,
   getBaseMutationRank,
+  getBoughtMutationRank,
+  getOwnedMutationRank,
   getBrainBrineBacklashChance,
   getCurrentZoneBiome,
   getDiseaseExposureChance,
@@ -210,6 +212,7 @@ export {
   hasThermalGear,
   inferWeaponClass,
   isActorThermallyDetected,
+  hasDiggingClaws,
   isArmless,
   isOverburdened,
   isPlayerChilled,
@@ -381,6 +384,7 @@ export {
   isPlayerOathbreaker,
   performEndTalk,
   performLeaveTrade,
+  isWaterPriest,
   performNpcService,
   performOpenTrade,
   performStepPast,
@@ -412,6 +416,7 @@ export {
   performLearnArt,
   performRitualBuyFourthName,
   performRitualBuySecret,
+  performRitualLearnRecipe,
   performRitualLearnSchematic,
   performRitualLearnSkill,
   performRitualRecruit,
@@ -599,9 +604,12 @@ export {
   HUNGER_HUNGRY_TURNS,
   RAPID_ADVANCE_BONUS,
   RAPID_ADVANCE_EVERY,
-  RAPID_ADVANCE_MAX_RANK,
+  RAPID_ADVANCE_FIRST,
+  BOUGHT_RANK_MAX,
   canHostFungus,
   getHungerState,
+  getSurgeRankLevel,
+  getSurgeRankLimit,
   hasCondition,
   isRapidAdvanceLevel,
   makeFungalGrowthItem,
@@ -617,6 +625,8 @@ export {
 export {
   EXOTIC_COOK_DEFS,
   GAS_DEFS,
+  GLAZE_BEGUILE_BONUS,
+  GLAZE_TURNS,
   STAIN_DURATION,
   canBurrowWall,
   checkVesselMixGuard,
@@ -642,8 +652,11 @@ export {
   performRevertPrecognition,
   performStartPrecognition,
 } from './tob/engine/precog';
+export { HOLD_GUARD_TURNS, getBracedTurns } from './tob/engine/held';
 export {
   DRAIN_CURE_DRAMS,
+  RECOILER_CELLS,
+  RECOILER_NAME,
   REP_WRIT_BONUS,
   WRIT_SHRINE_CAP,
   applyStatDrain,
@@ -653,6 +666,7 @@ export {
 } from './tob/tobWildcards';
 export type { AttrDrainMap, AttrKey, ImprintedZone } from './tob/tobWildcards';
 export {
+  createImprintRecoiler,
   performImprintRecoiler,
   performTownCureDrain,
   performTriggerImprintedRecoiler,
@@ -661,6 +675,27 @@ export {
   performUseRepWrit,
   findShrineWrit,
 } from './tob/engine/wildcards';
+export {
+  createExoticItem,
+  getRecipeOffer,
+  hasSporeCapUnder,
+  knowsRecipe,
+  performBuyRecipe,
+  settleRecipes,
+} from './tob/engine/recipes';
+export type { RecipeOffer } from './tob/engine/recipes';
+export { isFoulAirFor } from './tob/engine/foulAir';
+export {
+  BRINE_PALSY_CHANCE,
+  CLOUDS,
+  FIREDAMP_MIN_DEPTH,
+  GAS_LOOK,
+  WOUND_DRAIN_MAX,
+  WOUND_TAINT,
+  getWoundNote,
+} from './tob/tobFoulAir';
+export { getVentNotice } from './tob/engine/sump';
+export { EXOTIC_INGREDIENTS, EXOTIC_KINDS, NECTAR_CAP, NECTAR_LEAF_ID, RECIPE_SOURCES, getButcherPart } from './tob/tobRecipes';
 export {
   QUIET_ENDING_CONSEQUENCES,
   QUIET_ENDING_EVICTED,

@@ -222,7 +222,8 @@ export type MutationId =
   | 'precognition'
   | 'burgeoning'
   | 'teleport_other'
-  | 'metamorphosis';
+  | 'metamorphosis'
+  | 'burrowing_claws';
 
 export type CyberneticId =
   | 'night_vision'
@@ -419,7 +420,6 @@ export interface TobItem {
   mods?: WeaponModKind[];
   powerCell?: PowerCellKind;
   cellCharge?: number;
-  bricked?: boolean;
   isCreditWedge?: boolean;
   valueDrams: number;
   description: string;
@@ -476,7 +476,8 @@ export interface TobItem {
   isFungus?: boolean;
   /** Step 4: rare world item usable in exotic cooking. */
   exoticIngredient?: ExoticIngredientKind;
-  liquidMixture?: Partial<Record<LiquidKind, number>>;
+  /** The page that teaches this dish when read (tobRecipes). */
+  recipeLeaf?: ExoticIngredientKind;
   /** Step 6: blank faction-rep writ & reprogrammable recoiler. */
   isRepWrit?: boolean;
   reprogrammable?: boolean;
@@ -570,11 +571,15 @@ export interface TobActor {
   stance?: LongBladeStance;
   cleavePenalty?: number;
   stunTurns?: number;
+  /** Pilgrim only: the last turn on which nothing can stun or freeze them (engine/held.ts). */
+  bracedUntil?: number;
   flasks?: Partial<Record<LiquidKind, number>>;
   mealBuff?: MealBuff | null;
   installedCybernetics?: CyberneticId[];
   mutationPoints?: number;
   mutationRanks?: Partial<Record<MutationId, number>>;
+  /** How many of those ranks came from Rapid Advancement. They work only up to getSurgeRankLimit(level). */
+  mutationSurges?: Partial<Record<MutationId, number>>;
   morphotype?: Morphotype;
   calling?: CallingId;
   caste?: CasteId;
@@ -624,7 +629,6 @@ export interface TobActor {
   tempEgoBonus?: number;
   tempEgoTurns?: number;
   tempBeguileTurns?: number;
-  burrower?: boolean;
   tradeRefused?: boolean;
   metamorphosis?: MetamorphosisForm;
   attrDrain?: AttrDrainMap;
@@ -957,6 +961,12 @@ export interface TobGameState {
   golemBuilt?: boolean;
   /** Blank Writs of Standing: how many shrines and relics have given up, whether the one for sale is out, who has honoured one. */
   writs?: WritLedger;
+  /** The one Reprogrammable Recoiler ever sold is out on its stall (or sold). */
+  recoilerStocked?: boolean;
+  /** Exotic dishes the pilgrim can cook, by ingredient (tobRecipes). */
+  knownRecipes?: ExoticIngredientKind[];
+  /** Strata (`owX,owY,depth`) whose vault was given a Drop of Eater Nectar. */
+  nectarVaults?: string[];
   owX: number;
   owY: number;
   subX?: number;

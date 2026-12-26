@@ -150,6 +150,7 @@ export function getTileLore(label: string): string {
 }
 
 const MUTATION_RULES: Array<[RegExp, string]> = [
+  [/burrowing claws/i, "Your nails thickened, then met. Doors are difficult now; walls have become a matter of patience."],
   [/carapace/i, "Your torso wears interlocking plates of horn-dark keratin. Knuckles bounce off; compliments slide straight down."],
   [/regeneration/i, "Torn flesh knits itself shut like impatient tailoring, fueled by an appetite that scares tavern-keepers."],
   [/multiple arms/i, "An extra pair of shoulders sprouts smoothly beneath your collarbones, itching to juggle cutlery and polearms."],

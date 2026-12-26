@@ -16,14 +16,16 @@ import {
   hasVisibleHostile, isAdjacentToBecomingNook, isOverburdened, performAttackNearest, performCycleStance,
   performCycleTargetLock, performEnterHere, performExitToOverworld, performPassBy, performPickup, performRest,
   performToggleSprint, performWait,
+  performCommitPrecognition, performRevertPrecognition,
   SKILL_DEFS, type SkillId, getSkillRefusal,
 } from '../../utils/tobEngine';
 import { getSkillActions } from '../../utils/tob/tobSkills';
 import { ABILITY_SLOTS, type ActionCellSpec, TobActionBar, formatDice, shortWeaponName } from '../TobActionBar';
 import {
-  ABILITY_BAR_LABELS, type CharTab, type EffectChip, EffectChips, KeyHint, LOG_TONE_CLASS, NavPill,
+  ABILITY_BAR_LABELS, type CharTab, EffectChips, KeyHint, LOG_TONE_CLASS, NavPill,
   PilgrimPortrait, Stat, shotsText,
 } from './tobScreenShared';
+import { type EffectRow } from './tobEffectRows';
 
 interface TobVitalsRibbonProps {
   p: TobActor;
@@ -42,11 +44,12 @@ interface TobVitalsRibbonProps {
   clk: TobTime;
   clockTip: string;
   setShowPauseMenu: React.Dispatch<React.SetStateAction<boolean>>;
+  openEffects: (key: string | null) => void;
 }
 
 export function TobVitalsRibbon({
   p, game, hpPct, av, dv, ma, moveSpeed, bodyTemp, heatStress, ambientTemp, chilled, thirstColor, thirstLabel,
-  clk, clockTip, setShowPauseMenu,
+  clk, clockTip, setShowPauseMenu, openEffects,
 }: TobVitalsRibbonProps) {
   return (
     <div className="h-[26px] px-2 border-b border-[#16333b] flex items-center gap-3 text-[11px] leading-none whitespace-nowrap overflow-hidden">
@@ -92,18 +95,28 @@ export function TobVitalsRibbon({
       <span className="shrink-0 flex items-center gap-1 font-bold" title={`Body temperature ${bodyTemp}°C`}>
         <span className={bodyTemp >= 60 ? 'text-[#fb923c]' : bodyTemp <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}>{bodyTemp}°C</span>
         {heatStress > 1.01 && (
-          <span className="px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Hot air (${ambientTemp}°C), not your body: you thirst x${heatStress.toFixed(2)} until the day cools or you wear thermal gear.`}>
+          <button type="button" onClick={() => openEffects('heat')} className="cursor-pointer px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Hot air (${ambientTemp}°C), not your body: you thirst x${heatStress.toFixed(2)} until the day cools or you wear thermal gear.`}>
             THIRST x{heatStress.toFixed(1)}
-          </span>
+          </button>
         )}
         {chilled && (
-          <span className="px-1 py-px border border-[#67e8f9]/60 bg-[#67e8f9]/15 text-[10px] text-[#67e8f9]" title="Chilled: no passive healing until warmer or insulated.">
+          <button type="button" onClick={() => openEffects('cold')} className="cursor-pointer px-1 py-px border border-[#67e8f9]/60 bg-[#67e8f9]/15 text-[10px] text-[#67e8f9]" title="Chilled: no passive healing until warmer or insulated.">
             COLD
-          </span>
+          </button>
         )}
       </span>
       <span className="shrink-0 flex items-center gap-1 font-bold text-[#38bdf8]" title={`Water: ${p.waterDrams} drams (also your coin)`}>
         <Droplets className="w-3 h-3" /> {p.waterDrams}$ <span className={thirstColor}>{thirstLabel}</span>
+        {p.hungerState === 'hungry' && (
+          <button type="button" onClick={() => openEffects('hunger')} className="cursor-pointer px-1 py-px border border-[#f59e0b]/60 bg-[#f59e0b]/15 text-[10px] text-[#fbbf24]" title="Hungry: cook a meal at a campfire (C) or eat rations.">
+            HUNGRY
+          </button>
+        )}
+        {p.hungerState === 'famished' && (
+          <button type="button" onClick={() => openEffects('hunger')} className="cursor-pointer px-1 py-px border border-[#ef4444]/70 bg-[#ef4444]/20 text-[10px] text-[#f87171]" title="Famished (-1 STR, -1 AGI): eat or cook at a campfire (C).">
+            FAMISHED
+          </button>
+        )}
       </span>
       <span className="shrink-0 font-bold" style={{ color: clk.color }} title={clockTip}>
         {clk.icon} {formatClockReadout(clk)}
@@ -130,7 +143,8 @@ interface TobAttributeBarProps {
   p: TobActor;
   carryWt: number;
   carryCap: number;
-  effectChips: EffectChip[];
+  effectChips: EffectRow[];
+  openEffects: (key: string | null) => void;
   game: TobGameState;
   kc: (action: string) => string;
   applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
@@ -157,7 +171,7 @@ interface TobAttributeBarProps {
 }
 
 export function TobAttributeBar({
-  p, carryWt, carryCap, effectChips, game, kc, applyUpdate, showInventory, toggleCharTab, showFactions,
+  p, carryWt, carryCap, effectChips, openEffects, game, kc, applyUpdate, showInventory, toggleCharTab, showFactions,
   showJournal, openQuests, showSkills, buildPoints, showCampfire, setShowCampfire, showBand, setShowBand,
   showNook, setShowNook, lookCursor, targetPrompt, setTargetingAbility, setLookCursor, autoExploring,
   setAutoExploring, takeStairs,
@@ -200,7 +214,7 @@ export function TobAttributeBar({
         )}
       </div>
       <div className="flex-1 min-w-0 h-[16px] flex">
-        <EffectChips chips={effectChips} />
+        <EffectChips chips={effectChips} onOpen={openEffects} />
       </div>
       <div className="shrink-0 flex items-center gap-[3px]">
         <NavPill
@@ -634,4 +648,45 @@ export function TobActionCells({
     onClick: () => applyUpdate((prev) => performWait(prev)),
   };
   return <TobActionBar abilities={slots} wait={wait} commands={commands} />;
+}
+
+/** Floats over the top of the playfield while a vision runs: the HUD's rows keep their heights and the map its scale. Narrow enough to sit between the inspect card's two corners. */
+export function TobPrecogBar({
+  game,
+  applyUpdate,
+}: {
+  game: TobGameState;
+  applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
+}) {
+  if (!game.precog) return null;
+  return (
+    <div
+      data-precog-bar="1"
+      className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 h-[24px] px-2 border border-[#7e22ce] bg-[#1a0d2e]/95 shadow-lg flex items-center gap-4 text-[10px] leading-none whitespace-nowrap"
+    >
+      <div
+        className="flex items-center gap-2 font-bold text-[#d8b4fe]"
+        title={`None of this has happened yet. Return to turn ${game.precog.anchorTurn}, or commit and make it real; it becomes real by itself when the turns run out.`}
+      >
+        <Eye className="w-3 h-3 text-[#c084fc]" />
+        <span>PRECOGNITION · {game.precog.turnsLeft}t left</span>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => applyUpdate((prev) => performRevertPrecognition(prev))}
+          className="px-2 py-0.5 border border-[#c084fc] bg-[#2e1065] hover:bg-[#4c1d95] text-[#f3e8ff] font-bold uppercase cursor-pointer"
+        >
+          Return to Anchor
+        </button>
+        <button
+          type="button"
+          onClick={() => applyUpdate((prev) => performCommitPrecognition(prev))}
+          className="px-2 py-0.5 border border-[#22d3ee]/80 bg-[#0c2a33] hover:bg-[#164e63] text-[#cffafe] font-bold uppercase cursor-pointer"
+        >
+          Commit Vision
+        </button>
+      </div>
+    </div>
+  );
 }

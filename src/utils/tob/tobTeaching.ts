@@ -136,8 +136,8 @@ export function getSchematicLessonPrice(tier: BitTier): number {
 }
 
 export interface Lesson {
-  kind: 'skill' | 'schematic';
-  /** Skill id or schematic (template) name. */
+  kind: 'skill' | 'schematic' | 'recipe';
+  /** Skill id, schematic (template) name, or the exotic ingredient a recipe is for. */
   id: string;
   name: string;
   price: number;
@@ -145,7 +145,7 @@ export interface Lesson {
 
 /**
  * What this teacher can teach this pilgrim now, at most six lessons: skills they can take next (the third
- * tier only from a master), then schematics not yet known.
+ * tier only from a master), then schematics not yet known. Recipes they know come after those (at most two).
  */
 export function getCurriculum(
   seed: string,
@@ -153,7 +153,8 @@ export function getCurriculum(
   skills: readonly TeachSkill[],
   knownSkills: readonly string[],
   schematics: readonly TeachSchematic[],
-  knownSchematics: readonly string[]
+  knownSchematics: readonly string[],
+  recipes: readonly Lesson[] = []
 ): Lesson[] {
   const trees = getTeachTrees(t);
   const master = isMasterTeacher(t);
@@ -168,5 +169,5 @@ export function getCurriculum(
   const bpLessons: Lesson[] = getKnownSchematics(seed, t, schematics)
     .filter((s) => !knownBp.has(s.name))
     .map((s) => ({ kind: 'schematic', id: s.name, name: s.name, price: getSchematicLessonPrice(s.tier) }));
-  return [...skillLessons, ...bpLessons].slice(0, 6);
+  return [...[...skillLessons, ...bpLessons].slice(0, 6), ...recipes];
 }

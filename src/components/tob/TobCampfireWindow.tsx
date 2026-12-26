@@ -6,9 +6,9 @@ import { getBoiledYield } from '../../utils/tob/tobLiquids';
 import { TURNS_PER_HOUR, formatClockReadout, formatTobDate, getTobTime } from '../../utils/tob/tobTime';
 import {
   ALL_LIQUID_KINDS, BOIL_TURNS_PER_DRAM, COOKING_INGREDIENT_OPTIONS, COOKING_RECIPES,
-  type CookingIngredientChoice, LIQUID_DEFS, type LiquidKind, type TobActor, type TobGameState,
-  compileCombinatorialMeal, getCarriedLiquidDrams, getRestBlocker, hasVisibleHostile, performBoilBrackish,
-  performCookCustomMeal, performCookMeal, performRest,
+  type CookingIngredientChoice, EXOTIC_COOK_DEFS, EXOTIC_INGREDIENTS, EXOTIC_KINDS, LIQUID_DEFS, type LiquidKind, type TobActor, type TobGameState,
+  compileCombinatorialMeal, getCarriedLiquidDrams, getRestBlocker, hasVisibleHostile, knowsRecipe, performBoilBrackish,
+  performCookCustomMeal, performCookExoticMeal, performCookMeal, performRest,
 } from '../../utils/tobEngine';
 import { LIQUID_COLORS } from './tobScreenShared';
 
@@ -257,6 +257,77 @@ export function TobCampfireWindow({ game, p, cookIngA, cookIngB, setShowCampfire
           Cook Combinatorial Meal (1 turn)
         </button>
       </div>
+      {(() => {
+        const exoticItems = p.inventory.filter((it) => it.exoticIngredient);
+        // Dishes learned but with nothing in the pack to make them from: what they are and what they want.
+        const waiting = EXOTIC_KINDS.filter((k) => knowsRecipe(game, k) && !exoticItems.some((it) => it.exoticIngredient === k));
+        if (exoticItems.length === 0 && waiting.length === 0) return null;
+        return (
+          <div className="mt-2 pt-2 border-t border-[#2a4d57] space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#e879f9]">
+              Exotic Reductions
+            </div>
+            {exoticItems.map((it) => {
+              const kind = it.exoticIngredient!;
+              // An unknown dish is never named, nor what it does: only that there is one, and who might know.
+              if (!knowsRecipe(game, kind)) {
+                return (
+                  <div key={it.id} data-exotic-unknown={kind} className="p-2 border border-[#3b2a4d] bg-[#0e0a14]">
+                    <div className="text-xs font-bold text-[#c4b5fd] truncate">{it.name}</div>
+                    <div className="text-[11px] text-[#cbd5e1] mt-0.5">{EXOTIC_INGREDIENTS[kind].hint}</div>
+                  </div>
+                );
+              }
+              const def = EXOTIC_COOK_DEFS[kind];
+              const why = campHostile
+                ? 'Hostiles in sight'
+                : game.viewMode !== 'local'
+                  ? 'Only in a zone'
+                  : p.waterDrams < 1
+                    ? 'Needs 1 dram of water'
+                    : '';
+              const canCook = !why;
+              return (
+                <div
+                  key={it.id}
+                  data-exotic-known={kind}
+                  className="p-2 border border-[#581c87]/70 bg-[#140a1e] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#f0abfc] truncate">
+                      {it.name} <span className="text-[10px] font-normal text-[#c4b5fd]">({def.name})</span>
+                    </div>
+                    <div className="text-[10px] text-[#cbd5e1] mt-0.5">{def.summary}</div>
+                    {why && <div className="text-[10px] text-[#b45309] mt-0.5">{why}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canCook}
+                    onClick={() => {
+                      applyUpdate((prev) => performCookExoticMeal(prev, it.id));
+                      setShowCampfire(false);
+                    }}
+                    className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                      canCook
+                        ? 'bg-[#2b1240] hover:bg-[#3f1b5e] border-[#e879f9] text-[#fae8ff] cursor-pointer'
+                        : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                    }`}
+                  >
+                    Cook
+                  </button>
+                </div>
+              );
+            })}
+            {waiting.map((k) => (
+              <div key={k} data-exotic-waiting={k} className="p-2 border border-[#3b2a4d] bg-[#0e0a14]">
+                <div className="text-xs font-bold text-[#c4b5fd]">{EXOTIC_COOK_DEFS[k].name}</div>
+                <div className="text-[11px] text-[#cbd5e1] mt-0.5">{EXOTIC_COOK_DEFS[k].summary}</div>
+                <div className="text-[11px] text-[#b45309] mt-0.5">Needs {EXOTIC_COOK_DEFS[k].wants}.</div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
         </div>
 
         <div className="col-span-5 flex flex-col gap-2">

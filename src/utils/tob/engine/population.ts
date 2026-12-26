@@ -222,6 +222,15 @@ export function scaleForZoneSize(count: number): number {
   return Math.round(count * k);
 }
 
+/** A peddler never moves, and one set down on a stair hides it: the nearest open floor beside it instead. No RNG. */
+function clearOfStairs(state: TobGameState, pt: { x: number; y: number }, floorCoords: { x: number; y: number }[], occupied: Set<number>): { x: number; y: number } {
+  const isStair = (c: { x: number; y: number }) => /^stairs_/.test(state.tiles[idxOf(c.x, c.y)].kind);
+  if (MAP_W === LEGACY_MAP_W || !isStair(pt)) return pt;
+  const far = (c: { x: number; y: number }) => Math.max(Math.abs(c.x - pt.x), Math.abs(c.y - pt.y));
+  const free = floorCoords.filter((c) => !isStair(c) && !occupied.has(idxOf(c.x, c.y)) && isWalkableTile(state.tiles[idxOf(c.x, c.y)].kind));
+  return free.length > 0 ? free.reduce((a, b) => (far(b) < far(a) ? b : a)) : pt;
+}
+
 export function populateStratum(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
@@ -361,7 +370,7 @@ export function populateStratum(
 
   // Occasional wandering merchant in subterranean strata
   if (state.depth >= 1 && nextRand(state) < 0.35) {
-    const pt = pickOne(state, floorCoords);
+    const pt = clearOfStairs(state, pickOne(state, floorCoords), floorCoords, occupied);
     if (!occupied.has(idxOf(pt.x, pt.y))) {
       occupied.add(idxOf(pt.x, pt.y));
       state.enemies.push(createMerchantActor(state, pt.x, pt.y, 'Wandering Salt Peddler'));

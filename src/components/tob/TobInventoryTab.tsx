@@ -389,7 +389,7 @@ export function TobInventoryTab({
                             key={part.id}
                             data-inv-cursor={isCur ? '1' : undefined}
                             data-body-part={part.id}
-                            onMouseEnter={() => {
+                            onMouseMove={isCur ? undefined : () => {
                               setInvPane('equip');
                               setInvEquipIdx(i);
                             }}
@@ -503,7 +503,7 @@ export function TobInventoryTab({
                         key={`sec-${row.sec.id}`}
                         data-inv-cursor={isCur ? '1' : undefined}
                         data-pack-section={row.sec.id}
-                        onMouseEnter={() => {
+                        onMouseMove={isCur ? undefined : () => {
                           setInvPane('pack');
                           setInvPackIdx(i);
                         }}
@@ -525,7 +525,7 @@ export function TobInventoryTab({
                       key={it.id}
                       data-inv-cursor={isCur ? '1' : undefined}
                       data-pack-item={it.id}
-                      onMouseEnter={() => {
+                      onMouseMove={isCur ? undefined : () => {
                         setInvPane('pack');
                         setInvPackIdx(i);
                       }}
@@ -602,7 +602,7 @@ export function TobInventoryTab({
                     <div
                       key={rec.id}
                       data-inv-cursor={isCur ? '1' : undefined}
-                      onMouseEnter={() => setInvTinkerIdx(i)}
+                      onMouseMove={isCur ? undefined : () => setInvTinkerIdx(i)}
                       onClick={() => canMake && applyUpdate((prev) => performCraftTinkerItem(prev, rec.id))}
                       className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
                                   isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
@@ -642,7 +642,7 @@ export function TobInventoryTab({
                       data-inv-cursor={isCur ? '1' : undefined}
                       data-blueprint={bp.name}
                       title={bar ?? undefined}
-                      onMouseEnter={() => setInvTinkerIdx(i)}
+                      onMouseMove={isCur ? undefined : () => setInvTinkerIdx(i)}
                       onClick={() => !bar && applyUpdate((prev) => performBuildBlueprint(prev, bp.name))}
                       className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
                                   isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
@@ -678,7 +678,7 @@ export function TobInventoryTab({
                       data-rust-repair={it.id}
                       title={bar ?? `Mend ${it.name}`}
                       aria-disabled={bar ? true : undefined}
-                      onMouseEnter={() => setInvTinkerIdx(i)}
+                      onMouseMove={isCur ? undefined : () => setInvTinkerIdx(i)}
                       onClick={() => !bar && applyUpdate((prev) => performRepairRust(prev, it.id))}
                       className={`w-full text-left flex items-center gap-2 px-3 py-1 text-xs border-l-2 ${
                                   bar ? 'cursor-not-allowed' : 'cursor-pointer'
@@ -869,7 +869,7 @@ export function TobInventoryTab({
                         <div
                           key={m}
                           data-inv-cursor={isCur ? '1' : undefined}
-                          onMouseEnter={() => setInvPopupIdx(i)}
+                          onMouseMove={isCur ? undefined : () => setInvPopupIdx(i)}
                           onClick={() => {
                             if (bar) return;
                             setInvFollowId(it.id);
@@ -902,7 +902,7 @@ export function TobInventoryTab({
                             key={a.key}
                             data-inv-cursor={isCur ? '1' : undefined}
                             data-popup-action={a.key}
-                            onMouseEnter={() => setInvPopupIdx(i)}
+                            onMouseMove={isCur ? undefined : () => setInvPopupIdx(i)}
                             onClick={() => runPopupAction(a)}
                             title={a.bar ?? undefined}
                             className={`flex items-center gap-2 px-3 py-[3px] text-xs border-l-2 ${a.bar ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${
@@ -953,7 +953,7 @@ export function TobInventoryTab({
                     <div
                       key={opt.key}
                       data-inv-cursor={isCur ? '1' : undefined}
-                      onMouseEnter={() => setInvSwapIdx(i)}
+                      onMouseMove={isCur ? undefined : () => setInvSwapIdx(i)}
                       onClick={() => applySwap(opt)}
                       className={`px-3 py-1.5 text-xs cursor-pointer border-l-2 ${
                                   isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'

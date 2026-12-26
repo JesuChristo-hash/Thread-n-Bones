@@ -35,7 +35,9 @@ function watchTally(now: E.TobGameState, before: E.TobGameState): string | null 
   if (!arc) return null;
   if (!before.companionArc?.retreated && arc.retreated) retreats++;
   if (before.companionArc?.retreated && !arc.retreated) returns++;
-  const cached = Object.values(now.zoneCache).reduce((n, z) => n + (z.enemies ?? []).filter((e) => E.isTallyActor(e)).length, 0);
+  // The zone underfoot keeps its last snapshot, from before Tally-00 joined, until it is left: that one is not a copy.
+  const underfoot = now.viewMode === "local" ? `${now.owX}:${now.owY}:${now.subX ?? 1}:${now.subY ?? 1}:${now.depth}` : "";
+  const cached = Object.entries(now.zoneCache).filter(([key]) => key !== underfoot).reduce((n, [, z]) => n + (z.enemies ?? []).filter((e) => E.isTallyActor(e)).length, 0);
   if (cached > 0) return `${cached} Tally-00 left behind in a cached zone`;
   const here = now.viewMode === "local" ? inZone(now) : (now.retinue ?? []).filter((e) => E.isTallyActor(e)).length;
   if (here > 1) return `${here} Tally-00s at once`;
@@ -144,9 +146,8 @@ const PLAY: Record<string, () => Pilgrim> = {
   reconciled: () => {
     const bot = atPylon();
     regroup(bot);
-    const had = bot.s.factionRep.robots;
-    raiseTally(bot, "reconciled");
-    must(bot.s.factionRep.robots >= had + E.RECONCILED_REP.reading, "no standing for it");
+    const gained = raiseTally(bot, "reconciled");
+    must(gained >= E.RECONCILED_REP.reading, `no standing for it (${gained})`);
     let offered: string | null = "never asked";
     const look = bot.act.bind(bot);
     bot.act = (fn) => {

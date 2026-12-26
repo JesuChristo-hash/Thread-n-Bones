@@ -7,8 +7,9 @@ import { describeSkillNeeds, meetsSkillNeeds } from '../tobSkills';
 import type { LongBladeStance, MutationId, SkillId, TobGameState } from './model';
 import { cloneForMutation, pickOne, pushLog } from './core';
 import { MUTATION_DEFS, SKILL_DEFS, grantSkill } from './defs';
-import { getBaseMutationRank } from './stats';
-import { syncElectricalPool } from './chemistry';
+import { BOUGHT_RANK_MAX } from '../tobBody';
+import { getBoughtMutationRank, getOwnedMutationRank } from './stats';
+import { syncRankPools } from './chemistry';
 
 // ============================================================================
 // Phase 2.2: Weapon-Class Skills & Long Blade Stance Actions
@@ -89,10 +90,10 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
   }
   // Base rank, not effective: the effective one already contains Ego, and storing it back here
   // would count Ego twice and let a high-Ego esper skip straight to the cap.
-  const currentRank = getBaseMutationRank(prev.player, mutId);
-  if (owned && currentRank >= 5) {
+  const currentRank = getOwnedMutationRank(prev.player, mutId);
+  if (owned && getBoughtMutationRank(prev.player, mutId) >= BOUGHT_RANK_MAX) {
     const s = cloneForMutation(prev);
-    pushLog(s, `${def.name} is already at maximum Rank 5.`, 'info');
+    pushLog(s, `${def.name} already holds the ${BOUGHT_RANK_MAX} ranks points can buy.`, 'info');
     return s;
   }
 
@@ -111,14 +112,7 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
   if (owned) {
     const nextRank = currentRank + 1;
     state.player.mutationRanks[mutId] = nextRank;
-    if (mutId === 'light_manipulation') {
-      const ab = state.player.abilities.find((a) => a.id === 'light_manipulation');
-      if (ab) {
-        ab.maxCharges = 4 + (nextRank - 1);
-        ab.charges = ab.maxCharges;
-      }
-    }
-    if (mutId === 'electrical_generation') syncElectricalPool(state.player, true);
+    if (mutId === 'light_manipulation' || mutId === 'electrical_generation') syncRankPools(state.player, true);
     pushLog(state, `Your ${def.name} intensifies to Rank ${nextRank}!`, 'mutation');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `${def.name.toUpperCase()} R${nextRank}`, color: '#d8b4fe' });
   } else {

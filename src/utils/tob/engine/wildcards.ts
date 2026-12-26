@@ -7,6 +7,9 @@ import { type NonPlayerFactionId, getFactionDisplayName } from '../tobFactions';
 import { feudRoll } from '../tobFeuds';
 import {
   DRAIN_CURE_DRAMS,
+  RECOILER_CELLS,
+  RECOILER_NAME,
+  RECOILER_VALUE,
   REP_WRIT_BONUS,
   WRIT_NAME,
   WRIT_SHRINE_CAP,
@@ -16,13 +19,25 @@ import {
   cureStatDrain,
   getTotalStatDrain,
 } from '../tobWildcards';
-import { makeZoneCacheKey } from '../tobZones';
+import { makeZoneCacheKey, placeRetinueNearPlayer } from '../tobZones';
 import type { TobGameState, TobItem } from './model';
-import { MAP_H, MAP_W, cloneForMutation, idxOf, isHostileToPlayer, owIdxOf, pushLog } from './core';
+import {
+  cloneForMutation,
+  getMapDims,
+  idxOf,
+  installZoneMap,
+  isHostileToPlayer,
+  owIdxOf,
+  pushLog,
+} from './core';
 import { isEvicted } from './act3';
 import { recallMindBeforeLeaving } from './domination';
+import { isZoneTileWalkable } from './joinery';
 import { hasVisibleHostile } from './scheduler';
-import { computeFov, getStateFovRadius } from './stats';
+import { computeFov, getActorAmmoCount, getStateFovRadius, updateHeldItem } from './stats';
+import { getSumpStratumHere } from './sump';
+import { checkQuestProgress } from './quests';
+import { settleOnArrival } from './towns';
 import { performEnterZone } from './travel';
 
 /** Pricey Physicker procedure that cures persistent attribute drain (`attrDrain`). */
@@ -104,6 +119,40 @@ export function stockWrit(state: TobGameState): void {
   const seller = sellers[feudRoll(state.seed, here.x, here.y, 0, 'writ-stall') % sellers.length];
   seller.shopStock = [...seller.shopStock!, createRepWrit(state)];
   state.writs = { ...w, stocked: true };
+}
+
+/** Made only here, outside ITEM_TEMPLATES, so no loot roll moves. */
+export function createImprintRecoiler(state: { nextId: number }): TobItem {
+  return {
+    id: `item-${state.nextId++}`,
+    name: RECOILER_NAME,
+    kind: 'relic',
+    glyph: '*',
+    color: '#67e8f9',
+    valueDrams: RECOILER_VALUE,
+    weight: 1,
+    reprogrammable: true,
+    description: `Imprint it where you stand, stratum or surface, and it brings you and your company back there. A jump burns ${RECOILER_CELLS} Energy Cells, or ${RECOILER_CELLS} charge from a socketed cell.`,
+  };
+}
+
+/** The only one ever sold: on one stall, in one town the seed picks, from the pilgrim's first visit. */
+export function stockRecoiler(state: TobGameState): void {
+  if (state.recoilerStocked || state.viewMode !== 'local' || state.depth !== 0) return;
+  const here = state.overworld[owIdxOf(state.owX, state.owY)];
+  // Oakhaven has a single produce stall, and a recoiler of its own.
+  const sells = (id?: string | null) => Boolean(id) && id !== 'frontier_village' && id !== 'oakhaven';
+  if (!sells(here?.settlementId)) return;
+  const towns = state.overworld.filter((t) => sells(t.settlementId));
+  const at = towns[feudRoll(state.seed, 0, 0, 0, 'recoiler-town') % towns.length];
+  if (at.x !== here.x || at.y !== here.y) return;
+  const stalls = state.enemies.filter((e) => e.isMerchant && e.shopStock && e.merchantSpecialty !== 'produce');
+  if (stalls.length === 0) return;
+  const makers = stalls.filter((e) => e.merchantSpecialty === 'tinker' || e.npcService === 'tinker' || e.merchantSpecialty === 'arms');
+  const from = makers.length > 0 ? makers : stalls;
+  const seller = from[feudRoll(state.seed, here.x, here.y, 0, 'recoiler-stall') % from.length];
+  seller.shopStock = [...seller.shopStock!, createImprintRecoiler(state)];
+  state.recoilerStocked = true;
 }
 
 /** Why a faction would not honour a writ, or null. Render-safe. */
@@ -193,23 +242,54 @@ export function performTriggerImprintedRecoiler(prev: TobGameState, itemId: stri
       return s;
     }
   }
+  const target = item.imprintedZone;
+  if (
+    prev.viewMode === 'local' && prev.owX === target.owX && prev.owY === target.owY && prev.depth === target.depth &&
+    (prev.subX ?? 1) === target.subX && (prev.subY ?? 1) === target.subY
+  ) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `You are already standing in ${target.zoneName}.`, 'info');
+    return s;
+  }
+  const charged = Boolean(item.powerCell) && (item.cellCharge ?? 0) >= RECOILER_CELLS;
+  if (!charged && getActorAmmoCount(prev.player, 'cell') < RECOILER_CELLS) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `The ${item.name} needs ${RECOILER_CELLS} Energy Cells, or a socketed cell with ${RECOILER_CELLS} charge, to fold space.`, 'damage');
+    return s;
+  }
   const recalled = recallMindBeforeLeaving(prev);
   if (recalled) return recalled;
 
-  const target = item.imprintedZone;
   const state = cloneForMutation(prev);
+  if (charged) {
+    updateHeldItem(state.player, item.id, (it) => ({ ...it, cellCharge: (it.cellCharge ?? 0) - RECOILER_CELLS }));
+  } else {
+    const pool = { ...(state.player.ammoPool ?? { arrow: 0, slug: 0, cell: state.player.ammo }) };
+    pool.cell = Math.max(0, (pool.cell ?? 0) - RECOILER_CELLS);
+    state.player.ammoPool = pool;
+    state.player.ammo = pool.arrow + pool.slug + pool.cell;
+  }
   if (state.viewMode === 'local') {
+    const srcDims = getMapDims(state);
+    // Every companion comes, one told to hold included, as on any other road out: a zone never keeps followers.
+    const migratingFollowers = state.enemies
+      .filter((e) => e.isFollower && !e.isTemporalClone)
+      .map((f) => ({ ...f }));
+    const departingResidents = state.enemies.filter((e) => !e.isFollower);
+    if (migratingFollowers.length > 0) {
+      state.retinue = [...(state.retinue ?? []), ...migratingFollowers];
+    }
     const curKey = makeZoneCacheKey(state.owX, state.owY, state.subX ?? 1, state.subY ?? 1, state.depth);
     state.zoneCache = {
       ...state.zoneCache,
       [curKey]: {
         zoneName: state.zoneName,
         biomeTint: state.biomeTint,
-        mapW: MAP_W,
-        mapH: MAP_H,
+        mapW: srcDims.w,
+        mapH: srcDims.h,
         tiles: state.tiles,
         explored: new Uint8Array(state.explored),
-        enemies: state.enemies,
+        enemies: departingResidents,
         groundItems: state.groundItems,
         playerX: state.player.x,
         playerY: state.player.y,
@@ -232,15 +312,31 @@ export function performTriggerImprintedRecoiler(prev: TobGameState, itemId: stri
     const deepKey = makeZoneCacheKey(target.owX, target.owY, target.subX, target.subY, target.depth);
     const cached = arrived.zoneCache[deepKey];
     if (cached) {
+      const deepFollowers = arrived.enemies
+        .filter((e) => e.isFollower && !e.isTemporalClone)
+        .map((f) => ({ ...f }));
+      const dims = getMapDims(cached);
       arrived.depth = target.depth;
       arrived.zoneName = cached.zoneName;
       arrived.biomeTint = cached.biomeTint;
-      arrived.tiles = cached.tiles;
+      installZoneMap(arrived, cached.tiles, dims.w, dims.h);
       arrived.explored = new Uint8Array(cached.explored);
-      arrived.enemies = cached.enemies;
+      arrived.visible = new Uint8Array(dims.w * dims.h);
       arrived.groundItems = cached.groundItems;
       arrived.player.x = cached.playerX;
       arrived.player.y = cached.playerY;
+      const residentEnemies = (cached.enemies || []).filter((e) => !e.isFollower);
+      const placedFollowers = placeRetinueNearPlayer(
+        deepFollowers,
+        arrived.tiles,
+        isZoneTileWalkable,
+        residentEnemies,
+        arrived.player.x,
+        arrived.player.y,
+        dims.w,
+        dims.h
+      );
+      arrived.enemies = [...residentEnemies, ...placedFollowers];
       computeFov(
         arrived.tiles,
         arrived.player.x,
@@ -249,9 +345,13 @@ export function performTriggerImprintedRecoiler(prev: TobGameState, itemId: stri
         arrived.visible,
         arrived.explored
       );
+      settleOnArrival(arrived);
+      if (getSumpStratumHere(arrived)) checkQuestProgress(arrived);
+    } else {
+      pushLog(arrived, 'The stratum it remembers has fallen in. It sets you down on the ground above.', 'info');
     }
   }
-  pushLog(arrived, `The ${item.name} folds space—you materialize in ${arrived.zoneName}!`, 'mutation');
+  pushLog(arrived, `The ${item.name} folds space (-${RECOILER_CELLS} ${charged ? 'charge' : 'Energy Cells'}). You materialize in ${arrived.zoneName}!`, 'mutation');
   arrived.recentPopups.push({ x: arrived.player.x, y: arrived.player.y, text: 'RECOILED', color: '#22d3ee' });
   arrived.pendingAudio.push('mutation');
   return arrived;

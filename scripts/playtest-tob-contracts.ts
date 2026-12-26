@@ -108,7 +108,15 @@ export function work(bot: Pilgrim, id: string): void {
     const to = () => bot.s.enemies.find((e) => e.name === q.toName);
     if (!to()) bot.explore(() => Boolean(to()), 3000);
     if (!to()) throw new PilgrimStuck(`no ${q.toName} in ${bot.s.zoneName}`);
-    bot.bump(to()!.id);
+    if (!bot.bump(to()!.id, 900)) {
+      bot.explore(() => {
+        const t = to();
+        if (!t) return false;
+        const { w } = E.getMapDims(bot.s);
+        return bot.s.explored[t.y * w + t.x] === 1;
+      }, 2000);
+      if (to()) bot.bump(to()!.id, 600);
+    }
     if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
     return;
   }
@@ -151,7 +159,8 @@ export function collect(bot: Pilgrim, id: string): void {
   if (!giver()) bot.explore(() => Boolean(giver()), 3000);
   if (!giver())
     throw new PilgrimStuck(`${q.giver} is not in ${bot.s.zoneName}`);
-  bot.bump(giver()!.id);
+  // A neighbour asleep in the doorway keeps the way shut until morning: give it until then.
+  if (!bot.bump(giver()!.id, 900) && giver()) bot.bump(giver()!.id, 600);
   if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
 }
 

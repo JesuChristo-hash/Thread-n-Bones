@@ -12,6 +12,14 @@ fi
 mkdir -p public
 echo "www.myfriendsaretulpas.com" > public/CNAME
 
+# 1b. Nothing goes live with a failing check. SKIP_TOB_GATE=1 is for the owner of the site only, never for an agent.
+if [ "$SKIP_TOB_GATE" = "1" ]; then
+  echo "[!] SKIP_TOB_GATE=1: deploying without the checks."
+elif ! npm run --silent tob:gate -- --no-build; then
+  echo "[!] A check failed (see above). Nothing was built or deployed." >&2
+  exit 1
+fi
+
 # 2. Compile production bundle
 echo "[*] Building client bundle..."
 npm run build

@@ -68,6 +68,7 @@ export interface PackSortable {
   grenadeKind?: string;
   gadgetKind?: string;
   recoilerKind?: string;
+  reprogrammable?: boolean;
   isPickaxe?: boolean;
   dataDiskRecipeId?: string;
   powerCell?: string;
@@ -86,6 +87,6 @@ export function getPackSection(it: PackSortable): PackSectionId {
   if (it.kind === 'armor') return 'armor';
   if (it.kind === 'waterskin') return 'liquids';
   if (it.tonicKind || it.healHp || it.consumableEffect) return 'meds';
-  if (it.grenadeKind || it.gadgetKind || it.recoilerKind || it.isPickaxe || it.dataDiskRecipeId || it.powerCell) return 'tools';
+  if (it.grenadeKind || it.gadgetKind || it.recoilerKind || it.reprogrammable || it.isPickaxe || it.dataDiskRecipeId || it.powerCell) return 'tools';
   return 'misc';
 }

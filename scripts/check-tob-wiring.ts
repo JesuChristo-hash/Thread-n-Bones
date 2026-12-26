@@ -1,0 +1,118 @@
+/**
+ * Half-wired features: a rule nobody calls, a verb with no button, a status that only counts down, an item nothing
+ * drops, words no rule reads. Each of those has shipped here with every other check green.
+ * Run: npx tsx scripts/check-tob-wiring.ts            (list what is not wired)
+ *
+ * It reads the source as text, so it finds candidates, not proofs. What is known and allowed is written down in
+ * scripts/tob-wiring-known.txt with a reason. Anything new fails; so does an entry that has since been wired up.
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const KNOWN_FILE = 'scripts/tob-wiring-known.txt';
+const walk = (dir: string): string[] =>
+  readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.tsx?$/.test(d.name) ? [`${dir}/${d.name}`] : []));
+const strip = (t: string): string => t.replace(/\r/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+const load = (files: string[]): Map<string, string> => new Map(files.map((f) => [relative(ROOT, join(ROOT, f)).replace(/\\/g, '/'), strip(readFileSync(join(ROOT, f), 'utf8'))]));
+
+const DOOR = 'src/utils/tobEngine.ts';
+const rules = load(walk('src/utils/tob'));
+const ui = load([...walk('src/components/tob'), ...readdirSync(join(ROOT, 'src/components')).filter((f) => /Tob.*\.tsx?$/.test(f)).map((f) => `src/components/${f}`)]);
+const scripts = load(readdirSync(join(ROOT, 'scripts')).filter((f) => f.endsWith('.ts') && f !== 'check-tob-wiring.ts').map((f) => `scripts/${f}`));
+
+/** Source with its imports and re-exports taken out: what is left really uses a name. */
+const body = (t: string): string => t.replace(/^(import|export)\s+(type\s+)?(\{[^}]*\}|\*[^;]*?|\w+)\s+from\s+'[^']*';?$/gm, '').replace(/^import[^;]*;$/gm, '');
+const bodies = (m: Map<string, string>): Map<string, string> => new Map([...m].filter(([f]) => f !== DOOR).map(([f, t]) => [f, body(t)]));
+const rulesB = bodies(rules);
+const uiB = bodies(ui);
+const words = (m: Map<string, string>): Map<string, number> => {
+  const n = new Map<string, number>();
+  for (const t of m.values()) for (const w of t.match(/[A-Za-z_$][\w$]*/g) ?? []) n.set(w, (n.get(w) ?? 0) + 1);
+  return n;
+};
+const inRules = words(rulesB);
+const inUi = words(uiB);
+const inScripts = words(scripts);
+
+const found = new Map<string, string>();
+
+// 1. Rules nobody calls, and verbs no key, button or card reaches.
+for (const [file, text] of rulesB) {
+  for (const [, name] of text.matchAll(/^export (?:async )?function (\w+)/gm)) {
+    const used = (inRules.get(name) ?? 0) - 1;
+    const shown = inUi.get(name) ?? 0;
+    if (name.startsWith('perform')) {
+      if (shown === 0 && used === 0) found.set(`verb ${name}`, `${file}: no screen calls it`);
+      else if (shown > 0 && !inScripts.has(name)) found.set(`untested ${name}`, `${file}: no check or bot ever uses it`);
+    } else if (used <= 0 && shown === 0) found.set(`rule ${name}`, `${file}: nothing in the game calls it`);
+  }
+}
+
+// 2. Things a creature, item, tile or run can carry: something must set each, and something must read it.
+const model = rules.get('src/utils/tob/engine/model.ts')!;
+const everything = [...rulesB].filter(([f]) => f !== 'src/utils/tob/engine/model.ts').map(([, t]) => t).join('\n') + [...uiB.values()].join('\n');
+const block = (name: string): string => {
+  const at = model.search(new RegExp(`export interface ${name}\\b`));
+  if (at < 0) throw new Error(`${name} is not in model.ts`);
+  let depth = 0;
+  for (let i = model.indexOf('{', at); i < model.length; i++) {
+    if (model[i] === '{') depth++;
+    if (model[i] === '}' && --depth === 0) return model.slice(model.indexOf('{', at) + 1, i);
+  }
+  return '';
+};
+for (const owner of ['TobActor', 'TobItem', 'TileCell', 'TobGameState']) {
+  for (const [, field] of block(owner).matchAll(/^  (\w+)\??:/gm)) {
+    const f = field;
+    const sets = new RegExp(`(\\.${f}\\s*(=(?!=)|\\+=|-=|\\+\\+|--|\\?\\?=))|(\\b${f}\\s*:(?!:))|([{,]\\s*${f}\\s*[,}])`).test(everything);
+    // A clock that is only wound down (`if (a.x > 0) { a.x = a.x - 1; if (a.x <= 0) a.x = 0; }`) is not a reader.
+    const ticks = everything
+      .replace(new RegExp(`if \\(\\(?\\w+(\\.\\w+)*\\.${f}\\b[^{\\n]*\\) \\{\\s*(\\w+(\\.\\w+)*\\.${f} ?(=|-=)[^;]*;\\s*)+(if \\([^{\\n]*\\.${f}\\b[^{\\n]*\\) (\\{\\s*)?(\\w+(\\.\\w+)*\\.\\w+ = [^;]*;\\s*)+\\}?\\s*)?\\}`, 'g'), '')
+      .replace(new RegExp(`if \\([^{\\n]*\\.${f}\\b[^{\\n]*\\) \\w+(\\.\\w+)*\\.${f} ?(=|-=)[^;]*;`, 'g'), '')
+      .replace(new RegExp(`\\.${f}\\s*(\\+\\+|--|(\\+|-)?=(?!=)[^;\\n]*)`, 'g'), '')
+      .replace(new RegExp(`(?<![.\\w])${f}\\s*:[^,\\n]*`, 'g'), '');
+    const reads = new RegExp(`\\.${f}\\b|['"]${f}['"]|\\{[^}\\n]*\\b${f}\\b[^}\\n]*\\} = `).test(ticks);
+    if (!sets) found.set(`unset ${owner}.${f}`, 'nothing in the game ever sets it');
+    else if (!reads) found.set(`unread ${owner}.${f}`, 'set, and perhaps counted down, but no rule or screen acts on it');
+  }
+}
+
+// 3. Every kind of gas needs something that lets it out.
+const gases = /export type GasKind = ([^;]*);/.exec(rules.get('src/utils/tob/tobMatter.ts')!)![1].match(/\w+/g)!;
+// Let out by name (gasKind = 'x'), or as a row of CLOUDS (tobFoulAir) that some rule asks for.
+const clouds = [...rules.get('src/utils/tob/tobFoulAir.ts')!.matchAll(/(\w+): \{ kind: '(\w+)'/g)].filter((m) => new RegExp(`CLOUDS\\.${m[1]}\\.kind`).test(everything)).map((m) => m[2]);
+for (const id of gases) if (!clouds.includes(id) && !new RegExp(`gasKind\\s*[:=]\\s*'${id}'`).test(everything)) found.set(`gas ${id}`, 'nothing in the game releases it');
+
+// 4. A list row that lights up on onMouseEnter also does so when the list opens under a resting mouse: Enter then
+// takes a row the player never pointed at. Use onMouseMove.
+for (const [file, text] of ui) if (/\bonMouseEnter=/.test(text)) found.set(`hover ${file}`, 'onMouseEnter fires under a resting mouse; use onMouseMove');
+
+const known = new Map<string, string>();
+for (const line of readFileSync(join(ROOT, KNOWN_FILE), 'utf8').replace(/\r/g, '').split('\n')) {
+  if (!line.trim() || line.startsWith('#')) continue;
+  const [key, ...why] = line.split(' -- ');
+  known.set(key.trim(), why.join(' -- ').trim());
+}
+const fresh = [...found].filter(([k]) => !known.has(k));
+const stale = [...known.keys()].filter((k) => !found.has(k));
+const bare = [...known].filter(([, why]) => !/^(GAP|OK): .{10,}/.test(why)).map(([k]) => k);
+for (const [k, why] of fresh) console.log(`FAIL  ${k}  (${why})`);
+for (const k of stale) console.log(`FAIL  ${k}  (listed in ${KNOWN_FILE}, but it is wired now or gone: take the line out)`);
+for (const k of bare) console.log(`FAIL  ${k}  (needs '-- GAP: what is missing' or '-- OK: why this is fine')`);
+const gaps = [...known].filter(([, why]) => why.startsWith('GAP'));
+if (gaps.length > 0) console.log(`\nUnfinished, and a player would notice:`);
+for (const [k, why] of gaps) console.log(`  ${k}: ${why.slice(5)}`);
+// Whoever adds an exception should not be the only one who knows.
+let before: string | null = null;
+try {
+  before = execFileSync('git', ['show', `HEAD:${KNOWN_FILE}`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+} catch {
+  // Not committed yet, or no git here.
+}
+const added = before === null ? [] : [...known.keys()].filter((k) => !before!.includes(`${k} -- `));
+if (added.length > 0) console.log(`\nEXCEPTIONS ADDED SINCE THE LAST COMMIT (the user has to agree to each):\n${added.map((k) => `  ${k}: ${known.get(k)}`).join('\n')}`);
+console.log(`\nWiring: ${fresh.length} new, ${stale.length} out of date, ${gaps.length} known gaps, ${known.size - gaps.length} known and fine.`);
+if (fresh.length + stale.length + bare.length > 0) process.exit(1);

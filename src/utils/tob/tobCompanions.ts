@@ -90,7 +90,6 @@ export interface CompanionItem {
   lightSource?: boolean;
   grantsExtraHands?: boolean;
   unidentified?: boolean;
-  bricked?: boolean;
   healHp?: number;
   tonicKind?: string;
 }
@@ -152,7 +151,7 @@ export function getArmorWorth(it: CompanionItem): number {
 
 /** They will not put on what nobody has identified, nor what no longer works. */
 function isWearable(it: CompanionItem): boolean {
-  return Boolean(it.slot) && !it.unidentified && !it.bricked;
+  return Boolean(it.slot) && !it.unidentified;
 }
 
 export interface RefitResult<TItem> {

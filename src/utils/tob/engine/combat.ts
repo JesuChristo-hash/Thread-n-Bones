@@ -52,6 +52,7 @@ import {
   getActorDV,
   getActorEffectiveAgi,
   getActorWeapons,
+  getBaseMutationRank,
   getEffectiveMutationRank,
   getMutationRank,
   getOffhandTerms,
@@ -62,14 +63,17 @@ import {
   rustActorGear,
   rustWieldedWeapon,
 } from './stats';
+import { syncRankPools } from './chemistry';
 import { createItemFromTemplate, pickWeightedItemTemplate } from './items';
 import { isZoneTileWalkable } from './joinery';
 import { getTownGrudgeDays } from './quests';
 import { noteQuarryKill, noteQuarryLostToWild } from './contracts';
 import { patchSump } from './act3';
 import { getSumpStratumHere } from './sump';
+import { burstPuffer, taintWound } from './foulAir';
 import { isCherub } from './bosses';
 import { makeNoise } from './stealth';
+import { isBraced } from './held';
 import { registerAssault, reportCrime } from './crime';
 import { noteShot } from './missiles';
 import { getPilotBody, killPlayer, markMindTrapped } from './domination';
@@ -331,6 +335,7 @@ export function resolveSingleWeaponSwing(
     const touch = getRustTouchChance(attacker.name);
     if (touch > 0) rustActorGear(state, defender, touch, ['body', 'arm', 'head', 'face', 'back', 'feet'], `The ${attacker.name}'s touch`);
   }
+  if (!attacker.isPlayer && !weapon.isMissile && totalDmg > 0) taintWound(state, attacker, defender);
   if (!defender.isPlayer) {
     const hide = getRustTouchChance(defender.name);
     if (hide > 0) rustWieldedWeapon(state, attacker, weapon.name, hide, `The ${defender.name}'s hide`);
@@ -402,7 +407,7 @@ export function resolveSingleWeaponSwing(
   }
   if (modded('freezing')) {
     defender.temp = (defender.temp ?? 25) - 45;
-    if (defender.temp <= -20) {
+    if (defender.temp <= -20 && !isBraced(state, defender)) {
       defender.freezeTurns = Math.max(defender.freezeTurns ?? 0, 2);
       pushLog(state, `${defender.isPlayer ? 'You freeze' : `The ${defender.name} freezes`} solid!`, 'mutation');
     }
@@ -764,8 +769,15 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   if (state.domination) return false;
   const xpNeeded = state.player.level * 100;
   if (state.player.xp < xpNeeded) return false;
+  const ranksBefore = state.player.mutations.map((m) => getBaseMutationRank(state.player, m));
   state.player.xp -= xpNeeded;
   state.player.level += 1;
+  // Ranks a surge gave ahead of its time wake as the level reaches them.
+  state.player.mutations.forEach((m, i) => {
+    const rank = getBaseMutationRank(state.player, m);
+    if (rank > ranksBefore[i]) pushLog(state, `You grow into your ${MUTATION_DEFS[m].name}: it now works as Rank ${rank}.`, 'mutation');
+  });
+  syncRankPools(state.player);
   const hpGain = Math.max(2, 5 + attrMod(state.player.attrs.tou));
   state.player.maxHp += hpGain;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
@@ -935,6 +947,7 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
   if (handleTallyDefeat(state, enemy) || recastGolem(state, enemy)) return;
   feedGolem(state, killer);
   handleReckonerDeath(state, enemy);
+  burstPuffer(state, enemy);
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   // Judged before the corpse leaves the roster and before any standing changes below.
   const wasWronged =

@@ -26,7 +26,8 @@ import { getZoneKeyHere } from './containers';
 import { swapPlacesWithPlayer } from './combat';
 import { getPilotBody } from './domination';
 import { settleTally } from './companionArc';
-import { stockWrit } from './wildcards';
+import { stockRecoiler, stockWrit } from './wildcards';
+import { settleRecipes } from './recipes';
 import { cureActorCondition } from './body';
 import { advanceScheduler } from './scheduler';
 import { workDoor } from './doors';
@@ -90,9 +91,13 @@ export function performEndTalk(prev: TobGameState): TobGameState {
   return prev.activeTalkNpcId || prev.activeTradeNpcId ? { ...prev, activeTalkNpcId: null, activeTradeNpcId: null } : prev;
 }
 
-/** Whether the pilgrim may squeeze past this peaceful soul: beside them, and not someone who keeps a stall. */
+/**
+ * Whether the pilgrim may squeeze past this peaceful soul: beside them, and not a trader at a stall in town. A peddler
+ * on the road or underground never moves, so one in a one-tile passage or on the stairs must let the pilgrim by.
+ */
 export function canStepPast(state: TobGameState, npc: TobActor): boolean {
-  if (state.gameOver || state.viewMode !== 'local' || npc.isMerchant || npc.isFollower || npc.isBoss) return false;
+  if (state.gameOver || state.viewMode !== 'local' || npc.isFollower || npc.isBoss) return false;
+  if (npc.isMerchant && isInSettlementTown(state)) return false;
   if (isHostileToPlayer(state, npc) || isTownElder(state, npc)) return false;
   return Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y)) === 1;
 }
@@ -267,6 +272,8 @@ export function followRoutine(state: TobGameState, npc: TobActor): void {
 export function settleOnArrival(state: TobGameState): void {
   settleTally(state);
   stockWrit(state);
+  stockRecoiler(state);
+  settleRecipes(state);
   seatNewElder(state);
   settleRoutines(state);
   placeCherubConduit(state);
@@ -349,6 +356,11 @@ export function getNpcProfile(npc: TobActor): NpcProfile {
   return {
     quote: 'Water is coin in the strata. Trade fair and keep your skin intact.',
   };
+}
+
+/** A water-priest: whoever offers the purge. They treat what they can see, so Glotrot does not shut them out. */
+export function isWaterPriest(npc: TobActor): boolean {
+  return npc.npcService === 'purgation' || (!npc.npcService && npc.name === 'Elder Mehmed');
 }
 
 export function performNpcService(prev: TobGameState, npcId: string): TobGameState {

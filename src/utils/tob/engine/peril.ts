@@ -7,6 +7,7 @@ import type { TobActor, TobGameState } from './model';
 import { MAP_W, getActorAt, idxOf, inBounds, isWalkableTile } from './core';
 import { getTelegraphedTiles } from './bosses';
 import { getSumpStratumHere } from './sump';
+import { isFoulAirFor } from './foulAir';
 
 /** How far a companion will walk to clear a marked blow: two steps clear a 3x3, the third is for the crowd. */
 const DODGE_REACH = 3;
@@ -32,12 +33,13 @@ export function getPerilTiles(state: TobGameState): Set<number> {
 }
 
 /**
- * Moves a companion one step along the shortest way off marked ground, toward the pilgrim when two ways are as
+ * Moves a companion one step along the shortest way off marked ground or out of bad air, toward the pilgrim when two ways are as
  * short. False when it stands clear, cannot move, or has nowhere to go (it may as well hit something). No RNG.
  */
 export function stepOffPeril(state: TobGameState, npc: TobActor, peril: ReadonlySet<number>): boolean {
   const start = idxOf(npc.x, npc.y);
-  if (!peril.has(start) || (npc.pinnedTurns ?? 0) > 0 || npc.aiRole === 'turret') return false;
+  const bad = (i: number) => peril.has(i) || isFoulAirFor(npc, state.tiles[i]);
+  if (!bad(start) || (npc.pinnedTurns ?? 0) > 0 || npc.aiRole === 'turret') return false;
   const seen = new Set([start]);
   let ring: Array<{ i: number; lead: number }> = [{ i: start, lead: -1 }];
   for (let r = 0; r < DODGE_REACH && ring.length > 0; r++) {
@@ -57,7 +59,7 @@ export function stepOffPeril(state: TobGameState, npc: TobActor, peril: Readonly
         }
     }
     const gap = (i: number) => Math.max(Math.abs((i % MAP_W) - state.player.x), Math.abs(Math.floor(i / MAP_W) - state.player.y));
-    const clear = next.filter((s) => !peril.has(s.i)).sort((a, b) => gap(a.i) - gap(b.i));
+    const clear = next.filter((s) => !bad(s.i)).sort((a, b) => gap(a.i) - gap(b.i));
     if (clear.length > 0) {
       npc.x = clear[0].lead % MAP_W;
       npc.y = Math.floor(clear[0].lead / MAP_W);

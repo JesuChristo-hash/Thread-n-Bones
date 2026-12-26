@@ -6,7 +6,7 @@ import {
   CYBERNETIC_DEFS, type DominationStatus, LIQUID_DEFS, MUTATION_DEFS, type TileCell, type TobActor,
   type TobGameState, type TobItem, bearsSeal, describeTile, getActorAV, getActorDV, getActorWeapons,
   getFactionDisplayName, getLiftOdds, getLiftRefusal, getMentalArmor, getRoutineOf, getStrikeTurn,
-  getThreatRating, isAtWork, isHostileToPlayer, isOpenDoorway,
+  GAS_DEFS, GAS_LOOK, getGasKind, getThreatRating, getVentNotice, getWoundNote, isAtWork, isHostileToPlayer, isOpenDoorway,
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
 import { ActorPortrait, LIQUID_COLORS, renderGearComparison } from './tobScreenShared';
@@ -169,6 +169,7 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
             <div className="space-y-0.5 border-t border-[#183942] pt-1">
               {featureRow('Wields', swings.join(' · ') || a.naturalWeapon.name, '#e4f1f3')}
               {(a.rangedRange ?? 0) > 0 && featureRow('Shoots', `${a.bolt?.name ?? 'bolts'} to ${a.rangedRange} tiles`, '#fdba74')}
+              {featureRow('Beware', getWoundNote(a.name), '#fca5a5')}
               {featureRow('Wears', wornText, '#cbd5e1')}
               {featureRow('Mutations', mutations.join(', '), '#e879f9')}
               {featureRow('Implants', implants.join(', '), '#67e8f9')}
@@ -261,6 +262,7 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
       })()}
 
       {(() => {
+        const ventNotice = getVentNotice(game, inspectCardData.x, inspectCardData.y);
         const vortexHere = (game.vortices || []).find(
           (v) => v.x === inspectCardData.x && v.y === inspectCardData.y
         );
@@ -272,7 +274,8 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
           (inspectCardData.tile.forceWallTurns ?? 0) > 0 ||
           (inspectCardData.tile.gasTurns ?? 0) > 0 ||
           Boolean(inspectCardData.tile.liquid) ||
-          Boolean(vortexHere);
+          Boolean(vortexHere) ||
+          Boolean(ventNotice);
         if (!hasHaz) return null;
         return (
           <div className="flex flex-wrap gap-1.5 text-[10px]">
@@ -292,8 +295,14 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
               <span className="text-[#22d3ee] font-bold">FORCE WALL ({inspectCardData.tile.forceWallTurns}t)</span>
             )}
             {(inspectCardData.tile.gasTurns ?? 0) > 0 && (
-              <span className="text-[#a3e635] font-bold">CORROSIVE GAS ({inspectCardData.tile.gasTurns}t)</span>
+              <>
+                <span className="font-bold uppercase" style={{ color: GAS_DEFS[getGasKind(inspectCardData.tile)!].color }}>
+                  {GAS_DEFS[getGasKind(inspectCardData.tile)!].name} ({inspectCardData.tile.gasTurns}t)
+                </span>
+                <span className="basis-full text-[#9fb8be]">{GAS_LOOK[getGasKind(inspectCardData.tile)!]}</span>
+              </>
             )}
+            {ventNotice && <span className="text-[#fdba74] font-bold">{ventNotice}</span>}
             {vortexHere && (
               <span className="text-[#e879f9] font-bold">VORTEX (-D{vortexHere.targetDepth}, {vortexHere.turnsLeft}t)</span>
             )}

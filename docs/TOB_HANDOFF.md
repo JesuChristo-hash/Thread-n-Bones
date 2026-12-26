@@ -2,7 +2,54 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Tally-00, writs, the Golem and the quiet ending (latest)
+## The ten gaps, closed (latest)
+
+`scripts/tob-wiring-known.txt` holds no GAP lines any more. Words and numbers: `src/utils/tob/tobFoulAir.ts` (pure). Rules: `engine/foulAir.ts`. Guard: `scripts/check-tob-foul-air.ts`, which gets everything the way a pilgrim does and stages nothing by hand; the vents are in `check-tob-act3-sump.ts`.
+
+| Was unfinished | Now |
+| --- | --- |
+| Salt-Palsy | Wounds from Saltback Zealots, Zealot Acolytes and Brine Crabs; now and then, raw brackish water |
+| Ash-Lung | Wounds from Kiln Penitents, Tile-Sweepers and Salvage Automata; now and then, standing beside something as it burns out. A respirator stops both |
+| Marrow drain | Wounds from Rib Crawlers (AGI), Ossuary Hounds (STR) and Strata Amalgams (TOU), 1 at a time, at most `WOUND_DRAIN_MAX` an attribute |
+| Sleep gas | One sealed vault in three breathes it out when its door breaks |
+| Poison gas | A Spore Puffer's sac bursts when it dies |
+| Flammable gas | Firedamp, behind one stone wall in eight from stratum -2 down. Any flame lights the whole cloud |
+| Burrowing claws | A 3-point mutation, `burrowing_claws`: digs salt and stone, and is the weapon of an empty hand. `TobActor.burrower` is gone |
+| Reprogrammable Recoiler | One for sale in a run (`stockRecoiler`: the Spindle Bazaar or the Salt Well, 120 drams). A jump now burns 2 Energy Cells or charge |
+| Vent countdown | On the Look card, over a heat vent and its four neighbours |
+| Bricked gear, mixed vessels | Removed: nothing ever set them |
+
+- The Look card names each gas and says what it does, each has its own colour on the map, and a carrier's card has a BEWARE line. Auto-explore stops at bad air and says for how long. Companions walk out of it.
+- **Every creature was drawn as the pilgrim** in every build since Step 3A (`1cb0dfe9`), the live site included: 3A gave creatures a `genotype`, and `isPilgrimActor` took anyone with one for a pilgrim. Every check was green, because none looked at a creature built by the game. `check-tob-anatomy.ts` does now.
+- **Bots:** 336 honest runs a side (7 builds, seeds 1-48). Finished: 310 before, 294 now. None `STUCK`; one new-build run died of thirst (`BENCH-5` `artifex`: set out on a long walk with too little water). By seeds 1-24, 153 then 146; by 25-48, 157 then 148. 38 runs were lost that used to finish and 22 won that used not to, so the game is probably a little harder now. `mind_scribe` paid most (38 to 30 of 48). Which of the new things costs it was not isolated. Caught, in 336 runs: sleep gas in 249, poison gas in 65, marrow drain in 32, Ash-Lung in 15, Salt-Palsy in 6; 40 of the 49 runs with an ailment finished.
+- **How rare is too rare:** with the first odds not one of 168 runs caught either disease, and every check was green. Pilgrims end tough (Toughness 22-29 cut the odds to a quarter) and shoot most carriers before they arrive. So Toughness can only halve a wound's odds (`WOUND_TOUGHNESS_FLOOR`), and two creatures that do reach people carry something. Count who really wounds a pilgrim before you pick a carrier.
+- Bots: `breakBounce` hunted only within 8 tiles while a lamp shows foes further off, so one rocked back and forth for 7,000 turns and "died of thirst"; it looks 14 out now. They also keep water back when they pay for a cure. A thirst death in the bench is worth a trace: it is often a bot that is stuck.
+- **Playtests:** routes, odd routes, Act III (both starts), Golem, companion and contracts: none `STUCK` that was the game's fault. Two rules in `playtest-tob-companion.ts` cried wolf on new seeds and were corrected; it now finishes all six scenarios on `TALLY-2`, `-3` and `-4`. Some fixed seeds end in an honest death now, before their point is reached, so play another: `TALLY-1` (a mantis at -6), `ODD-1` for `beeline` and `oathbreaker` (the Cherub; `ODD-2` to `-4` finish) and for `part-swallowed` (three foes at -7; `ODD-2` and `ODD-3` finish).
+- A trader can fall asleep in the only doorway of a house and shut in whoever sleeps behind them until morning. Nobody is locked out for good, so it was left alone.
+- **Not played by any bot:** Burrowing Claws and the recoiler (checks, and by hand in the browser). Firedamp too: bots hardly dig stone.
+- **Still unreachable, and not on the old list:** the wearable fungus. Puffers and the Fungal Marshes set only the plain `glowcrust` flag, so it never roots on a limb. `infectActorCondition(state, v, 'glowcrust')` in both places would do it, but it takes an armour slot from the player: ask the user first.
+
+## Afflictions tab, slower digging, Rapid Advancement on Qud's timing
+
+- **Afflictions tab** (`TobAfflictionsTab.tsx`, `tobEffectRows.ts`, `scripts/check-tob-afflictions.ts`): what each effect does, how long it lasts and what cures it. Every chip, `+N` and the ribbon's HUNGRY/FAMISHED/COLD/THIRST open it at their own row. Chips and tab share one list.
+- **Digging** (`engine/walls.ts`, `scripts/check-tob-digging.ts`): a plain pickaxe takes 5 blows on salt and 8 on stone, 6 on stone at Strength 20. Whole chrome needs Strength 20 (12 blows), the Harmonic Salt-Pick (twice as fast), or cracking first. Every blow makes `DIG_NOISE` (12 steps) and sets hostiles hunting.
+- **Rapid Advancement**: levels 5, 15, 25 and so on; +3 ranks apart from the five points can buy; surged ranks work up to half the level plus one. Old saves count physical ranks past five as surged. Phasing's rest grew past rank 9 so it cannot be endless.
+- **Bots:** 56 honest runs (7 builds, 8 seeds) finished 50 before and 50 after; none stuck.
+- **The invariance baseline was rewritten** for item descriptions only (the Mining Pickaxe, and three tonics that now brace against stuns). No map, creature, roll or RNG state moved.
+- **Glotrot** no longer shuts out the one who can cure it: bumping a water-priest (`isWaterPriest`) opens their card with treatment only (`MUTE_CHOICES`); everyone else still turns a mute pilgrim away.
+- **Stuns and freezing** (`engine/held.ts`, `scripts/check-tob-held.ts`) now cost the pilgrim the turns they name, then `HOLD_GUARD_TURNS` (5) in which neither can land (BRACED on the top bar). Cortex Grounding, the Normality Phial and a lucid Mycelium Extract give the same bracing beforehand. Creatures are unchanged. Sleep gas was released by nothing then; vaults do now. 168 honest runs (7 builds, 24 seeds) finished 149 before and 149 after; nearly every hold was Witchwood chewed mid-fight.
+- **Peddlers underground could seal the way for good** (about 1 stratum in 1,500; two of 168 honest runs, `BENCH-13` `salt_taur` and `BENCH-20` `mind_scribe`): they never move, and `canStepPast` refused every merchant. Now only traders in a town refuse; a mute pilgrim can step past too; and a new peddler is never set down on a stair (`clearOfStairs`, no RNG, not on 40x25 maps).
+- **Done:** exotic cooking. Ingredients come from butchering (hearts, resin, spore-caps), marsh glow-caps and sealed vaults on stratum -3 and deeper (nectar, at most three a run). Dishes must be learned: bought from provisioners (40 drams), apothecaries (60) or Relic-Assayer Thal (120), taught by a water-sib, or, for nectar only, read off the Stained Kitchen Leaf on the first stratum -4 or deeper. `scripts/check-tob-cooking.ts` guards it.
+- **The bots cook** (`scripts/tob-bot-kitchen.ts`: butchers, sells spare arms to pay for recipes, breaks into vaults, cooks when a dish would help). Off with `PILGRIM_WITHOUT=cooking`; `=vaults` for the vaults alone. 168 honest runs (7 builds, 24 seeds), none stuck: 153 finished cooking, 151 not cooking. That is within luck, so cooking is not yet a reason to win or lose.
+  - Heart-Stew earns its 40 drams: bought in 147 runs, eaten 235 times in 99.
+  - The Broth hardly does: bought in 165 runs, needed in 7. Spore-caps are common (7 or 8 a run), disease is not.
+  - Nectar: a drop in 111 runs, the leaf read in 78, both in time to cook in 50. The bot takes the first way down, so it misses more floor than a person would.
+  - The bot smashes open about 7 vaults a run; leaving them alone changed nothing (153 of 168 either way, measured just before the last bot fix).
+  - Only 20 runs bought the Glaze, and 9 cooked it, so its price and strength are still not really tested.
+- **Half-wired features** are caught by `scripts/check-tob-wiring.ts`, and what is still unfinished is listed in `scripts/tob-wiring-known.txt`. `npm run tob:gate` runs everything; `deploy.sh` runs it first and stops on a failure. See "Definition of Done" in `CLAUDE.md`.
+- **Lists light up on `onMouseMove`, never `onMouseEnter`**, which also fires when a list opens under a resting mouse (Enter then dropped the item).
+
+## Tally-00, writs, the Golem and the quiet ending
 
 The four decisions left open below were made by the user and are built, with screens.
 
@@ -19,7 +66,7 @@ The four decisions left open below were made by the user and are built, with scr
 - Standing earned with nothing staged (`playtest-tob-companion.ts earned`, six seeds): two reached 0, both helped by a relic's pull on the machines; three were still short, at -15, -90 and -125; one died. A writ is worth 60 of the 125; feuds pay 10 a kill, but the bands are about three strong and the machines often win before the pilgrim lands one.
 - Honest `amend` with `mind_scribe`: 2 of 9 finish. Most die before the Pylon.
 
-**Known and left alone:** `playtest-tob-contract-routes.ts` `deliver-opened` fails ("Stoppered Reed Pipe: not paid"), and did before this work. `playtest-tob-oddroutes.ts heist ODD-1` now dies where it used to finish; ODD-2 to 4 are unchanged. `performTriggerImprintedRecoiler` sets `tiles` directly rather than through `installZoneMap`, and leaves followers behind; nobody can get the item yet.
+**Known and left alone:** `playtest-tob-contract-routes.ts` `deliver-opened` fails ("Stoppered Reed Pipe: not paid"), and did before this work. `playtest-tob-oddroutes.ts heist ODD-1` now dies where it used to finish; ODD-2 to 4 are unchanged.
 
 ## Steps 2 and 3A–7
 
@@ -46,10 +93,10 @@ All seven planned Qud-parity steps are implemented, gated, and deployed (source 
 
 ### Bots retuned for them, and what that turned up
 
-**Read this first: part of what landed cannot be reached by a player yet.** The rules work; nothing offers them.
+**Read this first: part of what landed cannot be reached by a player yet.** Every verb now has its key, button or talk-card row, and since the ten gaps closed (first section) only the wearable fungus has no source.
 
-- No key, button or talk-card row calls: `performRapidAdvance` (the log announces the surge, and it then sits unspent), `performCookExoticMeal`, `performBurrowStep`, the imprinted recoiler, `performTownCureDrain`, `performCommitPrecognition`. Hunger has no chip on the HUD.
-- Nothing in the world causes or drops: wearable fungus, salt-palsy and ash-lung (`infectActorCondition` has no caller; old exposures still set the plain `glotrot`/`glowcrust` flags), stat drain (`applyStatDrain`), exotic ingredients, reprogrammable recoilers.
+- On screen: Rapid Advancement (Skills tab), exotic meals (campfire), burrowing (Ctrl + direction or Dig with a pickaxe; it steps into the gap), the imprinted recoiler (item popup), the marrow-drain cure (talk card), and hunger, condition and drain chips. `TobPrecogBar` floats over the playfield: never put it in the HUD's rows, which must keep their heights or the map is squashed.
+- Nothing in the world causes wearable fungus: exposures set the plain `glowcrust` flag.
 
 So the playtests call for these by name and label what they hand over ("staged: ...").
 
@@ -252,6 +299,8 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
 
 ### The gate (before every commit)
 
+**`npm run tob:gate` does 1, 2, 3 and 5 at once (about 45 seconds) and lists what is still unfinished.** The playtests in 4 stay by hand.
+
 1. `npx tsc --noEmit`
 2. `npx tsx scripts/check-tob-invariance.ts`: legacy 40x25 generation and turn-1 start zones must stay byte-identical. It holds 3,792 fingerprints and matches the pre-Act-III baselines. Use `--write` only when a change is meant to move generation, and say so in the commit.
 3. All suites:
@@ -264,7 +313,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
    - `npx tsx scripts/playtest-tob-questline.ts QUESTLINE-8`: expect `outcome: complete`.
    - `npx tsx scripts/playtest-tob-routes.ts all ROUTES-9`: count `outcome: complete`, expect 8.
-   - `npx tsx scripts/playtest-tob-companion.ts all TALLY-1` and `npx tsx scripts/playtest-tob-golem.ts all HATCH-1`: every scenario `complete`. They exit 1 otherwise.
+   - `npx tsx scripts/playtest-tob-companion.ts all TALLY-1` and `npx tsx scripts/playtest-tob-golem.ts all HATCH-2`: every scenario `complete`. (On `HATCH-1` a Chrome Pyramid now breaks the Golem in `sump`, reported as `STUCK: no Golem to board`: a lost fight, 1 seed of 6.) They exit 1 otherwise.
    - `npx tsx scripts/playtest-tob-act3.ts BENCH-n honest` and the same with `fugitive`, n = 1 to 8 (run several at once): no line says `STUCK`. Expect some deaths (table above).
 5. `npm run build`.
 6. Commit the source first (`feat:`/`fix:`), then `dist/` alone as `chore: sync stable build`.

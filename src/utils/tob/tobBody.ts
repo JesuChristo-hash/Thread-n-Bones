@@ -18,9 +18,11 @@ export type HungerState = 'sated' | 'hungry' | 'famished';
 export const CONDITION_ONSET_TURNS = 120;
 export const HUNGER_HUNGRY_TURNS = 400;
 export const HUNGER_FAMISHED_TURNS = 900;
-export const RAPID_ADVANCE_EVERY = 5;
+export const RAPID_ADVANCE_FIRST = 5;
+export const RAPID_ADVANCE_EVERY = 10;
 export const RAPID_ADVANCE_BONUS = 3;
-export const RAPID_ADVANCE_MAX_RANK = 10;
+/** Most ranks Mutation Points can buy in one mutation. Ranks from a surge come on top. */
+export const BOUGHT_RANK_MAX = 5;
 export const ASH_LUNG_THIRST_MULT = 1.25;
 
 export const CONDITION_DEFS: Record<
@@ -32,7 +34,7 @@ export const CONDITION_DEFS: Record<
     name: 'Glotrot',
     onsetLine: 'A sour metallic taste settles on your tongue (Glotrot onset).',
     activeLine: 'Your throat blisters and blackens—Glotrot has taken hold!',
-    cureHint: 'Purge with a Corpus Draught or a physicker.',
+    cureHint: 'Drink a Corpus Draught, or show a water-priest your tongue.',
   },
   glowcrust: {
     id: 'glowcrust',
@@ -128,7 +130,17 @@ export function getHungerState(
   return 'sated';
 }
 
-/** True on levels that grant a mutant Rapid Advancement (+3 ranks to a physical mutation). */
+/** True on levels that grant a mutant Rapid Advancement (+3 ranks to a physical mutation): 5, 15, 25 and so on. */
 export function isRapidAdvanceLevel(level: number): boolean {
-  return level >= RAPID_ADVANCE_EVERY && level % RAPID_ADVANCE_EVERY === 0;
+  return level >= RAPID_ADVANCE_FIRST && (level - RAPID_ADVANCE_FIRST) % RAPID_ADVANCE_EVERY === 0;
+}
+
+/** The rank up to which surged ranks work at this level. Bought ranks always work in full. */
+export function getSurgeRankLimit(level: number): number {
+  return Math.floor(level / 2) + 1;
+}
+
+/** The first level at which a mutation of `rank` works in full, however it got there. */
+export function getSurgeRankLevel(rank: number): number {
+  return Math.max(1, (rank - 1) * 2);
 }

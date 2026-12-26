@@ -3,12 +3,13 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { type WeaponModKind, getItemMods, hasItemMod } from '../tobArtifacts';
-import { hasCondition } from '../tobBody';
+import { BOUGHT_RANK_MAX, getSurgeRankLimit, hasCondition } from '../tobBody';
 import { getStatDrain } from '../tobWildcards';
 import { buildAnatomyParts, computeEffectiveEgo, computeUncappedMentalRank } from '../tobBuilds';
 import { computeEffectiveMoveSpeed, computeEffectiveQuickness, computeMoveEnergyCost } from '../tobCombat';
 import { VESSEL_DEFS, getVesselDrams, isVesselItem } from '../tobLiquids';
 import {
+  getClawsProfile,
   getHornsProfile,
   getMentalMirrorProfile,
   getMultipleLegsProfile,
@@ -146,15 +147,30 @@ export function hasThermalGear(actor: TobActor): boolean {
   return (actor.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.thermalResist));
 }
 
-/** Rank as bought with Mutation Points (1-5), before Ego bends mental mutations. */
-export function getBaseMutationRank(actor: TobActor, id: MutationId): number {
+/** Every rank held, those a surge gave but the level does not yet carry included. For counting, never for effects. */
+export function getOwnedMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
   return Math.max(1, actor.mutationRanks?.[id] ?? 1);
 }
 
+/** Ranks bought with Mutation Points (1-5). A save from before surges were counted owes anything past 5 to one. */
+export function getBoughtMutationRank(actor: TobActor, id: MutationId): number {
+  const owned = getOwnedMutationRank(actor, id);
+  if (owned === 0) return 0;
+  const owedToSurges = MUTATION_DEFS[id]?.category === 'physical' ? Math.max(0, owned - BOUGHT_RANK_MAX) : 0;
+  return Math.max(1, owned - (actor.mutationSurges?.[id] ?? owedToSurges));
+}
+
+/** Rank that works now, before Ego bends mental mutations: surged ranks count only as far as the level carries them. */
+export function getBaseMutationRank(actor: TobActor, id: MutationId): number {
+  const owned = getOwnedMutationRank(actor, id);
+  const bought = getBoughtMutationRank(actor, id);
+  return owned === bought ? owned : Math.min(owned, Math.max(bought, getSurgeRankLimit(actor.level)));
+}
+
 export function getEffectiveMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
-  const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
+  const base = getBaseMutationRank(actor, id);
   const isMental = MUTATION_DEFS[id]?.category === 'mental';
   if (!isMental) return base;
   const egoMod = attrMod(getActorEffectiveEgo(actor));
@@ -363,25 +379,24 @@ export function rollStrengthKnockbackResist(
   return { resisted: defScore >= atkScore + 2, defScore, atkScore };
 }
 
+/** Strength modifier (Strength 20) a plain pickaxe needs behind it to bite whole chrome. */
+export const CHROME_DIG_MOD = 2;
+
+/** What one blow takes off a wall. Digging is meant to be slow: see getWallDig for what can be dug at all. */
 export function getStrengthBreachDamage(
   actor: TobActor,
   tileKind: TileKind,
   hasPickaxe: boolean,
   bestPV: number,
-  material?: WallMaterial
+  material?: WallMaterial,
+  hasVibroPick = false
 ): number {
   const strBonus = Math.max(0, attrMod(getActorEffectiveStr(actor)));
-  let dmg = hasPickaxe
-    ? 14 + strBonus * 2
-    : bestPV >= 8
-      ? 6 + strBonus * 2
-      : strBonus >= 2
-        ? 4 + strBonus * 2
-        : 2 + strBonus;
-  if ((material === 'chrome' || tileKind === 'vault_door') && !hasPickaxe) {
-    dmg = Math.max(strBonus >= 2 ? 3 + strBonus : 1, Math.floor(dmg / 2));
-  }
-  return Math.max(1, dmg);
+  const arm = Math.floor(strBonus / 2);
+  // Against 14 HP of salt, 24 of stone and 48 of chrome: a plain pick takes 5, 8 and (once strong enough) 12 blows.
+  if (hasPickaxe) return (3 + arm) * (hasVibroPick ? 2 : 1);
+  if (material === 'chrome' || tileKind === 'vault_door') return strBonus >= CHROME_DIG_MOD ? 2 : 1;
+  return bestPV >= 8 || strBonus >= 2 ? 2 + arm : 1;
 }
 
 export function getHazardAvoidanceChance(actor: TobActor): number {
@@ -556,10 +571,10 @@ export function getActorAmmoCount(actor: TobActor, kind: AmmoKind): number {
   return actor.ammo ?? 0;
 }
 
-/** Guns that burn Energy Cells, the Recoiler and the bracelets all take a socketed power cell. */
+/** Guns that burn Energy Cells, the recoilers and the bracelets all take a socketed power cell. */
 export function canHoldPowerCell(item: TobItem): boolean {
   return (
-    Boolean(item.recoilerKind) ||
+    Boolean(item.recoilerKind || item.reprogrammable) ||
     item.gadgetKind === 'hologram_bracelet' ||
     item.gadgetKind === 'force_bracelet' ||
     firesCells(item)
@@ -863,6 +878,11 @@ export function isArmless(actor: TobActor): boolean {
   return hands.length > 0 && hands.every((bp) => bp.severed);
 }
 
+/** Burrowing Claws, with a hand left to dig with. */
+export function hasDiggingClaws(actor: TobActor): boolean {
+  return actor.mutations.includes('burrowing_claws') && !isArmless(actor);
+}
+
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   // Vow of the Maker's Hand: the harness drives the blow when the mind behind it is the better arm.
   const strBonus = attrMod(actor.vow === 'maker' ? Math.max(getActorEffectiveStr(actor), actor.attrs.int) : getActorEffectiveStr(actor));
@@ -932,6 +952,19 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
           offhand: true,
         });
       }
+    } else if (hasDiggingClaws(actor)) {
+      const claws = getClawsProfile(getMutationRank(actor, 'burrowing_claws'));
+      weapons.push({
+        name: 'digging claws',
+        diceCount: 1,
+        diceSides: claws.diceSides,
+        dmgBonus: 0,
+        pv: Math.max(1, Math.min(claws.maxPV + carbideBonus, claws.basePV + carbideBonus + strBonus)),
+        maxPV: claws.maxPV + carbideBonus,
+        uncappedPV: Math.max(1, claws.basePV + carbideBonus + strBonus),
+        hitBonus: 1,
+        canDismember: false,
+      });
     } else if (hasCybernetic(actor, 'carbide_hand_bones') && !isArmless(actor)) {
       weapons.push({
         name: 'carbide fists',

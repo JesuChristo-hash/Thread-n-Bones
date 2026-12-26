@@ -154,7 +154,7 @@ export function quoteBarterTrade(
 ): BarterQuote<TobItem> {
   return computeBarterQuote<TobItem>({
     stock: getTradeStock<TobItem>(npc),
-    satchel: state.player.inventory.filter((it) => !it.questId && !isKnownStolen(it, npc.faction)),
+    satchel: state.player.inventory.filter((it) => !it.questId && !it.recipeLeaf && !isKnownStolen(it, npc.faction)),
     buyIds,
     sellIds,
     terms: getTradeTerms(state, npc),

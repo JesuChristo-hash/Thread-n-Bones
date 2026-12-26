@@ -5,8 +5,8 @@ import type React from 'react';
 import { ARTS } from '../../utils/tob/tobArts';
 import {
   MUTATION_DEFS, SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER, type SkillId, type TobActor, type TobGameState,
-  getActorAmmoCount, getBaseMutationRank, getBearing, getMutationRank, getWornAV, isSkillUnlockable, performCycleStance,
-  applyWillpowerCooldown, performSpendAttribute, performSwearVow, performUnlockSkill, performUpgradeOrLearnMutation,
+  getActorAmmoCount, getBaseMutationRank, getBearing, getBoughtMutationRank, getMutationRank, getOwnedMutationRank, getRapidAdvanceChoices, getSurgeRankLevel, getSurgeRankLimit, BOUGHT_RANK_MAX, RAPID_ADVANCE_BONUS, getWornAV, isSkillUnlockable, performCycleStance,
+  applyWillpowerCooldown, performRapidAdvance, performSpendAttribute, performSwearVow, performUnlockSkill, performUpgradeOrLearnMutation,
 } from '../../utils/tobEngine';
 import { EXCESS_SHARE, VOWS, VOW_ORDER, type VowId, countWornAV, getVowRefusal, isLightVow } from '../../utils/tob/tobVows';
 import { describeSkillNeeds, getSkillActions, meetsSkillNeeds } from '../../utils/tob/tobSkills';
@@ -276,14 +276,49 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
                 <span>Genome Evolution</span>
                 <span className="text-[#9ec2cb] normal-case tracking-normal font-normal">Rank Up: 1 MP · Manifest: 2 MP</span>
               </div>
+              {isMutant && (p.rapidAdvancePending ?? 0) > 0 && (() => {
+                const rapidChoices = getRapidAdvanceChoices(game);
+                return (
+                  <div className="mx-3 mt-2 p-2 border border-[#f59e0b]/80 bg-[#2a1808] flex flex-col gap-1.5 shrink-0">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde047]">
+                      Rapid Advancement (+{RAPID_ADVANCE_BONUS} ranks) · {p.rapidAdvancePending} pending
+                    </div>
+                    <div className="text-[10px] text-[#fcd34d] leading-snug">
+                      Comes at level 5 and every 10 levels after. Surged ranks work up to Rank {getSurgeRankLimit(p.level)} at your level, and the rest wake as you grow.
+                    </div>
+                    {rapidChoices.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {rapidChoices.map((mid) => {
+                          const baseRank = getOwnedMutationRank(p, mid);
+                          const nextRank = baseRank + RAPID_ADVANCE_BONUS;
+                          return (
+                            <button
+                              key={mid}
+                              type="button"
+                              onClick={() => applyUpdate((prev) => performRapidAdvance(prev, mid))}
+                              className="px-2 py-1 border border-[#e879f9] bg-[#2b1240] hover:bg-[#3f1b5e] text-[10px] font-bold text-[#fae8ff] cursor-pointer"
+                            >
+                              {MUTATION_DEFS[mid].name} (R{baseRank} → R{nextRank})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-[#fcd34d]">You have no physical mutation to surge. It is kept until you manifest one.</div>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2 content-start">
                 {ALL_MUTATIONS.map((mid) => {
                   const def = MUTATION_DEFS[mid];
                   // Rank-ups buy base rank; Ego then bends mental mutations above or below it.
-                  const rank = getBaseMutationRank(p, mid);
+                  const rank = getOwnedMutationRank(p, mid);
                   const effRank = getMutationRank(p, mid);
+                  // Ranks a surge gave ahead of the pilgrim's level: held, and not working yet.
+                  const held = rank > getBaseMutationRank(p, mid);
                   const owned = rank > 0;
-                  const maxed = rank >= 5;
+                  const maxed = getBoughtMutationRank(p, mid) >= BOUGHT_RANK_MAX;
                   const morphLocked =
                     !owned &&
                     ((p.morphotype === 'chimera' && def.category !== 'physical') ||
@@ -306,12 +341,23 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
                           </span>
                           <span
                             className="text-[10px] font-bold text-[#fde047] shrink-0"
-                            title={owned && effRank !== rank ? `Base rank ${rank}, effective rank ${effRank} from Ego` : undefined}
+                            title={
+                              held
+                                ? `Rank ${rank} from Rapid Advancement, working as Rank ${effRank}. All of it works from level ${getSurgeRankLevel(rank)}`
+                                : owned && effRank !== rank
+                                  ? `Base rank ${rank}, effective rank ${effRank} from Ego`
+                                  : undefined
+                            }
                           >
-                            {owned ? `R${rank}/5` : 'Latent'}
-                            {owned && effRank !== rank && <span className="text-[#e879f9]"> (eff {effRank})</span>}
+                            {owned ? (rank > getBoughtMutationRank(p, mid) ? `R${rank}` : `R${rank}/${BOUGHT_RANK_MAX}`) : 'Latent'}
+                            {owned && !held && effRank !== rank && <span className="text-[#e879f9]"> (eff {effRank})</span>}
                           </span>
                         </div>
+                        {held && (
+                          <div className="text-[10px] text-[#fcd34d]" data-rank-held={mid}>
+                            Works as R{effRank} for now; all of it from level {getSurgeRankLevel(rank)}
+                          </div>
+                        )}
                         <div className="text-[10px] text-[#9ec2cb] mt-0.5 leading-snug">{def.summary}</div>
                       </div>
                       <button
@@ -326,7 +372,7 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
                                         : 'bg-[#071115] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
                                   }`}
                       >
-                        {morphLocked ? 'Morph Locked' : maxed ? 'Max Rank' : owned ? 'Rank Up (1 MP)' : 'Manifest (2 MP)'}
+                        {morphLocked ? 'Morph Locked' : maxed ? 'All Bought' : owned ? 'Rank Up (1 MP)' : 'Manifest (2 MP)'}
                       </button>
                     </div>
                   );

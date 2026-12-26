@@ -38,6 +38,7 @@ import { triggerCustomMealEffect } from './cooking';
 import { tickWard } from './vows';
 import { tickActorConditions } from './body';
 import { tickPrecognition } from './precog';
+import { takeHold } from './held';
 
 /** Lets a Fugue echo use the caster's combat powers. Returns true if it spent its turn. */
 export function useEchoAbility(
@@ -87,7 +88,24 @@ function dropRevertedTurn(state: TobGameState): boolean {
   return true;
 }
 
+/** Lets the world answer the pilgrim's action, then takes from them whatever turns a stun or freeze names. */
 export function advanceScheduler(state: TobGameState): void {
+  runTurn(state);
+  if (state.gameOver || state.timelineReverted !== undefined) return;
+  const held = state.player.id;
+  const lost = takeHold(state);
+  for (let i = 0; i < lost; i++) {
+    state.player.energy -= 100;
+    runTurn(state);
+    // Dead, back at an anchor, or shaken out of a borrowed body: the hold ends there.
+    if (state.gameOver || state.timelineReverted !== undefined || state.player.id !== held) return;
+    state.player.stunTurns = 0;
+    state.player.freezeTurns = 0;
+  }
+  if (lost > 0) pushLog(state, 'You can move again.', 'info');
+}
+
+function runTurn(state: TobGameState): void {
   if (dropRevertedTurn(state)) return;
   state.player.hitFlash = Math.max(0, state.player.hitFlash - 0.5);
   for (const e of state.enemies) {

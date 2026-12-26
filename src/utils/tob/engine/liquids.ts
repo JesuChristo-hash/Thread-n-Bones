@@ -61,6 +61,7 @@ import { killPlayer } from './domination';
 import { corrodeWithAcid, meltContainer, raiseSteam } from './chemistry';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
 import { triggerCustomMealEffect } from './cooking';
+import { riskBrinePalsy } from './foulAir';
 
 // ── Phase 13.2: utility vessels & liquid verbs ───────────────────────────────────────────────
 // Vessels are inventory items (kind 'waterskin' + vesselKind). Every liquid verb replaces vessel
@@ -794,7 +795,7 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
 
 const DRINK_WARNINGS: Record<LiquidKind, string> = {
   water: '',
-  brackish_water: 'Salt and silt: it will leave you thirstier, and may turn your stomach. Boil it at a campfire first.',
+  brackish_water: 'Salt and silt: it will leave you thirstier, may turn your stomach, and now and then settles in the joints (Salt-Palsy). Boil it at a campfire first.',
   blood: 'Your stomach may not keep it down.',
   oil: 'It will not go down kindly.',
   acid: 'It will burn all the way down.',
@@ -904,6 +905,7 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
         p.poisonTurns = Math.max(p.poisonTurns ?? 0, 2);
         pushLog(state, 'The brackish water turns your stomach and leaves you parched (nauseous).', 'damage');
       }
+      riskBrinePalsy(state);
     }
   } else if (liquid === 'blood') {
     p.thirst = Math.max(0, p.thirst - 10);

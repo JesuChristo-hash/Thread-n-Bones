@@ -128,6 +128,7 @@ export interface LocalGroundItemInput {
   color: string;
   unidentified?: boolean;
   recoilerKind?: string;
+  reprogrammable?: boolean;
   cyberneticId?: string;
   ingredientKind?: string;
   grenadeKind?: string;
@@ -3075,7 +3076,7 @@ export function drawOpenDoorwayOnCanvas(
 
 export function resolveGroundItemSpriteKey(item: LocalGroundItemInput): string {
   if (item.unidentified) return 'unidentified';
-  if (item.recoilerKind) return 'recoiler';
+  if (item.recoilerKind || item.reprogrammable) return 'recoiler';
   if (item.cyberneticId) return 'implant';
   if (item.ingredientKind) return 'ingredient';
   if (item.grenadeKind) return 'grenade';

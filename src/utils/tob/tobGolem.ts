@@ -65,7 +65,6 @@ interface GolemItem {
   kind: string;
   slot?: string;
   unidentified?: boolean;
-  bricked?: boolean;
   rusted?: boolean;
   questId?: string;
   bound?: string;
@@ -80,7 +79,7 @@ interface GolemItem {
 
 /** A weapon that can be given up to the frame. Quest goods, bound marks and dead metal cannot. */
 export function isGolemArmament(it: GolemItem): boolean {
-  return it.kind === 'weapon' && (it.slot === 'hand' || it.slot === 'missile') && !it.unidentified && !it.bricked && !it.questId && !it.bound && it.sultanIdx === undefined;
+  return it.kind === 'weapon' && (it.slot === 'hand' || it.slot === 'missile') && !it.unidentified && !it.questId && !it.bound && it.sultanIdx === undefined;
 }
 
 /** How good a heart something makes, or null: a body by how much of a body it was, a face by its bearer. A Sultan's relic is a middling

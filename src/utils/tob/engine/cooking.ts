@@ -4,12 +4,14 @@
  */
 import { type CookingIngredientChoice, type CookingTriggerId, compileCombinatorialMeal } from '../tobCooking';
 import { isWaterLike } from '../tobLiquids';
-import { EXOTIC_COOK_DEFS } from '../tobMatter';
+import { EXOTIC_COOK_DEFS, GLAZE_TURNS } from '../tobMatter';
+import { EXOTIC_INGREDIENTS } from '../tobRecipes';
 import { cureStatDrain } from '../tobWildcards';
 import type { MealBuffId, TobGameState } from './model';
 import { cloneForMutation, idxOf, inBounds, isHostileToPlayer, nextRand, pushLog } from './core';
 import { COOKING_RECIPES, hasSkill } from './defs';
 import { cureActorCondition } from './body';
+import { knowsRecipe } from './recipes';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
 
 /** Long Simmer: half as long again. */
@@ -215,6 +217,12 @@ export function performCookExoticMeal(prev: TobGameState, itemId: string): TobGa
   }
   const item = prev.player.inventory.find((it) => it.id === itemId && it.exoticIngredient);
   if (!item || !item.exoticIngredient) return prev;
+  const kind = item.exoticIngredient;
+  if (!knowsRecipe(prev, kind)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `You turn the ${item.name} over by the fire. ${EXOTIC_INGREDIENTS[kind].hint}`, 'info');
+    return s;
+  }
   if (prev.player.waterDrams < 1) {
     const s = cloneForMutation(prev);
     pushLog(s, 'Need 1 dram of fresh water to cook.', 'water');
@@ -222,7 +230,6 @@ export function performCookExoticMeal(prev: TobGameState, itemId: string): TobGa
   }
 
   const state = cloneForMutation(prev);
-  const kind = item.exoticIngredient;
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
   state.player.waterDrams -= 1;
   state.player.lastAteTurn = state.turn;
@@ -231,8 +238,8 @@ export function performCookExoticMeal(prev: TobGameState, itemId: string): TobGa
   const def = EXOTIC_COOK_DEFS[kind];
   if (kind === 'love_resin') {
     state.player.tempEgoBonus = 4;
-    state.player.tempEgoTurns = 120;
-    state.player.tempBeguileTurns = 120;
+    state.player.tempEgoTurns = GLAZE_TURNS;
+    state.player.tempBeguileTurns = GLAZE_TURNS;
   } else if (kind === 'nectar_drop') {
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + 15);
     if (cureStatDrain(state.player)) {
@@ -255,8 +262,7 @@ export function performCookExoticMeal(prev: TobGameState, itemId: string): TobGa
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
     }
   } else if (kind === 'spore_cap') {
-    cureActorCondition(state, state.player, 'ash_lung');
-    cureActorCondition(state, state.player, 'salt_palsy');
+    for (const id of ['glotrot', 'glowcrust', 'ash_lung', 'salt_palsy'] as const) cureActorCondition(state, state.player, id);
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + 10);
   } else if (kind === 'beast_organ') {
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + 25);

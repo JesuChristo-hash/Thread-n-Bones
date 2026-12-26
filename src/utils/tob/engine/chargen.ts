@@ -239,6 +239,7 @@ export const MUTATION_COSTS: Record<MutationId, number> = {
   burgeoning: 4,
   teleport_other: 3,
   metamorphosis: 4,
+  burrowing_claws: 3,
 };
 
 export const DEFECT_DEFS: Record<

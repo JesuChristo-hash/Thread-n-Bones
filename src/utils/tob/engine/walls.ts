@@ -4,8 +4,12 @@
  */
 import { canBurrowWall } from '../tobMatter';
 import type { OverworldBiome, TileCell, TobGameState, WallMaterial } from './model';
-import { MAP_H, MAP_W, attrMod, cloneForMutation, idxOf, inBounds, pushLog } from './core';
-import { getActorEffectiveStr, getActorWeapons, getStrengthBreachDamage } from './stats';
+import { MAP_H, MAP_W, attrMod, cloneForMutation, getMapDims, idxOf, inBounds, pushLog } from './core';
+import { getClawsProfile } from '../tobMutations';
+import { CHROME_DIG_MOD, getActorEffectiveStr, getActorWeapons, getBaseMutationRank, getStrengthBreachDamage, hasDiggingClaws } from './stats';
+import { DIG_NOISE } from '../tobStealth';
+import { makeNoise } from './stealth';
+import { ventBreach } from './foulAir';
 import { settleOnArrival } from './towns';
 import { advanceScheduler } from './scheduler';
 
@@ -40,8 +44,8 @@ export function assignWallMaterials(tiles: TileCell[], depth: number, biome: Ove
 
 /**
  * Whether the pilgrim can dig the interior wall or vault door at (x, y), and how hard each blow lands.
- * The same rules bump-digging used before Phase 22: a pickaxe, a vault door, a wall already cracked, or salt
- * against a strong arm or a keen edge.
+ * A pickaxe (chrome also wants a strong arm, or a vibro pick), Burrowing Claws on salt or stone, a vault door, a wall
+ * already cracked, or salt against a strong arm or a keen edge. Land the blow with strikeWall, which also makes the noise.
  */
 export function getWallDig(
   state: TobGameState,
@@ -54,13 +58,19 @@ export function getWallDig(
   const hasPickaxe = state.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
   const bestPV = getActorWeapons(state.player).reduce((acc, w) => Math.max(acc, w.pv), 3);
   const alreadyCracked = tile.wallHp !== undefined && tile.maxWallHp !== undefined && tile.wallHp < tile.maxWallHp;
-  const canStrForce = attrMod(getActorEffectiveStr(state.player)) >= 2;
+  const strMod = attrMod(getActorEffectiveStr(state.player));
+  const canStrForce = strMod >= 2;
+  const hasVibroPick = state.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe && bp.equipped.isVibro);
+  // Whole chrome turns a plain pick unless there is a strong arm behind it; a vibro pick needs none.
+  const pickBites = hasPickaxe && (tile.kind === 'vault_door' || tile.material !== 'chrome' || strMod >= CHROME_DIG_MOD || hasVibroPick);
   const workable =
-    hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce));
-  if (!workable) return null;
+    pickBites || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce));
+  const claws = hasDiggingClaws(state.player) && tile.kind === 'wall' && tile.material !== 'chrome' ? getClawsProfile(getBaseMutationRank(state.player, 'burrowing_claws')).dig : 0;
+  if (!workable && claws === 0) return null;
+  const blow = workable ? getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material, hasVibroPick) : 0;
   return {
-    damage: getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material),
-    source: hasPickaxe ? 'Your Mining Pickaxe' : 'Your strike',
+    damage: Math.max(claws, blow),
+    source: claws > blow ? 'Your clawed hand' : hasPickaxe ? 'Your Mining Pickaxe' : 'Your strike',
     hasPickaxe,
   };
 }
@@ -74,7 +84,7 @@ export function getWallSmashRefusal(tile: TileCell): string | null {
   if (tile.kind !== 'wall' && tile.kind !== 'vault_door') return null;
   const mat: WallMaterial = tile.material ?? (tile.kind === 'vault_door' ? 'chrome' : 'stone');
   if (mat === 'chrome' || tile.kind === 'vault_door') {
-    return 'The chrome bulkhead does not so much as scratch. A pickaxe, acid or a thermal charge might.';
+    return 'The chrome bulkhead does not so much as scratch. A pickaxe with a strong arm behind it (Strength 20), acid or a thermal charge might.';
   }
   if (mat === 'salt') return 'The salt crust shrugs off the blow. A stronger arm, a keen edge or a pickaxe would bite.';
   return 'The stone wall will not yield to blows. A pickaxe, or acid to crack it first, would.';
@@ -111,6 +121,7 @@ export function damageWallTile(
           : 'stone wall';
 
   if (nextHp <= 0) {
+    const was = { vault: tile.kind === 'vault_door', stone: tile.kind === 'wall' && mat === 'stone' };
     tile.kind = 'rubble';
     tile.wallHp = undefined;
     tile.maxWallHp = undefined;
@@ -119,6 +130,7 @@ export function damageWallTile(
     if (leaveFire) tile.fireTurns = Math.max(tile.fireTurns ?? 0, 4);
     pushLog(state, `${sourceLabel} shatters the ${targetName} into walkable rubble!`, 'crit');
     state.recentPopups.push({ x, y, text: 'BREACHED', color: '#fde047' });
+    ventBreach(state, x, y, was);
     settleOnArrival(state);
     state.pendingAudio.push('stairs');
   } else {
@@ -128,11 +140,18 @@ export function damageWallTile(
   }
 }
 
+/** One digging blow: the wall takes it, and everything in earshot hears it. */
+export function strikeWall(state: TobGameState, x: number, y: number, dmg: number, source: string): void {
+  damageWallTile(state, x, y, dmg, source, false, false);
+  const roused = makeNoise(state, state.player.x, state.player.y, DIG_NOISE, true);
+  if (roused > 0) pushLog(state, 'The blows carry. Something has heard you digging.', 'damage');
+}
+
 /** Step 4: burrow through an interior plain wall (salt or stone), stepping in if it breaks. */
 export function performBurrowStep(prev: TobGameState, dx: number, dy: number): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const hasPickaxe = prev.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
-  if (!prev.player.burrower && !hasPickaxe) {
+  if (!hasDiggingClaws(prev.player) && !hasPickaxe) {
     const s = cloneForMutation(prev);
     pushLog(s, 'You have neither burrowing claws nor a pickaxe to tunnel through rock.', 'info');
     return s;
@@ -140,14 +159,16 @@ export function performBurrowStep(prev: TobGameState, dx: number, dy: number): T
   const nx = prev.player.x + dx;
   const ny = prev.player.y + dy;
   if (!inBounds(nx, ny)) return prev;
+  const dims = getMapDims(prev);
   const tile = prev.tiles[idxOf(nx, ny)];
-  if (!canBurrowWall(tile, nx, ny, MAP_W, MAP_H)) {
+  if (!canBurrowWall(tile, nx, ny, dims.w, dims.h)) {
     const s = cloneForMutation(prev);
     pushLog(s, 'The wall refuses to yield to burrowing.', 'info');
     return s;
   }
   const state = cloneForMutation(prev);
-  damageWallTile(state, nx, ny, 14, 'Your burrowing', false, false);
+  const dig = getWallDig(prev, tile, nx, ny)!;
+  strikeWall(state, nx, ny, dig.damage, dig.source);
   if (state.tiles[idxOf(nx, ny)].kind === 'rubble') {
     state.player.x = nx;
     state.player.y = ny;

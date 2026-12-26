@@ -175,7 +175,7 @@ function check(label: string, cond: boolean, detail = ''): void {
   // Exotic beast_organ cooking also cures Stat Drain
   const organ: E.TobItem = {
     id: 'organ-d',
-    name: 'Cured Beast Heart',
+    name: 'Beast Heart',
     kind: 'consumable',
     exoticIngredient: 'beast_organ',
     glyph: ',',
@@ -185,7 +185,7 @@ function check(label: string, cond: boolean, detail = ''): void {
     description: '',
   };
   const cookedCure = E.performCookExoticMeal(
-    { ...drained, player: { ...drained.player, waterDrams: 10, inventory: [...drained.player.inventory, organ] } },
+    { ...drained, knownRecipes: ['beast_organ'], player: { ...drained.player, waterDrams: 10, inventory: [...drained.player.inventory, organ] } },
     'organ-d'
   );
   check('Exotic beast_organ meal cures Stat Drain', E.getTotalStatDrain(cookedCure.player) === 0);
@@ -275,6 +275,8 @@ function check(label: string, cond: boolean, detail = ''): void {
     weight: 1,
     valueDrams: 120,
     description: '',
+    powerCell: 'antimatter',
+    cellCharge: 99,
   };
   const home = { owX: s0.owX, owY: s0.owY, zoneName: s0.zoneName };
   const imprinted = E.performImprintRecoiler(
@@ -292,6 +294,95 @@ function check(label: string, cond: boolean, detail = ''): void {
   check(
     'Reprogrammable Recoiler imprints current zone and returns pilgrim there',
     recoiled.viewMode === 'local' && recoiled.owX === home.owX && recoiled.owY === home.owY
+  );
+
+  // Follower travels with pilgrim across surface and cached deep-stratum recoils without duplication
+  const companion: E.TobActor = {
+    ...s0.player,
+    id: 'ally-rec-1',
+    name: 'Tame Hound',
+    isPlayer: false,
+    isFollower: true,
+    x: s0.player.x + 1,
+    y: s0.player.y,
+  };
+  const distantLocal = E.performEnterZone({
+    ...imprinted,
+    owX: (home.owX + 2) % E.OW_W,
+    owY: home.owY,
+    viewMode: 'overworld',
+    enemies: [],
+  });
+  const withAlly: E.TobGameState = {
+    ...distantLocal,
+    enemies: [companion],
+  };
+  const surfaceRecoil = E.performTriggerImprintedRecoiler(withAlly, 'rec-1');
+  const depKey = `${distantLocal.owX}:${distantLocal.owY}:${distantLocal.subX ?? 1},${distantLocal.subY ?? 1}:${distantLocal.depth}`;
+  const depCached = surfaceRecoil.zoneCache[depKey];
+  check(
+    'Surface imprinted recoil brings follower along and does not leave a duplicate in departure cache',
+    surfaceRecoil.enemies.some((e) => e.id === 'ally-rec-1' && e.isFollower) &&
+      (!depCached || !depCached.enemies.some((e) => e.id === 'ally-rec-1'))
+  );
+
+  // No re-entry keeps a follower found in a zone's cache, so one left holding there would be lost for good.
+  const heldRecoil = E.performTriggerImprintedRecoiler(
+    { ...withAlly, enemies: [{ ...companion, holdZone: distantLocal.zoneName }] },
+    'rec-1'
+  );
+  check(
+    'A companion told to hold comes along on a recoil, never left in the departure cache',
+    heldRecoil.enemies.filter((e) => e.id === 'ally-rec-1').length === 1 &&
+      !Object.values(heldRecoil.zoneCache).some((z) => z.enemies.some((e) => e.id === 'ally-rec-1'))
+  );
+
+  // Deep-stratum imprinted recoil installs cached map dims via installZoneMap and carries follower
+  const site = s0.overworld.find((t) => t.name.includes('Rust Wells'));
+  if (!site) throw new Error('Expected an overworld site with stairs down');
+  const atSite = E.performEnterZone({ ...s0, owX: site.x, owY: site.y, viewMode: 'overworld', enemies: [] });
+  const stairIdx = atSite.tiles.findIndex((t) => t.kind === 'stairs_down');
+  const siteDims = E.getMapDims(atSite);
+  const sx = stairIdx % siteDims.w;
+  const sy = Math.floor(stairIdx / siteDims.w);
+  const deepZone = E.performStairs(
+    {
+      ...atSite,
+      enemies: [{ ...companion, x: sx, y: Math.max(1, sy - 1) }],
+      player: {
+        ...atSite.player,
+        x: sx,
+        y: sy,
+        inventory: [...atSite.player.inventory, recoiler],
+      },
+    },
+    'down'
+  );
+  const deepDims = E.getMapDims(deepZone);
+  const deepImprinted = E.performImprintRecoiler(
+    { ...deepZone, enemies: deepZone.enemies.filter((e) => e.isFollower) },
+    'rec-1'
+  );
+  const backUp = E.performStairs(deepImprinted, 'up');
+  const backSafe: E.TobGameState = { ...backUp, enemies: backUp.enemies.filter((e) => e.isFollower) };
+  const away = E.performEnterZone({
+    ...E.performExitToOverworld(backSafe),
+    owX: (site.x + 1) % E.OW_W,
+    owY: site.y,
+  });
+  const deepRecoil = E.performTriggerImprintedRecoiler(
+    { ...away, enemies: away.enemies.filter((e) => e.isFollower) },
+    'rec-1'
+  );
+  const recoilDims = E.getMapDims(deepRecoil);
+  check(
+    'Deep-stratum imprinted recoil installs cached map dims and brings follower without duplicating in cache',
+    deepZone.depth === 1 &&
+      deepRecoil.depth === 1 &&
+      recoilDims.w === deepDims.w &&
+      recoilDims.h === deepDims.h &&
+      deepRecoil.enemies.filter((e) => e.id === 'ally-rec-1' && e.isFollower).length === 1 &&
+      !Object.values(deepRecoil.zoneCache).some((z) => z.enemies.some((e) => e.id === 'ally-rec-1'))
   );
 }
 

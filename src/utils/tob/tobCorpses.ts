@@ -27,6 +27,8 @@ export interface CorpseInfo {
   dv: number;
   quickness: number;
   diedTurn: number;
+  /** It had a name of its own. */
+  legendary?: boolean;
 }
 
 /** A corpse turns at half a day, rots at a day and a half, and is gone from the ground after three days. */

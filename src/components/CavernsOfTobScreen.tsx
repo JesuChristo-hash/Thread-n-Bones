@@ -4,12 +4,12 @@ import { TobEffectsLayer } from './TobEffectsLayer';
 import { getCamera, isTileInView, screenToTile, TobCamera } from '../utils/tob/tobCamera';
 import { formatDice } from './TobActionBar';
 import {
-  CharacterBuildConfig, createInitialTobState, CYBERNETIC_DEFS, DEFAULT_BUILD, describeTile, getActorAV, getWardMax,
+  CharacterBuildConfig, createInitialTobState, DEFAULT_BUILD, describeTile, getActorAV,
   getActorDV, getActorWeapons, getPlayerMissileWeapon, getAutoExploreStep, performAutoExploreStep, getTravelPath,
   getTravelTargets, getOverworldTravelPath, performReportTravelBlocked, performToggleCompanionHold,
   getCompanionOrder, COMPANION_ORDER_LABELS, getOverworldLostChance, isSandEdge, getHarvest,
   performReportAutoExploreStop, hasVisibleHostile, checkShot, getAimCandidate, idxOf, inBounds,
-  isHostileToPlayer, canTalkDown, isPlayerOathbreaker, LiquidKind, bindStateMap, getMapDims, MUTATION_DEFS,
+  isHostileToPlayer, canTalkDown, LiquidKind, bindStateMap, getMapDims, MUTATION_DEFS,
   MutationId, OW_H, OW_W, owIdxOf, performBarterTrade, performEnterHere, performPassBy, performExitToOverworld,
   performMoveOrAttack, performOverworldMove, performPickup, performCloseDoor, isContainerForbidden,
   performStairs, performUnequipPart, performUseAbility, performUseOrEquipItem, performDisassembleItem,
@@ -19,7 +19,7 @@ import {
   getCorpseFreshness, getCorpseThrowRange, performCycleStance, getMissileAmmoKind, AMMO_LABELS,
   performToggleSprint, performReleaseDomination, getDominationStatus, performWait, performRest,
   getPlayerAmbientTemp, getPlayerHeatThirstMultiplier, isPlayerChilled, TobAudioCue, clearTobSave,
-  getTobSaveMeta, saveTobGame, TobItem, TobGameState, TobSaveMeta, getInstalledCybernetics,
+  getTobSaveMeta, saveTobGame, TobItem, TobGameState, TobSaveMeta,
   isAdjacentToBecomingNook, performPourLiquid, performFillVessel, performDrinkVessel, performBoilBrackish,
   getOverworldTileName, performSplashLiquid, SPLASH_RANGE, PHIAL_THROW_RANGE, VESSEL_DEFS, isVesselItem,
   getVesselDrams, getVesselCapacity, performDismissVerdictPrompt,
@@ -33,6 +33,8 @@ import {
   getMentalArmor, canCraftTinkerRecipe, hasLearnedTinkerRecipe, getOpenContainer, performCloseContainer,
   performEndTalk, performLeaveTrade, performDropItem, performOpenParcel, canOpenParcel, performRepairRust,
   getRustRepairBar, getRustedGear,
+  canBurrowWall, getRapidAdvanceChoices, hasDiggingClaws, performBurrowStep, performImprintRecoiler,
+  performTriggerImprintedRecoiler,
   SKILL_DEFS, type SkillId, getSkillRefusal, getSkillTargets, performUseSkill,
 } from '../utils/tobEngine';
 import { getSkillActions } from '../utils/tob/tobSkills';
@@ -41,7 +43,7 @@ import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '..
 import { RUST_REPAIR_COST, getRustPenalty } from '../utils/tob/tobRust';
 import { TobTalkCard } from './TobTalkCard';
 import { getCreatureLore, getItemLore, getTerrainLore, getOverworldLore } from '../utils/tob/tobLore';
-import { VOW_ORDER, type VowId, getVowRefusal } from '../utils/tob/tobVows';
+import { type VowId } from '../utils/tob/tobVows';
 import { getTobTime, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../utils/tob/tobCrime';
@@ -55,11 +57,13 @@ import { readTobUnlocks, unlockFugitive } from '../utils/tob/tobUnlocks';
 import { TobCampfireWindow } from './tob/TobCampfireWindow';
 import { TobCharacterCreation } from './tob/TobCharacterCreation';
 import { TobGameOverWindow, TobPylonWindow, TobVerdictWindow, TobVictoryWindow } from './tob/TobEndingWindows';
-import { TobActionCells, TobAttributeBar, TobInspectLine, TobSidebar, TobVitalsRibbon } from './tob/TobHud';
+import { TobActionCells, TobAttributeBar, TobInspectLine, TobPrecogBar, TobSidebar, TobVitalsRibbon } from './tob/TobHud';
 import { TobInspectCard } from './tob/TobInspectCard';
 import { TobInventoryTab } from './tob/TobInventoryTab';
 import { TobJournalTab } from './tob/TobJournalTab';
 import { TobLogTab } from './tob/TobLogTab';
+import { TobAfflictionsTab } from './tob/TobAfflictionsTab';
+import { getEffectRows } from './tob/tobEffectRows';
 import { TobControlsGuide, TobDestinationsWindow, TobPauseMenu, TobRemapWindow } from './tob/TobMenuWindows';
 import { TobNookWindow } from './tob/TobNookWindow';
 import { TobReputationTab } from './tob/TobReputationTab';
@@ -68,7 +72,7 @@ import { TobTitleScreen } from './tob/TobTitleScreen';
 import { TobTradeWindow } from './tob/TobTradeWindow';
 import { drawTobMinimap, drawTobPlayfield } from './tob/tobPlayfield';
 import {
-  ActorPortrait, CANVAS_H, CANVAS_W, type CharTab, type EffectChip, type InvPart, type PackRow, type PopAction,
+  ActorPortrait, CANVAS_H, CANVAS_W, type CharTab, type InvPart, type PackRow, type PopAction,
   TILE_H, TILE_W, VIEW_COLS, VIEW_ROWS, getVerdictChoices, shotsText,
 } from './tob/tobScreenShared';
 
@@ -149,7 +153,7 @@ const TOB_MOTION_KEY = 'tob_motion';
 const TOB_TIPS_SEEN_KEY = 'tob_first_tips_seen';
 const TOB_KEYMAP_KEY = 'tob_keymap';
 
-type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band' | 'log';
+type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band' | 'afflictions' | 'log';
 const CHAR_TABS: ReadonlyArray<{ id: CharTab; label: string; panel: TobPanelId; hotkey?: string; accent: string }> = [
   { id: 'skills', label: 'Skills', panel: 'skills', hotkey: 'k', accent: '#93c5fd' },
   { id: 'equipment', label: 'Equipment', panel: 'inventory', hotkey: 'i', accent: '#5eead4' },
@@ -157,6 +161,7 @@ const CHAR_TABS: ReadonlyArray<{ id: CharTab; label: string; panel: TobPanelId; 
   { id: 'journal', label: 'Journal', panel: 'journal', accent: '#c084fc' },
   { id: 'quests', label: 'Quests', panel: 'journal', hotkey: 'j', accent: '#fde047' },
   { id: 'reputation', label: 'Reputation', panel: 'factions', hotkey: 'f', accent: '#fbbf24' },
+  { id: 'afflictions', label: 'Afflictions', panel: 'afflictions', accent: '#f87171' },
   { id: 'log', label: 'Message Log', panel: 'log', accent: '#7fa4ad' },
 ];
 
@@ -333,6 +338,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       campfire: make('campfire'),
       nook: make('nook'),
       band: make('band'),
+      afflictions: make('afflictions'),
       log: make('log'),
     };
   }, []);
@@ -346,6 +352,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const showCampfire = activePanel === 'campfire';
   const showNook = activePanel === 'nook';
   const showBand = activePanel === 'band';
+  const showAfflictions = activePanel === 'afflictions';
   const showLog = activePanel === 'log';
   const setShowInventory = panelSetters.inventory;
   const setShowFactions = panelSetters.factions;
@@ -354,7 +361,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const setShowCampfire = panelSetters.campfire;
   const setShowNook = panelSetters.nook;
   const setShowBand = panelSetters.band;
+  const setShowAfflictions = panelSetters.afflictions;
   const setShowLog = panelSetters.log;
+  /** The effect whose row the Afflictions tab opens at (the chip that was clicked). */
+  const [effectFocus, setEffectFocus] = useState<string | null>(null);
+  const openEffects = (key: string | null) => {
+    openCharTab('afflictions');
+    setEffectFocus(key);
+  };
   const [ccStep, setCcStep] = useState<'mode' | 'genotype' | 'calling' | 'attributes' | 'mutations' | 'location' | 'summary'>('mode');
   const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -383,8 +397,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ? 'skills'
           : activePanel === 'factions'
             ? 'reputation'
-            : activePanel === 'log'
-              ? 'log'
+            : activePanel === 'log' || activePanel === 'afflictions'
+              ? activePanel
               : null;
   /** Opens a tab of the character window (null closes it). Setters only, so it is safe in stale closures. */
   const openCharTab = (tab: CharTab | null) => {
@@ -394,6 +408,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     else if (tab === 'journal') setJournalView('chronicle');
     setInvSwapPartId(null);
     setAbandonConfirmId(null);
+    setEffectFocus(null);
     setActivePanel(tab ? CHAR_TABS.find((t) => t.id === tab)!.panel : null);
   };
   /** Opens `tab`, or closes the window if `tab` is what is showing (the I/K/J/F toggles). */
@@ -1205,6 +1220,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       // Remapped keys are read as the default key they stand in for. The pack and the trade window have
       // letter commands of their own, so they always see the real key.
       // Phase 24B: held-key repeats stop at the map border; crossing into a neighboring zone requires a fresh tap.
+      const canPlayerBurrowInto = (prev: TobGameState, bdx: number, bdy: number) => {
+        if (prev.viewMode !== 'local') return false;
+        const canDig =
+          hasDiggingClaws(prev.player) ||
+          prev.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
+        if (!canDig) return false;
+        const d = getMapDims(prev);
+        const nx = prev.player.x + bdx;
+        const ny = prev.player.y + bdy;
+        if (nx < 0 || nx >= d.w || ny < 0 || ny >= d.h) return false;
+        if (prev.enemies.some((en) => en.hp > 0 && en.x === nx && en.y === ny)) return false;
+        return canBurrowWall(prev.tiles[ny * d.w + nx], nx, ny, d.w, d.h);
+      };
       const stepLocal = (sdx: number, sdy: number, forceAtk = false) => {
         applyUpdate((prev) => {
           if (raw.repeat) {
@@ -1212,6 +1240,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const tnx = prev.player.x + sdx;
             const tny = prev.player.y + sdy;
             if (tnx < 0 || tnx >= d.w || tny < 0 || tny >= d.h) return prev;
+          }
+          if (forceAtk && canPlayerBurrowInto(prev, sdx, sdy)) {
+            return performBurrowStep(prev, sdx, sdy);
           }
           return performMoveOrAttack(prev, sdx, sdy, forceAtk);
         });
@@ -1291,6 +1322,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowJournal(false);
         } else if (showSkills) {
           setShowSkills(false);
+        } else if (showAfflictions) {
+          setShowAfflictions(false);
         } else if (showLog) {
           setShowLog(false);
         } else if (showCampfire) {
@@ -1368,7 +1401,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (showControlsGuide) return;
 
-      if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook) {
+      if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showAfflictions && !showLog && !showCampfire && !showNook) {
         if (game.domination && !e.ctrlKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
           e.preventDefault();
           setTargetingAbility(null);
@@ -1461,7 +1494,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
-      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showLog || showCampfire || showNook) return;
+      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showAfflictions || showLog || showCampfire || showNook) return;
 
       if (e.key === 'Backspace') {
         e.preventDefault();
@@ -1813,7 +1846,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           applyUpdate((prev) => performJuke(prev, dx, dy));
         } else if (targetingVerb === 'dig') {
           setTargetingVerb(null);
-          applyUpdate((prev) => performMoveOrAttack(prev, dx, dy, true));
+          applyUpdate((prev) =>
+            canPlayerBurrowInto(prev, dx, dy) ? performBurrowStep(prev, dx, dy) : performMoveOrAttack(prev, dx, dy, true)
+          );
         } else if (targetingVerb === 'lift') {
           setTargetingVerb(null);
           applyUpdate((prev) => performLift(prev, dx, dy));
@@ -1900,6 +1935,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     showFactions,
     showJournal,
     showSkills,
+    showAfflictions,
     showLog,
     charTab,
     invSwapPartId,
@@ -1922,6 +1958,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       showFactions ||
       showJournal ||
       showSkills ||
+      showAfflictions ||
       showLog ||
       showCampfire ||
       showNook ||
@@ -1945,6 +1982,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     showFactions,
     showJournal,
     showSkills,
+    showAfflictions,
     showLog,
     showCampfire,
     showNook,
@@ -2134,7 +2172,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const thirstLabel = p.thirst < 30 ? 'Quenched' : p.thirst < 65 ? 'Thirsty' : 'Parched';
   const thirstColor =
     p.thirst < 30 ? 'text-[#5eead4]' : p.thirst < 65 ? 'text-[#fbbf24]' : 'text-[#f87171]';
-  const severedParts = p.bodyParts.filter((bp) => bp.severed);
   const tradeNpc = game.activeTradeNpcId
     ? game.enemies.find((e) => e.id === game.activeTradeNpcId) ?? null
     : null;
@@ -2202,8 +2239,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.kind === 'armor') return 'Armor';
     if (it.grenadeKind) return 'Grenades';
     if (it.tonicKind) return 'Tonics';
-    if (it.isBook) return 'Books';
-    if (it.gadgetKind || it.recoilerKind) return 'Tools & Gadgets';
+    if (it.isBook || it.recipeLeaf) return 'Books';
+    if (it.gadgetKind || it.recoilerKind || it.reprogrammable) return 'Tools & Gadgets';
     if (it.kind === 'consumable') return 'Consumables';
     if (it.kind === 'ammo') return 'Ammunition';
     if (it.kind === 'waterskin') return 'Liquid Containers';
@@ -2268,6 +2305,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const rec = TINKER_RECIPES.find((r) => r.id === it.dataDiskRecipeId);
       return rec ? `T${rec.tinkerTier} DISK` : 'DISK';
     }
+    if (it.reprogrammable) return it.imprintedZone ? `→ ${it.imprintedZone.zoneName}` : 'UNIMPRINTED';
     if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
     if (it.corpse) return getCorpseFreshness(game, it) ?? '';
     return '';
@@ -2282,6 +2320,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ? 'Confirm Drink'
             : 'Drink'
           : null
+      : it.reprogrammable
+        ? it.imprintedZone
+          ? 'Recoil'
+          : 'Imprint'
       : it.recoilerKind
         ? 'Warp'
         : it.grenadeKind
@@ -2293,9 +2335,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           : it.kind === 'consumable'
             ? it.dataDiskRecipeId
               ? 'Learn'
-              : it.isBook
+              : it.isBook || it.recipeLeaf
                 ? 'Read'
-                : 'Use'
+                : it.exoticIngredient
+                  ? null
+                  : 'Use'
             : it.slot
               ? 'Equip'
               : null;
@@ -2322,6 +2366,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return;
     }
     if (it.unidentified) applyUpdate((prev) => performExamineItem(prev, it.id));
+    else if (it.reprogrammable) {
+      if (it.imprintedZone) {
+        setShowInventory(false);
+        applyUpdate((prev) => performTriggerImprintedRecoiler(prev, it.id));
+      } else {
+        applyUpdate((prev) => performImprintRecoiler(prev, it.id));
+      }
+    }
     else if (it.grenadeKind) beginGrenadeTargeting(it.id);
     else if (it.isSprayABrain && game.viewMode === 'local') beginSprayTargeting(it.id);
     else applyUpdate((prev) => performUseOrEquipItem(prev, it.id));
@@ -2392,7 +2444,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (inPack && !it.unidentified && it.slot && (it.kind === 'weapon' || it.kind === 'armor')) {
       acts.push({ key: 'equip', hot: 'E', label: 'Equip', tone: '#bbf7d0', run: () => applyUpdate((prev) => performUseOrEquipItem(prev, id)) });
     }
-    const primary = inPack && !isVesselItem(it) ? itemPrimaryLabel(it) : null;
+    const primary = inPack && !isVesselItem(it) && !it.reprogrammable ? itemPrimaryLabel(it) : null;
     if (primary && primary !== 'Equip') {
       acts.push({ key: 'use', hot: 'U', label: primary, tone: '#bbf7d0', run: () => doItemPrimary(it) });
     }
@@ -2450,6 +2502,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (inPack && it.isRepWrit) {
       acts.push({ key: 'sign', hot: 'S', label: 'Sign it over…', tone: '#fde047', run: () => openCharTab('reputation') });
+    }
+    if (inPack && it.reprogrammable) {
+      acts.push({
+        key: 'imprint',
+        hot: 'I',
+        label: 'Imprint here',
+        bar: local ? null : 'Only in a zone',
+        tone: '#67e8f9',
+        run: () => applyUpdate((prev) => performImprintRecoiler(prev, id)),
+      });
+      if (it.imprintedZone) {
+        acts.push({
+          key: 'recoil',
+          hot: 'R',
+          label: `Recoil → ${it.imprintedZone.zoneName}`,
+          tone: '#22d3ee',
+          run: () => {
+            setShowInventory(false);
+            applyUpdate((prev) => performTriggerImprintedRecoiler(prev, id));
+          },
+        });
+      }
     }
     if (inPack && it.corpse) {
       acts.push({ key: 'throw', hot: 'T', label: `Throw as bait (${getCorpseThrowRange(it)})`, bar: !local ? 'Only in a zone' : null, tone: '#fed7aa', run: () => beginGrenadeTargeting(id) });
@@ -2880,59 +2954,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const dominationStatus = getDominationStatus(game);
 
-  const passiveBadges = [
-    ...(p.genotype === 'truekin'
-      ? getInstalledCybernetics(p).map((cid) => CYBERNETIC_DEFS[cid].name)
-      : p.mutations.filter((m) => !MUTATION_DEFS[m].active).map((m) => MUTATION_DEFS[m].name)),
-    ...(p.mealBuff ? [`${p.mealBuff.name} (${p.mealBuff.turns}t)`] : []),
-    ...((p.forceBubbleTurns ?? 0) > 0 ? [`Force Bubble (${p.forceBubbleTurns}t)`] : []),
-    ...((p.phaseTurns ?? 0) > 0 ? [`Phased (${p.phaseTurns}t)`] : []),
-  ];
-
-  const canSwear = !game.domination && !p.vow && VOW_ORDER.some((v) => getVowRefusal(v, p) === null);
-  const effectChips: EffectChip[] = [
-    ...(p.vow === 'mind' ? [{ key: 'ward', label: `WARD ${p.ward ?? 0}/${getWardMax(p)}`, tone: '#e9d5ff', title: 'Vow of the Still Mind: takes wounds before you do. Mends when left alone, and when you use a power.' }] : []),
-    ...(canSwear ? [{ key: 'vow', label: `VOW: ${kc('K').toUpperCase()}`, tone: '#fde047', title: 'You can swear a vow: one, for the whole run (Skills tab)' }] : []),
-    ...(isPlayerOathbreaker(game)
-      ? [{ key: 'oath', label: 'OATHBREAKER', tone: '#ef4444', title: 'You slew a water-sib. All factions distrust you.' }]
-      : []),
-    ...(isOverburdened(p)
-      ? [{ key: 'over', label: 'OVERBURDENED', tone: '#ef4444', title: 'Carrying too much: every step takes twice as long, overworld legs too. No Sprint, Charge or Juke. Attacks are not slowed.' }]
-      : []),
-    ...(dominationStatus
-      ? [{ key: 'dominating', label: dominationStatus.golem ? 'IN THE GOLEM' : `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: dominationStatus.golem ? 'At the controls. Press R to climb out.' : `Dominating ${dominationStatus.hostName}. Press R to return.` }]
-      : []),
-    ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
-    ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
-    ...((p.freezeTurns ?? 0) > 0 ? [{ key: 'frozen', label: `FROZEN ${p.freezeTurns}t`, tone: '#67e8f9', title: 'Frozen' }] : []),
-    ...((p.poisonTurns ?? 0) > 0 ? [{ key: 'poison', label: `POISON ${p.poisonTurns}t`, tone: '#a3e635', title: 'Poisoned' }] : []),
-    ...(p.bleedTurns > 0 ? [{ key: 'bleed', label: `BLEED ${p.bleedTurns}t`, tone: '#ef4444', title: 'Bleeding' }] : []),
-    ...(p.glotrot ? [{ key: 'glotrot', label: 'GLOTROT', tone: '#f472b6', title: 'Glotrot (disease)' }] : []),
-    ...(p.glowcrust ? [{ key: 'glowcrust', label: 'GLOWCRUST', tone: '#c084fc', title: 'Glowcrust (disease)' }] : []),
-    ...(severedParts.length > 0
-      ? [{ key: 'limb', label: `LIMB -${severedParts.length}`, tone: '#f87171', title: `Severed: ${severedParts.map((bp) => bp.label).join(', ')}` }]
-      : []),
-    ...(p.sprintTurns > 0 ? [{ key: 'sprint', label: `SPRINT ${p.sprintTurns}t`, tone: '#5eead4', title: 'Sprinting' }] : []),
-    ...(p.salveTurns > 0 ? [{ key: 'salve', label: `SALVE ${p.salveTurns}t`, tone: '#4ade80', title: 'Salve regeneration' }] : []),
-    ...(p.shadeTurns > 0 ? [{ key: 'shade', label: `PHASE ${p.shadeTurns}t`, tone: '#a78bfa', title: 'Phased (shade tonic)' }] : []),
-    ...((p.phaseTurns ?? 0) > 0 ? [{ key: 'phased', label: `PHASED ${p.phaseTurns}t`, tone: '#c084fc', title: 'Phased out of reality' }] : []),
-    ...((p.forceBubbleTurns ?? 0) > 0
-      ? [{ key: 'bubble', label: `BUBBLE ${p.forceBubbleTurns}t`, tone: '#22d3ee', title: 'Force Bubble' }]
-      : []),
-    ...((p.mentalMirrorTurns ?? 0) > 0
-      ? [{ key: 'mirror', label: `MIRROR ${p.mentalMirrorTurns}t`, tone: '#e879f9', title: 'Mental Mirror (+MA & reflects hostile psionics)' }]
-      : []),
-    ...(game.clairvoyance && game.clairvoyance.turnsLeft > 0
-      ? [{ key: 'scry', label: `SCRY ${game.clairvoyance.turnsLeft}t`, tone: '#c084fc', title: 'Clairvoyance scrying window active' }]
-      : []),
-    ...(p.mealBuff ? [{ key: 'meal', label: `${p.mealBuff.name} ${p.mealBuff.turns}t`, tone: '#fbbf24', title: p.mealBuff.summary }] : []),
-    ...(p.customMeal && p.customMeal.turnsLeft > 0
-      ? [{ key: 'cmeal', label: `${p.customMeal.name} ${p.customMeal.turnsLeft}t`, tone: '#fbbf24', title: p.customMeal.summary }]
-      : []),
-    ...passiveBadges
-      .filter((b) => !/\(\d+t\)$/.test(b))
-      .map((b) => ({ key: `pas-${b}`, label: b, tone: '#5e8089', title: 'Passive', passive: true })),
-  ];
+  const effectRows = getEffectRows(game, kc('K'));
+  const effectChips = effectRows.filter((r) => r.label);
 
   const clk = getTobTime(game.turn);
   const ambientTemp = getPlayerAmbientTemp(game);
@@ -2951,7 +2974,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const bodyTemp = p.temp ?? 25;
   const moveSpeed = getActorMoveSpeed(p);
   const openQuests = (game.quests || []).filter((q) => !q.completed).length;
-  const buildPoints = (p.attributePoints ?? 0) + (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
+  const buildPoints =
+    (p.attributePoints ?? 0) +
+    (p.skillPoints ?? 0) +
+    (p.genotype === 'mutant' ? (p.mutationPoints ?? 0) + (getRapidAdvanceChoices(game).length > 0 ? p.rapidAdvancePending ?? 0 : 0) : 0);
 
   return (
     <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative">
@@ -2964,11 +2990,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           p={p} game={game} hpPct={hpPct} av={av} dv={dv} ma={ma} moveSpeed={moveSpeed} bodyTemp={bodyTemp}
           heatStress={heatStress} ambientTemp={ambientTemp} chilled={chilled} thirstColor={thirstColor}
           thirstLabel={thirstLabel} clk={clk} clockTip={clockTip} setShowPauseMenu={setShowPauseMenu}
+          openEffects={openEffects}
         />
 
         {/* Row 2: attributes & load, status chips (overflow folds into +N), panel and action keys */}
         <TobAttributeBar
-          p={p} carryWt={carryWt} carryCap={carryCap} effectChips={effectChips} game={game} kc={kc}
+          p={p} carryWt={carryWt} carryCap={carryCap} effectChips={effectChips} openEffects={openEffects} game={game} kc={kc}
           applyUpdate={applyUpdate} showInventory={showInventory} toggleCharTab={toggleCharTab}
           showFactions={showFactions} showJournal={showJournal} openQuests={openQuests} showSkills={showSkills}
           buildPoints={buildPoints} showCampfire={showCampfire} setShowCampfire={setShowCampfire}
@@ -3032,8 +3059,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
           )}
 
+          {!game.gameOver && <TobPrecogBar game={game} applyUpdate={applyUpdate} />}
+
           {/* Floating Qud Inspect Card (Hover or Look) */}
-          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook && !showBand && !tradeNpc && !talkNpc && !openBox && (
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showAfflictions && !showLog && !showCampfire && !showNook && !showBand && !tradeNpc && !talkNpc && !openBox && (
             <TobInspectCard
               inspectCardSide={inspectCardSide} dominationStatus={dominationStatus}
               inspectCardData={inspectCardData} game={game} p={p} kc={kc} itemBlurb={itemBlurb}
@@ -3265,6 +3294,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           {showFactions && !game.gameOver && (
             <TobReputationTab game={game} setShowFactions={setShowFactions} renderCharTabs={renderCharTabs} applyUpdate={applyUpdate} />
+          )}
+
+          {showAfflictions && !game.gameOver && (
+            <TobAfflictionsTab close={() => setShowAfflictions(false)} renderCharTabs={renderCharTabs} rows={effectRows} focusKey={effectFocus} />
           )}
 
           {/* Phase 22: Message Log tab of the character window: the whole kept log, stamped with day and hour. */}

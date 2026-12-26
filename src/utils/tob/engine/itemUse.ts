@@ -49,7 +49,10 @@ import { detonateCatalogGrenade, detonateChronoGrenade } from './grenades';
 import { resolveOriginalBodyDeath } from './domination';
 import { performEatCorpse } from './corpses';
 import { advanceScheduler } from './scheduler';
+import { readRecipeLeaf } from './recipes';
+import { HOLD_GUARD_TURNS, bracePilgrim } from './held';
 import { performActivateRecoiler } from './travel';
+import { performImprintRecoiler, performTriggerImprintedRecoiler } from './wildcards';
 import { performDrinkVessel, replacePlayerItem } from './liquids';
 
 /**
@@ -62,10 +65,20 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
   const item = prev.player.inventory.find((i) => i.id === itemId);
   if (!item) return prev;
   if (item.recoilerKind) return performActivateRecoiler(prev);
+  if (item.reprogrammable) return item.imprintedZone ? performTriggerImprintedRecoiler(prev, itemId) : performImprintRecoiler(prev, itemId);
   if (item.corpse) return performEatCorpse(prev, itemId);
   if (isVesselItem(item)) return performDrinkVessel(prev, itemId);
 
   const state = cloneForMutation(prev);
+
+  if (item.recipeLeaf) {
+    readRecipeLeaf(state, item);
+    return state;
+  }
+  if (item.exoticIngredient) {
+    pushLog(state, `Raw, ${item.name} is only a waste of it. It wants a campfire, and someone who knows the dish.`, 'info');
+    return state;
+  }
 
   if (item.kind === 'consumable') {
     if (item.dataDiskRecipeId) {
@@ -478,11 +491,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       const wilSave = rollWillpowerSave(state.player, 12, () => nextRand(state));
       if (!wilSave.success) {
         state.player.stunTurns = Math.max(state.player.stunTurns ?? 0, 2);
-        state.player.energy -= 60;
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WITCHWOOD DAZE', color: '#c084fc' });
         pushLog(
           state,
-          `You chew ${item.name} (+${state.player.hp - before} HP), but the bitter sap clouds your mind (failed WIL save)!`,
+          `You chew ${item.name} (+${state.player.hp - before} HP), but the bitter sap clouds your mind (WIL fail: 2t stun)!`,
           'damage'
         );
       } else {
@@ -658,7 +670,7 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
     p.hp = Math.min(p.maxHp, p.hp + 10);
     const save = rollWillpowerSave(p, 14, () => nextRand(state));
     if (save.success) {
-      p.stunTurns = 0;
+      bracePilgrim(state);
       p.shadeTurns = Math.max(p.shadeTurns, 4);
       p.xp += 25;
       const secrets = scanIntPassiveDetection(state);
@@ -692,13 +704,13 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
   }
   if (eff === 'cortex_grounding') {
     const before = p.hp;
-    p.stunTurns = 0;
+    bracePilgrim(state);
     p.temp = 25;
     p.hp = Math.min(p.maxHp, p.hp + 12);
     for (const ab of p.abilities ?? []) {
       if (ab.cooldownLeft > 0) ab.cooldownLeft = Math.max(0, ab.cooldownLeft - 2);
     }
-    pushLog(state, 'Cortex Grounding Tonic settles your nerves (+' + (p.hp - before) + ' HP, stun cleared, cooldowns -2t).', 'mutation');
+    pushLog(state, 'Cortex Grounding Tonic settles your nerves (+' + (p.hp - before) + ' HP, cooldowns -2t, and nothing can stun or freeze you for ' + HOLD_GUARD_TURNS + 't).', 'mutation');
     state.pendingAudio.push('drink');
     return;
   }
@@ -778,7 +790,7 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
     return;
   }
   if (eff === 'normality_phial') {
-    p.stunTurns = 0;
+    bracePilgrim(state);
     let stripped = 0;
     for (const e of state.enemies) {
       if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 3) {
@@ -790,7 +802,7 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
         }
       }
     }
-    pushLog(state, 'Normality Phial snaps local space flat — your stun clears, ' + stripped + ' hostile astral effect(s) collapsed.', 'mutation');
+    pushLog(state, 'Normality Phial snaps local space flat — nothing can stun or freeze you for ' + HOLD_GUARD_TURNS + 't, ' + stripped + ' hostile astral effect(s) collapsed.', 'mutation');
     state.pendingAudio.push('mutation');
     return;
   }

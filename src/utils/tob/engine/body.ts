@@ -7,16 +7,16 @@ import {
   CONDITION_ONSET_TURNS,
   type ConditionId,
   RAPID_ADVANCE_BONUS,
-  RAPID_ADVANCE_MAX_RANK,
   canHostFungus,
+  getSurgeRankLevel,
   makeFungalGrowthItem,
   syncLegacyConditionFlags,
 } from '../tobBody';
 import type { MutationId, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, pushLog } from './core';
 import { MUTATION_DEFS } from './defs';
-import { getBaseMutationRank } from './stats';
-import { syncElectricalPool } from './chemistry';
+import { getBaseMutationRank, getBoughtMutationRank, getOwnedMutationRank } from './stats';
+import { syncRankPools } from './chemistry';
 
 /** Infects an actor with a condition in its onset stage (no-op if already present). */
 export function infectActorCondition(state: TobGameState, actor: TobActor, id: ConditionId): boolean {
@@ -101,14 +101,13 @@ export function tickActorConditions(state: TobGameState): void {
 /** Render-safe: returns owned physical mutations eligible for Rapid Advancement. */
 export function getRapidAdvanceChoices(state: TobGameState): MutationId[] {
   if (state.player.genotype !== 'mutant' || (state.player.rapidAdvancePending ?? 0) <= 0) return [];
-  return state.player.mutations.filter(
-    (m) =>
-      MUTATION_DEFS[m]?.category === 'physical' &&
-      getBaseMutationRank(state.player, m) < RAPID_ADVANCE_MAX_RANK
-  );
+  return state.player.mutations.filter((m) => MUTATION_DEFS[m]?.category === 'physical');
 }
 
-/** Applies a pending Rapid Advancement (+3 ranks, capped at 10) to an owned physical mutation. */
+/**
+ * Applies a pending Rapid Advancement (+3 ranks) to an owned physical mutation. The ranks are kept apart from the
+ * bought ones: they never use up a purchase, and work only as far as the level carries them (getSurgeRankLimit).
+ */
 export function performRapidAdvance(prev: TobGameState, mutId: MutationId): TobGameState {
   if (prev.gameOver || prev.player.genotype !== 'mutant' || (prev.player.rapidAdvancePending ?? 0) <= 0) {
     return prev;
@@ -119,28 +118,23 @@ export function performRapidAdvance(prev: TobGameState, mutId: MutationId): TobG
     pushLog(s, 'Rapid Advancement can only surge an owned physical mutation.', 'info');
     return s;
   }
-  const current = getBaseMutationRank(prev.player, mutId);
-  if (current >= RAPID_ADVANCE_MAX_RANK) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${def.name} is already at Rank ${RAPID_ADVANCE_MAX_RANK}.`, 'info');
-    return s;
-  }
+  const current = getOwnedMutationRank(prev.player, mutId);
+  const surged = current - getBoughtMutationRank(prev.player, mutId);
 
   const state = cloneForMutation(prev);
-  const nextRank = Math.min(RAPID_ADVANCE_MAX_RANK, current + RAPID_ADVANCE_BONUS);
+  const nextRank = current + RAPID_ADVANCE_BONUS;
+  state.player.mutationSurges = { ...(state.player.mutationSurges ?? {}), [mutId]: surged + RAPID_ADVANCE_BONUS };
   state.player.mutationRanks = { ...(state.player.mutationRanks ?? {}), [mutId]: nextRank };
   state.player.rapidAdvancePending = Math.max(0, (state.player.rapidAdvancePending ?? 1) - 1);
 
-  if (mutId === 'light_manipulation') {
-    const ab = state.player.abilities.find((a) => a.id === 'light_manipulation');
-    if (ab) {
-      ab.maxCharges = 4 + (nextRank - 1);
-      ab.charges = ab.maxCharges;
-    }
-  }
-  if (mutId === 'electrical_generation') syncElectricalPool(state.player, true);
+  if (mutId === 'light_manipulation' || mutId === 'electrical_generation') syncRankPools(state.player, true);
 
-  pushLog(state, `Rapid Advancement! ${def.name} surges to Rank ${nextRank}!`, 'mutation');
+  const works = getBaseMutationRank(state.player, mutId);
+  pushLog(
+    state,
+    `Rapid Advancement! ${def.name} surges to Rank ${nextRank}${works < nextRank ? `, and works as Rank ${works} until you grow into it (level ${getSurgeRankLevel(nextRank)} for all of it)` : ''}!`,
+    'mutation'
+  );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `${def.name.toUpperCase()} R${nextRank}`, color: '#d8b4fe' });
   state.pendingAudio.push('mutation');
   return state;

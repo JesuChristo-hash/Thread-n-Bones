@@ -226,7 +226,13 @@ const withPickaxe = (s: S): S => {
   check('getWallSmashRefusal ignores open ground', E.getWallSmashRefusal({ kind: 'floor', liquid: null, glyphVariant: 0 } as E.TileCell) === null);
 
   // The digging that was allowed still works, on damageWallTile's scale.
-  const pickChrome = withPickaxe(chrome);
+  // Whole chrome turns a plain pick unless a strong arm (Strength 20) is behind it.
+  const weakPick = withPickaxe(withEast(base, { material: 'chrome', wallHp: 48, maxWallHp: 48 }, 14));
+  const weakBlow = E.performMoveOrAttack(weakPick, 1, 0, true);
+  check('a pickaxe in a weak arm leaves chrome whole, costs no time and says why', weakBlow.tiles[IDX].wallHp === 48 && weakBlow.turn === weakPick.turn && weakBlow.logs.some((l) => /Strength 20/.test(l.text)));
+  const weakCracked = withPickaxe(withEast(base, { material: 'chrome', wallHp: 40, maxWallHp: 48 }, 14));
+  check('...but works chrome that acid or a charge has cracked', hammer(weakCracked, 40).tiles[IDX].kind === 'rubble');
+  const pickChrome = withPickaxe(withEast(base, { material: 'chrome', wallHp: 48, maxWallHp: 48 }, 20));
   const once = E.performMoveOrAttack(pickChrome, 1, 0, true);
   check('a pickaxe chips chrome on the 48-HP scale', once.tiles[IDX].kind === 'wall' && (once.tiles[IDX].wallHp ?? 48) < 48 && once.tiles[IDX].maxWallHp === 48);
   check('a pickaxe breaks chrome through to rubble', hammer(pickChrome, 40).tiles[IDX].kind === 'rubble');

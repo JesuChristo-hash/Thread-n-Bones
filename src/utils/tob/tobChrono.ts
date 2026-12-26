@@ -97,6 +97,8 @@ export interface ChronoItemLike {
   questId?: string;
   sultanIdx?: number;
   isRepWrit?: boolean;
+  exoticIngredient?: string;
+  recipeLeaf?: string;
   /** Bound to its bearer (the Fugitive's shard): never copied into another's keeping. */
   bound?: string;
   x?: number;
@@ -128,6 +130,7 @@ export interface ChronoActorLike<
   attrs?: object;
   mutations?: string[];
   mutationRanks?: object;
+  mutationSurges?: object;
   installedCybernetics?: string[];
   skills?: string[];
   abilities?: Array<{ id: string; cooldownLeft: number }>;
@@ -204,6 +207,8 @@ export function isOneOfAKind(it: ChronoItemLike): boolean {
     Boolean(it.questId) ||
     Boolean(it.bound) ||
     Boolean(it.isRepWrit) ||
+    Boolean(it.recipeLeaf) ||
+    it.exoticIngredient === 'nectar_drop' ||
     it.sultanIdx !== undefined
   );
 }
@@ -280,6 +285,7 @@ export function buildTemporalCloneActor<
     attrs: player.attrs ? { ...player.attrs } : player.attrs,
     mutations: player.mutations ? [...player.mutations] : player.mutations,
     mutationRanks: player.mutationRanks ? { ...player.mutationRanks } : player.mutationRanks,
+    mutationSurges: player.mutationSurges ? { ...player.mutationSurges } : player.mutationSurges,
     installedCybernetics: player.installedCybernetics ? [...player.installedCybernetics] : player.installedCybernetics,
     skills: player.skills ? [...player.skills] : player.skills,
     abilities: (player.abilities ?? [])
@@ -346,6 +352,7 @@ export function buildCloningDraughtActor<
     attrs: source.attrs ? { ...source.attrs } : source.attrs,
     mutations: source.mutations ? [...source.mutations] : source.mutations,
     mutationRanks: source.mutationRanks ? { ...source.mutationRanks } : source.mutationRanks,
+    mutationSurges: source.mutationSurges ? { ...source.mutationSurges } : source.mutationSurges,
     installedCybernetics: source.installedCybernetics ? [...source.installedCybernetics] : source.installedCybernetics,
     skills: source.skills ? [...source.skills] : source.skills,
     abilities: (source.abilities ?? []).map((ab) => ({ ...ab, cooldownLeft: 0 })),

@@ -300,4 +300,30 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
   check('A name with its own article keeps just the one', named.logs[named.logs.length - 1].text === 'The Cistern-Mind hits you; you strike the Cistern-Mind.');
 }
 
+// ── A peddler in the only way on (two honest runs were stuck for good in the Spindle Spire) ──
+{
+  const base = E.createInitialTobState('PEDDLER');
+  const { w, h } = E.getMapDims(base);
+  const x = Math.floor(w / 2);
+  const y = Math.floor(h / 2);
+  const wall = { kind: 'wall' as const, liquid: null, glyphVariant: 0 };
+  const lane = { kind: 'floor' as const, liquid: null, glyphVariant: 0 };
+  // A one-tile lane, west to east, with the stairs at its end.
+  const tiles = base.tiles.map((_, i): E.TileCell => (Math.floor(i / w) === y && Math.abs((i % w) - x) <= 3 ? { ...lane } : { ...wall }));
+  tiles[y * w + x + 1] = { ...lane, kind: 'stairs_down' };
+  const trader = base.enemies.find((e) => e.isMerchant && !E.isWaterPriest(e))!;
+  const peddler = { ...structuredClone(trader), id: 'peddler', name: 'Wandering Salt Peddler', x: x + 1, y, post: undefined };
+  const under = (patch: Partial<E.TobActor> = {}): E.TobGameState => structuredClone({ ...base, depth: 1, tiles, enemies: [peddler], player: { ...base.player, x, y, ...patch } });
+
+  const met = E.performMoveOrAttack(under(), 1, 0);
+  const by = E.performStepPast(met, 'peddler');
+  check('A peddler on the stairs underground lets the pilgrim by', met.activeTalkNpcId === 'peddler' && by.player.x === x + 1 && by.enemies[0].x === x && by.activeTalkNpcId === null);
+  check('...at no cost to anyone’s regard', JSON.stringify(by.factionRep) === JSON.stringify(met.factionRep) && !by.enemies[0].provoked);
+  check('...and the stairs can be taken', E.performStairs(by, 'down').depth === 2);
+  const dumb = E.performMoveOrAttack(under({ glotrot: true }), 1, 0);
+  check('A mute pilgrim gets by as well', dumb.activeTalkNpcId === 'peddler' && E.performStepPast(dumb, 'peddler').player.x === x + 1);
+  const stall = { ...under(), depth: 0, enemies: [{ ...peddler, name: trader.name }] };
+  check('A trader at a stall in town still keeps their place', !E.canStepPast(stall, stall.enemies[0]) && E.performStepPast(stall, 'peddler') === stall);
+}
+
 console.log(`\nPlaytest fixes: ${passed} checks passed.`);

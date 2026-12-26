@@ -235,8 +235,8 @@ export function getMerchantRestockIn(state: TobGameState, npc: TobActor): number
 export function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
   if (!npc.isMerchant || getMerchantRestockIn(state, npc) > 0) return;
   const hadStock = npc.shopStock !== undefined;
-  // A contract's lost thing on this stall stays on it through a restock, and so does the one writ ever sold.
-  const questGoods = (npc.shopStock ?? []).filter((it) => it.questId || it.isRepWrit);
+  // A contract's lost thing on this stall stays on it through a restock, and so do the one writ and the one recoiler ever sold.
+  const questGoods = (npc.shopStock ?? []).filter((it) => it.questId || it.isRepWrit || it.reprogrammable);
   npc.shopStock = sellsProduce(npc)
     ? buildProduceStock(state)
     : buildCaravanStock(state, npc.name, npc.merchantSpecialty);

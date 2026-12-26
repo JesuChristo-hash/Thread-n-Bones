@@ -4,6 +4,7 @@
  * Run: npx tsx scripts/check-tob-body.ts
  */
 import * as E from '../src/utils/tobEngine';
+import { getPhasingProfile } from '../src/utils/tob/tobMutations';
 
 let passed = 0;
 let failed = 0;
@@ -295,6 +296,48 @@ const base = E.createInitialTobState('BODY-1');
     'performRapidAdvance adds +3 ranks and clears pending flag',
     surged.player.mutationRanks?.corrosive_gas === 5 && surged.player.rapidAdvancePending === 0
   );
+}
+
+// 6b. Qud's timing and level limit
+{
+  const levels = Array.from({ length: 40 }, (_, i) => i + 1).filter((l) => E.isRapidAdvanceLevel(l));
+  check('Surges come at 5 and every 10 levels after', levels.join() === '5,15,25,35', levels.join());
+
+  const mk = (level: number, ranks: Partial<Record<E.MutationId, number>>, pending = 1): E.TobGameState => {
+    const s = E.createInitialTobState('BODY-SURGE');
+    return { ...s, enemies: [], player: { ...s.player, genotype: 'mutant', level, xp: 0, mutations: Object.keys(ranks) as E.MutationId[], mutationRanks: ranks, mutationSurges: undefined, rapidAdvancePending: pending } };
+  };
+  const surged = E.performRapidAdvance(mk(5, { corrosive_gas: 3 }), 'corrosive_gas').player;
+  check('At level 5 a surge to rank 6 works as rank 3', E.getOwnedMutationRank(surged, 'corrosive_gas') === 6 && E.getMutationRank(surged, 'corrosive_gas') === 3 && E.getBaseMutationRank(surged, 'corrosive_gas') === 3);
+  const at = (level: number): number => E.getMutationRank({ ...surged, level }, 'corrosive_gas');
+  check('...and wakes a rank every two levels, all of it at the level it names', [6, 8, 9, 10, 20].map(at).join() === '4,5,5,6,6' && E.getSurgeRankLevel(6) === 10, [6, 8, 9, 10, 20].map(at).join());
+
+  const bought = mk(2, { carapace: 5, precognition: 5 }, 0);
+  check('Ranks bought with points always work in full', E.getMutationRank(bought.player, 'carapace') === 5 && E.getBaseMutationRank(bought.player, 'precognition') === 5);
+  const afterSurge = { ...mk(5, { carapace: 2 }), };
+  let grow = E.performRapidAdvance(afterSurge, 'carapace');
+  grow = { ...grow, player: { ...grow.player, mutationPoints: 9 } };
+  for (let i = 0; i < 9; i++) grow = E.performUpgradeOrLearnMutation(grow, 'carapace');
+  check('A surge never uses up a purchase: five bought and three surged', E.getOwnedMutationRank(grow.player, 'carapace') === 8 && E.getBoughtMutationRank(grow.player, 'carapace') === 5 && grow.player.mutationPoints === 6);
+  check('...and holds the surged ranks, not the bought ones', E.getMutationRank(grow.player, 'carapace') === 5 && E.getActorAV({ ...grow.player, level: 14 }) - E.getActorAV(grow.player) === 3);
+
+  const spark = E.performRapidAdvance(mk(5, { electrical_generation: 1 }), 'electrical_generation');
+  const pool = (s: E.TobGameState): number => s.player.abilities.find((a) => a.id === 'electrical_generation')?.maxCharges ?? -1;
+  const withPool: E.TobGameState = { ...mk(5, { electrical_generation: 1 }), };
+  withPool.player.abilities = [{ id: 'electrical_generation', cooldownLeft: 0, charges: 4, maxCharges: 4, rechargeCounter: 0 }];
+  const sparked = E.performRapidAdvance(withPool, 'electrical_generation');
+  const levelled = E.performWait({ ...sparked, player: { ...sparked.player, xp: 500 } });
+  check('Charge pools follow the rank that works, and grow with the level', E.getOwnedMutationRank(spark.player, 'electrical_generation') === 4 && pool(sparked) === 6 && levelled.player.level === 6 && pool(levelled) === 7, `${pool(sparked)} then ${pool(levelled)}`);
+  check('Growing into a rank is said', levelled.logs.some((l) => /You grow into your Electrical/i.test(l.text)));
+
+  const none = mk(5, { clairvoyance: 1 });
+  check('With no physical mutation the surge waits', E.getRapidAdvanceChoices(none).length === 0 && E.performRapidAdvance(none, 'clairvoyance').player.rapidAdvancePending === 1);
+  // An old save holds ranks past 5 with no ledger: those are owed to a surge.
+  const old = mk(8, { carapace: 8 }, 0);
+  check('An old save’s ranks past five count as surged', E.getMutationRank(old.player, 'carapace') === 5 && E.getMutationRank({ ...old.player, level: 14 }, 'carapace') === 8);
+  const saved = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(grow))).payload);
+  check('A save keeps which ranks were surged', saved?.player.mutationSurges?.carapace === 3);
+  check('Phasing always ends before it can start again', [1, 5, 9, 14, 17].every((r) => getPhasingProfile(r).cooldown >= getPhasingProfile(r).duration + 5));
 }
 
 // 7. Save hydration for legacy glotrot & missing lastAteTurn

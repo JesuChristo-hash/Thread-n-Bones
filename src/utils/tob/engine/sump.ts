@@ -93,6 +93,7 @@ import {
   getVerdictOutcome,
   isInCordon,
   isMistTurn,
+  getVentCountdown,
   isVentTurn,
 } from '../tobSump';
 import type { OverworldBiome, SumpState, TileCell, TobActor, TobGameState, WallMaterial } from './model';
@@ -152,6 +153,17 @@ import { soakWard } from './vows';
 // ============================================================================
 
 /** Which Sump stratum this state's map is, or null. Read at generation too, so it asks no view mode. */
+/** What the Look card says of a tile a heat vent reaches: when it next breathes. Null anywhere else. Render-safe. */
+export function getVentNotice(state: TobGameState, x: number, y: number): string | null {
+  const kind = getSumpStratumHere(state);
+  if (!kind || kind === 'spillway' || state.sump?.verdict) return null;
+  const reach: Array<[number, number]> = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+  if (!reach.some(([dx, dy]) => inBounds(x + dx, y + dy) && state.tiles[idxOf(x + dx, y + dy)].feature === 'heat_vent')) return null;
+  const left = getVentCountdown(state.turn, Boolean(state.sump?.governorBroken));
+  if (left === null) return 'VENT: STILL';
+  return `VENT BREATHES IN ${left === 0 ? VENT_PERIOD : left}t`;
+}
+
 export function getSumpStratumHere(state: TobGameState): SumpStratum | null {
   if (state.depth < 1) return null;
   if (state.overworld?.[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'deep_sump') return null;

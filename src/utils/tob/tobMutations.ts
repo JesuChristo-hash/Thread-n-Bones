@@ -82,6 +82,22 @@ export function getHornsProfile(rank: number): HornsProfile {
 }
 
 // ---------------------------------------------------------------------------
+// Burrowing Claws
+// ---------------------------------------------------------------------------
+export interface ClawsProfile {
+  /** Wall HP one blow takes off salt or stone (salt 14, stone 24). */
+  dig: number;
+  diceSides: number;
+  basePV: number;
+  maxPV: number;
+}
+
+export function getClawsProfile(rank: number): ClawsProfile {
+  const r = clampRank(rank);
+  return { dig: 4 + r, diceSides: 6 + 2 * Math.floor((r - 1) / 3), basePV: 4 + r, maxPV: 7 + r };
+}
+
+// ---------------------------------------------------------------------------
 // Phasing
 // ---------------------------------------------------------------------------
 export interface PhasingProfile {
@@ -96,7 +112,8 @@ export function getPhasingProfile(rank: number): PhasingProfile {
   return {
     duration: 4 + r,
     // Being untouchable for the whole duration has to be paid for with real downtime.
-    cooldown: Math.max(18, 30 - 2 * r),
+    // Past rank 9 (surges only) the rest keeps five turns ahead of the phase, or it would never end.
+    cooldown: Math.max(18, 30 - 2 * r, 4 + r + 5),
     shuntDamage: Math.max(4, 14 - 2 * r),
   };
 }

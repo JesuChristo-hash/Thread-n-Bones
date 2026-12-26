@@ -70,7 +70,7 @@ export const TINKER_RECIPES: TinkerRecipe[] = [
   { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: 'Refill energy weapon & Recoiler cells.' },
   { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Press fresh rifle ammunition.' },
   { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Reusable town transponder.' },
-  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig straight through stone walls & vault doors.' },
+  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig through stone walls & vault doors, slowly and loudly. Chrome wants Strength 20.' },
   { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Wake an adjacent wall, door, chest, hedge, torch or corpse into a creature of its own: not a follower.' },
   ...PHASE12_TINKER_RECIPES,
 ];
@@ -447,6 +447,14 @@ wings: {
     targetKind: 'enemy',
     cooldown: 40,
     summary: 'Reshape your flesh into another creature’s physical frame and limbs while keeping your own mind, skills, and mutations.',
+  },
+  burrowing_claws: {
+    id: 'burrowing_claws',
+    name: 'Burrowing Claws',
+    category: 'physical',
+    active: false,
+    cooldown: 0,
+    summary: 'Digs salt and stone with no pickaxe (Ctrl + direction, or -): 5 a blow, +1 a rank. Empty-handed you strike with them: 1d6, PV 5, both growing with rank.',
   },
 };
 

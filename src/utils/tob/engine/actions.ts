@@ -32,13 +32,13 @@ import {
 import { createItemFromTemplate } from './items';
 import { restockMerchantIfDue } from './merchants';
 import { getHarvest } from './population';
-import { damageWallTile, getWallDig, getWallSmashRefusal } from './walls';
+import { getWallDig, getWallSmashRefusal, strikeWall } from './walls';
 import { bearsSeal } from './worldgen';
 import { canTalkDown, inspectShrine } from './sultans';
 import { talkToQuestFolk } from './quests';
 import { openDungeonContainer } from './containers';
 import { checkSumpCordon, workSumpSeal } from './sump';
-import { settleOnArrival } from './towns';
+import { canStepPast, isWaterPriest, settleOnArrival } from './towns';
 import { WAKE_TURNS } from './stealth';
 import { type CrimeSceneInput, reportCrime, warnBeforeTheft } from './crime';
 import { resolveMeleeAttack, swapPlacesWithPlayer } from './combat';
@@ -47,6 +47,7 @@ import { advanceScheduler, hasVisibleHostile } from './scheduler';
 import { DOOR_HP } from './doors';
 import { performScreenEdgeTransition } from './travel';
 import { storeCarriedLiquid } from './liquids';
+import { createExoticItem, hasSporeCapUnder } from './recipes';
 
 export function performMoveOrAttack(
   prev: TobGameState,
@@ -96,8 +97,14 @@ export function performMoveOrAttack(
       return state;
     }
     if (!forceAttack && !isHostileToPlayer(state, occupant)) {
-      if (state.player.glotrot) {
-        pushLog(state, 'Your tongue is rotted by Glotrot—you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
+      const mute = state.player.glotrot;
+      if (mute && !isWaterPriest(occupant)) {
+        pushLog(state, 'Your tongue is rotted by Glotrot—you cannot speak to barter! A Corpus Draught cures it, and a water-priest will see it for themselves.', 'damage');
+        // No words are needed to squeeze by: the card opens with that and nothing else.
+        if (canStepPast(state, occupant)) {
+          state.activeTalkNpcId = occupant.id;
+          state.activeTradeNpcId = null;
+        }
         return state;
       }
       // Quirk batch 6: a bump wakes a sleeper gently. No grudge, no crime: night is never a waiting room.
@@ -105,6 +112,13 @@ export function performMoveOrAttack(
       if (groggy) {
         occupant.asleep = false;
         occupant.wokeUntil = state.turn + WAKE_TURNS;
+      }
+      if (mute) {
+        // No words, so no trade, work or errand: the card offers treatment and nothing else until it is cured.
+        state.activeTalkNpcId = occupant.id;
+        state.activeTradeNpcId = null;
+        pushLog(state, `${occupant.name} tilts your chin to the light and looks at your tongue: "Glotrot. Don’t try to talk."`, 'water');
+        return state;
       }
       restockMerchantIfDue(state, occupant);
       talkToQuestFolk(state, occupant);
@@ -144,7 +158,7 @@ export function performMoveOrAttack(
     // Phase 22: digging is deliberate. A wall the pilgrim can work (pickaxe, cracked, salt, vault door) is dug.
     const dig = getWallDig(state, fTile, nx, ny);
     if (dig) {
-      damageWallTile(state, nx, ny, dig.damage, dig.source, false, false);
+      strikeWall(state, nx, ny, dig.damage, dig.source);
       if (fTile.kind === 'vault_door' && !dig.hasPickaxe && dig.damage <= 3) {
         pushLog(state, 'Tip: Wield a Mining Pickaxe, use Acid/Thermal grenades, or Phase through chrome doors.', 'info');
       }
@@ -240,7 +254,7 @@ export function performMoveOrAttack(
     // Dig key, then a direction); the first workable wall bumped says so once.
     if (!state.digHintShown && getWallDig(state, tile, nx, ny)) {
       state.digHintShown = true;
-      pushLog(state, 'This wall could be dug. Hold Ctrl with a direction (or press - then a direction) to dig or smash.', 'system');
+      pushLog(state, 'This wall could be dug. Hold Ctrl with a direction (or press - then a direction) to dig or smash. It takes many blows, and they carry.', 'system');
       return state;
     }
 
@@ -402,6 +416,11 @@ export function performPickup(prev: TobGameState): TobGameState {
       const item = createItemFromTemplate(state, harvestTpl);
       state.player.inventory.push(item);
       pushLog(state, `${harvest.line} (+${item.name})`, 'loot');
+      if (harvest.ingredient === 'glowcap' && hasSporeCapUnder(state, x, y)) {
+        const cap = createExoticItem(state, 'spore_cap');
+        state.player.inventory.push(cap);
+        pushLog(state, `Under the common ones is one that lights your whole hand. (+${cap.name})`, 'loot');
+      }
       state.pendingAudio.push('pickup');
       state.player.energy -= 100;
       advanceScheduler(state);

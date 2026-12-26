@@ -31,6 +31,7 @@ import {
 import { type FactionId, getFactionDisplayName, hasTileLineOfSight } from '../tobFactions';
 import { getFuel } from '../tobFire';
 import { buildAnimatedActor } from '../tobMind';
+import { getButcherPart } from '../tobRecipes';
 import type { ContainerOwner, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -67,6 +68,7 @@ import { performThrowGrenade } from './grenades';
 import { stepToward } from './creatures';
 import { isUndergrowthHere } from './chemistry';
 import { advanceScheduler, hasVisibleHostile } from './scheduler';
+import { createExoticItem } from './recipes';
 
 // ============================================================================
 // Quirk batch 8: corpses, carrion and Spray-a-Brain (rules in tobCorpses / tobAnimate)
@@ -94,6 +96,7 @@ export function dropCorpse(state: TobGameState, a: TobActor): void {
     dv: a.baseDV ?? 0,
     quickness: a.quickness ?? 100,
     diedTurn: state.turn,
+    ...(a.isLegendary ? { legendary: true } : {}),
   };
   state.groundItems.push({
     id: `item-${state.nextId++}`,
@@ -291,6 +294,12 @@ export function performButcherCorpse(prev: TobGameState, itemId: string): TobGam
   state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
   for (let n = 0; n < strips; n++) state.player.inventory.push(createItemFromTemplate(state, jerky));
   pushLog(state, `You spark a campfire and cut the ${item.corpse.base} into ${strips} strip${strips > 1 ? 's' : ''} of ${jerky.name}.`, 'loot');
+  const part = cs === 'fresh' ? getButcherPart(item.corpse) : null;
+  if (part) {
+    const rare = createExoticItem(state, part);
+    state.player.inventory.push(rare);
+    pushLog(state, `You set something else aside, whole: ${rare.name}.`, 'loot');
+  }
   state.pendingAudio.push('pickup');
   for (let i = 0; i < BUTCHER_TURNS && !state.gameOver; i++) {
     state.player.energy -= 100;

@@ -13,7 +13,8 @@ import {
 import { getTobTime } from '../../utils/tob/tobTime';
 import {
   type LiquidKind, type MutationId, type SkillId, OW_H, OW_W, type OverworldBiome, PHIAL_THROW_RANGE, SPLASH_RANGE,
-  type TobActor, type TobGameState, VESSEL_DEFS, bindStateMap, checkShot, getCorpseThrowRange, getQuestInterest,
+  type TobActor, type TobGameState, VESSEL_DEFS, bindStateMap, checkShot, GAS_DEFS, getCorpseThrowRange,
+  getGasKind, getQuestInterest,
   getQuestMarkers, getTelegraphedTiles, idxOf, inBounds, isActorThermallyDetected, isHostileToPlayer,
   isOpaqueTile, isOpenDoorway, isVesselItem, owIdxOf,
 } from '../../utils/tobEngine';
@@ -194,11 +195,12 @@ export function drawTobPlayfield({
           ctx.globalAlpha = 1;
         }
         if ((tile.gasTurns ?? 0) > 0) {
-          ctx.fillStyle = '#a3e635';
+          const gasColor = GAS_DEFS[getGasKind(tile)!].color;
+          ctx.fillStyle = gasColor;
           ctx.globalAlpha = isVisible ? 0.24 : 0.09;
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
           ctx.globalAlpha = isVisible ? 0.6 : 0.22;
-          ctx.strokeStyle = '#bef264';
+          ctx.strokeStyle = gasColor;
           ctx.lineWidth = 1;
           ctx.strokeRect(px + 2.5, py + 2.5, TILE_W - 5, TILE_H - 5);
           ctx.globalAlpha = 1;

@@ -569,7 +569,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     healHp: 14,
     valueDrams: 10,
     minDepth: 0,
-    description: 'Bitter restorative strip. Chewing recovers 14 HP (WIL save vs brief stupor).',
+    description: 'Bitter restorative strip. Chewing recovers 14 HP. WIL save (DC 12) or you are stunned for 2 turns: a risk in a fight.',
   },
   {
     name: 'Canteen (Fresh Water)',
@@ -869,7 +869,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     isPickaxe: true,
     valueDrams: 22,
     minDepth: 0,
-    description: 'Heavy salt-iron pickaxe. Bump walls or vault doors while wielded to dig straight through rock.',
+    description: 'Heavy salt-iron pickaxe. Wield it and dig with Ctrl + a direction: stone takes many loud blows, and chrome wants a strong arm.',
   },
   {
     name: 'Zetachrome Longsword',

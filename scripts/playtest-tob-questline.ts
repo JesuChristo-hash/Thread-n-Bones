@@ -205,6 +205,7 @@ export function summarize(bot: Pilgrim, outcome: string): string {
     `worst single action: -${bot.worstHit.dmg} in ${bot.worstHit.where}`,
     `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.shots} shots, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
     `upkeep: ${bot.meals} meals, ${bot.cures} cures, ${bot.surges} rapid advancements, ${bot.foreseen} deaths foreseen; powers ${JSON.stringify(bot.powersUsed)}`,
+    `kitchen: ${bot.kitchen.describe()}`,
     ...bot.milestones.map(
       (m) =>
         `  T${String(m.turn).padStart(6)} L${String(m.level).padStart(2)}  ${m.what}`,
@@ -214,7 +215,7 @@ export function summarize(bot: Pilgrim, outcome: string): string {
   return lines.join("\n");
 }
 
-/** One line for a benchmark table: seed | preset | result | turns | level | AV/DV | cause. */
+/** One line for a benchmark table: seed | preset | result | turns | level | AV/DV | cause | kitchen | what it caught. */
 export function benchLine(
   bot: Pilgrim,
   seed: string,
@@ -239,6 +240,8 @@ export function benchLine(
     `L${p.level}`,
     `AV${E.getActorAV(p)}/DV${E.getActorDV(p)}`,
     cause + where,
+    bot.kitchen.describe(),
+    `caught ${Object.entries(bot.caught).map(([k, n]) => `${k} ${n}`).join(" ") || "nothing"}; cures ${bot.cures}`,
   ].join(" | ");
 }
 
@@ -281,11 +284,13 @@ function playOnce(
 
 const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
 if (isMain && process.argv[2] === "bench") {
-  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset|default] [fugitive]
+  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset|default] [fugitive] [from=N]
   const runs = Number(process.argv[3] ?? 8);
   const presetId = process.argv[4] === "default" ? undefined : process.argv[4];
-  console.log("seed | preset | result | turns | level | AV/DV | cause");
-  for (let i = 1; i <= runs; i++) {
+  console.log("seed | preset | result | turns | level | AV/DV | cause | kitchen | caught");
+  // from=13 starts at BENCH-13, so one table can be split over several processes.
+  const from = Number(process.argv.find((a) => a.startsWith("from="))?.slice(5) ?? 1);
+  for (let i = from; i < from + runs; i++) {
     const seed = `BENCH-${i}`;
     const { bot, outcome } = playOnce(seed, presetId, true, process.argv.includes("fugitive"), process.argv.includes("act1"));
     console.log(benchLine(bot, seed, presetId ?? "default", outcome));

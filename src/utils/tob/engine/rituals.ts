@@ -7,9 +7,11 @@ import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } f
 import { isArcActor } from '../tobCompanionArc';
 import { KIN_TRADE_REP } from '../tobCollisions';
 import { type NonPlayerFactionId, getFactionDisplayName, isKinOfHost } from '../tobFactions';
+import { EXOTIC_COOK_DEFS, type ExoticIngredientKind } from '../tobMatter';
 import { ACT2_STEP, FOURTH_NAME_PRICE } from '../tobQuests';
+import { RECIPE_SOURCES, getRecipesTaughtBy } from '../tobRecipes';
 import { getNextSecret } from '../tobSecrets';
-import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine } from '../tobTeaching';
+import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine, getTeachTrees } from '../tobTeaching';
 import { resolveSettlementId } from '../tobVillages';
 import { meetsSkillNeeds } from '../tobSkills';
 import type { SkillId, TobActor, TobGameState, TobQuest } from './model';
@@ -26,6 +28,7 @@ import {
 } from './sultans';
 import { isTownElder } from './quests';
 import { noteQuarrySpared } from './contracts';
+import { knowsRecipe, learnRecipe } from './recipes';
 import { getAct3Quest } from './act3';
 import { getNextLaterDeed } from './sump';
 import { settleLevelUps } from './combat';
@@ -286,7 +289,10 @@ export function getLessonsFrom(state: TobGameState, npc: TobActor): Lesson[] {
     Object.values(SKILL_DEFS).filter((d) => meetsSkillNeeds(state.player.attrs, d.id)),
     state.player.skills ?? [],
     getTeachSchematics(),
-    getLearnedBlueprints(state.player).map((bp) => bp.name)
+    getLearnedBlueprints(state.player).map((bp) => bp.name),
+    getRecipesTaughtBy(getTeachTrees(getTeacher(state, npc)))
+      .filter((k) => !knowsRecipe(state, k))
+      .map((k) => ({ kind: 'recipe', id: k, name: EXOTIC_COOK_DEFS[k].name, price: RECIPE_SOURCES[k]!.lessonRep }))
   );
 }
 
@@ -295,7 +301,7 @@ export function getTeachLineFor(state: TobGameState, npc: TobActor): string {
   return getTeachLine(getTeacher(state, npc));
 }
 
-/** A lesson from a water-sib, paid in their faction's standing: a skill or a schematic. */
+/** A lesson from a water-sib, paid in their faction's standing: a skill, a schematic or a recipe. */
 function learnFrom(prev: TobGameState, npcId: string, kind: Lesson['kind'], lessonId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
@@ -310,6 +316,11 @@ function learnFrom(prev: TobGameState, npcId: string, kind: Lesson['kind'], less
   }
   const state = cloneForMutation(prev);
   state.factionRep[npcPrev.faction] = rep - lesson.price;
+  if (kind === 'recipe') {
+    pushLog(state, `${npcPrev.name} cooks it once in front of you, and makes you say it back (-${lesson.price} standing).`, 'water');
+    learnRecipe(state, lessonId as ExoticIngredientKind);
+    return state;
+  }
   if (kind === 'skill') grantSkill(state.player, lessonId as SkillId);
   else state.player.learnedBlueprints = [...(state.player.learnedBlueprints ?? []), lessonId];
   pushLog(
@@ -330,6 +341,10 @@ export function performRitualLearnSkill(prev: TobGameState, npcId: string, skill
 
 export function performRitualLearnSchematic(prev: TobGameState, npcId: string, templateName: string): TobGameState {
   return learnFrom(prev, npcId, 'schematic', templateName);
+}
+
+export function performRitualLearnRecipe(prev: TobGameState, npcId: string, kind: ExoticIngredientKind): TobGameState {
+  return learnFrom(prev, npcId, 'recipe', kind);
 }
 
 export function performRitualRecruit(prev: TobGameState, npcId: string): TobGameState {

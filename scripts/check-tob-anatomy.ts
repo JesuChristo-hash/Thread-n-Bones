@@ -4,6 +4,7 @@
  * Run: npx tsx scripts/check-tob-anatomy.ts
  */
 import * as E from '../src/utils/tobEngine';
+import { resolveActorSpriteId } from '../src/utils/tob/tobActorSprites';
 import { hasHands } from '../src/utils/tob/tobCompanions';
 import { countWornAV } from '../src/utils/tob/tobVows';
 
@@ -121,6 +122,16 @@ check(
   'hasHands(name) backwards-compat holds for animated/risen/humanoid names',
   !hasHands('Animated Fence') && !hasHands('Animated Chest') && !hasHands('Risen Cave Rat') && hasHands('Snapjaw Scavenger')
 );
+
+// 7. Built as the game builds them, creatures look like themselves. Step 3A gave each a genotype, and for a while
+// that alone drew every one of them as the pilgrim.
+{
+  const s = E.createInitialTobState('ANATOMY-LOOKS');
+  const drawn = E.ENEMY_TEMPLATES.map((t) => [t.name, resolveActorSpriteId(E.buildTemplateEnemy(s, t, 5, 5, 1) as Parameters<typeof resolveActorSpriteId>[0])]);
+  const wrong = drawn.filter(([, id]) => id.startsWith('player_')).map(([n]) => n);
+  check('No creature is drawn as a pilgrim', wrong.length === 0, `${wrong.length} of ${drawn.length}: ${wrong.slice(0, 5).join(', ')}`);
+  check('...and the pilgrim still is', resolveActorSpriteId(s.player as Parameters<typeof resolveActorSpriteId>[0]).startsWith('player_') && resolveActorSpriteId({ ...s.player, id: 'clone-1', name: `Clone of ${s.player.name}` } as Parameters<typeof resolveActorSpriteId>[0]).startsWith('player_'));
+}
 
 console.log(`\nAnatomy: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);
 if (failed > 0) process.exit(1);

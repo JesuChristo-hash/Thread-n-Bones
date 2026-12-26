@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { useRef, useState } from 'react';
+import { type EffectRow, describeEffect } from './tobEffectRows';
 import {
   ACTOR_RASTER_H, ACTOR_RASTER_W, type ActorSpriteInput, buildActorPortraitRects, resolveActorVisual,
 } from '../../utils/tob/tobActorSprites';
@@ -233,10 +234,11 @@ export function renderGearComparison(item: TobItem, actor: TobActor): React.Reac
   );
 }
 
-export type EffectChip = { key: string; label: string; tone: string; title: string; passive?: boolean };
-
-/** Wrapping effect tags that never clip: whatever does not fit collapses into a "+N" tag whose tooltip lists it. */
-export const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
+/**
+ * Wrapping effect tags that never clip: whatever does not fit collapses into a "+N" tag whose tooltip lists it.
+ * Every tag opens the Afflictions tab, at its own row; "+N" opens it at the first one hidden.
+ */
+export const EffectChips: React.FC<{ chips: EffectRow[]; onOpen: (key: string | null) => void }> = ({ chips, onOpen }) => {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(chips.length);
   const signature = chips.map((c) => c.key + c.label).join('|');
@@ -252,31 +254,41 @@ export const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
     if (fit < chips.length) setVisible(Math.max(0, fit - 1));
   }, [visible, signature, chips.length]);
   if (chips.length === 0) {
-    return <div className="flex-1 text-[10px] leading-[15px] text-[#5e8089]">Healthy</div>;
+    return (
+      <div className="flex-1 text-left">
+        <button type="button" data-effect-chip="none" title="Nothing ails you. Click for the Afflictions tab." onClick={() => onOpen(null)} className="text-[10px] leading-[15px] text-[#5e8089] hover:text-white cursor-pointer">Healthy</button>
+      </div>
+    );
   }
   const hidden = chips.slice(visible);
   return (
     <div
       ref={boxRef}
       className="relative flex-1 min-w-0 min-h-0 flex flex-wrap content-start gap-1 overflow-hidden"
-      title={chips.map((c) => `${c.label} - ${c.title}`).join('\n')}
     >
       {chips.slice(0, visible).map((c) => (
-        <span
+        <button
+          type="button"
           key={c.key}
-          className={`px-1 text-[10px] leading-[13px] border whitespace-nowrap ${c.passive ? '' : 'font-bold'}`}
-          style={{ color: c.passive ? '#9ec2cb' : c.tone, borderColor: `${c.tone}99`, background: `${c.tone}1f` }}
+          data-effect-chip={c.key}
+          title={`${c.name}: ${describeEffect(c)}`}
+          onClick={() => onOpen(c.key)}
+          className={`px-1 text-[10px] leading-[13px] border whitespace-nowrap cursor-pointer hover:brightness-150 ${c.group === 'trait' ? '' : 'font-bold'}`}
+          style={{ color: c.group === 'trait' ? '#9ec2cb' : c.tone, borderColor: `${c.tone}99`, background: `${c.tone}1f` }}
         >
           {c.label}
-        </span>
+        </button>
       ))}
       {hidden.length > 0 && (
-        <span
-          className="px-1 text-[10px] leading-[13px] border border-[#5eead4]/60 text-[#5eead4] font-bold whitespace-nowrap"
-          title={hidden.map((c) => `${c.label} - ${c.title}`).join('\n')}
+        <button
+          type="button"
+          data-effect-chip="more"
+          className="px-1 text-[10px] leading-[13px] border border-[#5eead4]/60 text-[#5eead4] font-bold whitespace-nowrap cursor-pointer hover:brightness-150"
+          title={`${hidden.map((c) => `${c.name}: ${describeEffect(c)}`).join('\n')}\nClick to read them all.`}
+          onClick={() => onOpen(hidden[0].key)}
         >
           +{hidden.length}
-        </span>
+        </button>
       )}
     </div>
   );
@@ -355,7 +367,7 @@ export const shotsText = (n: number) => (Number.isFinite(n) ? String(n) : '∞')
  * Phase 22: the character window. One tabbed shell over the core info screens; each tab is a view of an
  * existing panel (Equipment and Tinkering share the pack, Quests and Journal share the journal).
  */
-export type CharTab = 'skills' | 'equipment' | 'tinkering' | 'journal' | 'quests' | 'reputation' | 'log';
+export type CharTab = 'skills' | 'equipment' | 'tinkering' | 'journal' | 'quests' | 'reputation' | 'afflictions' | 'log';
 
 /** The verdicts the console shows this pilgrim, in key order. */
 export const getVerdictChoices = (game: TobGameState): SumpVerdict[] => {

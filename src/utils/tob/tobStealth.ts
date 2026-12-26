@@ -57,6 +57,8 @@ export const LIFT_NOISE = 4;
 export const SHOT_NOISE = 8;
 /** Post-audit: forcing an owned chest, crate or wardrobe: enough to rouse the household, not the street. */
 export const LID_NOISE = 5;
+/** A blow on a wall: iron on stone carries further than a shot. */
+export const DIG_NOISE = 12;
 
 export function isQuietMissile(name: string): boolean {
   return /\b(bow|sling|dart|javelin|throwing|blowgun)\b/i.test(name);

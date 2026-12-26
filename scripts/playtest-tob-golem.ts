@@ -158,7 +158,11 @@ function board(bot: Pilgrim): void {
       const spot = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: near!.x + dx, y: near!.y + dy })))
         .filter((c) => E.isWalkableTile(bot.s.tiles[c.y * w + c.x]?.kind) && !bot.s.enemies.some((e) => e.x === c.x && e.y === c.y))
         .sort((a, b) => cheb(a, bot.s.player) - cheb(b, bot.s.player))[0];
-      if (!spot || !bot.walkTo(spot.x, spot.y, 60)) bot.act(E.performWait);
+      if (spot && bot.walkTo(spot.x, spot.y, 60)) continue;
+      // It can stand close by with a wall between and the way round not yet walked: look for it, as a player would.
+      const was = bot.s.turn;
+      if (spot) bot.explore(() => E.getClickWalkPath(bot.s, spot.x, spot.y).length > 0 || bot.s.turn - was > 60, 60);
+      if (bot.s.turn === was) bot.act(E.performWait);
       continue;
     }
     const pack = bot.s.player.inventory.length;

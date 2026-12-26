@@ -2439,9 +2439,8 @@ export function unwrapActorBaseName(rawName: string | undefined): string {
 export function isPilgrimActor(actor: ActorSpriteInput): boolean {
   if (actor.id === 'player') return true;
   if (actor.isDormantBody || actor.isTemporalClone) return true;
-  if (actor.genotype === 'mutant' || actor.genotype === 'truekin') return true;
-  if (actor.calling || actor.caste) return true;
-  return false;
+  // Never by genotype: every creature has one. Only a pilgrim has a calling or a caste.
+  return Boolean(actor.calling || actor.caste);
 }
 
 export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {

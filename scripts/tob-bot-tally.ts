@@ -114,12 +114,14 @@ export function answerReckoner(bot: Pilgrim, way: E.ReckoningWay | "refuse"): vo
 }
 
 /** Tally-00 at the pilgrim's side, and its arc walked to the outcome named. */
-export function raiseTally(bot: Pilgrim, outcome?: "reconciled" | "grown"): void {
+export function raiseTally(bot: Pilgrim, outcome?: "reconciled" | "grown"): number {
   if (bot.s.pylonPromptOpen) bot.act(E.performDismissPylonPrompt);
   meetTally(bot);
-  if (!outcome || bot.s.companionArc!.outcome === outcome) return;
+  if (!outcome || bot.s.companionArc!.outcome === outcome) return 0;
   if (bot.s.companionArc!.stage === "errand_1") calibrate(bot);
   findReckoner(bot);
+  // Counted from here: the walk down costs standing of its own if the bot shot machines on the way.
+  const had = bot.s.factionRep.robots;
   if (outcome === "reconciled") answerReckoner(bot, "reading");
   else {
     answerReckoner(bot, "refuse");
@@ -130,4 +132,5 @@ export function raiseTally(bot: Pilgrim, outcome?: "reconciled" | "grown"): void
   if (got !== outcome) throw new PilgrimStuck(`the reckoning ended "${got ?? bot.s.companionArc!.stage}", not "${outcome}": ${last(bot)}`);
   const t = tallyHere(bot);
   bot.mark(`Tally-00's arc ends "${outcome}"${t ? ` (it stands at ${t.hp}/${t.maxHp})` : ""}`);
+  return bot.s.factionRep.robots - had;
 }

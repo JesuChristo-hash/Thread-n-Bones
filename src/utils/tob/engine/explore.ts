@@ -22,6 +22,8 @@ import {
   pushLog,
 } from './core';
 import { getActorCarryCap, getActorCarryWeight, getItemWeight } from './stats';
+import { GAS_DEFS, getGasKind } from '../tobMatter';
+import { isFoulAirFor } from './foulAir';
 import { getHarvest } from './population';
 import { isZoneTileWalkable } from './joinery';
 import { getQuestInterest, getQuestMarkers } from './quests';
@@ -38,6 +40,11 @@ export function getAutoExploreStopReason(state: TobGameState): string {
   if (getAutoExploreStep(state)) return 'Auto-explore stops: something blocks the way.';
   if (getAutoExploreStep(state, true)) return 'Auto-explore stops: someone is standing in the only way on. Bump them to step past.';
   if (getAutoExploreStep(state, false, true) || getAutoExploreStep(state, true, true)) {
+    const foul = state.tiles.filter((t, i) => state.explored[i] === 1 && isFoulAirFor(state.player, t));
+    if (foul.length > 0) {
+      const left = Math.max(...foul.map((t) => t.gasTurns ?? 0));
+      return `Auto-explore stops at ${GAS_DEFS[getGasKind(foul[0])!].name.toLowerCase()}. It thins out within ${left} turn${left === 1 ? '' : 's'}; wait it out.`;
+    }
     return 'Auto-explore stops at acid: the rest of this floor lies past it. Wade it yourself, or find another way.';
   }
   const sealed = state.tiles.some((t, i) => t.kind === 'vault_door' && state.explored[i] === 1);
@@ -106,7 +113,7 @@ export function performAutoExploreStep(prev: TobGameState): { state: TobGameStat
 /**
  * The next auto-explore move: toward the nearest fog, loose item, ripe growth or container that is free to take.
  * [0, 0] means "gather here" (G). Containers are opened by bumping, so the step may point at furniture.
- * Auto-explore never wades acid; `crossAcid` asks only whether fog would be in reach if it did.
+ * Auto-explore never wades acid or walks into bad air; `crossAcid` asks only whether fog would be in reach if it did.
  */
 export function getAutoExploreStep(state: TobGameState, ignoreActors = false, crossAcid = false): [number, number] | null {
   bindStateMap(state);
@@ -182,7 +189,7 @@ export function getAutoExploreStep(state: TobGameState, ignoreActors = false, cr
       // Plain doors swing open on a bump, so they are part of the route; vault doors are not.
       if (!isWalkableTile(cell.kind) && cell.kind !== 'door') continue;
       if ((cell.forceWallTurns ?? 0) > 0) continue;
-      if (cell.liquid?.kind === 'acid' && !crossAcid) continue;
+      if (!crossAcid && (cell.liquid?.kind === 'acid' || isFoulAirFor(state.player, cell))) continue;
       visited[ni] = 1;
       parent[ni] = cur;
       queue.push(ni);
@@ -362,6 +369,7 @@ export function getClickWalkPath(
       if (!tile) return 0;
       let cost = tile.kind === 'door' ? 1 : 0;
       if ((tile.fireTurns ?? 0) > 0) cost += 25;
+      if (isFoulAirFor(state.player, tile)) cost += 20;
       if (tile.liquid?.kind === 'lava') cost += 40;
       else if (tile.liquid?.kind === 'acid' && (tile.iceTurns ?? 0) <= 0) cost += 20;
       else if (tile.liquid?.kind === 'oil') cost += 5;
