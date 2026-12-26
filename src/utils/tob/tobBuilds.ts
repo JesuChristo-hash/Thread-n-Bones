@@ -1,4 +1,146 @@
-﻿export interface DynamicItemLike {
+﻿import type { HoardItemKey } from './tobHoard';
+
+export type StartingRoleId =
+  | 'marauder'
+  | 'gunslinger'
+  | 'warden'
+  | 'pilgrim'
+  | 'tinker'
+  | 'nomad'
+  | 'apothecary'
+  | 'praetorian'
+  | 'artifex'
+  | 'syzygyrior'
+  | 'consul'
+  | 'hydrarch';
+
+export type StartingPackEntry =
+  | { kind: 'vessel'; vessel: 'waterskin' | 'alloy_canteen' | 'glass_phial'; liquid?: 'water' | 'oil' | 'acid'; drams?: number; label: string }
+  | { kind: 'template'; templateName: string; count?: number; label?: string }
+  | { kind: 'hoard'; hoardKey: HoardItemKey; label: string }
+  | { kind: 'lamp'; label: string }
+  | { kind: 'codex'; label: string }
+  | { kind: 'ammo'; ammoKind: 'arrow' | 'slug' | 'cell'; count: number; label: string };
+
+/**
+ * Declarative starting packs per calling & caste. Universal Waterskin leads every origin;
+ * zero live RNG, zero ITEM_TEMPLATES mutations. Warden keeps exactly 4 pack items so
+ * legacy start-zone idGen.nextId matches the invariance baseline.
+ */
+export const STARTING_PACK_DEFS: Record<StartingRoleId, readonly StartingPackEntry[]> = {
+  warden: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'hoard', hoardKey: 'silt_anchor_piton', label: 'Silt-Anchor Piton' },
+    { kind: 'vessel', vessel: 'glass_phial', liquid: 'oil', drams: 4, label: 'Phial of Lamp Oil' },
+  ],
+  marauder: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Marrow Clot-Spike' },
+    { kind: 'hoard', hoardKey: 'silt_anchor_piton', label: 'Silt-Anchor Piton' },
+    { kind: 'template', templateName: 'Thermal Grenade' },
+  ],
+  gunslinger: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'ammo', ammoKind: 'slug', count: 12, label: 'Box of Lead Slugs (+12)' },
+    { kind: 'lamp', label: 'Brinefat Lamp' },
+    { kind: 'template', templateName: 'Signal Flare Grenade' },
+  ],
+  pilgrim: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Cortex Grounding Tonic' },
+    { kind: 'template', templateName: 'Vitrified Prism Flare' },
+    { kind: 'template', templateName: 'Oakhaven Recoiler' },
+    { kind: 'template', templateName: 'Glow-Cap Fungus' },
+    { kind: 'codex', label: 'Seeded Sultan Codex' },
+  ],
+  tinker: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'hoard', hoardKey: 'burned_relay_fuse', label: 'Burned Relay Fuse' },
+    { kind: 'template', templateName: 'Data Disk: Survey Goggles' },
+    { kind: 'ammo', ammoKind: 'cell', count: 10, label: 'Chem Energy Cell (+10)' },
+    { kind: 'template', templateName: 'Freeze Grenade' },
+  ],
+  nomad: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'vessel', vessel: 'alloy_canteen', label: 'Alloy Canteen' },
+    { kind: 'lamp', label: 'Brinefat Lamp' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Sun-Dried Jerky' },
+    { kind: 'template', templateName: 'Cured Brine Salt' },
+  ],
+  apothecary: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector', count: 2, label: '2× Salve Injector' },
+    { kind: 'template', templateName: 'Alkali Purger Ampoule' },
+    { kind: 'template', templateName: 'Glow-Cap Fungus' },
+    { kind: 'template', templateName: 'Witchwood Bark' },
+    { kind: 'vessel', vessel: 'glass_phial', liquid: 'acid', drams: 4, label: 'Phial of Corrosive Acid' },
+  ],
+  praetorian: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Thermal Grenade' },
+    { kind: 'ammo', ammoKind: 'slug', count: 12, label: 'Box of Lead Slugs (+12)' },
+    { kind: 'hoard', hoardKey: 'silt_anchor_piton', label: 'Silt-Anchor Piton' },
+  ],
+  artifex: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'hoard', hoardKey: 'burned_relay_fuse', label: 'Burned Relay Fuse' },
+    { kind: 'template', templateName: 'Data Disk: Energy Cells' },
+    { kind: 'template', templateName: 'Data Disk: Concussion Grenade' },
+    { kind: 'ammo', ammoKind: 'cell', count: 10, label: 'Chem Energy Cell (+10)' },
+    { kind: 'template', templateName: 'Freeze Grenade' },
+    { kind: 'template', templateName: 'Oakhaven Recoiler' },
+  ],
+  syzygyrior: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Shade Oil Injector' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Signal Flare Grenade' },
+    { kind: 'vessel', vessel: 'glass_phial', liquid: 'oil', drams: 4, label: 'Phial of Lamp Oil' },
+  ],
+  consul: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'template', templateName: 'Cortex Grounding Tonic' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'lamp', label: 'Brinefat Lamp' },
+    { kind: 'codex', label: 'Seeded Sultan Codex' },
+  ],
+  hydrarch: [
+    { kind: 'vessel', vessel: 'waterskin', label: 'Waterskin' },
+    { kind: 'vessel', vessel: 'alloy_canteen', label: 'Alloy Canteen' },
+    { kind: 'template', templateName: 'Salve Injector' },
+    { kind: 'template', templateName: 'Alkali Purger Ampoule' },
+    { kind: 'template', templateName: 'Cured Brine Salt' },
+  ],
+};
+
+export const FRONTIER_BONUS_PACK: readonly StartingPackEntry[] = [
+  { kind: 'template', templateName: 'Sun-Dried Jerky' },
+  { kind: 'template', templateName: 'Cured Brine Salt' },
+];
+
+export function getStartingPackDisplayItems(roleId: StartingRoleId, startingVillage?: string): string[] {
+  const entries = [
+    ...(STARTING_PACK_DEFS[roleId] ?? STARTING_PACK_DEFS.warden),
+    ...(startingVillage === 'random_frontier' ? FRONTIER_BONUS_PACK : []),
+  ];
+  return entries.map((e) => {
+    if (e.kind === 'template') {
+      if (e.label) return e.label;
+      return e.count && e.count > 1 ? `${e.count}× ${e.templateName}` : e.templateName;
+    }
+    return e.label;
+  });
+}
+
+export interface DynamicItemLike {
   id: string;
   name: string;
   kind: string;

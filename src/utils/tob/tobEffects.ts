@@ -81,6 +81,18 @@ export function addEffects(live: TobEffect[], popups: TobPopup[], shots: TobShot
   return out.slice(-MAX_EFFECTS);
 }
 
+/** Clamps a floating popup's center X inside [viewLeft + pad, viewLeft + viewWidth - pad]. */
+export function clampPopupX(
+  rawCenterX: number,
+  textWidth: number,
+  viewLeft: number,
+  viewWidth: number,
+  pad = 4
+): number {
+  const half = Math.min(viewWidth / 2, textWidth / 2 + pad);
+  return Math.max(viewLeft + half, Math.min(viewLeft + viewWidth - half, rawCenterX));
+}
+
 export function drawPopupText(
   ctx: CanvasRenderingContext2D,
   grid: EffectGrid,
@@ -95,11 +107,13 @@ export function drawPopupText(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // Keep the whole message in view, even for creatures against its edge.
-  const half = ctx.measureText(pop.text).width / 2 + 2;
+  const textWidth = ctx.measureText(pop.text).width;
   const left = (grid.viewX ?? 0) * grid.tileW;
   const top = (grid.viewY ?? 0) * grid.tileH;
-  const cx = Math.max(left + half, Math.min(left + grid.cols * grid.tileW - half, pop.x * grid.tileW + grid.tileW / 2));
-  const cy = Math.max(top + 8, pop.y * grid.tileH - 2 - slot * TEXT_STEP - rise);
+  const viewW = grid.cols * grid.tileW;
+  const viewH = grid.rows * grid.tileH;
+  const cx = clampPopupX(pop.x * grid.tileW + grid.tileW / 2, textWidth, left, viewW, 4);
+  const cy = Math.max(top + 10, Math.min(top + viewH - 10, pop.y * grid.tileH - 2 - slot * TEXT_STEP - rise));
   ctx.fillStyle = '#000000';
   ctx.fillText(pop.text, cx + 1, cy + 1);
   ctx.fillStyle = pop.color;

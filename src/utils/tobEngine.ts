@@ -12,16 +12,25 @@ export {
   getFactionDisplayName,
   getFactionStanding,
 } from './tob/tobFactions';
-export type { BitLocker, BitTier, PowerCellKind, WeaponModKind } from './tob/tobArtifacts';
+export type { BitLocker, BitTier, PowerCellKind, TinkerTier, WeaponModKind } from './tob/tobArtifacts';
 export {
+  BLUEPRINT_MIN_INT,
+  DISASSEMBLE_MIN_INT,
   POWER_CELL_DEFS,
+  TINKER_TIER_LABEL,
+  TINKER_TIER_MIN_INT,
+  TINKER_TIER_SKILL,
   UI_MOD_ORDER,
   WEAPON_MOD_DEFS,
+  bitTierToTinkerTier,
   computeDisassembleYield,
+  formatDisassembleGate,
+  formatTinkerTierGate,
   getCyberneticLicenseCost,
   getItemMods,
   getUsedLicensePoints,
   hasItemMod,
+  hasTinkerTierSkill,
 } from './tob/tobArtifacts';
 export type { FrontierOriginBiome, MerchantSpecialty, NpcServiceKind, SettlementId } from './tob/tobVillages';
 export type { SultanDomain } from './tob/tobHistory';
@@ -164,6 +173,7 @@ export {
   applyClairvoyanceToFov,
   buildBodyParts,
   canCraftTinkerRecipe,
+  canDisassemble,
   canHoldPowerCell,
   computeFov,
   applyWillpowerCooldown,
@@ -608,12 +618,22 @@ export {
 } from './tob/engine/saves';
 export type { TobSaveMeta } from './tob/engine/saves';
 export {
+  ALL_BODY_PLAN_IDS,
   actorHasHands,
   buildBodyPlanParts,
+  describeSeveredLimb,
   inferBodyPlan,
   inferSpeciesProfile,
+  isPluralLimbLabel,
+  selectIndefiniteArticle,
 } from './tob/tobAnatomy';
 export type { BodyPlanId } from './tob/tobAnatomy';
+export {
+  FRONTIER_BONUS_PACK,
+  STARTING_PACK_DEFS,
+  getStartingPackDisplayItems,
+} from './tob/tobBuilds';
+export type { StartingPackEntry, StartingRoleId } from './tob/tobBuilds';
 export {
   ASH_LUNG_THIRST_MULT,
   CONDITION_DEFS,

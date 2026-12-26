@@ -33,8 +33,8 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
                 inspectCardSide === 'left' && dominationStatus ? 'top-[136px] max-h-[calc(100%-146px)]' : 'top-2.5 max-h-[calc(100%-20px)]'
               }`}
     >
-      <div className="flex items-center justify-between border-b border-[#183842] pb-1">
-        <span className="font-bold tracking-wider text-[#5eead4] uppercase">
+      <div className="flex items-start justify-between gap-2 border-b border-[#183842] pb-1">
+        <span className="min-w-0 break-words font-bold tracking-wider text-[#5eead4] uppercase leading-tight">
           {inspectCardData.actor
             ? inspectCardData.actor.name
             : inspectCardData.items[0]
@@ -73,7 +73,7 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
                     stairs_up: game.depth === 0 ? 'Surface Ridge' : 'Way Up',
                   } as Record<string, string>)[inspectCardData.tile.kind] ?? 'Ground')}
         </span>
-        <span className="text-[10px] text-[#7fa4ad]">
+        <span className="shrink-0 text-[10px] text-[#7fa4ad]">
           {inspectCardData.x},{inspectCardData.y}
         </span>
       </div>
@@ -197,18 +197,18 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
             )}
             {(Boolean(a.windup) || (a.teeth ?? 0) > 0 || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
               <div className="flex flex-wrap gap-1">
-                {(a.teeth ?? 0) > 0 && <span className="px-1 bg-[#2a1030] text-[#f0abfc] text-[9px]" title="Set harder than its kind by the deep: better aim, deeper blows, more health">DEEP-SET +{a.teeth} PV</span>}
-                {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
-                {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
-                {a.windup && (() => { const left = Math.max(1, getStrikeTurn(a.windup) - game.turn + 1); return <span className="px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">{left > 1 ? `STRIKES IN ${left} MOVES: STEP AWAY` : 'WINDING UP: STEP AWAY'}</span>; })()}
-                {(a.stunTurns ?? 0) > 0 && <span className="px-1 bg-[#362c0b] text-[#fde047] text-[9px]">STUN {a.stunTurns}t</span>}
-                {(a.cleavePenalty ?? 0) > 0 && <span className="px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
-                {(a.poisonTurns ?? 0) > 0 && <span className="px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}
-                {a.bleedTurns > 0 && <span className="px-1 bg-[#3b1116] text-[#fecaca] text-[9px]">BLEED {a.bleedTurns}t</span>}
-                {(a.sprintTurns ?? 0) > 0 && <span className="px-1 bg-[#0f2a1a] text-[#86efac] text-[9px]">SPRINT {a.sprintTurns}t</span>}
-                {(a.forceBubbleTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2238] text-[#93c5fd] text-[9px]">BUBBLE {a.forceBubbleTurns}t</span>}
-                {(a.phaseTurns ?? 0) > 0 && <span className="px-1 bg-[#26113a] text-[#e9d5ff] text-[9px]">PHASED {a.phaseTurns}t</span>}
-                {(a.maPenalty ?? 0) > 0 && <span className="px-1 bg-[#2a1033] text-[#f0abfc] text-[9px]">-{a.maPenalty} MA</span>}
+                {(a.teeth ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#2a1030] text-[#f0abfc] text-[9px]" title="Set harder than its kind by the deep: better aim, deeper blows, more health">DEEP-SET +{a.teeth} PV</span>}
+                {(a.burnTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
+                {(a.freezeTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
+                {a.windup && (() => { const left = Math.max(1, getStrikeTurn(a.windup) - game.turn + 1); return <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">{left > 1 ? `STRIKES IN ${left} MOVES: STEP AWAY` : 'WINDING UP: STEP AWAY'}</span>; })()}
+                {(a.stunTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#362c0b] text-[#fde047] text-[9px]">STUN {a.stunTurns}t</span>}
+                {(a.cleavePenalty ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
+                {(a.poisonTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}
+                {a.bleedTurns > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#3b1116] text-[#fecaca] text-[9px]">BLEED {a.bleedTurns}t</span>}
+                {(a.sprintTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#0f2a1a] text-[#86efac] text-[9px]">SPRINT {a.sprintTurns}t</span>}
+                {(a.forceBubbleTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#0c2238] text-[#93c5fd] text-[9px]">BUBBLE {a.forceBubbleTurns}t</span>}
+                {(a.phaseTurns ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#26113a] text-[#e9d5ff] text-[9px]">PHASED {a.phaseTurns}t</span>}
+                {(a.maPenalty ?? 0) > 0 && <span data-combat-label="inspect-pill" className="whitespace-nowrap shrink-0 px-1 bg-[#2a1033] text-[#f0abfc] text-[9px]">-{a.maPenalty} MA</span>}
               </div>
             )}
           </div>

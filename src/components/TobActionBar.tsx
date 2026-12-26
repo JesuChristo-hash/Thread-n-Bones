@@ -67,13 +67,15 @@ const ActionCell: React.FC<{ spec: ActionCellSpec }> = ({ spec }) => {
       aria-label={spec.title}
       data-action={spec.id}
       style={spec.span ? { gridColumn: `span ${spec.span}` } : undefined}
-      className={`relative h-[20px] min-w-0 px-1 border flex items-center gap-1.5 text-left text-[10px] leading-none overflow-hidden transition-colors ${
+      className={`relative h-[20px] min-w-0 px-1 border flex items-center gap-1 text-left leading-none overflow-hidden transition-colors ${
+        spec.label.length >= 9 && spec.status ? 'text-[9px]' : 'text-[10px]'
+      } ${
         framed ? 'bg-[#1a0d12] hover:bg-[#2a1219] border-[#7f2d42] cursor-pointer' : SHELL[state]
       }`}
     >
       {spec.k && (
         <span
-          className={`shrink-0 min-w-[16px] h-[13px] px-[3px] flex items-center justify-center border text-[9px] ${
+          className={`shrink-0 min-w-[16px] h-[13px] px-[2px] flex items-center justify-center border text-[9px] ${
             live ? 'border-[#2a5660] bg-[#071216] text-[#fde047]' : 'border-[#16333b] bg-transparent text-[#4d6e75]'
           }`}
         >
@@ -81,7 +83,8 @@ const ActionCell: React.FC<{ spec: ActionCellSpec }> = ({ spec }) => {
         </span>
       )}
       <span
-        className={`flex-1 min-w-0 truncate font-bold leading-[14px] ${
+        data-combat-label={kind === 'target' || state === 'empty' ? undefined : 'action'}
+        className={`flex-1 min-w-0 font-bold leading-[14px] ${kind === 'target' ? 'truncate' : 'whitespace-nowrap shrink-0'} ${
           framed ? 'text-[#fda4af]' : kind === 'ability' && state === 'ready' ? 'text-[#d8b4fe]' : LABEL[state]
         }`}
       >

@@ -9,8 +9,11 @@ import {
   type PowerCellKind,
   WEAPON_MOD_DEFS,
   type WeaponModKind,
+  bitTierToTinkerTier,
   computeDisassembleYield,
   fitWeaponMod,
+  formatDisassembleGate,
+  formatTinkerTierGate,
   getBlueprintCost,
   getItemMods,
   getModClash,
@@ -32,6 +35,7 @@ import { AMMO_LABELS, TINKER_RECIPES, hasSkill } from './defs';
 import { ITEM_TEMPLATES, type ItemTemplate } from './itemTemplates';
 import {
   canCraftTinkerRecipe,
+  canDisassemble,
   canHoldPowerCell,
   findHeldItem,
   firesCells,
@@ -167,6 +171,11 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
     pushLog(state, getLockedItemRefusal(item, 'scrap'), 'info');
     return state;
   }
+  if (!canDisassemble(state.player)) {
+    const disBar = formatDisassembleGate(state.player.skills, getActorEffectiveInt(state.player));
+    pushLog(state, `Cannot disassemble ${item.unidentified ? item.unidentifiedName || 'artifact' : item.name}: ${disBar}.`, 'info');
+    return state;
+  }
   if (judgeStolenBreakup(state, item, 'Scrap it again to break it up anyway.')) return state;
   const { bits: gain, tier, tierCount } = computeActorDisassembleYield(state.player, item);
   const locker = hydrateBitLocker(state.player.bitLocker);
@@ -217,6 +226,12 @@ export function isScrapJunk(item: TobItem): boolean {
 /** Bulk-scrap all mundane unequipped weapons/armor and pure salvage oddments in the pack into Bits & salvage. */
 export function performScrapAllJunk(prev: TobGameState): TobGameState {
   if (prev.gameOver) return prev;
+  if (!canDisassemble(prev.player)) {
+    const disBar = formatDisassembleGate(prev.player.skills, getActorEffectiveInt(prev.player));
+    const s = cloneForMutation(prev);
+    pushLog(s, `Cannot scrap junk: ${disBar}.`, 'info');
+    return s;
+  }
   // Stolen goods are left for the pilgrim to decide about one at a time.
   const junk = prev.player.inventory.filter((it) => isScrapJunk(it) && !it.stolenFrom);
   if (junk.length === 0) return prev;
@@ -278,7 +293,8 @@ export function getReverseEngineerBar(player: TobActor, item: TobItem): string |
   const known = design.recipeId
     ? hasLearnedTinkerRecipe(player, design.recipeId)
     : getLearnedBlueprints(player).some((bp) => bp.name === design.template.name);
-  return known ? 'You already know how it is made' : null;
+  if (known) return 'You already know how it is made';
+  return formatTinkerTierGate(player.skills, getActorEffectiveInt(player), 1);
 }
 
 export function performReverseEngineerItem(prev: TobGameState, itemId: string): TobGameState {
@@ -337,7 +353,8 @@ export function getLearnedBlueprints(player: TobActor): TobBlueprint[] {
 
 /** Why the pilgrim cannot build this yet, or null. */
 export function getBlueprintBar(player: TobActor, bp: TobBlueprint): string | null {
-  if (getActorEffectiveInt(player) < bp.minInt) return `Needs INT ${bp.minInt}`;
+  const gate = formatTinkerTierGate(player.skills, getActorEffectiveInt(player), bitTierToTinkerTier(bp.tier));
+  if (gate) return gate;
   return getCostBar(player, bp.bitsCost, bp.tier, bp.tierCost);
 }
 
@@ -375,7 +392,11 @@ export function performBuildBlueprint(prev: TobGameState, name: string): TobGame
 /** Why this mod cannot go on this weapon now, or null. */
 export function getModBar(player: TobActor, item: TobItem, mod: WeaponModKind): string | null {
   const def = WEAPON_MOD_DEFS[mod];
-  return getModClash(item, mod, firesCells(item)) ?? getCostBar(player, def.bitsCost, def.tier, 1);
+  const clash = getModClash(item, mod, firesCells(item));
+  if (clash) return clash;
+  const gate = formatTinkerTierGate(player.skills, getActorEffectiveInt(player), bitTierToTinkerTier(def.tier));
+  if (gate) return gate;
+  return getCostBar(player, def.bitsCost, def.tier, 1);
 }
 
 /** Fits a mod to a weapon in the pack or in hand. */
@@ -479,6 +500,8 @@ export function performTownRepair(prev: TobGameState, npcId: string): TobGameSta
 /** Why this cell cannot be made and socketed now, or null. */
 export function getPowerCellBar(player: TobActor, cellKind: PowerCellKind): string | null {
   const def = POWER_CELL_DEFS[cellKind];
+  const gate = formatTinkerTierGate(player.skills, getActorEffectiveInt(player), bitTierToTinkerTier(def.tier));
+  if (gate) return gate;
   return getCostBar(player, def.bitsCost, def.tier, 1);
 }
 
@@ -524,12 +547,8 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
         `Schematic locked: ${recipe.name} requires a Tinker Data Disk before you can fabricate it.`,
         'info'
       );
-    } else if (gate.reason === 'int') {
-      pushLog(
-        s,
-        `Tinker Tier ${recipe.tinkerTier} schematic (${recipe.name}) requires INT ${gate.requiredInt} (you have ${getActorEffectiveInt(prev.player)}).`,
-        'info'
-      );
+    } else if (gate.missingGate) {
+      pushLog(s, `Cannot fabricate ${recipe.name}: ${gate.missingGate}.`, 'info');
     } else {
       pushLog(s, `Need ${recipe.bitsCost} Tinker Bits to fabricate ${recipe.name}.`, 'info');
     }

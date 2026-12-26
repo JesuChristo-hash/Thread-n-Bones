@@ -2,7 +2,8 @@
  * Caverns of Tob engine: using and wearing items.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { POWER_CELL_DEFS } from '../tobArtifacts';
+import { isPluralLimbLabel } from '../tobAnatomy';
+import { POWER_CELL_DEFS, formatTinkerTierGate } from '../tobArtifacts';
 import { getItemDisplayLabel, sanitizeItemNote } from '../tobItemMeta';
 import { CAPACITOR_RECHARGE_AMOUNT, CENSER_RADIUS, PITON_AV_BONUS, PITON_TURNS, SONGBIRD_NOISE_RADIUS } from '../tobHoard';
 import { makeNoise } from './stealth';
@@ -155,17 +156,18 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         );
         return state;
       }
+      const effInt = getActorEffectiveInt(state.player);
+      const gateMsg = formatTinkerTierGate(state.player.skills, effInt, recipe.tinkerTier);
+      if (gateMsg) {
+        pushLog(state, `Cannot decode Data Disk (${recipe.name}): ${gateMsg}.`, 'info');
+        return state;
+      }
       state.player.knownTinkerRecipes = [...getKnownTinkerRecipes(state.player), recipe.id];
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SCHEMATIC LEARNED!', color: '#38bdf8' });
-      const effInt = getActorEffectiveInt(state.player);
-      const intNote =
-        effInt < recipe.minInt
-          ? ` Requires INT ${recipe.minInt} to fabricate (your INT: ${effInt}).`
-          : ' Ready to fabricate in the Tinkering tab.';
       pushLog(
         state,
-        `Uploaded Data Disk: ${recipe.name} (Tinker Tier ${recipe.tinkerTier}).${intNote}`,
+        `Uploaded Data Disk: ${recipe.name} (Tinker Tier ${recipe.tinkerTier}). Ready to fabricate in the Tinkering tab.`,
         'mutation'
       );
       state.pendingAudio.push('mutation');
@@ -561,7 +563,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       if (severed) {
         severed.severed = false;
         severed.regrowTurns = 0;
-        pushLog(state, `Ubernostrum surges through you—your severed ${severed.label} regrows instantly!`, 'mutation');
+        pushLog(state, `Ubernostrum surges through you—your severed ${severed.label} ${isPluralLimbLabel(severed.label) ? 'regrow' : 'regrows'} instantly!`, 'mutation');
       } else {
         pushLog(state, `You inject Ubernostrum (+${state.player.hp - before} HP, bleeding stopped${medPort ? ', Med-Port boosted' : ''}).`, 'mutation');
       }

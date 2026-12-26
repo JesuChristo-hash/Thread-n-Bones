@@ -333,9 +333,10 @@ export const EffectChips: React.FC<{ chips: EffectRow[]; onOpen: (key: string | 
           type="button"
           key={c.key}
           data-effect-chip={c.key}
+          data-combat-label="effect-chip"
           title={`${c.name}: ${describeEffect(c)}`}
           onClick={() => onOpen(c.key)}
-          className={`px-1 text-[10px] leading-[13px] border whitespace-nowrap cursor-pointer hover:brightness-150 ${c.group === 'trait' ? '' : 'font-bold'}`}
+          className={`shrink-0 px-1 text-[10px] leading-[13px] border whitespace-nowrap cursor-pointer hover:brightness-150 ${c.group === 'trait' ? '' : 'font-bold'}`}
           style={{ color: c.group === 'trait' ? '#9ec2cb' : c.tone, borderColor: `${c.tone}99`, background: `${c.tone}1f` }}
         >
           {c.label}

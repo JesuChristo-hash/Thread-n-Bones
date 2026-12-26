@@ -2,8 +2,11 @@
  * Caverns of Tob engine: createInitialTobState: a new run from a seed and a build.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { FRONTIER_BONUS_PACK, STARTING_PACK_DEFS, type StartingRoleId } from '../tobBuilds';
 import { type FactionId, buildInitialFactionRep } from '../tobFactions';
 import { FUGITIVE_ARRIVAL, FUGITIVE_START_REP, UNINDEXED_SHARD } from '../tobFugitive';
+import { buildHoardItem } from '../tobHoard';
+import { generateProceduralCodex } from '../tobLore';
 import { stampHistoricSitesOnOverworld } from '../tobHistory';
 import { getSubScreenSeed } from '../tobZones';
 import type {
@@ -23,7 +26,7 @@ import type {
   TobGameState,
   TobItem,
 } from './model';
-import { LEGACY_OW_W, OW_H, attrMod, hashSeed, owIdxOf, pickOne, pushLog } from './core';
+import { LEGACY_OW_W, OW_H, attrMod, hashSeed, nextRand, owIdxOf, pickOne, pushLog } from './core';
 import { MUTATION_DEFS, grantSkill } from './defs';
 import { ITEM_TEMPLATES } from './itemTemplates';
 import { DEFAULT_KNOWN_TINKER_RECIPES, buildBodyParts, computeFov, getPlayerFovRadius } from './stats';
@@ -44,6 +47,7 @@ import { createMainQuest } from './quests';
 import { offerFirstErrand } from './errand';
 import { REP_RULES } from './travel';
 import { makeVesselItem } from './liquids';
+import { createBrinefatLamp } from './merchants';
 
 export function createInitialTobState(
   seed?: string,
@@ -143,16 +147,15 @@ export function createInitialTobState(
   const feet = bodyParts.find((bp) => bp.id === 'feet');
   const missileSlot = bodyParts.find((bp) => bp.id === 'missile');
 
-  const inventory: TobItem[] = [
-    createItemFromTemplate(idGen, findTpl('Salve Injector')),
-  ];
+  const inventory: TobItem[] = [];
+  let hasStarterCodex = false;
 
   let startingBits = 0;
   let startingWater = 48;
   const ammoPool: Record<AmmoKind, number> = { arrow: 0, slug: 0, cell: 0 };
 
   // Calling / Caste tailored starting gear & unlocked skill
-  const roleId = isTrueKin ? caste! : calling!;
+  const roleId: StartingRoleId = isTrueKin ? caste! : calling!;
   if (roleId === 'marauder') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Folded Carbide Battleaxe'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -162,7 +165,7 @@ export function createInitialTobState(
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 24;
+    ammoPool.slug += 16;
   } else if (roleId === 'warden') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
@@ -174,16 +177,12 @@ export function createInitialTobState(
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 16;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
   } else if (roleId === 'tinker') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 14;
+    ammoPool.cell += 8;
     startingBits = 6;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Acid Flask')));
   } else if (roleId === 'nomad') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bone Cleaver'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -191,17 +190,11 @@ export function createInitialTobState(
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 20;
     startingWater += 24;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Sun-Dried Jerky')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Cured Brine Salt')));
   } else if (roleId === 'apothecary') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
     ammoPool.arrow += 14;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Salve Injector')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Salve Injector')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Witchwood Bark')));
   } else if (roleId === 'hydrarch') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Cudgel'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
@@ -213,15 +206,13 @@ export function createInitialTobState(
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Carbide Plate'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 16;
+    ammoPool.slug += 12;
   } else if (roleId === 'artifex') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 16;
+    ammoPool.cell += 10;
     startingBits = 8;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
   } else if (roleId === 'syzygyrior') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
@@ -241,16 +232,30 @@ export function createInitialTobState(
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
   }
 
-  if (village === 'random_frontier') {
-    inventory.push(createItemFromTemplate(idGen, findTpl('Sun-Dried Jerky')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Cured Brine Salt')));
-    startingWater += 12;
+  // Materialize declarative starting pack (zero live RNG; Warden uses exactly 4 pack items to preserve invariance).
+  const packEntries = [
+    ...(STARTING_PACK_DEFS[roleId] ?? STARTING_PACK_DEFS.warden),
+    ...(village === 'random_frontier' ? FRONTIER_BONUS_PACK : []),
+  ];
+  if (village === 'random_frontier') startingWater += 12;
+  for (const entry of packEntries) {
+    if (entry.kind === 'vessel') {
+      inventory.push(makeVesselItem(idGen, entry.vessel, entry.liquid, entry.drams));
+    } else if (entry.kind === 'template') {
+      const count = entry.count ?? 1;
+      for (let i = 0; i < count; i++) {
+        inventory.push(createItemFromTemplate(idGen, findTpl(entry.templateName)));
+      }
+    } else if (entry.kind === 'hoard') {
+      inventory.push(buildHoardItem(entry.hoardKey, `item-${idGen.nextId++}`) as TobItem);
+    } else if (entry.kind === 'lamp') {
+      inventory.push(createBrinefatLamp(idGen));
+    } else if (entry.kind === 'ammo') {
+      ammoPool[entry.ammoKind] += entry.count;
+    } else if (entry.kind === 'codex') {
+      hasStarterCodex = true;
+    }
   }
-
-  // Phase 13.2 starter vessels: same liquid totals as the old flask pool (4 oil, 2 acid / 4 apothecary).
-  inventory.push(makeVesselItem(idGen, 'waterskin'));
-  inventory.push(makeVesselItem(idGen, 'glass_phial', 'oil', 4));
-  inventory.push(makeVesselItem(idGen, 'glass_phial', 'acid', roleId === 'apothecary' ? 4 : 2));
 
   const abilities: ActiveAbilityState[] = mutations
     .filter((m) => MUTATION_DEFS[m].active)
@@ -347,6 +352,29 @@ export function createInitialTobState(
 
   const sultans = generateSultanHistory(rng);
   stampHistoricSitesOnOverworld(overworld, sultans, owIdxOf);
+  if (hasStarterCodex) {
+    // Seeded strictly from a local hash stream so starter codices never disturb run RNG.
+    const localRng = { rngState: hashSeed(`${actualSeed}:starter-codex:${roleId}`) };
+    const c = generateProceduralCodex(() => nextRand(localRng), sultans, 0);
+    inventory.push({
+      id: `codex-${idGen.nextId++}`,
+      name: c.name,
+      kind: 'consumable',
+      glyph: c.glyph,
+      color: c.color,
+      sultanIdx: c.sultanIdx,
+      loreText: c.bookExcerpt,
+      isBook: true,
+      bookRead: false,
+      bookTitle: c.bookTitle,
+      bookExcerpt: c.bookExcerpt,
+      bookEra: c.bookEra,
+      bookAuthor: c.bookAuthor,
+      valueDrams: c.valueDrams,
+      description: c.description,
+      weight: 1,
+    });
+  }
   const homeTown = startTile.biome === 'settlement' ? startTile : overworld.find((t) => t.biome === 'settlement') ?? startTile;
   const quests = [createMainQuest(homeTown.x, homeTown.y)];
 

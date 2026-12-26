@@ -15,6 +15,103 @@ export type BodyPlanId =
   | 'construct'
   | 'turret';
 
+export const ALL_BODY_PLAN_IDS: readonly BodyPlanId[] = [
+  'humanoid',
+  'quadruped',
+  'insect',
+  'avian',
+  'serpent',
+  'ooze',
+  'flora',
+  'construct',
+  'turret',
+];
+
+const PLURAL_LIMB_WORDS = new Set([
+  'feet',
+  'antennae',
+  'teeth',
+  'hooves',
+  'forepaws',
+  'forelegs',
+  'midlegs',
+  'hindlegs',
+  'hindpaws',
+  'paws',
+  'legs',
+  'hands',
+  'arms',
+  'pincers',
+  'treads',
+  'wings',
+  'talons',
+  'claws',
+  'eyes',
+  'mandibles',
+  'tentacles',
+  'tendrils',
+  'fins',
+]);
+
+const SINGULAR_S_LIMB_WORDS = new Set([
+  'chassis',
+  'mass',
+  'harness',
+  'carapace',
+  'thorax',
+  'pelvis',
+  'proboscis',
+  'iris',
+  'dermis',
+  'epidermis',
+  'nexus',
+  'focus',
+  'apparatus',
+  'plexus',
+  'lens',
+]);
+
+/** True when an anatomical slot label names a paired/plural limb (e.g. Feet, Pincers, Treads, Forelegs). */
+export function isPluralLimbLabel(label: string): boolean {
+  const words = label.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const head = words[words.length - 1] ?? '';
+  if (!head) return false;
+  if (PLURAL_LIMB_WORDS.has(head)) return true;
+  if (SINGULAR_S_LIMB_WORDS.has(head)) return false;
+  return head.endsWith('s') && !/(?:ss|us|is|os)$/.test(head);
+}
+
+/** Selects the proper English indefinite article ("a" or "an") for a singular noun phrase. */
+export function selectIndefiniteArticle(phrase: string): 'a' | 'an' {
+  const first = phrase.trim().toLowerCase().split(/\s+/)[0] ?? '';
+  if (!first) return 'a';
+  if (/^(?:hour|honest|honor|heir)/.test(first)) return 'an';
+  if (/^(?:uni|use|user|utensil|euro|one|once|utility)/.test(first)) return 'a';
+  return /^[aeiou]/.test(first) ? 'an' : 'a';
+}
+
+/**
+ * Formats a severed-limb loot description with correct plurality and article agreement:
+ * - Paired/plural slots drop the article: "Freshly severed feet still slick with blood."
+ * - Singular slots pick "A" or "An" based on the leading word: "A freshly severed right hand...", "An arm..."
+ */
+export function describeSeveredLimb(
+  label: string,
+  opts?: { adjective?: string; suffix?: string }
+): string {
+  const noun = label.trim().toLowerCase() || 'limb';
+  const adj = (opts?.adjective ?? 'freshly severed').trim();
+  const suffix = opts?.suffix ?? 'still slick with blood.';
+  const body = adj ? `${adj} ${noun}` : noun;
+  const lead = isPluralLimbLabel(label)
+    ? body.charAt(0).toUpperCase() + body.slice(1)
+    : (() => {
+        const art = selectIndefiniteArticle(body);
+        return `${art.charAt(0).toUpperCase() + art.slice(1)} ${body}`;
+      })();
+  return suffix ? `${lead} ${suffix}` : lead;
+}
+
 function part(
   id: string,
   label: string,

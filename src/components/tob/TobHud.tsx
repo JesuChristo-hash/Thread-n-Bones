@@ -52,34 +52,47 @@ export function TobVitalsRibbon({
   p, game, hpPct, av, dv, ma, moveSpeed, bodyTemp, heatStress, ambientTemp, chilled, thirstColor, thirstLabel,
   clk, clockTip, setShowPauseMenu, openEffects,
 }: TobVitalsRibbonProps) {
+  const longName = p.name.length > 20;
+  const rawZone = game.viewMode === 'overworld' ? 'Overworld Salt Wastes' : game.zoneName;
+  const cleanZone =
+    game.viewMode === 'overworld'
+      ? rawZone
+      : rawZone
+          .replace(/\s*\(Surface\)\s*$/i, '')
+          .replace(/\s*—\s*Stratum\s*-\d+\s*$/i, '')
+          .trim() || rawZone;
+  const longZone = cleanZone.length > 20;
+  const depthBadge = game.viewMode === 'overworld' ? 'MAP' : game.depth > 0 ? `-D${game.depth}` : 'SURF';
+  const fullZoneTitle = game.viewMode === 'overworld' ? 'Overworld Salt Wastes (50×25)' : `${game.zoneName} · Depth ${game.depth}`;
   return (
-    <div className="h-[26px] px-2 border-b border-[#16333b] flex items-center gap-3 text-[11px] leading-none whitespace-nowrap overflow-hidden">
-      <div className="flex items-center gap-1.5 min-w-[60px] shrink">
+    <div className="h-[26px] px-2 border-b border-[#16333b] flex items-center gap-2 text-[11px] leading-none whitespace-nowrap overflow-hidden">
+      <div className="flex items-center gap-1.5 flex-[1.15_1_130px] min-w-[84px] max-w-[260px]">
         <span className="shrink-0" title={p.cybernetic ? 'True Kin' : 'Mutant Pilgrim'}>
           <PilgrimPortrait actor={p} size={18} />
         </span>
         <span
-          className="font-bold text-[#fde047] truncate max-w-[130px] leading-[16px]"
+          data-hud-player-name="1"
+          className={`min-w-0 font-bold text-[#fde047] truncate leading-[16px] ${longName ? 'text-[10px] tracking-[-0.02em]' : 'text-[11px]'}`}
           title={`${p.name}${game.playMode ? ` · ${PLAY_MODE_DEFS[game.playMode].name} mode` : ''}`}
         >
           {p.name}
         </span>
       </div>
-      <div className="relative shrink-0 w-[132px] h-[16px] bg-[#1c1012] border border-[#2f5f6b] overflow-hidden" title={`HP ${p.hp} / ${p.maxHp}`}>
+      <div className="relative shrink-0 w-[116px] h-[16px] bg-[#1c1012] border border-[#2f5f6b] overflow-hidden" title={`HP ${p.hp} / ${p.maxHp}`}>
         <div
           className="h-full transition-all duration-100"
           style={{ width: `${hpPct}%`, background: hpPct > 50 ? '#15803d' : hpPct > 25 ? '#a16207' : '#b91c1c' }}
         />
-        <div className="absolute inset-0 flex items-center justify-center font-bold text-[#f0fdf4] drop-shadow">
+        <div className="absolute inset-0 flex items-center justify-center font-bold text-[#f0fdf4] drop-shadow whitespace-nowrap" data-combat-label="hp">
           HP {p.hp}/{p.maxHp}
         </div>
       </div>
-      <div className="shrink-0 flex items-center gap-2">
+      <div className="shrink-0 flex items-center gap-1.5">
         <Stat k="AV" tone="#5eead4" title={`Armor Value. Bearing ${getBearing(p)}, wearing ${getWornAV(p)} AV: ${isLightVow(p.vow) ? 'none' : `one point in ${EXCESS_SHARE}`} counts past it`}>{av}</Stat>
         <Stat k="DV" tone="#4ade80" title="Dodge Value">{dv}</Stat>
         <Stat k="MA" tone="#c084fc" title="Mental Armor (4 + WIL mod + Esper/gear bonuses)">{ma}</Stat>
       </div>
-      <div className="shrink-0 flex items-center gap-2">
+      <div className="shrink-0 flex items-center gap-1.5">
         <Stat k="QN" tone="#fde047" title="Quickness (action speed)">
           {getActorEffectiveQuickness(p, { turn: game.turn, depth: game.depth })}
         </Stat>
@@ -87,7 +100,7 @@ export function TobVitalsRibbon({
           {moveSpeed}
         </Stat>
       </div>
-      <div className="shrink-0 flex items-center gap-2">
+      <div className="shrink-0 flex items-center gap-1.5">
         <Stat k="LV" title="Level">{p.level}</Stat>
         <Stat k="XP" tone="#d8f3dc" title="Experience to next level">
           {p.xp}/{p.level * 100}
@@ -96,12 +109,12 @@ export function TobVitalsRibbon({
       <span className="shrink-0 flex items-center gap-1 font-bold" title={`Body temperature ${bodyTemp}°C`}>
         <span className={bodyTemp >= 60 ? 'text-[#fb923c]' : bodyTemp <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}>{bodyTemp}°C</span>
         {heatStress > 1.01 && (
-          <button type="button" onClick={() => openEffects('heat')} className="cursor-pointer px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Hot air (${ambientTemp}°C), not your body: you thirst x${heatStress.toFixed(2)} until the day cools or you wear thermal gear.`}>
+          <button type="button" data-combat-label="vital-badge" onClick={() => openEffects('heat')} className="cursor-pointer whitespace-nowrap shrink-0 px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Hot air (${ambientTemp}°C), not your body: you thirst x${heatStress.toFixed(2)} until the day cools or you wear thermal gear.`}>
             THIRST x{heatStress.toFixed(1)}
           </button>
         )}
         {chilled && (
-          <button type="button" onClick={() => openEffects('cold')} className="cursor-pointer px-1 py-px border border-[#67e8f9]/60 bg-[#67e8f9]/15 text-[10px] text-[#67e8f9]" title="Chilled: no passive healing until warmer or insulated.">
+          <button type="button" data-combat-label="vital-badge" onClick={() => openEffects('cold')} className="cursor-pointer whitespace-nowrap shrink-0 px-1 py-px border border-[#67e8f9]/60 bg-[#67e8f9]/15 text-[10px] text-[#67e8f9]" title="Chilled: no passive healing until warmer or insulated.">
             COLD
           </button>
         )}
@@ -109,12 +122,12 @@ export function TobVitalsRibbon({
       <span className="shrink-0 flex items-center gap-1 font-bold text-[#38bdf8]" title={`Water: ${p.waterDrams} drams (also your coin)`}>
         <Droplets className="w-3 h-3" /> {p.waterDrams}$ <span className={thirstColor}>{thirstLabel}</span>
         {p.hungerState === 'hungry' && (
-          <button type="button" onClick={() => openEffects('hunger')} className="cursor-pointer px-1 py-px border border-[#f59e0b]/60 bg-[#f59e0b]/15 text-[10px] text-[#fbbf24]" title="Hungry: cook a meal at a campfire (C) or eat rations.">
+          <button type="button" data-combat-label="vital-badge" onClick={() => openEffects('hunger')} className="cursor-pointer whitespace-nowrap shrink-0 px-1 py-px border border-[#f59e0b]/60 bg-[#f59e0b]/15 text-[10px] text-[#fbbf24]" title="Hungry: cook a meal at a campfire (C) or eat rations.">
             HUNGRY
           </button>
         )}
         {p.hungerState === 'famished' && (
-          <button type="button" onClick={() => openEffects('hunger')} className="cursor-pointer px-1 py-px border border-[#ef4444]/70 bg-[#ef4444]/20 text-[10px] text-[#f87171]" title="Famished (-1 STR, -1 AGI): eat or cook at a campfire (C).">
+          <button type="button" data-combat-label="vital-badge" onClick={() => openEffects('hunger')} className="cursor-pointer whitespace-nowrap shrink-0 px-1 py-px border border-[#ef4444]/70 bg-[#ef4444]/20 text-[10px] text-[#f87171]" title="Famished (-1 STR, -1 AGI): eat or cook at a campfire (C).">
             FAMISHED
           </button>
         )}
@@ -122,12 +135,18 @@ export function TobVitalsRibbon({
       <span className="shrink-0 font-bold" style={{ color: clk.color }} title={clockTip}>
         {clk.icon} {formatClockReadout(clk)}
       </span>
-      <span
-        className="flex-1 min-w-0 truncate text-right font-bold text-[#5eead4] leading-[16px]"
-        title={game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40×25)' : `${game.zoneName} · Depth ${game.depth}`}
-      >
-        {game.viewMode === 'overworld' ? 'Overworld Salt Wastes' : `${game.zoneName}${game.depth > 0 ? ` · D${game.depth}` : ''}`}
-      </span>
+      <div className="flex-[1.35_1_150px] min-w-[96px] flex items-center justify-end gap-1.5" data-hud-zone="1" title={fullZoneTitle}>
+        <span
+          data-hud-zone-name="1"
+          className={`min-w-0 truncate text-right font-bold text-[#5eead4] leading-[16px] ${longZone ? 'text-[10px] tracking-[-0.02em]' : 'text-[11px]'}`}
+          title={fullZoneTitle}
+        >
+          {cleanZone}
+        </span>
+        <span className="shrink-0 whitespace-nowrap px-1 py-px border border-[#244e59] bg-[#081519] text-[9px] font-bold tracking-wider text-[#8cb0b8]">
+          {depthBadge}
+        </span>
+      </div>
       <button
         type="button"
         onClick={() => setShowPauseMenu((v) => !v)}
@@ -475,17 +494,17 @@ export function TobInspectLine({ targetPrompt, game, applyUpdate, inspectedLore,
         </div>
       ) : targetPrompt ? (
         <div className="flex-1 min-w-0 flex items-center gap-3 overflow-hidden">
-          <span className="shrink-0 px-1 py-0.5 bg-[#fda4af] text-[#1a0d12] font-bold">{targetPrompt.verb}</span>
+          <span data-combat-label="target-verb" className="whitespace-nowrap shrink-0 px-1 py-0.5 bg-[#fda4af] text-[#1a0d12] font-bold">{targetPrompt.verb}</span>
           <span className="min-w-0 truncate leading-[16px] text-[#e4f1f3]">{targetPrompt.detail}</span>
           {targetPrompt.target && (
             <span className="shrink-0 flex items-center gap-1.5">
               <span className="text-[#7fa4ad]">›</span>
               <strong className="text-[#fde68a]">{targetPrompt.target}</strong>
-              {targetPrompt.hp && <span className="text-[#f87171]">HP {targetPrompt.hp}</span>}
+              {targetPrompt.hp && <span data-combat-label="target-hp" className="whitespace-nowrap shrink-0 text-[#f87171]">HP {targetPrompt.hp}</span>}
             </span>
           )}
           {targetPrompt.range && (
-            <span className={`shrink-0 font-bold ${targetPrompt.bad ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{targetPrompt.range}</span>
+            <span data-combat-label="target-range" className={`whitespace-nowrap shrink-0 font-bold ${targetPrompt.bad ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{targetPrompt.range}</span>
           )}
           <span className="shrink-0 flex items-center gap-2 text-[10px]">
             {targetPrompt.go && <KeyHint k="Click / ⏎">{targetPrompt.go}</KeyHint>}
@@ -504,14 +523,19 @@ export function TobInspectLine({ targetPrompt, game, applyUpdate, inspectedLore,
           {inspectedLore && <span className="ml-2 italic text-[#7aa4af]">— {inspectedLore}</span>}
         </div>
       )}
-      <div className="shrink-0 max-w-[62%] overflow-hidden flex items-center gap-2 text-[10px] text-[#a3c6cf]" title={weaponsTitle}>
+      <div className="shrink-0 flex items-center gap-2 text-[10px] text-[#a3c6cf]" title={weaponsTitle}>
         <Swords className="shrink-0 w-3.5 h-3.5 text-[#fde68a]" />
-        {weapons.map((w, i) => (
-          <span key={i} className="shrink-0" data-weapon={i}>
+        {weapons.slice(0, 3).map((w, i) => (
+          <span key={i} className="whitespace-nowrap shrink-0" data-weapon={i} data-combat-label="weapon">
             <strong className={i === 0 ? 'text-[#fde68a]' : 'text-[#c9b27a]'}>{shortWeaponName(w.name)}</strong>{' '}
             PV<strong className="text-[#5eead4]">{w.pv}</strong> {formatDice(w)}
           </span>
         ))}
+        {weapons.length > 3 && (
+          <span className="whitespace-nowrap shrink-0 px-1 border border-[#244e59] text-[#8cb0b8]" data-combat-label="weapon-more" title={weaponsTitle}>
+            +{weapons.length - 3}
+          </span>
+        )}
       </div>
     </div>
   );

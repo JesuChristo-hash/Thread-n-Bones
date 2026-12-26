@@ -5,6 +5,7 @@
  * power-cell recharging, and fixed-value trade goods.
  */
 
+import { TINKER_TIER_MIN_INT } from './tobArtifacts';
 import type { LootRarity, LootTag } from './tobLoot';
 
 export type CatalogConsumableEffect =
@@ -96,18 +97,18 @@ export interface Phase12ItemTemplate {
 
 /** 12 new Tier 1-3 Tinker recipes (Tier 1 auto-known; Tier 2-3 gated by Data Disk -> INT -> Bits). */
 export const PHASE12_TINKER_RECIPES: Phase12TinkerRecipe[] = [
-  { id: 'arrows_bundle', name: '+12 Fletched Arrows', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Craft a fresh bundle of bow arrows.' },
-  { id: 'flare_grenade', name: 'Signal Flare Grenade', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Illuminates wide terrain and dazes foes.' },
-  { id: 'concussion_grenade', name: 'Concussion Grenade', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: '3x3 shockwave: dmg, knockback, TOU stun save.' },
-  { id: 'brine_grenade', name: 'Alkali Brine Bomb', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: '3x3 caustic brine splash and armor erosion.' },
-  { id: 'portable_wall', name: 'Portable Wall', bitsCost: 3, tinkerTier: 2, minInt: 16, summary: 'Deploys 3 adjacent foam-stone cover tiles.' },
-  { id: 'thermal_regulator', name: 'Thermal Regulator', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: 'Resets body temp to 25°C; clears burn/freeze.' },
-  { id: 'faraday_coif', name: 'Faraday Coif', bitsCost: 3, tinkerTier: 2, minInt: 16, summary: 'Headgear: AV 1, +3 MA, +1 WIL.' },
-  { id: 'survey_goggles', name: 'Survey Goggles', bitsCost: 3, tinkerTier: 2, minInt: 16, summary: 'Facegear: DV 1, +2 INT, +2 FOV radius.' },
-  { id: 'normality_grenade', name: 'Normality Gas Grenade', bitsCost: 3, tinkerTier: 3, minInt: 20, summary: '3x3 ontological suppression cloud.' },
-  { id: 'emp_grenade', name: 'EMP Grenade Mk III', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Shatters forcefields and fries machines.' },
-  { id: 'force_bracelet', name: 'Force Bracelet', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Powered personal forcefield bracelet.' },
-  { id: 'voltaic_charger', name: 'Voltaic Overcharger', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Recharges all power cells and adds +4 cells.' },
+  { id: 'arrows_bundle', name: '+12 Fletched Arrows', bitsCost: 1, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: 'Craft a fresh bundle of bow arrows.' },
+  { id: 'flare_grenade', name: 'Signal Flare Grenade', bitsCost: 1, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: 'Illuminates wide terrain and dazes foes.' },
+  { id: 'concussion_grenade', name: 'Concussion Grenade', bitsCost: 2, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: '3x3 shockwave: dmg, knockback, TOU stun save.' },
+  { id: 'brine_grenade', name: 'Alkali Brine Bomb', bitsCost: 2, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: '3x3 caustic brine splash and armor erosion.' },
+  { id: 'portable_wall', name: 'Portable Wall', bitsCost: 3, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: 'Deploys 3 adjacent foam-stone cover tiles.' },
+  { id: 'thermal_regulator', name: 'Thermal Regulator', bitsCost: 2, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: 'Resets body temp to 25°C; clears burn/freeze.' },
+  { id: 'faraday_coif', name: 'Faraday Coif', bitsCost: 3, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: 'Headgear: AV 1, +3 MA, +1 WIL.' },
+  { id: 'survey_goggles', name: 'Survey Goggles', bitsCost: 3, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: 'Facegear: DV 1, +2 INT, +2 FOV radius.' },
+  { id: 'normality_grenade', name: 'Normality Gas Grenade', bitsCost: 3, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: '3x3 ontological suppression cloud.' },
+  { id: 'emp_grenade', name: 'EMP Grenade Mk III', bitsCost: 4, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: 'Shatters forcefields and fries machines.' },
+  { id: 'force_bracelet', name: 'Force Bracelet', bitsCost: 5, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: 'Powered personal forcefield bracelet.' },
+  { id: 'voltaic_charger', name: 'Voltaic Overcharger', bitsCost: 4, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: 'Recharges all power cells and adds +4 cells.' },
 ];
 
 /** Lookup from Phase 12 recipe IDs to exact ITEM_TEMPLATES names (arrows_bundle handled directly). */

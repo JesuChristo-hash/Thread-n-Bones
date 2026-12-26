@@ -745,12 +745,16 @@ export class Pilgrim {
       }
     }
     this.tendHoard();
+    this.tendTinkering();
   }
 
   /** Opportunistically strips pure salvage oddments and hands in non-stolen curios when already in the buyer's town. */
   private tendHoard(): void {
     if (!this.local || this.hostileInSight()) return;
-    if (this.s.player.inventory.some((it) => it.salvageOddment && !it.capacitorCharge && !it.stolenFrom && E.isScrapJunk(it))) {
+    if (
+      E.canDisassemble(this.s.player) &&
+      this.s.player.inventory.some((it) => it.salvageOddment && !it.capacitorCharge && !it.stolenFrom && E.isScrapJunk(it))
+    ) {
       this.act(E.performScrapAllJunk);
     }
     for (const npc of this.s.enemies) {
@@ -1122,12 +1126,45 @@ export class Pilgrim {
     }
   }
 
+  /** Uploads unlocked Data Disks and crafts cells/grenades only when both Tinker skill and INT gates are met. */
+  private tendTinkering(): void {
+    if (!this.local || this.hostileInSight()) return;
+    const p = this.s.player;
+    if (E.getActorTinkerTier(p) < 1) return;
+    const effInt = E.getActorEffectiveInt(p);
+    for (const it of [...p.inventory]) {
+      if (!it.dataDiskRecipeId || E.hasLearnedTinkerRecipe(p, it.dataDiskRecipeId)) continue;
+      const rec = E.TINKER_RECIPES.find((r) => r.id === it.dataDiskRecipeId);
+      if (rec && !E.formatTinkerTierGate(p.skills, effInt, rec.tinkerTier)) {
+        this.act((s) => E.performUseOrEquipItem(s, it.id));
+        return;
+      }
+    }
+    const missile = E.getPlayerMissileWeapon(p);
+    if (missile && E.getMissileAmmoKind(missile) === "cell" && E.getActorAmmoCount(p, "cell") < 12) {
+      const cells = E.TINKER_RECIPES.find((r) => r.id === "energy_cells");
+      if (cells && E.canCraftTinkerRecipe(p, cells).ok) {
+        this.act((s) => E.performCraftTinkerItem(s, "energy_cells"));
+        return;
+      }
+    }
+    if ((p.bits ?? 0) >= 4 && !p.inventory.some((it) => Boolean(it.grenadeKind))) {
+      for (const id of ["thermal_grenade", "freeze_grenade"] as const) {
+        const rec = E.TINKER_RECIPES.find((r) => r.id === id);
+        if (rec && E.canCraftTinkerRecipe(p, rec).ok) {
+          this.act((s) => E.performCraftTinkerItem(s, id));
+          return;
+        }
+      }
+    }
+  }
+
   /** Keeps room in the pack the way a player would: scrap the junk, then drop the heaviest spare loot. */
   lighten(): void {
     const room = () =>
       E.getActorCarryCap(this.s.player) - E.getActorCarryWeight(this.s.player);
     if (room() >= 12) return;
-    this.act(E.performScrapAllJunk);
+    if (E.canDisassemble(this.s.player)) this.act(E.performScrapAllJunk);
     const keep = (it: E.TobItem) =>
       Boolean(it.questId) ||
       it.kind === "relic" ||

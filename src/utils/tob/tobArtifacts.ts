@@ -289,8 +289,63 @@ export function settleModdedItem<T extends ModdedItem>(item: T, usesCells: boole
   };
 }
 
+/** Tinkering ladder (dual-gated: matching skill + effective INT). */
+export type TinkerTier = 1 | 2 | 3;
+
+export const DISASSEMBLE_MIN_INT = 15;
+
+export const TINKER_TIER_MIN_INT: Record<TinkerTier, number> = { 1: 18, 2: 22, 3: 26 };
+
+export const TINKER_TIER_SKILL: Record<TinkerTier, 'tk_tinker_1' | 'tk_tinker_2' | 'tk_tinker_3'> = {
+  1: 'tk_tinker_1',
+  2: 'tk_tinker_2',
+  3: 'tk_tinker_3',
+};
+
+export const TINKER_TIER_LABEL: Record<TinkerTier, string> = {
+  1: 'Tinker I',
+  2: 'Tinker II',
+  3: 'Tinker III',
+};
+
+export function bitTierToTinkerTier(tier: BitTier): TinkerTier {
+  if (tier === 'D') return 3;
+  if (tier === 'C') return 2;
+  return 1;
+}
+
+export function hasTinkerTierSkill(skills: readonly string[] | undefined, tier: TinkerTier): boolean {
+  if (!skills || skills.length === 0) return false;
+  if (tier === 3) return skills.includes('tk_tinker_3');
+  if (tier === 2) return skills.includes('tk_tinker_2') || skills.includes('tk_tinker_3');
+  return skills.includes('tk_tinker_1') || skills.includes('tk_tinker_2') || skills.includes('tk_tinker_3');
+}
+
+export function formatTinkerTierGate(
+  skills: readonly string[] | undefined,
+  effectiveInt: number,
+  tier: TinkerTier
+): string | null {
+  const hasSk = hasTinkerTierSkill(skills, tier);
+  const minInt = TINKER_TIER_MIN_INT[tier];
+  const hasInt = effectiveInt >= minInt;
+  if (hasSk && hasInt) return null;
+  if (!hasSk && !hasInt) return `Requires ${TINKER_TIER_LABEL[tier]} · INT ${minInt} (you: ${effectiveInt})`;
+  if (!hasSk) return `Requires ${TINKER_TIER_LABEL[tier]}`;
+  return `Requires INT ${minInt} (you: ${effectiveInt})`;
+}
+
+export function formatDisassembleGate(
+  skills: readonly string[] | undefined,
+  effectiveInt: number
+): string | null {
+  if (effectiveInt >= DISASSEMBLE_MIN_INT) return null;
+  if (skills && (skills.includes('tk_strip') || hasTinkerTierSkill(skills, 1))) return null;
+  return `Requires Strip for Parts (or INT ${DISASSEMBLE_MIN_INT}; you: ${effectiveInt})`;
+}
+
 /** INT needed to build from a blueprint of each tier. */
-export const BLUEPRINT_MIN_INT: Record<BitTier, number> = { A: 12, B: 15, C: 18, D: 21 };
+export const BLUEPRINT_MIN_INT: Record<BitTier, number> = { A: 18, B: 18, C: 22, D: 26 };
 
 /** Building always takes more than scrapping the result gives back, and more than any trader pays for it. */
 export function getBlueprintCost(valueDrams: number): { bitsCost: number; tier: BitTier; tierCost: number } {

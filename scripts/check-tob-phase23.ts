@@ -247,7 +247,16 @@ function withChestEast(s: S, loot: E.TobItem[]): S {
   check('rust penalty table', getRustPenalty({ ...greaves, rusted: true }).av === 1 && getRustPenalty(greaves).av === 0);
 
   // A modded weapon: the mod's stats are in the item already; rust takes one point off that, once.
-  const rich = { ...fresh, player: { ...fresh.player, bits: 99, bitLocker: { A: 9, B: 9, C: 9, D: 9 } } };
+  const rich = {
+    ...fresh,
+    player: {
+      ...fresh.player,
+      skills: [...(fresh.player.skills ?? []), 'tk_tinker_1' as E.SkillId],
+      attrs: { ...fresh.player.attrs, int: Math.max(18, fresh.player.attrs.int) },
+      bits: 99,
+      bitLocker: { A: 9, B: 9, C: 9, D: 9 },
+    },
+  };
   const modded = E.performModItem(rich, sword.id, 'sharp' as never);
   const mItem = modded.player.bodyParts.find((bp) => bp.id === 'r_hand')!.equipped!;
   if (mItem.mods?.length || mItem.mod) {

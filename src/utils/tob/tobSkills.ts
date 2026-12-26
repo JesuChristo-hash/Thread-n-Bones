@@ -26,7 +26,7 @@ export type SkillId =
   | 'wf_pathwise' | 'wf_forage' | 'wf_quiet' | 'wf_read_ground'
   | 'ck_long_simmer' | 'ck_shared_pot' | 'ck_deep_flavour'
   | 'ph_dressing' | 'ph_strong_medicine' | 'ph_bonesetter'
-  | 'tk_strip' | 'tk_overload' | 'tk_turret';
+  | 'tk_strip' | 'tk_tinker_1' | 'tk_tinker_2' | 'tk_tinker_3' | 'tk_overload' | 'tk_turret';
 
 /** What an action is aimed at. A `foe` is anyone hostile; a `peer` anyone at all who is not already with you. */
 export type SkillTarget = 'self' | 'foe' | 'peer' | 'tile';
@@ -268,7 +268,13 @@ const defs = {
     summary: 'Give yourself back a severed limb. Not with a hostile in sight.' },
   // Tinkering
   tk_strip: { name: 'Strip for Parts', tree: 'tinkering', cost: 1,
-    summary: 'Scrapping yields half as many bits again.' },
+    summary: 'Unlocks Disassembly at any Intelligence, and scrapping yields half as many bits again.' },
+  tk_tinker_1: { name: 'Tinker I', tree: 'tinkering', cost: 1,
+    summary: 'Fabricate Tier-1 schematics (grenades, slugs, arrows, pickaxes), reverse-engineer, fit Tier-1 weapon mods, and socket Solar/Chem cells (requires INT 18).' },
+  tk_tinker_2: { name: 'Tinker II', tree: 'tinkering', cost: 2, requires: 'tk_tinker_1',
+    summary: 'Fabricate Tier-2 schematics & gadgets, fit Tier-2 weapon mods, and socket Nuclear cells (requires INT 22).' },
+  tk_tinker_3: { name: 'Tinker III', tree: 'tinkering', cost: 3, requires: 'tk_tinker_2',
+    summary: 'Fabricate Tier-3 schematics (Spray-a-Brain, Recoilers, EMP/Force gear), fit Tier-3/Nanon mods, and socket Antimatter cells (requires INT 26).' },
   tk_overload: { name: 'Overload', tree: 'tinkering', cost: 2, requires: 'tk_strip',
     active: { label: 'Overload', target: 'foe', range: 6, cooldown: 16 },
     summary: 'Send a surge through a machine in sight: heavy damage by Intelligence and a 2-turn stun. Bosses shrug off the stun.' },

@@ -2,7 +2,17 @@
  * Caverns of Tob engine: what a body adds up to: attributes, AV, DV, speed, weapons, carrying weight, sight and field of view.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { type WeaponModKind, getItemMods, hasItemMod } from '../tobArtifacts';
+import {
+  TINKER_TIER_LABEL,
+  TINKER_TIER_MIN_INT,
+  TINKER_TIER_SKILL,
+  type WeaponModKind,
+  formatDisassembleGate,
+  formatTinkerTierGate,
+  getItemMods,
+  hasItemMod,
+  hasTinkerTierSkill,
+} from '../tobArtifacts';
 import { BOUGHT_RANK_MAX, getSurgeRankLimit, hasCondition } from '../tobBody';
 import { getStatDrain } from '../tobWildcards';
 import { buildAnatomyParts, computeEffectiveEgo, computeUncappedMentalRank } from '../tobBuilds';
@@ -285,11 +295,15 @@ export function computeLevelUpSpGain(
   return { spGain, nextRemainder };
 }
 
+export function canDisassemble(actor: TobActor): boolean {
+  return formatDisassembleGate(actor.skills, getActorEffectiveInt(actor)) === null;
+}
+
 export function getActorTinkerTier(actor: TobActor): 0 | 1 | 2 | 3 {
   const effInt = getActorEffectiveInt(actor);
-  if (effInt >= 20) return 3;
-  if (effInt >= 16) return 2;
-  if (effInt >= 12) return 1;
+  if (hasTinkerTierSkill(actor.skills, 3) && effInt >= TINKER_TIER_MIN_INT[3]) return 3;
+  if (hasTinkerTierSkill(actor.skills, 2) && effInt >= TINKER_TIER_MIN_INT[2]) return 2;
+  if (hasTinkerTierSkill(actor.skills, 1) && effInt >= TINKER_TIER_MIN_INT[1]) return 1;
   return 0;
 }
 
@@ -314,18 +328,39 @@ export function hasLearnedTinkerRecipe(actor: TobActor, recipeId: TinkerRecipeId
 export function canCraftTinkerRecipe(
   actor: TobActor,
   recipe: TinkerRecipe
-): { ok: boolean; reason?: 'schematic' | 'int' | 'bits'; requiredInt: number; requiredBits: number; schematicKnown: boolean } {
+): {
+  ok: boolean;
+  reason?: 'schematic' | 'skill_int' | 'skill' | 'int' | 'bits';
+  requiredInt: number;
+  requiredBits: number;
+  requiredSkill: 'tk_tinker_1' | 'tk_tinker_2' | 'tk_tinker_3';
+  requiredSkillLabel: string;
+  missingGate: string | null;
+  schematicKnown: boolean;
+} {
+  const effInt = getActorEffectiveInt(actor);
+  const requiredSkill = TINKER_TIER_SKILL[recipe.tinkerTier];
+  const requiredSkillLabel = TINKER_TIER_LABEL[recipe.tinkerTier];
+  const missingGate = formatTinkerTierGate(actor.skills, effInt, recipe.tinkerTier);
+  const hasSk = hasTinkerTierSkill(actor.skills, recipe.tinkerTier);
+  const hasInt = effInt >= recipe.minInt;
   const schematicKnown = hasLearnedTinkerRecipe(actor, recipe.id);
   if (!schematicKnown) {
-    return { ok: false, reason: 'schematic', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: false };
+    return { ok: false, reason: 'schematic', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate, schematicKnown: false };
   }
-  if (getActorEffectiveInt(actor) < recipe.minInt) {
-    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
+  if (!hasSk && !hasInt) {
+    return { ok: false, reason: 'skill_int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate, schematicKnown: true };
+  }
+  if (!hasSk) {
+    return { ok: false, reason: 'skill', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate, schematicKnown: true };
+  }
+  if (!hasInt) {
+    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate, schematicKnown: true };
   }
   if ((actor.bits ?? 0) < recipe.bitsCost) {
-    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
+    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate: null, schematicKnown: true };
   }
-  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
+  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, requiredSkill, requiredSkillLabel, missingGate: null, schematicKnown: true };
 }
 
 export function getIntDetectionRadius(actor: TobActor): number {

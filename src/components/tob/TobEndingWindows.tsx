@@ -329,7 +329,7 @@ export function TobGameOverWindow({
         <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
           YOU HAVE PERISHED
         </div>
-        <div className="mx-auto mb-4 max-w-[380px] border border-[#334155] bg-[#060c0f] px-4 py-3 text-xs leading-relaxed text-[#cbd5e1] whitespace-pre-line font-mono">
+        <div className="mx-auto mb-4 max-w-[412px] border border-[#334155] bg-[#060c0f] px-4 py-3 text-xs leading-relaxed text-[#cbd5e1] whitespace-pre-line break-words font-mono">
           {epitaph}
         </div>
         <div className="text-[11px] text-[#92b8c2] mb-2">

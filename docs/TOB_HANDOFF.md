@@ -2,7 +2,39 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Pass C — Dynamic Paper-Doll, Embedded Quest Map, Journal Snapshots & Chargen Dioramas (latest)
+## 5-Item Qud Polish & Tightening Batch (latest)
+
+Landed dual-gated Tinkering ladder, 12 distinct declarative starting packs, HUD/modal long-name triage, `LASER` popup + non-clipping combat telemetry, and the `describeSeveredLimb` grammar engine. `ITEM_TEMPLATES` untouched; `npm run tob:gate` **44/44** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 28 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, `check-tob-polish-batch.ts` **130/130**, **168-run honest bench 158/168 complete, 10 died, 0 `STUCK`**, and live **1280×800 Chromium verification with 0 console errors**.
+
+### What landed
+
+- **1. Dual-gated Tinkering ladder (`tobSkills.ts`, `tobArtifacts.ts`, `defs.ts`, `tobCatalog.ts`, `chargen.ts`, `stats.ts`, `tinkering.ts`, `itemUse.ts`, `TobInventoryTab.tsx`, `CavernsOfTobScreen.tsx`):**
+  - Added `tk_tinker_1` (Step 1, no prereq, INT 18), `tk_tinker_2` (INT 22), and `tk_tinker_3` (INT 26) under `tinkering`; updated `tk_strip` summary to unlock Disassembly at any INT (`DISASSEMBLE_MIN_INT = 15` otherwise).
+  - Pure single source of truth in `tobArtifacts.ts`: `DISASSEMBLE_MIN_INT`, `TINKER_TIER_MIN_INT` (`{ 1: 18, 2: 22, 3: 26 }`), `TINKER_TIER_SKILL`, `TINKER_TIER_LABEL`, `bitTierToTinkerTier`, `hasTinkerTierSkill`, `formatTinkerTierGate`, `formatDisassembleGate`, and `BLUEPRINT_MIN_INT` (`{ A: 18, B: 18, C: 22, D: 26 }`).
+  - Starting skills: `tinker` (`['tk_strip', 'tk_tinker_1', 'tk_overload']`), `artifex` (`['tk_strip', 'tk_tinker_1', 'tk_tinker_2']`).
+  - `canDisassemble` gates `performDisassembleItem` / `performScrapAllJunk`; `formatTinkerTierGate` gates `getActorTinkerTier`, `canCraftTinkerRecipe`, `getReverseEngineerBar`, `getBlueprintBar`, `getModBar`, `getPowerCellBar`, and Data Disk decoding in `itemUse.ts` (refusal preserves the disk). Rust repair stays basic field maintenance.
+  - `itemBlurb` renders Data Disk requirements dynamically from `TINKER_RECIPES` (so `ITEM_TEMPLATES` stays untouched). Tinkering tab surfaces both missing gates inline (e.g., `Requires Tinker I · INT 18 (you: 15)`).
+  - Updated `scripts/tob-bot-builds.ts` (`MAKER` order) and `scripts/tob-pilgrim-bot.ts` (guards `performScrapAllJunk` with `E.canDisassemble` and adds `tendTinkering()` for Tinker I+ bots only).
+- **2. Distinct starting packs (`tobBuilds.ts`, `engine/newGame.ts`, `TobCharacterCreation.tsx`):**
+  - Added pure `STARTING_PACK_DEFS` (12 distinct calling/caste kits, universal `Waterskin` first, zero live RNG, zero `ITEM_TEMPLATES` edits), `FRONTIER_BONUS_PACK`, and `getStartingPackDisplayItems`. Starter codices for `pilgrim`/`consul` use a local hash-seeded PRNG (`hashSeed("${actualSeed}:starter-codex:${roleId}")`). `warden` keeps exactly 4 pack items (`idGen.nextId === 9`) preserving `3,792/3,792` invariance.
+  - Rendered directly from `getStartingPackDisplayItems` on Chargen Step 3 (`meta`) and Step 7 Summary (`data-starting-pack="1"`).
+- **3. Long player & location names (`TobHud.tsx`, `TobInventoryTab.tsx`, `TobSkillsTab.tsx`, `TobEndingWindows.tsx`, `TobCharacterCreation.tsx`, `TobJournalTab.tsx`, `TobInspectCard.tsx`):**
+  - `TobHud.tsx`: widened player/zone flex priority (`min-w-0`), stepped font down to `text-[10px] tracking-[-0.02em]` over 20 chars before ellipsis, split compact depth pill (`SURF` / `-D{n}` / `MAP`) from `[data-hud-zone-name="1"]`, kept full `title` tooltips.
+  - Zero truncation (`break-words`) on Paper-Doll banner (`[data-paper-doll-name="1"]`), Character Sheet header (`[data-char-sheet-name="1"]`), Death Card epitaph (`max-w-[412px]`), Build Sheet header, Chronicle zone labels, and Inspect Card header.
+- **4. Cut-off UI damage text (`missiles.ts`, `combat.ts`, `tobEffects.ts`, `TobHud.tsx`, `TobActionBar.tsx`, `tobScreenShared.tsx`, `TobInspectCard.tsx`, `TobInventoryTab.tsx`):**
+  - Fixed `LASE` → `LASER` in `fireEnemyBolt` and `fireLaseBeam`.
+  - Added pure `clampPopupX` using `ctx.measureText` + `[pad, viewWidth - pad]` clamping in `drawPopupText` (plus vertical bounds clamping).
+  - Removed narrow `truncate` / `max-w-[62%] overflow-hidden` clipping on combat readouts, adding `whitespace-nowrap shrink-0` and `data-combat-label` tags on weapon readouts (up to 3 full + `+N`), target prompt pills, vital warning badges, non-target action bar buttons, effect chips, and inspect status pills.
+- **5. Severed limb grammar (`tobAnatomy.ts`, `combat.ts`, `scheduler.ts`, `itemUse.ts`):**
+  - Added pure `ALL_BODY_PLAN_IDS`, `isPluralLimbLabel`, `selectIndefiniteArticle`, and `describeSeveredLimb` handling paired/plural limbs (`Feet`, `Hands`, `Pincers`, `Treads`, `Wings`, etc.), singular `-s` nouns (`Chassis`, `Gelatinous Mass`, etc.), and `a`/`an` agreement (incl. silent `h` and vowel-leading limbs like `Arm`, `Antenna`, `Eye`, `Abdomen`).
+  - Wired into `attemptDismember` (loot description + `They hit` / `It hits`), `scheduler.ts` (`knit`/`knits`), and `itemUse.ts` (`regrow`/`regrows`).
+- **Verification & metrics:**
+  - `npm run tob:gate`: **44/44 passed** (`Wiring: 0 new, 0 out of date, 0 known gaps, 28 known and fine` after removing `performBuildBlueprint`, `performSwapPowerCell`, `performCraftTinkerItem` from `scripts/tob-wiring-known.txt`; `check-tob-invariance.ts` **3,792/3,792**; `check-tob-polish-batch.ts` **130/130**; `tsc` + `vite build` clean).
+  - **168-run honest bench (`BENCH-1..24` × 7 builds):** **158/168 complete, 10 died, 0 `STUCK`** (`default` 24/24, `salt_taur` 24/24, `gunwing` 24/24, `mind_scribe` 19/24, `praetorian` 23/24, `artifex` **22/24** vs. 19/24 in Pass B, `apostle_static` 22/24). Note: `default` `BENCH-21` turned in 4 codices; `praetorian` `BENCH-17`/`21` turned in 11/9 codices.
+  - **Chromium `1280×800` (`http://localhost:3000/`, 0 console errors):** Verified distinct Step 7 starting packs (`Artifex` 8 items, `Salt Taur` 5 items), long name `Scolt, the Gangstalker of Oakhaven` stepped down cleanly in HUD (`[data-hud-player-name="1"]`, `10px`, full tooltip), wrapped cleanly with zero clipping in Skills (`[data-char-sheet-name="1"]`), Paper-Doll (`[data-paper-doll-name="1"]`), and Build Sheet, Tinkering dual-gates (`Requires Tinker I · INT 18 (you: 15)`, `NEEDS DISK · Tinker II · INT 22`, `NEEDS DISK · Tinker III · INT 26`), separate `SURF` / `-D1` depth pills, Artifex `Laser Pistol` + loaded `Chem Energy Cell`, zero `LASE...` strings, and `[data-combat-label]` width checks passing on Salt Taur surface (19/19), Stratum `-1` combat (18/18), and Artifex surface (13/13) via bounding-box checks (`page.evaluate` is disabled in the browser worker).
+- **Note on git:** Source & handoff changes are uncommitted in the working tree; `dist/` was rebuilt by `npm run tob:gate`. `deploy.sh` was not run.
+
+## Pass C — Dynamic Paper-Doll, Embedded Quest Map, Journal Snapshots & Chargen Dioramas
 
 Pass C of the Qud UI alignment landed with full Producer → Consumer → Persister → Renderer wiring, `npm run tob:gate` **43/43** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 31 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, `check-tob-engine-layout.ts` **10/10**, `check-tob-passc.ts` **59/59**, and live Chromium verification at `1280×800` across both non-humanoid (`Salt Taur` — Khor, 15 limbs) and True Kin (`Praetorian` — `Cassian of Ibul`) plus the combined Pass B death card / Stratum `-1` lighting & prop sign-offs with **0 console errors**. Rule zero kept: `TobHud.tsx` live stats, `BITS`/`GLIM`, minimap, and Nearby Objects radar untouched. `CavernsOfTobScreen.tsx` untouched.
 

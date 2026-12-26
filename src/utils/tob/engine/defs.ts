@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import type { ArtId } from '../tobArts';
+import { TINKER_TIER_MIN_INT } from '../tobArtifacts';
 import { PHASE12_TINKER_RECIPES } from '../tobCatalog';
 import { SKILL_DEFS, SKILL_TREE_LABELS, SKILL_TREE_ORDER, meetsSkillNeeds } from '../tobSkills';
 import type {
@@ -64,14 +65,14 @@ export const AMMO_LABELS: Record<AmmoKind, string> = {
 };
 
 export const TINKER_RECIPES: TinkerRecipe[] = [
-  { id: 'thermal_grenade', name: 'Thermal Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 incendiary blast (+fire).' },
-  { id: 'freeze_grenade', name: 'Freeze Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 cryogenic flash-freeze.' },
-  { id: 'acid_grenade', name: 'Acid Grenade', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: '3x3 caustic splash + pools.' },
-  { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: 'Refill energy weapon & Recoiler cells.' },
-  { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Press fresh rifle ammunition.' },
-  { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Reusable town transponder.' },
-  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig through stone walls & vault doors, slowly and loudly. Chrome wants Strength 20.' },
-  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Wake an adjacent wall, door, chest, hedge, torch or corpse into a creature of its own: not a follower.' },
+  { id: 'thermal_grenade', name: 'Thermal Grenade', bitsCost: 2, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: '3x3 incendiary blast (+fire).' },
+  { id: 'freeze_grenade', name: 'Freeze Grenade', bitsCost: 2, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: '3x3 cryogenic flash-freeze.' },
+  { id: 'acid_grenade', name: 'Acid Grenade', bitsCost: 2, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: '3x3 caustic splash + pools.' },
+  { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, tinkerTier: 2, minInt: TINKER_TIER_MIN_INT[2], summary: 'Refill energy weapon & Recoiler cells.' },
+  { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: 'Press fresh rifle ammunition.' },
+  { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: 'Reusable town transponder.' },
+  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: TINKER_TIER_MIN_INT[1], summary: 'Dig through stone walls & vault doors, slowly and loudly. Chrome wants Strength 20.' },
+  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: TINKER_TIER_MIN_INT[3], summary: 'Wake an adjacent wall, door, chest, hedge, torch or corpse into a creature of its own: not a follower.' },
   ...PHASE12_TINKER_RECIPES,
 ];
 

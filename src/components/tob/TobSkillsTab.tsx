@@ -49,15 +49,18 @@ export function TobSkillsTab({ p, setShowSkills, renderCharTabs, applyUpdate, ga
         {renderCharTabs()}
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
-          <div className="flex items-baseline gap-3 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#93c5fd]">
+          <div className="flex items-baseline gap-3 min-w-0 flex-wrap">
+            <span data-char-sheet-name="1" className="text-xs font-bold text-[#fde047] break-words leading-tight">
+              {p.name}
+            </span>
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#93c5fd] shrink-0">
               {isMutant ? 'Weapon Styles & Mutations' : 'Weapon Styles & Discipline'}
             </span>
-            <span className="text-[11px] font-bold text-[#fde047]">
+            <span className="text-[11px] font-bold text-[#fde047] shrink-0">
               SP: {p.skillPoints ?? 0}
             </span>
             {isMutant && (
-              <span className="text-[11px] font-bold text-[#e879f9]">
+              <span className="text-[11px] font-bold text-[#e879f9] shrink-0">
                 MP: {p.mutationPoints ?? 0}
               </span>
             )}

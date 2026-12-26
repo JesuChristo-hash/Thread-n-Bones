@@ -25,7 +25,7 @@ const GUARD: E.SkillId[] = ["tac_steel_skin", "tac_veteran", "tac_trip"];
 const GRIT: E.SkillId[] = ["sv_hardy", "sv_salt_tough", "sv_last_stand"];
 const FEET: E.SkillId[] = ["tac_footwork", "ac_slip", "ac_blur"];
 const WILL: E.SkillId[] = ["rs_centre", "rs_weight", "rs_unbroken"];
-const MAKER: E.SkillId[] = ["tk_strip", "tk_overload", "ph_dressing", "tk_turret"];
+const MAKER: E.SkillId[] = ["tk_strip", "tk_tinker_1", "tk_overload", "tk_tinker_2", "ph_dressing", "tk_turret", "tk_tinker_3"];
 
 const PLANS: Record<VowId, Omit<BuildPlan, "vow" | "skills"> & { skills: (weapon: E.SkillId[]) => E.SkillId[] }> = {
   iron: { attrs: ["str", "tou"], skills: (w) => [...GUARD, ...GRIT, ...w, ...FEET] },

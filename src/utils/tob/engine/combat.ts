@@ -7,6 +7,7 @@ import { isRapidAdvanceLevel } from '../tobBody';
 import { isArcActor, isReckoner } from '../tobCompanionArc';
 import { noteSideNpcDeath } from './sideQuests';
 import { GLIMMER_HUNTER_EGO_CHANCE } from '../tobPrecog';
+import { describeSeveredLimb, isPluralLimbLabel } from '../tobAnatomy';
 import { buildSeveredFaceMeta } from '../tobBuilds';
 import { LIMB_GUARD_TURNS, getSeverChance, rollQudPenetrations } from '../tobCombat';
 import { leavesCorpse } from '../tobCorpses';
@@ -165,7 +166,7 @@ export function attemptDismember(
     valueDrams: faceMeta ? faceMeta.valueDrams : 3,
     description: faceMeta
       ? faceMeta.description
-      : `A freshly severed ${victimLimb.label.toLowerCase()} still slick with blood.`,
+      : describeSeveredLimb(victimLimb.label),
     x: defender.x,
     y: defender.y,
   };
@@ -179,7 +180,7 @@ export function attemptDismember(
   const defPoss = defender.isPlayer ? 'your' : `the ${defender.name}'s`;
   pushLog(
     state,
-    `DISMEMBERED! ${atkName} ${attacker.isPlayer ? 'sever' : 'severs'} ${defPoss} ${victimLimb.label}! It hits the stone!`,
+    `DISMEMBERED! ${atkName} ${attacker.isPlayer ? 'sever' : 'severs'} ${defPoss} ${victimLimb.label}! ${isPluralLimbLabel(victimLimb.label) ? 'They hit' : 'It hits'} the stone!`,
     'damage'
   );
   state.recentPopups.push({
@@ -734,7 +735,7 @@ export function fireLaseBeam(state: TobGameState, source: TobActor, target: TobA
     `${source.isPlayer ? 'A' : `${source.name}'s`} searing lase beam strikes the ${target.name} for ${dmg} light damage!`,
     'mutation'
   );
-  state.recentPopups.push({ x: target.x, y: target.y, text: `-${dmg} LASE`, color: '#fde047' });
+  state.recentPopups.push({ x: target.x, y: target.y, text: `-${dmg} LASER`, color: '#fde047' });
   state.pendingAudio.push('mutation');
   if (target.hp <= 0) handleEnemyDeath(state, target, source);
   return true;

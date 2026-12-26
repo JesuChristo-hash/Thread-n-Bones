@@ -19,7 +19,7 @@ import {
   type Genotype, MORPHOTYPE_DEFS, MUTATION_COSTS, MUTATION_DEFS, type Morphotype, type MutationId,
   PLAY_MODE_DEFS, type PlayMode, STARTING_VILLAGE_DEFS, type StartingVillageId, type TobSaveMeta,
   getChargenAttrBase, getChargenAttrFloor, getChargenAttrSpent, getChargenStepCost, getCyberneticLicenseCost, getMutationBudget,
-  getMutationSpend, getTobSaveMeta, makeBaseAttrs,
+  getMutationSpend, getStartingPackDisplayItems, getTobSaveMeta, makeBaseAttrs,
 } from '../../utils/tobEngine';
 import { ALL_CYBERNETICS, ALL_MUTATIONS, type CcRow, KeyHint, PilgrimPortrait } from './tobScreenShared';
 
@@ -393,7 +393,7 @@ export function TobCharacterCreation({
             selected: caste === cid,
             advance: true,
             onActivate: () => setBuild((prev) => ({ ...prev, caste: cid })),
-            inspect: { title: def.name, subtitle: `True Kin Caste · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Carries ${def.gearSummary}.` },
+            inspect: { title: def.name, subtitle: `True Kin Caste · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Gear: ${def.gearSummary}. Pack: ${getStartingPackDisplayItems(cid, village).join(', ')}.` },
           });
         }
       } else {
@@ -410,7 +410,7 @@ export function TobCharacterCreation({
             selected: calling === cid,
             advance: true,
             onActivate: () => setBuild((prev) => ({ ...prev, calling: cid })),
-            inspect: { title: def.name, subtitle: `Mutant Calling · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Carries ${def.gearSummary}.` },
+            inspect: { title: def.name, subtitle: `Mutant Calling · ${fmtBonuses(def.attrBonuses)}`, body: def.summary, meta: `Knows ${namesOf(def.startingSkills)}. Gear: ${def.gearSummary}. Pack: ${getStartingPackDisplayItems(cid, village).join(', ')}.` },
           });
         }
       }
@@ -929,44 +929,65 @@ export function TobCharacterCreation({
                 </div>
               )}
 
-              {ccStep === 'summary' && (
-                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] flex items-start gap-3">
-                  <div className="w-[176px] shrink-0 space-y-1">
-                    <BiomeDioramaCanvas village={previewVillage} />
-                    <div className="text-[9px] text-[#7fa4ad] text-center truncate">
-                      {STARTING_VILLAGE_DIORAMAS[previewVillage].subtitle}
+              {ccStep === 'summary' && (() => {
+                const roleId = build.genotype === 'truekin' ? caste : calling;
+                const packItems = getStartingPackDisplayItems(roleId, village);
+                return (
+                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] space-y-2">
+                  <div className="flex items-start gap-3">
+                    <div className="w-[176px] shrink-0 space-y-1">
+                      <BiomeDioramaCanvas village={previewVillage} />
+                      <div className="text-[9px] text-[#7fa4ad] text-center truncate">
+                        {STARTING_VILLAGE_DIORAMAS[previewVillage].subtitle}
+                      </div>
+                    </div>
+                    <div className="text-xs leading-relaxed text-[#b7d6de] min-w-0">
+                      <span className="text-[#fde047] font-bold">{build.name || 'Pilgrim of Tob'}</span>, a{' '}
+                      <span className="text-[#e4f1f3]">{originLabel}</span>, sets out from{' '}
+                      <span className="text-[#5eead4]">{STARTING_VILLAGE_DEFS[village].name}</span> under the{' '}
+                      <span className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</span> covenant.{' '}
+                      {build.genotype === 'truekin' ? (
+                        <>
+                          Their chrome frame carries{' '}
+                          <span className="text-[#67e8f9]">
+                            {build.cybernetic ? CYBERNETIC_DEFS[build.cybernetic].name : 'no implant'}
+                          </span>
+                          .
+                        </>
+                      ) : (
+                        <>
+                          Their blood carries{' '}
+                          <span className="text-[#f0abfc]">
+                            {build.mutations.length > 0 ? build.mutations.map((m) => MUTATION_DEFS[m].name).join(', ') : 'nothing yet'}
+                          </span>
+                          {unstableGenome > 0 && <span className="text-[#fde047]"> and an unstable genome (x{unstableGenome})</span>}
+                          {defects.length > 0 && (
+                            <span className="text-[#fca5a5]">, marred by {defects.map((d) => DEFECT_DEFS[d].name).join(', ')}</span>
+                          )}
+                          .
+                        </>
+                      )}
+                      {build.fugitive && <span className="text-[#c4b5fd]"> The ledger has them down as an error.</span>}
                     </div>
                   </div>
-                  <div className="text-xs leading-relaxed text-[#b7d6de] min-w-0">
-                    <span className="text-[#fde047] font-bold">{build.name || 'Pilgrim of Tob'}</span>, a{' '}
-                    <span className="text-[#e4f1f3]">{originLabel}</span>, sets out from{' '}
-                    <span className="text-[#5eead4]">{STARTING_VILLAGE_DEFS[village].name}</span> under the{' '}
-                    <span className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</span> covenant.{' '}
-                    {build.genotype === 'truekin' ? (
-                      <>
-                        Their chrome frame carries{' '}
-                        <span className="text-[#67e8f9]">
-                          {build.cybernetic ? CYBERNETIC_DEFS[build.cybernetic].name : 'no implant'}
+                  <div className="pt-2 border-t border-[#183842]" data-starting-pack="1">
+                    <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#5eead4] mb-1">
+                      Starting Pack ({packItems.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {packItems.map((label, idx) => (
+                        <span
+                          key={`${idx}-${label}`}
+                          className="px-1.5 py-0.5 border border-[#264e5a] bg-[#061013] text-[10px] text-[#cfe3e8] whitespace-nowrap"
+                        >
+                          {label}
                         </span>
-                        .
-                      </>
-                    ) : (
-                      <>
-                        Their blood carries{' '}
-                        <span className="text-[#f0abfc]">
-                          {build.mutations.length > 0 ? build.mutations.map((m) => MUTATION_DEFS[m].name).join(', ') : 'nothing yet'}
-                        </span>
-                        {unstableGenome > 0 && <span className="text-[#fde047]"> and an unstable genome (x{unstableGenome})</span>}
-                        {defects.length > 0 && (
-                          <span className="text-[#fca5a5]">, marred by {defects.map((d) => DEFECT_DEFS[d].name).join(', ')}</span>
-                        )}
-                        .
-                      </>
-                    )}
-                    {build.fugitive && <span className="text-[#c4b5fd]"> The ledger has them down as an error.</span>}
+                      ))}
+                    </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           </div>
 
@@ -992,9 +1013,9 @@ export function TobCharacterCreation({
 
             {/* Live build sheet */}
             <div className="flex-1 min-h-0 bg-[#081519] border border-[#20454f] p-2.5 flex flex-col gap-1.5 overflow-y-auto text-[11px]">
-              <div className="flex items-baseline justify-between border-b border-[#1b3d47] pb-1">
-                <span className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold">Build Sheet</span>
-                <span className="text-[#fde047] font-bold truncate ml-2">{build.name || 'Pilgrim of Tob'}</span>
+              <div className="flex items-start justify-between gap-2 border-b border-[#1b3d47] pb-1">
+                <span className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold shrink-0">Build Sheet</span>
+                <span className="text-[#fde047] font-bold text-right break-words leading-tight min-w-0">{build.name || 'Pilgrim of Tob'}</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="bg-[#040b0e] border border-[#244e59] p-1 shrink-0" title="Live portrait">

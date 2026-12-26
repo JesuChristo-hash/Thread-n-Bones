@@ -2,6 +2,7 @@
  * Caverns of Tob engine: advanceScheduler: time passing.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { isPluralLimbLabel } from '../tobAnatomy';
 import { ASH_LUNG_THIRST_MULT, getHungerState, hasCondition } from '../tobBody';
 import { isActorUnderNormality } from '../tobChrono';
 import { COMPANION_MEND_TURNS, getCompanionMend } from '../tobCompanions';
@@ -244,7 +245,7 @@ function runTurn(state: TobGameState): void {
           if (bp.regrowTurns <= 1) {
             bp.severed = false;
             bp.regrowTurns = 0;
-            pushLog(state, `Your severed ${bp.label} knits back into place!`, 'mutation');
+            pushLog(state, `Your severed ${bp.label} ${isPluralLimbLabel(bp.label) ? 'knit' : 'knits'} back into place!`, 'mutation');
             state.pendingAudio.push('mutation');
           } else {
             bp.regrowTurns -= 1;

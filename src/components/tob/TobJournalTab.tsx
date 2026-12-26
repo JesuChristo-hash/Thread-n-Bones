@@ -617,7 +617,7 @@ export function TobJournalTab({
                           {entry.detail && (
                             <div className="text-[10px] leading-snug text-[#9ec2cb] line-clamp-2">{entry.detail}</div>
                           )}
-                          <div className="text-[9px] text-[#5e8089] truncate">{entry.zoneName}</div>
+                          <div className="text-[9px] text-[#5e8089] break-words leading-snug">{entry.zoneName}</div>
                         </div>
                       </div>
                     );

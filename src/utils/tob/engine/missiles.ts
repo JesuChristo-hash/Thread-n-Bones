@@ -356,7 +356,7 @@ export function fireEnemyBolt(
       `The ${attacker.name} blasts ${defender.isPlayer ? 'you' : `the ${defender.name}`} with a ${boltName} for ${dmg} damage!`,
       defender.isPlayer ? 'damage' : 'combat'
     );
-    state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg}${isThermal ? ' LASE' : ''}`, color: '#38bdf8' });
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg}${isThermal ? ' LASER' : ''}`, color: '#38bdf8' });
     if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
   }
   if (defender.isPlayer && defender.hp <= 0) {

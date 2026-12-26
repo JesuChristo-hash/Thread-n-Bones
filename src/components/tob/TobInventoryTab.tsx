@@ -16,8 +16,8 @@ import { RUST_REPAIR_COST, describeRustPenalty, isRustProne } from '../../utils/
 import {
   type BodyPart, CYBERNETIC_DEFS, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
   SPLASH_RANGE, TINKER_RECIPES, type TobActor, type TobBlueprint, type TobGameState, type TobItem, UI_MOD_ORDER,
-  VESSEL_DEFS, WEAPON_MOD_DEFS, type WeaponModKind, type WeaponProfile, canCraftTinkerRecipe, canHoldPowerCell,
-  CURIO_PATRONS, computeActorDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar,
+  VESSEL_DEFS, WEAPON_MOD_DEFS, type WeaponModKind, type WeaponProfile, TINKER_TIER_LABEL, canCraftTinkerRecipe, canHoldPowerCell,
+  CURIO_PATRONS, computeActorDisassembleYield, formatDisassembleGate, formatTinkerTierGate, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar,
   getCyberneticLicenseCost, getFactionDisplayName, getInstalledCybernetics,
   getItemMods, getItemWeight, getModBar, getPowerCellBar, getReverseEngineerBar, getRustRepairBar, getUsedLicensePoints,
   getVesselCapacity, getVesselDrams, getWornAV, hasLearnedTinkerRecipe, isAdjacentToBecomingNook, isScrapJunk,
@@ -379,19 +379,21 @@ export function TobInventoryTab({
               <span className="text-[#fde047]">⏎</span> {itemPrimaryLabel(it)}
             </button>
           )}
-          {canScrap(it) && (
+          {canScrap(it) && (() => {
+            const disBar = it.questId ? 'Someone is waiting for it' : it.locked ? 'Locked — unlock it first' : formatDisassembleGate(p.skills, getActorEffectiveInt(p));
+            const y = computeActorDisassembleYield(p, it);
+            return (
             <button
               type="button"
+              disabled={Boolean(disBar)}
               onClick={() => applyUpdate((prev) => performDisassembleItem(prev, it.id))}
-              title={(() => {
-                const y = computeActorDisassembleYield(p, it);
-                return `Scrap for ${y.bits} bits and ${y.tierCount} ${y.tier} salvage`;
-              })()}
-              className="px-2 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
+              title={disBar ?? `Scrap for ${y.bits} bits and ${y.tierCount} ${y.tier} salvage`}
+              className="px-2 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span className="text-[#fde047]">X</span> Scrap
             </button>
-          )}
+            );
+          })()}
           {canScrap(it) && !it.unidentified && (it.kind === 'weapon' || it.kind === 'armor') && (
             <button
               type="button"
@@ -541,7 +543,7 @@ export function TobInventoryTab({
                   <PilgrimPortrait actor={p} size={34} />
                 </div>
                 <div className="min-w-0 text-[11px] leading-tight">
-                  <div className="text-[#fde047] font-bold truncate">{p.name}</div>
+                  <div className="text-[#fde047] font-bold break-words leading-tight" data-paper-doll-name="1" title={p.name}>{p.name}</div>
                   <div className="text-[#9ec2cb] mt-0.5">
                     <span className="text-[#5eead4]">AV</span> {av} · <span className={getWornAV(p) > getBearing(p) ? 'text-[#fdba74]' : ''} title="Worn armour against your Bearing: past it, little or none of it counts (Skills tab)">Bearing {getWornAV(p)}/{getBearing(p)}</span> · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#c084fc]">MA</span> {ma} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
                   </div>
@@ -552,7 +554,7 @@ export function TobInventoryTab({
                 {weapons.map((w, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <span className={`min-w-0 truncate ${i === 0 ? 'text-[#fde68a]' : 'text-[#c9b27a]'}`}>{w.name}</span>
-                    <span className="ml-auto shrink-0 text-[#9ec2cb]">
+                    <span className="ml-auto shrink-0 whitespace-nowrap text-[#9ec2cb]">
                       PV<span className="text-[#5eead4]">{w.pv}</span> {formatDice(w)}
                     </span>
                   </div>
@@ -803,19 +805,23 @@ export function TobInventoryTab({
                       >
                         Auto-Loot: {game.autoLootSkipHeavy ? 'Light' : 'All'}
                       </button>
-                      {junkCount > 0 && (
+                      {junkCount > 0 && (() => {
+                        const disBar = formatDisassembleGate(p.skills, getActorEffectiveInt(p));
+                        return (
                         <button
                           type="button"
+                          disabled={Boolean(disBar)}
                           onClick={(e) => {
                             e.stopPropagation();
                             applyUpdate((prev) => performScrapAllJunk(prev));
                           }}
-                          title={`Scrap all unmodded, identified, non-relic, non-quest gear in pack (spares relics, quests, unidentified, modded & utility items, crysteel, zetachrome, and anything worth ${SCRAP_JUNK_MAX_VALUE}+ drams)`}
-                          className="px-1.5 py-0.5 bg-[#20132e] hover:bg-[#2f1c45] border border-[#c084fc]/60 text-[10px] font-bold text-[#e9d5ff] cursor-pointer"
+                          title={disBar ?? `Scrap all unmodded, identified, non-relic, non-quest gear in pack (spares relics, quests, unidentified, modded & utility items, crysteel, zetachrome, and anything worth ${SCRAP_JUNK_MAX_VALUE}+ drams)`}
+                          className="px-1.5 py-0.5 bg-[#20132e] hover:bg-[#2f1c45] border border-[#c084fc]/60 text-[10px] font-bold text-[#e9d5ff] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           Scrap Junk ({junkCount})
                         </button>
-                      )}
+                        );
+                      })()}
                       <span>
                         {p.inventory.length} items · {carryWt}/{carryCap}#
                       </span>
@@ -945,7 +951,6 @@ export function TobInventoryTab({
                   const gate = canCraftTinkerRecipe(p, rec);
                   const canMake = gate.ok;
                   const known = gate.schematicKnown;
-                  const intMet = getActorEffectiveInt(p) >= rec.minInt;
                   const isCur = i === tkIdx;
                   return (
                     <div
@@ -961,12 +966,16 @@ export function TobInventoryTab({
                         {known ? rec.name : `[LOCKED] ${rec.name}`}
                       </span>
                       {!known ? (
-                        <span className="ml-auto text-[10px] text-[#fbbf24]">
-                          NEEDS DISK · T{rec.tinkerTier}
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] text-[#fbbf24]">
+                          NEEDS DISK · {TINKER_TIER_LABEL[rec.tinkerTier]} · INT {rec.minInt}
+                        </span>
+                      ) : gate.missingGate ? (
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] text-[#f87171]">
+                          {gate.missingGate}
                         </span>
                       ) : (
-                        <span className={`ml-auto text-[10px] ${intMet ? 'text-[#7fa4ad]' : 'text-[#f87171]'}`}>
-                          T{rec.tinkerTier} · INT {rec.minInt}
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] text-[#4ade80]">
+                          {TINKER_TIER_LABEL[rec.tinkerTier]} · INT {rec.minInt}
                         </span>
                       )}
                       <span className="text-[#fde047] w-7 text-right">{rec.bitsCost}b</span>
@@ -1086,7 +1095,9 @@ export function TobInventoryTab({
                 }
                 const activeRec = TINKER_RECIPES[tkIdx];
                 const activeKnown = activeRec ? hasLearnedTinkerRecipe(p, activeRec.id) : false;
-                return (
+                  const effInt = getActorEffectiveInt(p);
+                  const gateMsg = activeRec ? formatTinkerTierGate(p.skills, effInt, activeRec.tinkerTier) : null;
+                  return (
                   <div className="p-3 flex flex-col gap-1.5">
                     <div className="text-sm font-bold text-[#d8b4fe]">{activeRec?.name}</div>
                     <div className={`text-[10px] uppercase tracking-wider ${activeKnown ? 'text-[#4ade80]' : 'text-[#fbbf24]'}`}>
@@ -1097,8 +1108,8 @@ export function TobInventoryTab({
                     <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
                       Costs {activeRec?.bitsCost} bits · you have {p.bits ?? 0}
                     </div>
-                    <div className={`text-[10px] uppercase tracking-wider ${getActorEffectiveInt(p) >= (activeRec?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
-                      Tinker Tier {activeRec?.tinkerTier} · Requires INT {activeRec?.minInt} (your INT: {getActorEffectiveInt(p)}, Tier {getActorTinkerTier(p)})
+                    <div className={`text-[10px] tracking-wider ${gateMsg ? 'text-[#f87171]' : 'text-[#5eead4]'}`}>
+                      {gateMsg ?? `${activeRec ? TINKER_TIER_LABEL[activeRec.tinkerTier] : ''} · INT ${activeRec?.minInt} met (your INT: ${effInt}, Tier ${getActorTinkerTier(p)})`}
                     </div>
                     <div className="text-xs leading-relaxed text-[#cfe3e8]">{activeRec?.summary}</div>
                   </div>

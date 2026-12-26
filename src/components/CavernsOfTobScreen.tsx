@@ -23,7 +23,8 @@ import {
   isAdjacentToBecomingNook, performPourLiquid, performFillVessel, performDrinkVessel, performBoilBrackish,
   getOverworldTileName, performSplashLiquid, SPLASH_RANGE, PHIAL_THROW_RANGE, VESSEL_DEFS, isVesselItem,
   getVesselDrams, getVesselCapacity, performDismissVerdictPrompt,
-  performDismissVerdictCard, performResolveVerdict, getVerdictOutcomeOf, getVerdictRefusal, TINKER_RECIPES,
+  performDismissVerdictCard, performResolveVerdict, getVerdictOutcomeOf, getVerdictRefusal, TINKER_RECIPES, TINKER_TIER_LABEL,
+  formatDisassembleGate, getActorEffectiveInt,
   performCraftTinkerItem, saveTobCheckpoint, clearTobCheckpoint, getActorCarryWeight, getActorCarryCap,
   isOverburdened, noteBurdenChange, getItemWeight, getTradeStock, performLift, quoteBarterTrade,
   loadTobGameAsync, syncTobSaveToCloud, loadTobSaveFromCloud, getStoredCloudHandle, setStoredCloudHandle,
@@ -2324,7 +2325,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.corpse) return getCorpseFreshness(game, it) ?? '';
     return '';
   };
-  const itemBlurb = (it: TobItem): string => (isVesselItem(it) ? getVesselBlurb(it) : it.description);
+  const itemBlurb = (it: TobItem): string => {
+    if (isVesselItem(it)) return getVesselBlurb(it);
+    if (it.dataDiskRecipeId) {
+      const rec = TINKER_RECIPES.find((r) => r.id === it.dataDiskRecipeId);
+      if (rec) {
+        return `Optical schematic wafer for ${rec.name}. Requires ${TINKER_TIER_LABEL[rec.tinkerTier]} · INT ${rec.minInt}. ${rec.summary}`;
+      }
+    }
+    return it.description;
+  };
   const itemPrimaryLabel = (it: TobItem): string | null =>
     it.unidentified
       ? 'Examine'
@@ -2555,7 +2565,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (inPack && canScrap(it)) {
       const y = computeActorDisassembleYield(p, it);
-      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits, ${y.tierCount}${y.tier})`, bar: it.questId ? 'Someone is waiting for it' : it.locked ? 'Locked — unlock it first' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
+      const disBar = it.questId ? 'Someone is waiting for it' : it.locked ? 'Locked — unlock it first' : formatDisassembleGate(p.skills, getActorEffectiveInt(p));
+      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits, ${y.tierCount}${y.tier})`, bar: disBar, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
       if (!it.unidentified && (it.kind === 'weapon' || it.kind === 'armor')) {
         acts.push({ key: 'reveng', hot: 'R', label: 'Reverse engineer', bar: getReverseEngineerBar(p, it), tone: '#a5f3fc', run: () => applyUpdate((prev) => performReverseEngineerItem(prev, id)) });
       }
