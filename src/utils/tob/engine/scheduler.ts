@@ -80,7 +80,15 @@ export function releaseThrall(state: TobGameState, thrall: TobActor): void {
   state.recentPopups.push({ x: thrall.x, y: thrall.y, text: 'FREED', color: '#94a3b8' });
 }
 
+/** A death that ended a vision put the pilgrim back at its anchor: whatever was left of this turn never happened. */
+function dropRevertedTurn(state: TobGameState): boolean {
+  if (state.timelineReverted === undefined) return false;
+  state.player.energy = state.timelineReverted;
+  return true;
+}
+
 export function advanceScheduler(state: TobGameState): void {
+  if (dropRevertedTurn(state)) return;
   state.player.hitFlash = Math.max(0, state.player.hitFlash - 0.5);
   for (const e of state.enemies) {
     e.hitFlash = Math.max(0, e.hitFlash - 0.5);
@@ -114,6 +122,7 @@ export function advanceScheduler(state: TobGameState): void {
       // The second test skips a body the player has snapped back into earlier in this same round.
       if (npc.hp <= 0 || npc.isPlayer) continue;
       takeNpcTurn(state, npc);
+      if (dropRevertedTurn(state)) return;
       checkDominationTether(state);
     }
   }
@@ -178,6 +187,7 @@ export function advanceScheduler(state: TobGameState): void {
 
     tickChemistryAndStatuses(state);
     tickActorConditions(state);
+    if (dropRevertedTurn(state)) return;
     tickPrecognition(state);
     checkQuestProgress(state);
     if (state.gameOver) return;
@@ -240,7 +250,9 @@ export function advanceScheduler(state: TobGameState): void {
       getPlayerHeatThirstMultiplier(state) *
       (hasArt(state.player, 'dry_fast') ? 0.6 : 1) *
       (hasCondition(state.player, 'ash_lung', 'active') ? ASH_LUNG_THIRST_MULT : 1);
-    if (state.player.lastAteTurn !== undefined) {
+    // Nobody arrives hungry: a pilgrim (or a borrowed body) counts from the first turn it is lived in.
+    state.player.lastAteTurn ??= state.turn;
+    {
       const nextHunger = getHungerState(state.turn, state.player.lastAteTurn, {
         photosynthetic: state.player.mutations.includes('photosynthetic_skin'),
         daylightSurface: Boolean(photoProfile?.active),

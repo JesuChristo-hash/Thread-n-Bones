@@ -231,10 +231,14 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
     const item = bot.s.enemies.find((e) => e.id === carrier.id)!.inventory.find((it) => it.questId === q.id);
     if (!item) return "the companion no longer has it";
     // A companion steps off after anything hostile, so close on where it is now until it is in reach.
-    for (let k = 0; k < 6; k++) {
+    // (walkTo stops to fight whatever is in view, and a shooter it cannot reach holds it there for good.)
+    const beside = (a: E.TobActor) => Math.max(Math.abs(a.x - bot.s.player.x), Math.abs(a.y - bot.s.player.y)) <= 1;
+    for (let k = 0; k < 120; k++) {
       const c = bot.s.enemies.find((e) => e.id === carrier.id);
-      if (!c || Math.max(Math.abs(c.x - bot.s.player.x), Math.abs(c.y - bot.s.player.y)) <= 1) break;
-      bot.walkTo(c.x, c.y);
+      if (!c || beside(c)) break;
+      const pest = bot.s.enemies.find((e) => !e.isFollower && beside(e) && E.isHostileToPlayer(bot.s, e));
+      const to = pest ?? trueStep(bot, c.x, c.y);
+      bot.act((s) => (to ? E.performMoveOrAttack(s, to.x - s.player.x, to.y - s.player.y) : E.performWait(s)));
     }
     bot.act((s) => E.performTakeFromCompanion(s, carrier.id, item.id));
     bot.act(E.performWait);

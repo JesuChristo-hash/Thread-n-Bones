@@ -247,10 +247,16 @@ export function advanceAct3(state: TobGameState): void {
       'info'
     );
   }
-  if (state.sump.verdict === 'shatter' && isInDeepSump(state) && state.enemies.some((e) => e.auditTruce && e.hp > 0)) {
+  if ((state.sump.verdict === 'shatter' || state.sump.verdict === 'amend') && isInDeepSump(state) && state.enemies.some((e) => e.auditTruce && e.hp > 0)) {
     // The audit's charter is slag: the band packs up and goes (after Act III is closed, too).
     state.enemies = state.enemies.filter((e) => !e.auditTruce);
-    pushLog(state, 'The audit’s camp is struck: flags down, desk folded, and the Templars gone up the road with their ledger’s ashes.', 'info');
+    pushLog(
+      state,
+      state.sump.verdict === 'amend'
+        ? 'The audit’s camp is gone. The desk was carried off level, and somebody swept.'
+        : 'The audit’s camp is struck: flags down, desk folded, and the Templars gone up the road with their ledger’s ashes.',
+      'info'
+    );
   }
   const q = getAct3Quest(state);
   if (!q) return;

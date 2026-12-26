@@ -187,6 +187,21 @@ export function installZoneMap(state: TobGameState, tiles: TileCell[], mapW?: nu
   state.routineZoneKey = undefined;
 }
 
+/** The nearest open, unoccupied tile within `reach` of a spot (never acid or lava), or null. Draws no RNG. */
+export function findOpenBeside(state: TobGameState, x: number, y: number, reach = 1): { x: number; y: number } | null {
+  for (let r = 1; r <= reach; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !inBounds(x + dx, y + dy)) continue;
+        const t = state.tiles[idxOf(x + dx, y + dy)];
+        if (!isWalkableTile(t.kind) || t.liquid?.kind === 'acid' || t.liquid?.kind === 'lava') continue;
+        if (!getActorAt(state, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+      }
+    }
+  }
+  return null;
+}
+
 export function cloneForMutation(prev: TobGameState): TobGameState {
   bindStateMap(prev);
   return {
@@ -232,6 +247,11 @@ export function cloneForMutation(prev: TobGameState): TobGameState {
       // A dominator's empty body carries the crime tally.
       crimes: e.crimes ? { ...e.crimes } : e.crimes,
     })),
+    // The pilgrim's own body in a Golem's cockpit is in no roster, so it is copied here.
+    domination: prev.domination?.cockpit
+      ? { ...prev.domination, cockpit: { ...prev.domination.cockpit, bodyParts: prev.domination.cockpit.bodyParts.map((bp) => ({ ...bp })) } }
+      : prev.domination,
+    timelineReverted: undefined,
     clairvoyance: prev.clairvoyance ? { ...prev.clairvoyance } : prev.clairvoyance,
     groundItems: [...prev.groundItems],
     logs: [...prev.logs],

@@ -25,6 +25,8 @@ import { isTownElder, seatNewElder } from './quests';
 import { getZoneKeyHere } from './containers';
 import { swapPlacesWithPlayer } from './combat';
 import { getPilotBody } from './domination';
+import { returnTally } from './companionArc';
+import { cureActorCondition } from './body';
 import { advanceScheduler } from './scheduler';
 import { workDoor } from './doors';
 
@@ -262,6 +264,7 @@ export function followRoutine(state: TobGameState, npc: TobActor): void {
  */
 /** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
 export function settleOnArrival(state: TobGameState): void {
+  returnTally(state);
   seatNewElder(state);
   settleRoutines(state);
   placeCherubConduit(state);
@@ -374,6 +377,7 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
     }
     state.player.waterDrams -= cost;
     state.player.hp = state.player.maxHp;
+    cureActorCondition(state, state.player, 'all');
     state.player.glotrot = false;
     state.player.glowcrust = false;
     state.player.poisonTurns = 0;

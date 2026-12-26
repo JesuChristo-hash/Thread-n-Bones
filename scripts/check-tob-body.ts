@@ -313,5 +313,14 @@ const base = E.createInitialTobState('BODY-1');
   );
 }
 
+// 8. A fresh run gets hungry without having eaten or reloaded first
+{
+  const fresh = E.createInitialTobState('BODY-HUNGER');
+  const first = E.performWait(fresh);
+  check('Hunger counts from the first turn lived', first.player.lastAteTurn !== undefined && E.getHungerState(first.turn, first.player.lastAteTurn) === 'sated');
+  const later = E.performWait({ ...first, turn: first.turn + 1200 * 4, enemies: [] });
+  check('Days without a meal tell on a fresh run', E.getHungerState(later.turn, later.player.lastAteTurn) !== 'sated' && later.player.lastAteTurn === first.player.lastAteTurn);
+}
+
 console.log(`\nBody: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);
 if (failed > 0) process.exit(1);

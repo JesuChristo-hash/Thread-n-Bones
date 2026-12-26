@@ -5,6 +5,8 @@
 export const TALLY_ID = 'companion-tally-00';
 export const TALLY_NAME = 'Tally-00, Decommissioned Meter-Clerk';
 export const TALLY_MIN_ROBOT_REP = 50;
+/** How long Tally-00 is away mending itself after a defeat. */
+export const TALLY_REPAIR_TURNS = 200;
 
 export type CompanionStage =
   | 'unmet'
@@ -21,6 +23,8 @@ export interface CompanionArcState {
   stage: CompanionStage;
   recruited: boolean;
   retreated?: boolean;
+  /** Turn it left the field; it is back at the first arrival TALLY_REPAIR_TURNS later. */
+  retreatedAt?: number;
   outcome?: LoyaltyOutcome;
 }
 
@@ -57,11 +61,9 @@ export function getTallyRecruitRefusal(
 /** True only when Tally-00 reached `grown` and the Cistern-Mind was silenced by override (not killed). */
 export function canChooseQuietEnding(state: {
   companionArc?: CompanionArcState;
-  player: { taughtWardUnbind?: boolean };
   sump?: { mindSilenced?: string; verdict?: string };
 }): boolean {
   if (state.sump?.verdict) return false;
   if (state.sump?.mindSilenced !== 'override') return false;
-  if (state.companionArc?.outcome !== 'grown' || !state.player.taughtWardUnbind) return false;
-  return true;
+  return state.companionArc?.outcome === 'grown';
 }

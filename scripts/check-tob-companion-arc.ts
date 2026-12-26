@@ -4,6 +4,7 @@
  * Run: npx tsx scripts/check-tob-companion-arc.ts
  */
 import * as E from '../src/utils/tobEngine';
+import { TALLY_REPAIR_TURNS } from '../src/utils/tob/tobCompanionArc';
 
 let passed = 0;
 let failed = 0;
@@ -201,6 +202,35 @@ function check(label: string, cond: boolean, detail = ''): void {
       !E.QUIET_ENDING_SUMMARY.toLowerCase().includes('good ending') &&
       E.QUIET_ENDING_CONSEQUENCES.every((c) => !c.toLowerCase().includes('good ending'))
   );
+}
+
+// 7. A defeat outside the reckoning: gear left behind, repairs, and back at the first arrival after them
+{
+  const s0 = E.createInitialTobState('COMP-RETURN');
+  const joined = E.performBefriendTally({ ...s0, enemies: [], factionRep: { ...s0.factionRep, robots: 60 } });
+  const gift = { ...s0.player.inventory[0], id: 'tally-gift' };
+  const fall = (from: E.TobGameState): E.TobGameState => {
+    let s: E.TobGameState = { ...from, enemies: from.enemies.map((e) => (E.isTallyActor(e) ? { ...e, hp: 1, bleedTurns: 5, inventory: [gift] } : e)) };
+    for (let i = 0; i < 8 && s.enemies.some((e) => E.isTallyActor(e)); i++) s = E.performWait(s);
+    return s;
+  };
+  const beaten = fall(joined);
+  check('A beaten Tally-00 leaves for repairs and drops what it carried', Boolean(beaten.companionArc?.retreated) && beaten.groundItems.some((i) => i.id === gift.id));
+
+  const arrive = (s: E.TobGameState) => E.performEnterHere(E.performExitToOverworld(s));
+  const early = arrive(beaten);
+  check('It does not come back before its repairs are done', !early.enemies.some((e) => E.isTallyActor(e)) && Boolean(early.companionArc?.retreated));
+  const late = arrive({ ...beaten, turn: beaten.turn + TALLY_REPAIR_TURNS });
+  check('It is back at the first arrival after them, once', late.enemies.filter((e) => E.isTallyActor(e)).length === 1 && !late.companionArc?.retreated);
+
+  const loyalty = E.performAdvanceTallyArc(E.performAdvanceTallyArc(joined));
+  const lost = fall(loyalty);
+  check('Beaten during the reckoning it is gone for good', lost.companionArc?.outcome === 'died' && !lost.companionArc.recruited && !lost.companionArc.retreated);
+  const taught = E.performAdvanceTallyArc(lost, 'grown');
+  check('The dead teach nothing', !taught.player.taughtWardUnbind && taught.companionArc?.outcome === 'died');
+
+  const away = E.performAdvanceTallyArc(beaten);
+  check('The arc waits while Tally-00 is away', away.companionArc?.stage === beaten.companionArc?.stage);
 }
 
 console.log(`\nCompanionArc: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);

@@ -195,18 +195,23 @@ export function cloneItemDeep<TItem extends ChronoItemLike>(item: TItem, nextIdF
   };
 }
 
+/** One of a kind: quest goods, a Sultan's relic, a bound mark, the duplicators themselves. No copy is ever made of these. */
+export function isOneOfAKind(it: ChronoItemLike): boolean {
+  return (
+    Boolean(it.isMetamorphicPolygel) ||
+    Boolean(it.isCloningDraught) ||
+    Boolean(it.questId) ||
+    Boolean(it.bound) ||
+    it.sultanIdx !== undefined
+  );
+}
+
 export function pickPolygelTarget<
   TItem extends ChronoItemLike,
   TPart extends ChronoBodyPartLike<TItem>
 >(actor: Pick<ChronoActorLike<TItem, TPart>, 'inventory' | 'bodyParts'>, polygelId: string): TItem | null {
   const isBlocked = (it: TItem) =>
-    it.id === polygelId ||
-    Boolean(it.isMetamorphicPolygel) ||
-    Boolean(it.isCloningDraught) ||
-    Boolean(it.questId) ||
-    Boolean(it.bound) ||
-    Boolean(it.isFungus) ||
-    it.sultanIdx !== undefined;
+    it.id === polygelId || isOneOfAKind(it) || Boolean(it.isFungus);
 
   const packCandidates = actor.inventory
     .filter((it) => !isBlocked(it) && it.kind !== 'ammo')
@@ -316,7 +321,7 @@ export function buildCloningDraughtActor<
 >(source: TActor, x: number, y: number, nextIdFn: () => number): TActor {
   const clonedParts = source.bodyParts.map((bp) => ({
     ...bp,
-    equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextIdFn) : null,
+    equipped: bp.equipped && !isOneOfAKind(bp.equipped) ? cloneItemDeep(bp.equipped, nextIdFn) : null,
   })) as TPart[];
 
   return {

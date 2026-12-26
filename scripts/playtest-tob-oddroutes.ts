@@ -93,6 +93,15 @@ function takeHost(bot: Pilgrim): void {
   bot.mark("staged: a Salvage Ape with Domination given; the pilgrim is wearing it");
 }
 
+/** Every item in the run, wherever it lies: packs, bodies, floors, chests, the dead zones included. */
+function everyItem(s: E.TobGameState): E.TobItem[] {
+  const ofActor = (a: E.TobActor) => [...a.inventory, ...(a.shopStock ?? []), ...a.bodyParts.flatMap((b) => (b.equipped ? [b.equipped] : []))];
+  return [
+    ...ofActor(s.player), ...s.enemies.flatMap(ofActor), ...(s.retinue ?? []).flatMap(ofActor), ...s.groundItems,
+    ...Object.values(s.zoneCache).flatMap((z) => [...(z.enemies ?? []).flatMap(ofActor), ...(z.groundItems ?? [])]),
+  ];
+}
+
 /** Opens a Space-Time Vortex on a tile and waits it out from a distance. Staged: the grenade is given. */
 function vortexAt(bot: Pilgrim, x: number, y: number): void {
   bot.s = { ...bot.s, vortices: [...(bot.s.vortices ?? []), { id: `odd-vortex-${bot.s.turn}`, x, y, turnsLeft: 10, targetDepth: bot.s.depth + 1 }] };
@@ -148,6 +157,8 @@ const ODD: Record<string, () => Pilgrim> = {
       for (let depth = 1; depth <= 3 && E.getTownGrudgeDays(bot.s) !== null; depth++) {
         bot.goTo({ x: t.x, y: t.y, depth });
         strata++;
+        // Its arrival names who loves a legend: one the Guild is fond of is left alone, and the stratum with it.
+        if (bot.s.enemies.some((e) => e.lovedBy?.includes("merchants"))) break;
         const legend = bot.s.enemies.find((e) => e.hatedBy?.includes("merchants"));
         if (!legend) continue;
         const gone = () => !bot.s.enemies.some((e) => e.id === legend.id);
@@ -226,6 +237,135 @@ const ODD: Record<string, () => Pilgrim> = {
     must(bot.s.player.inventory.some((i) => i.id === id), `the Regulator is gone for good (act2 step ${bot.quest("act2")?.progress}; it is only replaced at step ${ACT2_STEP.PARTS})`);
     runActTwo(bot);
     resolvePylon(bot, "weir");
+    return bot;
+  },
+
+  /** Killed inside a precognitive vision, two strata from where it began: back to the fork, with nothing changed. */
+  foreseen: () => {
+    const bot = atPylon();
+    bot.act((s) => E.performDismissPylonPrompt(s));
+    // Down onto the stairs it came by, so a vision is long enough to climb them.
+    bot.stairs("up");
+    bot.stairs("down");
+    bot.fight();
+    const p = bot.s.player;
+    bot.s = {
+      ...bot.s,
+      player: {
+        ...p,
+        mutations: [...p.mutations, "precognition"],
+        mutationRanks: { ...p.mutationRanks, precognition: 3 },
+        abilities: [...p.abilities, { id: "precognition", cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+      },
+    };
+    const anchor = bot.s;
+    // What the vision may not touch. The bill for it (its cooldown) and the log of having had it are the price.
+    const world = (s: E.TobGameState) =>
+      JSON.stringify({ ...s, logs: 0, recentPopups: 0, recentShots: 0, pendingAudio: 0, nextId: 0, visible: 0, timelineReverted: 0, precog: 0, player: { ...s.player, abilities: 0, energy: 0 } },
+        (_k, v) => (v instanceof Uint8Array ? Array.from(v).join("") : v));
+    bot.act((s) => E.performUseAbility(s, "precognition", s.player.x, s.player.y));
+    must(bot.s.precog, `no vision: ${said(bot)}`);
+    const from = bot.s.depth;
+    bot.stairs("up");
+    must(bot.s.precog && bot.s.depth === from - 1, `the vision did not last the stairs (depth ${from} -> ${bot.s.depth})`);
+    bot.mark(`staged: Precognition given; in a vision at ${bot.s.zoneName}, then left bleeding at 1 HP`);
+    const wasAssisted = bot.opts.assist;
+    bot.opts.assist = false;
+    for (let i = 0; i < 6 && bot.s.precog; i++) {
+      bot.s = { ...bot.s, player: { ...bot.s.player, hp: 1, bleedTurns: 5 } };
+      bot.act(E.performWait);
+    }
+    bot.opts.assist = wasAssisted;
+    must(!bot.s.gameOver && !bot.s.precog && bot.foreseen === 1, `the death was not walked back: ${said(bot)}`);
+    must(bot.s.depth === from && bot.s.turn === anchor.turn && bot.s.rngState === anchor.rngState, `back at T${bot.s.turn} depth ${bot.s.depth}, not T${anchor.turn} depth ${from}`);
+    const now = JSON.parse(world(bot.s)) as Record<string, unknown>;
+    const then = JSON.parse(world(anchor)) as Record<string, unknown>;
+    const odd = [...new Set([...Object.keys(now), ...Object.keys(then)])].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(then[k]));
+    must(odd.length === 0, `the world did not come back as it was: ${odd.join(", ")}`);
+    must((bot.s.player.abilities.find((a) => a.id === "precognition")?.cooldownLeft ?? 0) > 0, "the vision cost nothing");
+    bot.mark("back at the fork, the world as it was, and the vision billed");
+    resolvePylon(bot, "weir");
+    openCollar(bot, ROUTES.ratify);
+    answerLease(bot, ROUTES.ratify);
+    return bot;
+  },
+
+  /** A trader robbed by their own hands, then the whole quest from a town that knows a name to blame. */
+  heist: () => {
+    const bot = fresh();
+    const mark = bot.s.enemies.find((e) => e.isMerchant && !E.isTownElder(bot.s, e) && E.canTradeWith(bot.s, e) && e.inventory.length + (e.shopStock?.length ?? 0) > 0);
+    must(mark, "no trader in the first town");
+    must(bot.bump(mark!.id), "could not get near the trader");
+    if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+    const p = bot.s.player;
+    const purse = { ...E.createItemFromTemplate({ ...bot.s }, E.ITEM_TEMPLATES.find((t) => t.name === "Bronze Dagger") ?? E.ITEM_TEMPLATES.find((t) => t.kind === "weapon")!), id: "heist-goods" };
+    // Staged: the power, a mind that will not hold it off, and one good thing in the trader's own pack.
+    bot.s = {
+      ...bot.s,
+      enemies: bot.s.enemies.map((e) => (e.id === mark!.id ? { ...e, level: 1, attrs: { ...e.attrs, wil: 4 }, inventory: [...e.inventory, purse] } : e)),
+      player: {
+        ...p, attrs: { ...p.attrs, ego: 30 }, mutations: [...p.mutations, "domination"], mutationRanks: { ...p.mutationRanks, domination: 10 },
+        abilities: [...p.abilities, { id: "domination", cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+      },
+    };
+    for (let i = 0; i < 60 && !bot.s.domination; i++) {
+      bot.s = { ...bot.s, player: { ...bot.s.player, abilities: bot.s.player.abilities.map((a) => ({ ...a, cooldownLeft: 0 })) } };
+      const now = bot.s.enemies.find((e) => e.id === mark!.id)!;
+      if (Math.max(Math.abs(now.x - bot.s.player.x), Math.abs(now.y - bot.s.player.y)) > 3) bot.bump(now.id);
+      if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+      const at = bot.s.enemies.find((e) => e.id === mark!.id)!;
+      bot.act((s) => E.performUseAbility(s, "domination", at.x, at.y));
+    }
+    must(bot.s.domination && bot.s.player.id === mark!.id, `no takeover: ${said(bot)}`);
+    const guild = bot.s.factionRep.merchants;
+    bot.act((s) => E.performDropItem(s, purse.id));
+    must(bot.s.groundItems.find((i) => i.id === purse.id)?.stolenFrom === "merchants", "their goods are not marked as stolen");
+    bot.act(E.performReleaseDomination);
+    must(!bot.s.domination, "never came home");
+    must(bot.s.factionRep.merchants === guild - 25, `Water Guild ${guild} -> ${bot.s.factionRep.merchants}, not 25 less`);
+    const robbed = bot.s.enemies.find((e) => e.id === mark!.id);
+    must(robbed && !E.canTradeWith(bot.s, robbed), "they would still trade");
+    must(bot.fetchHere((it) => it.id === purse.id, "the goods"), "the goods could not be picked up");
+    must(bot.s.player.inventory.some((i) => i.id === purse.id && i.stolenFrom), "the goods came clean");
+    bot.mark(`staged: Domination given; ${mark!.name} robbed themself of a ${purse.name}; Water Guild ${guild} -> ${bot.s.factionRep.merchants}; grudge ${E.getTownGrudgeDays(bot.s)} days`);
+    // The hand it was done with goes back: the rest is played as anyone would.
+    bot.s = { ...bot.s, player: { ...bot.s.player, attrs: p.attrs, mutations: p.mutations, mutationRanks: p.mutationRanks, abilities: p.abilities } };
+    runActOne(bot);
+    runActTwo(bot);
+    return bot;
+  },
+
+  /** Polygel on a full pack and Cloning Draught on the pilgrim: nothing the quest or a Sultan made may come out twice. */
+  twins: () => {
+    const bot = atPylon();
+    bot.act((s) => E.performDismissPylonPrompt(s));
+    const count = () => {
+      const all = everyItem(bot.s);
+      return { quest: all.filter((i) => i.questId || i.id.startsWith("act2-")).length, relic: all.filter((i) => i.sultanIdx !== undefined && !i.isBook).length };
+    };
+    const before = count();
+    const give = (part: Partial<E.TobItem>): E.TobItem => ({ ...E.createItemFromTemplate({ ...bot.s }, E.ITEM_TEMPLATES.find((t) => t.kind === "consumable")!), ...part }) as E.TobItem;
+    const gel = give({ id: "odd-gel", name: "Metamorphic Polygel", isMetamorphicPolygel: true });
+    const draught = give({ id: "odd-draught", name: "Cloning Draught Phial", isCloningDraught: true });
+    const phial = { ...E.createItemFromTemplate({ ...bot.s }, E.ITEM_TEMPLATES.find((t) => t.name === "Phial of Cloning Draught")!), id: "odd-phial" };
+    bot.s = { ...bot.s, player: { ...bot.s.player, inventory: [...bot.s.player.inventory, gel, draught, phial] } };
+    const size = bot.s.player.inventory.length;
+    bot.act((s) => E.performUseOrEquipItem(s, gel.id));
+    const made = bot.s.player.inventory.at(-1);
+    must(bot.s.player.inventory.length === size && made?.id.startsWith("clone-item"), `the Polygel copied nothing: ${said(bot)}`);
+    must(count().quest === before.quest && count().relic === before.relic, "the Polygel copied quest goods or a relic");
+    bot.act((s) => E.performUseOrEquipItem(s, draught.id));
+    const twins = () => bot.s.enemies.filter((e) => e.name.startsWith("Clone of"));
+    const one = twins().length;
+    bot.act((s) => E.performPourLiquid(s, "cloning_draught", s.player.x, s.player.y, phial.id));
+    const now = count();
+    bot.mark(`staged: Polygel copied ${made!.name}; draught and phial raised ${one} and ${twins().length - one} twins; quest goods ${before.quest} -> ${now.quest}, relics ${before.relic} -> ${now.relic}`);
+    must(twins().length > 0, `no twin: ${said(bot)}`);
+    must(now.quest === before.quest, "a twin carries the quest's own goods");
+    must(now.relic === before.relic, "a twin wears a Sultan's one relic");
+    resolvePylon(bot, "weir");
+    openCollar(bot, ROUTES.shatter);
+    answerLease(bot, ROUTES.shatter);
     return bot;
   },
 

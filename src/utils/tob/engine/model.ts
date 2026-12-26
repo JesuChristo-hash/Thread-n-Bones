@@ -944,6 +944,8 @@ export interface TobGameState {
   digHintShown?: boolean;
   /** Step 5: active Precognition timeline anchor. */
   precog?: PrecogState;
+  /** Set when a death ends a vision mid-turn: the anchor's energy, so the rest of that turn is dropped. Transient. */
+  timelineReverted?: number;
   /** Step 2: Tally-00 companion arc state. */
   companionArc?: CompanionArcState;
   /** Step 7: bespoke Act III Golem assembled. */
@@ -994,7 +996,8 @@ export interface TobGameState {
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
   /** Phase 16: shots loosed by the last action, for the effects layer only. Transient, like recentPopups. */
   recentShots?: TobShot[];
-  domination?: DominationLink | null;
+  /** `cockpit`: the pilgrim's own body, sealed in the Golem they pilot. It is in no roster, goes where the Golem goes, and nothing outside can touch it. */
+  domination?: (DominationLink & { cockpit?: TobActor }) | null;
   lockedTargetId?: string | null;
   vortices?: SpaceTimeVortex[];
   /** Phase 13.3: active Clairvoyance remote scrying window. */

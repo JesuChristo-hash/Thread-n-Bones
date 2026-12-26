@@ -413,10 +413,12 @@ export function damageGovernor(state: TobGameState, x: number, y: number, dmg: n
  */
 export function runCisternMind(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
   const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
-  if (state.player.taughtWardUnbind && (npc.forceBubbleTurns ?? 0) > 0) {
+  // What Tally-00 taught is the pilgrim's, in whatever body they came down in.
+  const unbound = Boolean(getPilotBody(state).taughtWardUnbind);
+  if (unbound && (npc.forceBubbleTurns ?? 0) > 0) {
     npc.forceBubbleTurns = 0;
   }
-  if (!state.sump?.nameSpoken && !state.player.taughtWardUnbind && state.turn % MIND_WARD_PERIOD === 0 && (npc.forceBubbleTurns ?? 0) <= 0) {
+  if (!state.sump?.nameSpoken && !unbound && state.turn % MIND_WARD_PERIOD === 0 && (npc.forceBubbleTurns ?? 0) <= 0) {
     npc.forceBubbleTurns = MIND_WARD_TURNS;
     if (seen) {
       pushLog(state, `The Cistern-Mind’s administrative ward closes round it: nothing touches it for ${MIND_WARD_TURNS} turns.`, 'crit');
@@ -641,7 +643,7 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
   // The sanctum goes quiet at once.
   for (let i = 0; i < state.tiles.length; i++) {
     const t = state.tiles[i];
-    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v !== 'shatter' ? { kind: isFloodRun(state) ? 'brackish_water' : 'water', drams: 8 } : null };
+    if (t.sluice && t.liquid) state.tiles[i] = { ...t, liquid: v !== 'shatter' ? { kind: isFloodRun(state) && v !== 'amend' ? 'brackish_water' : 'water', drams: 8 } : null };
     if ((t.mistTurns ?? 0) > 0) state.tiles[i] = { ...state.tiles[i], mistTurns: 0 };
   }
   keepLedgerTerms(state);

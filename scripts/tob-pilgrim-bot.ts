@@ -9,7 +9,8 @@
  *
  * In a fight it keeps a fixed order each beat (scripts/tob-bot-tactics.ts): step out of a telegraphed
  * ring, then triage (a tonic or a Force Bubble when hurt), then shoot a foe it cannot reach, then melee.
- * Between fights it puts on strict gear upgrades and keeps its water reserve from running dry.
+ * Between fights it puts on strict gear upgrades, keeps its water reserve from running dry, cooks when hungry
+ * and sees to whatever it has caught: a campfire cure if there is one, a town physicker if not.
  */
 import { getVowRefusal } from "../src/utils/tob/tobVows";
 import { type BuildPlan, pickBuildPlan } from "./tob-bot-builds";
@@ -43,6 +44,8 @@ export interface BotOptions {
    * The function hands over the meat on the guardian's stratum (a body three days old is gone when it lands).
    */
   bait?: (s: E.TobGameState) => E.TobItem;
+  /** Looked at after every action; anything but null is a broken rule and stops the run as STUCK. */
+  watch?: (now: E.TobGameState, before: E.TobGameState) => string | null;
 }
 
 const sign = (n: number) => (n > 0 ? 1 : n < 0 ? -1 : 0);
@@ -67,7 +70,13 @@ const POWER_ORDER: E.MutationId[] = [
   "regeneration",
   "horns",
   "teleportation",
+  "precognition",
+  "teleport_other",
+  "burgeoning",
 ];
+
+/** Turns of extra care after a vision ended in death: the same blows are coming, on the same dice. */
+const WARY_TURNS = 60;
 
 export class Pilgrim {
   s: E.TobGameState;
@@ -81,6 +90,14 @@ export class Pilgrim {
   drinks = 0;
   upgrades = 0;
   bounces = 0;
+  meals = 0;
+  cures = 0;
+  /** Rapid Advancements spent. */
+  surges = 0;
+  /** Deaths walked back from inside a precognitive vision. */
+  foreseen = 0;
+  /** Heals early and shoves foes off until this turn. */
+  private waryUntil = -1;
   /** Largest HP loss over one action, and what did it. */
   worstHit = { dmg: 0, where: "" };
   readonly notes: string[] = [];
@@ -139,6 +156,11 @@ export class Pilgrim {
     const enemiesBefore = before.enemies.length;
     this.s = fn(before);
     this.actions++;
+    if (before.precog && !this.s.precog && this.s.turn <= before.precog.anchorTurn) {
+      this.foreseen++;
+      this.waryUntil = this.s.turn + WARY_TURNS;
+      this.note(`foresaw a death at T${before.turn} in ${before.zoneName} and came back`);
+    }
     const lost = before.player.hp - this.s.player.hp;
     if (
       lost > this.worstHit.dmg &&
@@ -190,6 +212,8 @@ export class Pilgrim {
       };
       this.assists++;
     }
+    const broken = this.opts.watch?.(this.s, before);
+    if (broken) throw new PilgrimStuck(`rule broken at T${this.s.turn} in ${this.s.zoneName}: ${broken}`);
     if (this.s.gameOver) throw new PilgrimDied(this.s.deathCause ?? "died");
     if (this.actions > this.maxActions)
       throw new PilgrimStuck("action budget spent");
@@ -197,13 +221,22 @@ export class Pilgrim {
     return this.s !== before;
   }
 
-  /** Attribute points go to toughness and strength in turn, the plain fighter's spread. */
   /** PILGRIM_WITHOUT=gear,tonics,points,shots takes a crutch away, to see which one is carrying a run. */
   private without(what: "gear" | "tonics" | "points" | "shots"): boolean {
     return (process.env.PILGRIM_WITHOUT ?? "").split(",").includes(what);
   }
   private spendPoints(): void {
     const p = this.s.player;
+    if (this.powered && process.env.PILGRIM_BUILD !== "0" && !this.s.domination) {
+      // A surge is worth three ranks: the best power that can take all three, or the best that can take any.
+      const open = E.getRapidAdvanceChoices(this.s);
+      const ranked = [...POWER_ORDER.filter((m) => open.includes(m)), ...open.filter((m) => !POWER_ORDER.includes(m))];
+      const pick = ranked.find((m) => E.getBaseMutationRank(p, m) <= 7) ?? ranked[0];
+      if (pick) {
+        this.s = E.performRapidAdvance(this.s, pick);
+        this.surges++;
+      }
+    }
     if (this.powered && process.env.PILGRIM_BUILD !== "0" && (p.mutationPoints ?? 0) > 0 && !this.s.domination) {
       // What wins fights first, then whatever else the body has: ranks only, nothing new manifested.
       const order = [...POWER_ORDER, ...p.mutations.filter((m) => !POWER_ORDER.includes(m))];
@@ -380,6 +413,7 @@ export class Pilgrim {
    */
   combatBeat(huntOnly = false): boolean {
     if (this.dodge()) return true;
+    if (this.lookAhead()) return true;
     if (this.blinkAway()) return true;
     if (this.triage()) return true;
     if (this.usePower()) return true;
@@ -438,6 +472,19 @@ export class Pilgrim {
     return true;
   }
 
+  /** Before a fight it could lose: a look forty turns on. Costs no time, and dying in there costs only the look. */
+  private lookAhead(): boolean {
+    if (!this.ready("precognition") || this.s.precog) return false;
+    const p = this.s.player;
+    const foes = this.visibleHostiles();
+    const grim = foes.some((e) => e.isBoss || e.isGuardian || e.level > p.level) || foes.length >= 3 || p.hp < p.maxHp * 0.6;
+    if (foes.length === 0 || !grim) return false;
+    this.act((s) => E.performUseAbility(s, "precognition", s.player.x, s.player.y));
+    if (!this.s.precog) return false;
+    this.powersUsed.precognition = (this.powersUsed.precognition ?? 0) + 1;
+    return true;
+  }
+
   /** Badly hurt with a foe at arm's length: blink to the furthest dry ground in sight. */
   blinkAway(): boolean {
     const p = this.s.player;
@@ -467,6 +514,16 @@ export class Pilgrim {
         .filter((e) => !e.isBoss && !e.isGuardian && !e.isMerchant && e.aiRole !== "turret" && !e.animated?.rooted)
         .sort((a, b) => b.level - a.level)[0];
       if (mark && this.spendPower("beguiling", mark.x, mark.y)) return true;
+    }
+    if (this.ready("teleport_other") && (p.hp < p.maxHp * 0.5 || this.s.turn < this.waryUntil)) {
+      // The worst of whoever is at arm's length goes to the far side of the room.
+      const mark = foes.filter((e) => reach(e) <= 1 && !e.isBoss).sort((a, b) => b.level - a.level)[0];
+      if (mark && this.spendPower("teleport_other", mark.x, mark.y)) return true;
+    }
+    if (this.ready("burgeoning")) {
+      // The flora belongs to nobody: only for a crowd, and only well away from here.
+      const mark = foes.find((e) => reach(e) >= 5 && foes.some((o) => o !== e && Math.abs(o.x - e.x) <= 2 && Math.abs(o.y - e.y) <= 2));
+      if (mark && this.spendPower("burgeoning", mark.x, mark.y)) return true;
     }
     if (this.ready("electrical_generation") && foes.some((e) => reach(e) <= 2)) {
       if (this.spendPower("electrical_generation", p.x, p.y)) return true;
@@ -557,6 +614,7 @@ export class Pilgrim {
         bubble && bubble.cooldownLeft <= 0 && (p.forceBubbleTurns ?? 0) <= 0,
       ),
       hasFreshVessel: false,
+      healAt: this.s.turn < this.waryUntil ? 0.75 : undefined,
     });
     if (choice === "heal_tonic" && tonic) {
       this.tonics++;
@@ -697,6 +755,67 @@ export class Pilgrim {
       this.drinks++;
       this.act((s) => E.performDrinkVessel(s, vessel.id));
     }
+  }
+
+  private carries(id: "glotrot" | "glowcrust" | "salt_palsy" | "ash_lung"): boolean {
+    const p = this.s.player;
+    return E.hasCondition(p, id) || (id === "glotrot" && p.glotrot) || (id === "glowcrust" && p.glowcrust);
+  }
+
+  /** Hungry, or down with something a campfire mends: cooks the dish that answers it, else whatever is to hand. */
+  keepFed(): void {
+    const p = this.s.player;
+    const drained = E.getTotalStatDrain(p) > 0;
+    const palsy = this.carries("salt_palsy");
+    const ash = this.carries("ash_lung");
+    if (!(p.hungerState || drained || palsy || ash) || !this.local || this.hostileInSight() || this.s.domination) return;
+    const exotic = (kinds: string[]) => p.inventory.find((it) => it.exoticIngredient && kinds.includes(it.exoticIngredient));
+    const rare =
+      (drained && exotic(["beast_organ", "nectar_drop"])) || ((palsy || ash) && exotic(["spore_cap"])) || (p.hungerState && exotic(["nectar_drop", "love_resin", "spore_cap"]));
+    const cook = (fn: (s: E.TobGameState) => E.TobGameState, cures: boolean) => {
+      const turn = this.s.turn;
+      this.act(fn);
+      if (this.s.turn === turn) return;
+      this.meals++;
+      if (cures) this.cures++;
+    };
+    // The reserve is worth more than supper: below this it waits, hungry, for water.
+    if (p.waterDrams < 3) return;
+    if (rare) return cook((s) => E.performCookExoticMeal(s, rare.id), drained || palsy || ash);
+    if (ash) {
+      const herb = (["witchwood", "glowcap"] as const).find((k) => p.inventory.some((it) => it.ingredientKind === k));
+      if (herb) return cook((s) => E.performCookCustomMeal(s, herb, "water"), true);
+    }
+    if (palsy) return cook((s) => E.performCookMeal(s, "hearth_warmed"), true);
+    if (!p.hungerState) return;
+    const dish = E.COOKING_RECIPES.find((r) => r.ingredient && r.ingredient !== "witchwood" && p.inventory.some((it) => it.ingredientKind === r.ingredient));
+    cook((s) => E.performCookMeal(s, dish?.id ?? "hearth_warmed"), false);
+  }
+
+  /** Down with something: a Corpus Draught if it has one, else the physicker of the town it is standing in. */
+  seePhysicker(): void {
+    const sick = () => (["glotrot", "glowcrust", "salt_palsy", "ash_lung"] as const).some((id) => this.carries(id));
+    const drained = () => E.getTotalStatDrain(this.s.player) > 0;
+    if (!this.local || this.s.domination || !(sick() || drained())) return;
+    const draught = sick() ? this.s.player.inventory.find((it) => it.name === "Corpus Draught") : undefined;
+    if (draught) {
+      this.act((s) => E.performUseOrEquipItem(s, draught.id));
+      if (!sick()) this.cures++;
+    }
+    const healer = this.s.enemies.find((e) => !E.isHostileToPlayer(this.s, e) && (e.npcService === "purgation" || e.name === "Elder Mehmed"));
+    const purse = this.s.player.waterDrams;
+    const wants = (sick() && purse >= 12) || (drained() && purse >= E.DRAIN_CURE_DRAMS + 15);
+    if (this.s.depth !== 0 || !healer || !wants || !this.bump(healer.id)) return;
+    if (sick()) {
+      this.act((s) => E.performNpcService(s, healer.id));
+      if (!sick()) this.cures++;
+    }
+    if (drained() && this.s.player.waterDrams >= E.DRAIN_CURE_DRAMS + 15) {
+      this.act((s) => E.performTownCureDrain(s, healer.id));
+      if (!drained()) this.cures++;
+    }
+    if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
+    this.note(`saw ${healer.name}: ${sick() || drained() ? "still ailing" : "mended"}`);
   }
 
   /** Fetches an Act II part on this stratum: each is carried by a named guardian, run down and looted. */
@@ -962,6 +1081,7 @@ export class Pilgrim {
         this.upgradeGear();
       }
       this.keepWatered();
+      this.keepFed();
       // Upkeep can change what is in sight (a lamp put on, a turn spent drinking): look again first.
       if (this.hostileInSight()) continue;
       if (this.s.openContainer) {
@@ -1455,6 +1575,7 @@ export class Pilgrim {
       if (!this.local) this.travel(place.x, place.y);
     }
     this.descendTo(place.depth ?? 0);
+    if (this.s.depth === 0) this.seePhysicker();
   }
 
   quest(kind: E.TobQuest["kind"]): E.TobQuest | undefined {
@@ -1488,6 +1609,7 @@ export class Pilgrim {
     for (let i = 0; i < 400 && E.getTownGrudgeDays(this.s) !== null; i++) {
       this.fight();
       this.keepWatered();
+      this.keepFed();
       if (this.s.player.waterDrams < 5) this.forageWater();
       const before = this.s.turn;
       this.act((s) => E.performRest(s, { kind: "turns", turns: 200 }));

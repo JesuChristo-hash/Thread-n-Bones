@@ -78,7 +78,7 @@ import { damageWallTile } from './walls';
 import { ENEMY_TEMPLATES } from './enemyTemplates';
 import { buildTemplateEnemy } from './population';
 import { getTicGround } from './joinery';
-import { performStartPrecognition } from './precog';
+import { performEndMetamorphosis, performRevertPrecognition, performStartPrecognition } from './precog';
 import { advanceScheduler, releaseThrall } from './scheduler';
 import { mendWardOnPower } from './vows';
 
@@ -94,6 +94,9 @@ export function performUseAbility(
   if (prev.gameOver || !inBounds(targetX, targetY)) return prev;
   const abPrev = prev.player.abilities.find((a) => a.id === abilityId);
   if (!abPrev) return prev;
+  // Used again, these two undo themselves: out of the vision, or back into the pilgrim's own shape.
+  if (abilityId === 'precognition' && prev.precog) return performRevertPrecognition(prev);
+  if (abilityId === 'metamorphosis' && prev.player.metamorphosis) return performEndMetamorphosis(prev);
   if (abPrev.cooldownLeft > 0) return prev;
   if (abPrev.maxCharges > 0 && abPrev.charges <= 0) return prev;
   if (abilityId !== 'clairvoyance' && prev.visible[idxOf(targetX, targetY)] !== 1) {

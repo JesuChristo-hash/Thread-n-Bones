@@ -182,9 +182,11 @@ export function pickSurvivalAction(opts: {
   hasHealTonic: boolean;
   canForceBubble: boolean;
   hasFreshVessel: boolean;
+  /** Share of health to heal at in a fight; 0.45 unless something warned the pilgrim. */
+  healAt?: number;
 }): SurvivalAction {
   const hpPct = opts.hp / Math.max(1, opts.maxHp);
-  if (opts.hostilesVisible && hpPct <= 0.45) {
+  if (opts.hostilesVisible && hpPct <= (opts.healAt ?? 0.45)) {
     if (opts.hasHealTonic) return "heal_tonic";
     if (opts.canForceBubble) return "force_bubble";
   }

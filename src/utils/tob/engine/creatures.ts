@@ -329,8 +329,9 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     (cand) => (cand.isPlayer || cand.isFollower ? spot : SPOT_RANGE)
   );
 
-  // A dominator's abandoned body is helpless, not invisible: foes of the player will go for it.
-  const emptyBody = getOriginalBody(state);
+  // A dominator's abandoned body is helpless, not invisible: foes of the player will go for it. One sealed in the
+  // Golem's cockpit lies nowhere on the map.
+  const emptyBody = state.domination?.cockpit ? null : getOriginalBody(state);
   if (emptyBody && emptyBody.hp > 0) {
     const bodyDist = Math.max(Math.abs(emptyBody.x - npc.x), Math.abs(emptyBody.y - npc.y));
     if (

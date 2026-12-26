@@ -13,24 +13,9 @@ import {
 } from '../tobGolem';
 import { swapActorBodies } from '../tobMind';
 import type { BodyPart, TobActor, TobGameState } from './model';
-import { cloneForMutation, getActorAt, idxOf, inBounds, isWalkableTile, pushLog } from './core';
-import { detachNestedRefs, snapBackFromDomination } from './domination';
+import { cloneForMutation, findOpenBeside, pushLog } from './core';
+import { carryProvisions, detachNestedRefs, snapBackFromDomination } from './domination';
 import { computeFov, getStateFovRadius } from './stats';
-
-function findGolemSpot(state: TobGameState): { x: number; y: number } {
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      if (dx === 0 && dy === 0) continue;
-      const x = state.player.x + dx;
-      const y = state.player.y + dy;
-      if (!inBounds(x, y)) continue;
-      if (isWalkableTile(state.tiles[idxOf(x, y)].kind) && !getActorAt(state, x, y)) {
-        return { x, y };
-      }
-    }
-  }
-  return { x: Math.max(1, state.player.x - 1), y: state.player.y };
-}
 
 /** Assembles a bespoke pilotable Golem from the pilgrim's chosen frame, catalyst, trophy, and armament. */
 export function performAssembleGolem(prev: TobGameState, spec: GolemSpec): TobGameState {
@@ -47,11 +32,15 @@ export function performAssembleGolem(prev: TobGameState, spec: GolemSpec): TobGa
   }
 
   const state = cloneForMutation(prev);
+  const spot = findOpenBeside(state, state.player.x, state.player.y, 3);
+  if (!spot) {
+    pushLog(state, 'There is no room here to raise a Golem.', 'info');
+    return state;
+  }
   state.player.waterDrams -= GOLEM_MIN_DRAMS;
   state.golemBuilt = true;
 
   const stats = buildGolemStats(spec);
-  const spot = findGolemSpot(state);
   const golem: TobActor = {
     id: GOLEM_ID,
     name: `Tob Golem (${GOLEM_FRAME_LABELS[spec.frame]})`,
@@ -109,9 +98,13 @@ export function performAssembleGolem(prev: TobGameState, spec: GolemSpec): TobGa
   return state;
 }
 
-/** Boards the assembled Golem, letting the pilgrim pilot it directly with no psychic tether decay. */
+/**
+ * Boards the assembled Golem, letting the pilgrim pilot it directly with no psychic tether decay. The pilgrim's
+ * body rides in `domination.cockpit`, in no roster: it leaves every zone with the Golem and cannot be struck. Their
+ * water and hunger come aboard too.
+ */
 export function performBoardGolem(prev: TobGameState): TobGameState {
-  if (prev.gameOver || prev.domination) return prev;
+  if (prev.gameOver || prev.domination || prev.viewMode !== 'local') return prev;
   const golem = prev.enemies.find((e) => isGolemActor(e) && e.hp > 0);
   if (!golem) {
     const s = cloneForMutation(prev);
@@ -119,18 +112,25 @@ export function performBoardGolem(prev: TobGameState): TobGameState {
     return s;
   }
   const state = cloneForMutation(prev);
-  const target = state.enemies.find((e) => isGolemActor(e) && e.hp > 0)!;
+  const target = state.enemies.find((e) => e.id === golem.id)!;
+  if (Math.max(Math.abs(target.x - state.player.x), Math.abs(target.y - state.player.y)) > 1) {
+    pushLog(state, 'You have to be standing at its hatch to climb in.', 'info');
+    return state;
+  }
   const origId = state.player.id;
+  const pilgrim = state.player;
+  carryProvisions(pilgrim, target);
   state.domination = {
     originalBodyId: origId,
     turnsLeft: 9999,
-    bodyHpStart: state.player.hp,
+    bodyHpStart: pilgrim.hp,
     hostXpStart: target.xp ?? 0,
     golemPilot: true,
+    cockpit: pilgrim,
   };
   const { nextPlayer, nextEnemies } = swapActorBodies(state.player, target, state.enemies, true);
   state.player = detachNestedRefs(nextPlayer);
-  state.enemies = nextEnemies;
+  state.enemies = nextEnemies.filter((e) => e.id !== origId);
   state.player.energy = 100;
   state.lockedTargetId = null;
   computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
@@ -145,7 +145,5 @@ export function performExitGolem(prev: TobGameState): TobGameState {
   if (prev.gameOver || !prev.domination?.golemPilot) return prev;
   const state = cloneForMutation(prev);
   snapBackFromDomination(state, 'You unseal the Golem hatch and step out.');
-  const golem = state.enemies.find((e) => isGolemActor(e));
-  if (golem) golem.isFollower = true;
   return state;
 }

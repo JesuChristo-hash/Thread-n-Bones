@@ -7,27 +7,14 @@ import {
   type LoyaltyOutcome,
   TALLY_ID,
   TALLY_NAME,
+  TALLY_REPAIR_TURNS,
   getTallyRecruitRefusal,
   isTallyActor,
 } from '../tobCompanionArc';
 import { buildEffectiveFactionRep } from '../tobHistory';
 import type { BodyPart, TobActor, TobGameState } from './model';
-import { MAP_W, cloneForMutation, getActorAt, idxOf, inBounds, isWalkableTile, pushLog } from './core';
-
-function findAdjacentOpen(state: TobGameState): { x: number; y: number } {
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      if (dx === 0 && dy === 0) continue;
-      const x = state.player.x + dx;
-      const y = state.player.y + dy;
-      if (!inBounds(x, y)) continue;
-      if (isWalkableTile(state.tiles[idxOf(x, y)].kind) && !getActorAt(state, x, y)) {
-        return { x, y };
-      }
-    }
-  }
-  return { x: Math.max(1, state.player.x - 1), y: state.player.y };
-}
+import { cloneForMutation, findOpenBeside, pushLog } from './core';
+import { dropCompanionGear } from './combat';
 
 function buildTallyActor(x: number, y: number): TobActor {
   return {
@@ -89,7 +76,7 @@ function buildTallyActor(x: number, y: number): TobActor {
 
 /** Recruits Tally-00 once Eater Machine standing reaches 50+. */
 export function performBefriendTally(prev: TobGameState): TobGameState {
-  if (prev.gameOver) return prev;
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const eff = buildEffectiveFactionRep(prev.factionRep, prev.player, prev.sultans);
   const refusal = getTallyRecruitRefusal(eff.robots ?? 0, prev.companionArc);
   if (refusal) {
@@ -98,7 +85,11 @@ export function performBefriendTally(prev: TobGameState): TobGameState {
     return s;
   }
   const state = cloneForMutation(prev);
-  const spot = findAdjacentOpen(state);
+  const spot = findOpenBeside(state, state.player.x, state.player.y, 3);
+  if (!spot) {
+    pushLog(state, 'There is no room here for Tally-00 to stand.', 'info');
+    return state;
+  }
   state.enemies = [...state.enemies.filter((e) => !isTallyActor(e)), buildTallyActor(spot.x, spot.y)];
   state.companionArc = { stage: 'errand_1', recruited: true, retreated: false };
   pushLog(state, `${TALLY_NAME} falls in behind you, clicking its ledger-wheel.`, 'mutation');
@@ -115,6 +106,11 @@ export function performAdvanceTallyArc(
   if (prev.gameOver || !prev.companionArc) return prev;
   const cur = prev.companionArc.stage;
   const state = cloneForMutation(prev);
+  const tally = state.enemies.find((e) => isTallyActor(e) && e.hp > 0);
+  if (!tally && prev.companionArc.recruited) {
+    pushLog(state, 'Tally-00 is not here to hear it.', 'info');
+    return state;
+  }
 
   if (cur === 'errand_1') {
     state.companionArc = { ...state.companionArc!, stage: 'errand_2' };
@@ -128,6 +124,7 @@ export function performAdvanceTallyArc(
   }
   if (cur === 'loyalty' && outcome) {
     if (outcome === 'died') {
+      if (tally) dropCompanionGear(state, tally);
       state.enemies = state.enemies.filter((e) => !isTallyActor(e));
       state.companionArc = { stage: 'died', recruited: false, outcome: 'died' };
       pushLog(state, 'Tally-00 locks its joints and goes dark for good.', 'damage');
@@ -150,18 +147,34 @@ export function performAdvanceTallyArc(
   return prev;
 }
 
-/** Outside the loyalty climax, Tally-00 retreats rather than dying permanently. */
+/** Its repairs done, Tally-00 falls in again at the pilgrim's next arrival (called by settleOnArrival). */
+export function returnTally(state: TobGameState): void {
+  const arc = state.companionArc;
+  if (!arc?.retreated || state.viewMode !== 'local' || state.turn - (arc.retreatedAt ?? 0) < TALLY_REPAIR_TURNS) return;
+  const spot = findOpenBeside(state, state.player.x, state.player.y, 3);
+  if (!spot) return;
+  state.enemies = [...state.enemies, buildTallyActor(spot.x, spot.y)];
+  state.companionArc = { ...arc, retreated: false, retreatedAt: undefined };
+  pushLog(state, 'Tally-00 is waiting for you here, one plate newer than the rest.', 'mutation');
+}
+
+/** Outside the loyalty climax, Tally-00 retreats rather than dying permanently. Its gear is left where it fell. */
 export function handleTallyDefeat(state: TobGameState, enemy: TobActor): boolean {
   if (!isTallyActor(enemy)) return false;
-  if (state.companionArc?.stage === 'loyalty') return false;
+  if (state.companionArc?.stage === 'loyalty') {
+    // This one is for keeps: the arc ends here, and the caller sees to the body.
+    state.companionArc = { stage: 'died', recruited: false, outcome: 'died' };
+    pushLog(state, 'Tally-00 goes dark with its last register open.', 'damage');
+    return false;
+  }
+  dropCompanionGear(state, enemy);
   state.enemies = state.enemies.filter((e) => e.id !== enemy.id);
   if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;
   state.companionArc = {
     ...(state.companionArc ?? { stage: 'errand_1', recruited: true }),
     retreated: true,
+    retreatedAt: state.turn,
   };
   pushLog(state, 'Tally-00 vents steam and retreats from the field to repair.', 'info');
   return true;
 }
-
-void MAP_W;

@@ -8,6 +8,7 @@ For whoever picks this up next, Claude or Gemini. Read `CLAUDE.md` (the rules) f
 
 - `main` holds everything up to the nine redrawn classes and Step 1 (Skills and attributes, balance pass included).
 - **All 7 steps (1, 2, 3A, 3B, 4, 5, 6, and 7)** are implemented and gated (`check-tob-anatomy.ts`, `check-tob-body.ts`, `check-tob-matter.ts`, `check-tob-mind.ts`, `check-tob-wildcards.ts`, `check-tob-companion-arc.ts`, `check-tob-golem.ts`).
+- The bots are retuned and Tally-00 and the Golem have playtests of their own (`docs/TOB_HANDOFF.md`, first section, which also lists what no player can reach yet).
 - Next: UI/screen wiring for the new verbs/modals and parked distractions (side quests, codex turn-ins, Daily leaderboard).
 - Gemini's sprite work is in the repo. The playable classes are being redrawn one at a time: see `docs/TOB_SPRITE_HANDOFF.md`.
 - Never build or commit `dist/` in the cloud: the Supabase keys live only in the user's `.env.local`. The user deploys with `deploy.sh`.

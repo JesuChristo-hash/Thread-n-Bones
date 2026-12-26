@@ -2,7 +2,7 @@
  * Caverns of Tob engine: vessels, pouring, splashing, drinking and boiling.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { cloneItemDeep } from '../tobChrono';
+import { cloneItemDeep, isOneOfAKind } from '../tobChrono';
 import { CALMED_BY_WATER, WATER_CALM_TURNS, WATER_INDIFFERENT, WATER_INSULT_REP } from '../tobCollisions';
 import { getFactionDisplayName } from '../tobFactions';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../tobLiquids';
 import { RUST_CHANCE } from '../tobRust';
 import { checkVesselMixGuard, compactTileMixture } from '../tobMatter';
+import { isGolemActor } from '../tobGolem';
 import type { Attributes, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -374,7 +375,7 @@ function applyLiquidImpact(
     if (!primary) return;
     if (targetActors.length > 0) {
       const src = targetActors[0];
-      if (src.isLoyaltyCompanion) {
+      if (src.isLoyaltyCompanion || isGolemActor(src)) {
         pushLog(state, `${src.name}’s sealed chassis rejects the Cloning Draught.`, 'info');
         return;
       }
@@ -403,9 +404,9 @@ function applyLiquidImpact(
         const cloneId = `clone_${nextId()}`;
         const clonedParts = src.bodyParts.map((bp) => ({
           ...bp,
-          equipped: bp.equipped && !bp.equipped.bound ? cloneItemDeep(bp.equipped, nextId) : null,
+          equipped: bp.equipped && !isOneOfAKind(bp.equipped) ? cloneItemDeep(bp.equipped, nextId) : null,
         }));
-        const clonedInventory = src.isMerchant ? [] : src.inventory.map((it) => cloneItemDeep(it, nextId));
+        const clonedInventory = src.isMerchant ? [] : src.inventory.filter((it) => !isOneOfAKind(it)).map((it) => cloneItemDeep(it, nextId));
         const clone: TobActor = {
           ...JSON.parse(JSON.stringify(src)),
           id: cloneId,

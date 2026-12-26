@@ -893,7 +893,7 @@ export function resolveHostileMentalAttack(
 }
 
 /** Everything a fallen companion wore, carried and had to shoot. Echoes and holograms leave nothing. */
-function dropCompanionGear(state: TobGameState, npc: TobActor): void {
+export function dropCompanionGear(state: TobGameState, npc: TobActor): void {
   if (npc.isTemporalClone || npc.aiRole === 'decoy') return;
   const gear = [...getCompanionWorn(npc), ...npc.inventory];
   for (const kind of ['arrow', 'slug', 'cell'] as const) {

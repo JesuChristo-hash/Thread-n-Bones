@@ -6,7 +6,7 @@ import { swapActorBodies } from '../tobMind';
 import { getTetherPainThreshold } from '../tobMutations';
 import { refuseToDie } from './skills';
 import type { TobActor, TobGameState } from './model';
-import { cloneForMutation, pushLog } from './core';
+import { cloneForMutation, findOpenBeside, pushLog } from './core';
 import { computeFov, getStateFovRadius } from './stats';
 import { handleEnemyDeath, settleLevelUps } from './combat';
 import { restorePrecogAnchor } from './precog';
@@ -16,6 +16,7 @@ import { restorePrecogAnchor } from './precog';
 // ============================================================================
 /** The player's real body while their mind is elsewhere, or null when they are home. */
 export function getOriginalBody(state: TobGameState): TobActor | null {
+  if (state.domination?.cockpit) return state.domination.cockpit;
   const id = state.domination?.originalBodyId;
   return id ? state.enemies.find((e) => e.id === id) ?? null : null;
 }
@@ -65,6 +66,18 @@ export function detachNestedRefs(actor: TobActor): TobActor {
   return actor;
 }
 
+/** Water, thirst and the last meal belong to the pilgrim, whichever side of the Golem's hatch they are on. */
+export function carryProvisions(from: TobActor, to: TobActor): void {
+  to.waterDrams += from.waterDrams;
+  from.waterDrams = 0;
+  to.thirst = from.thirst;
+  from.thirst = 0;
+  to.lastAteTurn = from.lastAteTurn;
+  to.hungerState = from.hungerState;
+  from.lastAteTurn = undefined;
+  from.hungerState = undefined;
+}
+
 export function snapBackFromDomination(state: TobGameState, reason: string): boolean {
   const link = state.domination;
   if (!link) return false;
@@ -77,6 +90,12 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
   const hostDied = host.hp <= 0;
   const bankedXp = Math.max(0, host.xp - (link.hostXpStart ?? host.xp));
   host.xp -= bankedXp;
+  if (link.golemPilot) {
+    carryProvisions(host, orig);
+    const spot = hostDied ? host : findOpenBeside(state, host.x, host.y, 5) ?? host;
+    orig.x = spot.x;
+    orig.y = spot.y;
+  }
 
   const { nextPlayer, nextEnemies } = swapActorBodies(host, orig, state.enemies, false);
   state.player = detachNestedRefs(nextPlayer);
@@ -104,6 +123,10 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
     state.player.hp -= backlash;
     state.player.hitFlash = 1;
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${backlash} BACKLASH`, color: '#e879f9' });
+  } else if (link.golemPilot) {
+    // Nobody was put out of it: it stands empty and falls in behind, out on the road as well.
+    host.isFollower = true;
+    if (state.viewMode === 'overworld') state.retinue = [...(state.retinue ?? []), host];
   } else {
     // The evicted mind needs a moment before it can act on its grudge.
     host.stunTurns = Math.max(host.stunTurns ?? 0, 2);
@@ -135,7 +158,10 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
 /** Ends the run, unless the body that just died was only a dominated host or inside Precognition. Returns true if it ended. */
 export function killPlayer(state: TobGameState, cause: string): boolean {
   if (state.gameOver) return true;
+  // The blow that ended a vision may have more behind it: they were struck in a time that is gone.
+  if (state.timelineReverted !== undefined) return false;
   if (restorePrecogAnchor(state, 'You foresee your own death and recoil to the fork in time!')) {
+    state.timelineReverted = state.player.energy;
     return false;
   }
   if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
@@ -162,7 +188,7 @@ export function resolveOriginalBodyDeath(state: TobGameState): void {
 
 /** Breaks the tether if the empty body has been hurt badly enough, or no longer exists. */
 export function checkDominationTether(state: TobGameState): void {
-  if (!state.domination || state.gameOver) return;
+  if (!state.domination || state.gameOver || state.domination.cockpit) return;
   const orig = getOriginalBody(state);
   if (!orig) {
     markMindTrapped(state);

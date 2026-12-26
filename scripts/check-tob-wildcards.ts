@@ -247,5 +247,21 @@ function check(label: string, cond: boolean, detail = ''): void {
   );
 }
 
+// A twin of the pilgrim: their kit, but nothing the quest or a Sultan made only once
+{
+  const s0 = E.createInitialTobState('WILDCARD-TWIN');
+  const made = (id: string, part: Partial<E.TobItem>): E.TobItem => ({ id, name: id, kind: 'relic', glyph: '*', color: '#fff', weight: 1, valueDrams: 50, description: '', ...part });
+  const plain = made('plain', { kind: 'weapon', slot: 'hand' });
+  const inventory = [plain, made('part', { questId: 'act2' }), made('crown', { sultanIdx: 1 })];
+  const phial = made('twin-phial', { kind: 'waterskin', vesselKind: 'glass_phial', liquidKind: 'cloning_draught', liquidDrams: 1 });
+  const s: E.TobGameState = { ...s0, enemies: [], player: { ...s0.player, inventory: [...inventory, phial] } };
+  const poured = E.performPourLiquid(s, 'cloning_draught', s.player.x, s.player.y, phial.id);
+  const twin = poured.enemies.find((e) => e.name.startsWith('Clone of '));
+  check('A twin carries copies of plain kit only', Boolean(twin) && twin!.inventory.some((i) => i.name === 'plain') && !twin!.inventory.some((i) => i.questId || i.sultanIdx !== undefined));
+  const crowned = { ...s.player, bodyParts: s.player.bodyParts.map((bp, i) => (i === 0 ? { ...bp, equipped: inventory[2] } : bp)) };
+  const drawn = buildCloningDraughtActor(crowned as any, 1, 1, () => 1);
+  check('Nor does it wear a Sultan’s relic', !drawn.bodyParts.some((bp: any) => bp.equipped?.sultanIdx !== undefined));
+}
+
 console.log(`\nWildcards: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);
 if (failed > 0) process.exit(1);

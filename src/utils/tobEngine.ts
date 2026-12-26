@@ -429,7 +429,7 @@ export {
 export type { ShotCheck } from './tob/engine/missiles';
 export { performThrowGrenade } from './tob/engine/grenades';
 export { performUseAbility } from './tob/engine/powers';
-export { getDominationStatus, getOriginalBody, performReleaseDomination } from './tob/engine/domination';
+export { getDominationStatus, getOriginalBody, getPilotBody, performReleaseDomination } from './tob/engine/domination';
 export type { DominationStatus } from './tob/engine/domination';
 export {
   getLockedHostileTarget,

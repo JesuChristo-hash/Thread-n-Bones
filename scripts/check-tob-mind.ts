@@ -219,5 +219,50 @@ function check(label: string, cond: boolean, detail = ''): void {
   check('Killing a Glimmer Hunter has a chance to grant +1 permanent Ego', gained);
 }
 
+// 5. A vision is put back exactly: a death two moves in, the charted maps of the zone cache, and no turn left over
+{
+  const s0 = E.createInitialTobState('MIND-ANCHOR');
+  const gift = (id: E.MutationId): Partial<E.TobActor> => ({
+    mutations: [id],
+    mutationRanks: { [id]: 5 },
+    abilities: [{ id, cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+  });
+  const been = E.performEnterHere(E.performExitToOverworld(s0));
+  const anchor: E.TobGameState = { ...been, player: { ...been.player, ...gift('precognition') } };
+  const cast = E.performUseAbility(anchor, 'precognition', anchor.player.x, anchor.player.y);
+  let s = cast;
+  for (let i = 0; i < 6 && s.precog; i++) s = E.performWait({ ...s, player: { ...s.player, hp: 1, bleedTurns: 5 } });
+  const maps = Object.values(s.zoneCache).map((z) => z.explored);
+  check('A death inside a vision goes back to its first turn', !s.gameOver && !s.precog && s.turn === anchor.turn && s.rngState === anchor.rngState && s.player.hp === anchor.player.hp);
+  check(
+    'Every charted map comes back a map',
+    s.explored instanceof Uint8Array && maps.every((m) => m === undefined || m instanceof Uint8Array) && maps.length === Object.keys(anchor.zoneCache).length
+  );
+  check('The vision is billed', (s.player.abilities.find((a) => a.id === 'precognition')?.cooldownLeft ?? 0) > 0);
+  const next = E.performWait(s);
+  check('The turn after it is an ordinary turn', next.turn === s.turn + 1 && !next.gameOver && next.timelineReverted === undefined);
+
+  const back = E.performUseAbility(E.performWait(cast), 'precognition', anchor.player.x, anchor.player.y);
+  check('Using Precognition again folds the vision shut', !back.precog && back.turn === anchor.turn);
+}
+
+// 6. Metamorphosis can be ended from the same button, and gear worn on the borrowed limbs is kept
+{
+  const s0 = E.createInitialTobState('MIND-MORPH');
+  const p = s0.player;
+  const ape = { ...E.buildTemplateEnemy(s0, E.ENEMY_TEMPLATES[0], p.x + 1, p.y, 0), id: 'model' };
+  const ready: E.TobGameState = {
+    ...s0,
+    enemies: [ape],
+    player: { ...p, mutations: ['metamorphosis'], mutationRanks: { metamorphosis: 5 }, abilities: [{ id: 'metamorphosis', cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }] },
+  };
+  const morphed = E.performUseAbility(ready, 'metamorphosis', p.x + 1, p.y);
+  const ring: E.TobItem = { id: 'morph-gear', name: 'Bone Charm', kind: 'armor', glyph: '"', color: '#fff', weight: 1, valueDrams: 1, description: '' };
+  const worn: E.TobGameState = { ...morphed, player: { ...morphed.player, bodyParts: morphed.player.bodyParts.map((bp, i) => (i === 0 ? { ...bp, equipped: ring } : bp)) } };
+  const home = E.performUseAbility(worn, 'metamorphosis', p.x, p.y);
+  check('Metamorphosis takes a shape', Boolean(morphed.player.metamorphosis));
+  check('Using it again gives the pilgrim their own back, with what the other shape wore', !home.player.metamorphosis && home.player.name === p.name && home.player.inventory.some((i) => i.id === ring.id));
+}
+
 console.log(`\nMind: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);
 if (failed > 0) process.exit(1);

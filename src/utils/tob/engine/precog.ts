@@ -4,12 +4,18 @@
  */
 import { PRECOG_COOLDOWN, PRECOG_DURATION, getPrecogRefusal } from '../tobPrecog';
 import type { TobGameState } from './model';
-import { cloneForMutation, pushLog } from './core';
+import { bindStateMap, cloneForMutation, pushLog } from './core';
 import { applyWillpowerCooldown, computeFov, getStateFovRadius } from './stats';
 
 export function isInPrecognition(state: TobGameState): boolean {
   return Boolean(state.precog);
 }
+
+/** The anchor keeps every charted map (the zone cache's included), which plain JSON turns into bare objects. */
+const freezeAnchor = (state: TobGameState): string =>
+  JSON.stringify(state, (_k, v) => (v instanceof Uint8Array ? { u8: Array.from(v) } : v));
+const thawAnchor = (json: string): TobGameState =>
+  JSON.parse(json, (_k, v) => (v && typeof v === 'object' && Array.isArray(v.u8) ? Uint8Array.from(v.u8) : v));
 
 function billPrecogCooldown(state: TobGameState): void {
   const cd = applyWillpowerCooldown(state.player, PRECOG_COOLDOWN);
@@ -32,7 +38,7 @@ export function performStartPrecognition(prev: TobGameState): TobGameState {
     pushLog(s, refusal, 'info');
     return s;
   }
-  const anchorJson = JSON.stringify({ ...prev, precog: undefined });
+  const anchorJson = freezeAnchor({ ...prev, precog: undefined });
   const state = cloneForMutation(prev);
   state.precog = {
     turnsLeft: PRECOG_DURATION,
@@ -49,19 +55,18 @@ export function performStartPrecognition(prev: TobGameState): TobGameState {
 /** In-place revert used when the pilgrim dies inside a vision. */
 export function restorePrecogAnchor(state: TobGameState, reason: string): boolean {
   if (!state.precog) return false;
-  const parsed = JSON.parse(state.precog.anchorJson) as TobGameState;
+  const parsed = thawAnchor(state.precog.anchorJson);
   const anchorRng = state.precog.anchorRngState;
   for (const k of Object.keys(state) as Array<keyof TobGameState>) {
     delete (state as any)[k];
   }
   Object.assign(state, parsed);
-  state.visible = new Uint8Array(Object.values(parsed.visible));
-  state.explored = new Uint8Array(Object.values(parsed.explored));
   state.precog = undefined;
   state.rngState = anchorRng;
   state.gameOver = false;
   state.deathCause = null;
   billPrecogCooldown(state);
+  bindStateMap(state);
   computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
   pushLog(state, reason, 'mutation');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'TIMELINE REVERTED', color: '#c084fc' });
@@ -124,6 +129,8 @@ export function performEndMetamorphosis(prev: TobGameState): TobGameState {
   p.baseDV = form.originalBaseDV;
   p.quickness = form.originalQuickness;
   p.naturalWeapon = form.originalNaturalWeapon;
+  // What the borrowed limbs were wearing comes back to the pack.
+  p.inventory = [...p.inventory, ...p.bodyParts.flatMap((bp) => (bp.equipped ? [bp.equipped] : []))];
   p.bodyParts = form.originalBodyParts;
   p.metamorphosis = undefined;
   pushLog(state, `Your flesh flows back into ${form.originalName}.`, 'mutation');

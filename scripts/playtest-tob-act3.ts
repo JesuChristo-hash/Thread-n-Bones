@@ -5,6 +5,8 @@
  * One seed's Acts I and II are played once, then every branch is played from that same moment at the Pylon.
  * Run: npx tsx scripts/playtest-tob-act3.ts [seed] [honest|assisted] [fugitive] [preset=id] [branch...]
  * Branches: ratify, shatter, polite, console, governor (Weir), flood-ratify, flood-shatter; usurp, void (Fugitive).
+ * `amend`, the quiet ending, is played only when named: Tally-00's arc is staged for it (see raiseTally), and it needs a
+ * pilgrim who can work the console, so ask for preset=mind_scribe. scripts/playtest-tob-companion.ts plays it in full.
  * PILGRIM_SNAP=dir keeps the moment at the Pylon there, so a second run of the seed starts from it.
  * PILGRIM_LOG=n prints the last n log lines of a branch that does not finish.
  */
@@ -30,6 +32,8 @@ export interface Act3Route {
   console?: boolean;
   /** Break the Manifold Governor on the way down. */
   governor?: boolean;
+  /** Only played when named. */
+  byName?: boolean;
 }
 
 export const ROUTES: Record<string, Act3Route> = {
@@ -40,6 +44,7 @@ export const ROUTES: Record<string, Act3Route> = {
   governor: { ending: "weir", verdict: "ratify", governor: true },
   "flood-ratify": { ending: "flood", verdict: "ratify" },
   "flood-shatter": { ending: "flood", verdict: "shatter" },
+  amend: { ending: "weir", verdict: "amend", console: true, byName: true },
   usurp: { ending: "breach", verdict: "usurp" },
   void: { ending: "breach", verdict: "shatter" },
 };
@@ -92,6 +97,13 @@ function work(bot: Pilgrim, feature: string, done: () => boolean, limit = 200): 
 function takeFrom(bot: Pilgrim, itemId: string, polite: boolean): void {
   const has = () => bot.s.player.inventory.some((it) => it.id === itemId);
   const holder = () => bot.s.enemies.find((e) => e.inventory.some((it) => it.id === itemId));
+  // Whoever it is may have been talked over to the pilgrim's side (Beguiling does it mid-fight): then it is asked for.
+  const ally = holder();
+  if (ally?.isFollower) {
+    if (cheb(ally, bot.s.player) > 1) bot.bump(ally.id);
+    bot.act((s) => E.performTakeFromCompanion(s, ally.id, itemId));
+    if (has()) return;
+  }
   if (polite) {
     for (let i = 0; i < 4 && !has(); i++) {
       const h = holder();
@@ -122,6 +134,25 @@ function takeFrom(bot: Pilgrim, itemId: string, polite: boolean): void {
     bot.fight();
   }
   if (!has()) bot.fetchHere((it) => it.id === itemId, itemId);
+}
+
+/**
+ * Tally-00 at the pilgrim's side with its arc settled. Staged: nothing in the game yet offers the recruitment, its two
+ * errands or the reckoning, so the standing is handed over and each stage is called for by name.
+ */
+export function raiseTally(bot: Pilgrim, outcome?: "died" | "reconciled" | "grown"): void {
+  if (!bot.s.companionArc?.recruited) {
+    const had = bot.s.factionRep.robots;
+    if (had < E.TALLY_MIN_ROBOT_REP) bot.s = { ...bot.s, factionRep: { ...bot.s.factionRep, robots: E.TALLY_MIN_ROBOT_REP } };
+    bot.act(E.performBefriendTally);
+    if (!bot.s.companionArc?.recruited) throw new PilgrimStuck(`Tally-00 would not come: ${lastLines(bot, 1)}`);
+    bot.mark(`staged: Eater Machine standing ${had} -> ${bot.s.factionRep.robots}; Tally-00 recruited`);
+  }
+  if (!outcome) return;
+  for (let i = 0; i < 2 && bot.s.companionArc!.stage !== "loyalty"; i++) bot.act((s) => E.performAdvanceTallyArc(s));
+  bot.act((s) => E.performAdvanceTallyArc(s, outcome));
+  if (bot.s.companionArc?.outcome !== outcome) throw new PilgrimStuck(`the reckoning would not end in "${outcome}": ${lastLines(bot, 1)}`);
+  bot.mark(`staged: Tally-00's arc ends "${outcome}"`);
 }
 
 /** Lets the news come, then opens the collar's three seals. */
@@ -170,6 +201,15 @@ export function openCollar(bot: Pilgrim, route: Act3Route): void {
   bot.act(E.performWait);
   if (q()!.progress !== ACT3_STEP.DESCEND) throw new PilgrimStuck(`all seals worked, but Act III is at step ${q()!.progress}: ${JSON.stringify(E.getSumpSeals(bot.s))}`);
   bot.mark("collar open");
+}
+
+/** Gives whoever travels with the pilgrim a standing order (the one key cycles through them). */
+function order(bot: Pilgrim, want: ReturnType<typeof E.getCompanionOrder>): void {
+  for (let i = 0; i < 3; i++) {
+    const first = bot.s.enemies.find((e) => e.isFollower && e.hp > 0);
+    if (!first || E.getCompanionOrder(bot.s, first) === want) return;
+    bot.act(E.performToggleCompanionHold);
+  }
 }
 
 /** Beats the Mind back from its console: work it, step off its marked ground, and come back to it. */
@@ -231,6 +271,8 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
   bot.mark(`${bot.s.zoneName}`);
   if (route.governor) breakGovernor(bot);
   bot.heal();
+  // A band left to itself beats the Mind to death while its console is being worked, and the quiet ending with it.
+  if (route.console) order(bot, "stand_down");
   bot.stairs("down");
   bot.heal();
   bot.mark(`${bot.s.zoneName} (hp ${bot.s.player.hp}/${bot.s.player.maxHp})`);
@@ -248,7 +290,11 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
       if (r.stuck) break;
       bot.act(() => r.state);
     }
-    if (!overrideMind(bot)) bot.note("the console route failed; fighting it instead");
+    if (!overrideMind(bot)) {
+      // The quiet ending is only offered over a Mind that was asked to stop.
+      if (route.verdict === "amend") throw new PilgrimStuck(`the console would not hold the Mind: ${lastLines(bot)}`);
+      bot.note("the console route failed; fighting it instead");
+    }
   }
   if (!silenced()) {
     const mind = () => bot.s.enemies.some((e) => e.bossId === "cistern_mind");
@@ -257,6 +303,7 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
   }
   if (!silenced()) throw new PilgrimStuck(`the Cistern-Mind still stands: ${lastLines(bot)}`);
   bot.mark(`Mind ${bot.s.sump!.mindSilenced} in ${bot.s.turn - fought} turns, ${bot.tonics - tonics} tonics (hp ${bot.s.player.hp}/${bot.s.player.maxHp}${bot.s.sump!.mindSilenced === "override" ? `, console ${CONSOLE_WORK}` : ""})`);
+  order(bot, "follow");
   bot.heal();
 
   work(bot, "verdict_console", () => Boolean(bot.s.verdictPromptOpen));
@@ -281,6 +328,10 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
 }
 
 export function runAct3(bot: Pilgrim, route: Act3Route): void {
+  if (route.verdict === "amend" && bot.s.companionArc?.outcome !== "grown") {
+    bot.act(E.performDismissPylonPrompt);
+    raiseTally(bot, "grown");
+  }
   resolvePylon(bot, route.ending);
   openCollar(bot, route);
   answerLease(bot, route);
@@ -298,7 +349,7 @@ if (process.argv[1]?.endsWith("playtest-tob-act3.ts")) {
   const fugitive = args.includes("fugitive");
   const assist = !args.includes("honest");
   const asked = args.filter((a) => ROUTES[a]);
-  const names = asked.length > 0 ? asked : Object.keys(ROUTES).filter((r) => (ROUTES[r].ending === "breach") === fugitive);
+  const names = asked.length > 0 ? asked : Object.keys(ROUTES).filter((r) => !ROUTES[r].byName && (ROUTES[r].ending === "breach") === fugitive);
   const snap = process.env.PILGRIM_SNAP && `${process.env.PILGRIM_SNAP}/${seed}-${fugitive ? "fugitive" : "plain"}-${presetId ?? "default"}-${assist ? "assisted" : "honest"}.json`;
   let start: E.TobGameState | null = null;
   if (snap && existsSync(snap)) start = E.hydrateTobPayload(JSON.parse(readFileSync(snap, "utf8")));
