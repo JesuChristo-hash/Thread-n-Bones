@@ -959,17 +959,26 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
 
   const state = cloneForMutation(prev);
   if (state.viewMode === 'local') {
-    const curKey = `${state.owX}:${state.owY}:${state.depth}`;
+    const srcDims = getMapDims(state);
+    // Every companion comes, one told to hold included, as on any other road out: a zone never keeps followers.
+    const migratingFollowers = state.enemies
+      .filter((e) => e.isFollower && !e.isTemporalClone)
+      .map((f) => ({ ...f }));
+    const departingResidents = state.enemies.filter((e) => !e.isFollower);
+    if (migratingFollowers.length > 0) {
+      state.retinue = [...(state.retinue ?? []), ...migratingFollowers];
+    }
+    const curKey = makeZoneCacheKey(state.owX, state.owY, state.subX ?? 1, state.subY ?? 1, state.depth);
     state.zoneCache = {
       ...state.zoneCache,
       [curKey]: {
         zoneName: state.zoneName,
         biomeTint: state.biomeTint,
-        mapW: MAP_W,
-        mapH: MAP_H,
+        mapW: srcDims.w,
+        mapH: srcDims.h,
         tiles: state.tiles,
         explored: new Uint8Array(state.explored),
-        enemies: state.enemies,
+        enemies: departingResidents,
         groundItems: state.groundItems,
         playerX: state.player.x,
         playerY: state.player.y,
@@ -988,6 +997,8 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
 
   state.owX = townX;
   state.owY = townY;
+  state.subX = 1;
+  state.subY = 1;
   state.depth = 0;
   state.isLost = false;
   state.lostTurns = 0;

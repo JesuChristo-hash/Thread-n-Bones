@@ -9,6 +9,17 @@ import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
 
 export type PylonChoice = "weir" | "ascend" | "flood" | "breach";
 
+const VALID_PLAY_MODES = new Set<E.PlayMode>(["classic", "roleplay", "wander", "daily"]);
+
+/** Reads `mode=<classic|roleplay|wander|daily>` from CLI args or PILGRIM_MODE env var; defaults to "roleplay". */
+export function resolvePlayMode(args: readonly string[] = process.argv.slice(2)): E.PlayMode {
+  const raw = (args.find((a) => a.startsWith("mode="))?.slice(5) ?? process.env.PILGRIM_MODE ?? "roleplay").toLowerCase();
+  if (!VALID_PLAY_MODES.has(raw as E.PlayMode)) {
+    throw new Error(`Invalid play mode "${raw}" (expected classic, roleplay, wander, or daily)`);
+  }
+  return raw as E.PlayMode;
+}
+
 export function runMainline(bot: Pilgrim, ending: PylonChoice = "weir"): void {
   runToPylon(bot);
   resolvePylon(bot, ending);
@@ -203,8 +214,8 @@ export function summarize(bot: Pilgrim, outcome: string): string {
     `outcome: ${outcome}`,
     `turn ${bot.s.turn}, level ${bot.s.player.level}, ${bot.actions} actions, ${bot.assists} assists, hp ${bot.s.player.hp}/${bot.s.player.maxHp}`,
     `worst single action: -${bot.worstHit.dmg} in ${bot.worstHit.where}`,
-    `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.shots} shots, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
-    `upkeep: ${bot.meals} meals, ${bot.cures} cures, ${bot.surges} rapid advancements, ${bot.foreseen} deaths foreseen; powers ${JSON.stringify(bot.powersUsed)}`,
+    `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.shots} shots, ${bot.grenades} grenades, ${bot.modsFitted} mods, ${bot.cellsSwapped} cells, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
+    `upkeep: ${bot.meals} meals, ${bot.cures} cures, ${bot.surges} rapid advancements, ${bot.foreseen} deaths foreseen, ${bot.reloads} reloads; powers ${JSON.stringify(bot.powersUsed)}`,
     `kitchen: ${bot.kitchen.describe()}`,
     ...bot.milestones.map(
       (m) =>
@@ -251,6 +262,7 @@ function playOnce(
   honest: boolean,
   fugitive = false,
   actOneOnly = false,
+  playMode: E.PlayMode = "roleplay",
 ): { bot: Pilgrim; outcome: string } {
   const preset = presetId
     ? E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build
@@ -259,8 +271,8 @@ function playOnce(
     E.createInitialTobState(
       seed,
       preset
-        ? { ...preset, playMode: "roleplay", fugitive }
-        : { ...E.DEFAULT_BUILD, playMode: "roleplay", fugitive },
+        ? { ...preset, playMode, fugitive }
+        : { ...E.DEFAULT_BUILD, playMode, fugitive },
     ),
     { assist: !honest },
   );
@@ -284,25 +296,29 @@ function playOnce(
 
 const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
 if (isMain && process.argv[2] === "bench") {
-  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset|default] [fugitive] [from=N]
+  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset|default] [fugitive] [from=N] [mode=roleplay|wander|classic|daily]
+  const playMode = resolvePlayMode(process.argv.slice(2));
   const runs = Number(process.argv[3] ?? 8);
-  const presetId = process.argv[4] === "default" ? undefined : process.argv[4];
-  console.log("seed | preset | result | turns | level | AV/DV | cause | kitchen | caught");
+  const presetArg = process.argv[4] && !process.argv[4].includes("=") ? process.argv[4] : "default";
+  const presetId = presetArg === "default" ? undefined : presetArg;
+  console.log(`seed | preset | result | turns | level | AV/DV | cause | kitchen | caught`);
   // from=13 starts at BENCH-13, so one table can be split over several processes.
   const from = Number(process.argv.find((a) => a.startsWith("from="))?.slice(5) ?? 1);
   for (let i = from; i < from + runs; i++) {
     const seed = `BENCH-${i}`;
-    const { bot, outcome } = playOnce(seed, presetId, true, process.argv.includes("fugitive"), process.argv.includes("act1"));
+    const { bot, outcome } = playOnce(seed, presetId, true, process.argv.includes("fugitive"), process.argv.includes("act1"), playMode);
     console.log(benchLine(bot, seed, presetId ?? "default", outcome));
   }
 } else if (isMain) {
-  const seed = process.argv[2] ?? "QUESTLINE-1";
-  const presetId = process.argv[3] === "default" ? undefined : process.argv[3];
-  const honest = process.argv[4] === "honest";
+  const playMode = resolvePlayMode(process.argv.slice(2));
+  const pos = process.argv.slice(2).filter((a) => !a.includes("=") && a !== "fugitive" && a !== "act1");
+  const seed = pos[0] ?? "QUESTLINE-1";
+  const presetId = pos[1] === "default" ? undefined : pos[1];
+  const honest = pos[2] === "honest";
   const fugitive = process.argv.includes("fugitive");
-  const { bot, outcome } = playOnce(seed, presetId, honest, fugitive, process.argv.includes("act1"));
+  const { bot, outcome } = playOnce(seed, presetId, honest, fugitive, process.argv.includes("act1"), playMode);
   console.log(
-    `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
+    `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"} mode=${playMode}`,
   );
   console.log(summarize(bot, outcome));
   // PILGRIM_LOG=n prints the game's last n log lines: how a death or a stall actually went.

@@ -20,6 +20,7 @@ import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
 import {
   BotGearItem,
+  pickGrenadeThrow,
   pickRangedTarget,
   pickSlotUpgrade,
   pickSurvivalAction,
@@ -27,6 +28,7 @@ import {
   scoreGear,
 } from "./tob-bot-tactics";
 import { getVesselDrams } from "../src/utils/tob/tobLiquids";
+import { getRustPenalty } from "../src/utils/tob/tobRust";
 
 export class PilgrimDied extends Error {}
 export class PilgrimStuck extends Error {}
@@ -40,6 +42,8 @@ export interface BotOptions {
   powers?: boolean;
   /** Hard cap on actions for one run. */
   maxActions?: number;
+  /** Periodic save/load fuzz interval (actions). Defaults to PILGRIM_RELOAD_EVERY env var (0 = disabled). */
+  reloadEvery?: number;
   /**
    * Quirk batch 8: take an Act II part from a carrion-eating guardian by throwing it meat, not by killing it.
    * The function hands over the meat on the guardian's stratum (a body three days old is gone when it lands).
@@ -88,6 +92,10 @@ export class Pilgrim {
   dodges = 0;
   tonics = 0;
   shots = 0;
+  grenades = 0;
+  modsFitted = 0;
+  cellsSwapped = 0;
+  reloads = 0;
   drinks = 0;
   upgrades = 0;
   bounces = 0;
@@ -99,6 +107,8 @@ export class Pilgrim {
   foreseen = 0;
   /** Heals early and shoves foes off until this turn. */
   private waryUntil = -1;
+  private readonly reloadEvery: number;
+  private reloadDue = false;
   /** Largest HP loss over one action, and what did it. */
   worstHit = { dmg: 0, where: "" };
   readonly notes: string[] = [];
@@ -126,6 +136,8 @@ export class Pilgrim {
   ) {
     this.s = s;
     this.maxActions = opts.maxActions ?? 250_000;
+    const envReload = Number(process.env.PILGRIM_RELOAD_EVERY ?? 0);
+    this.reloadEvery = opts.reloadEvery ?? (Number.isFinite(envReload) && envReload > 0 ? Math.floor(envReload) : 0);
     this.powered = (opts.powers ?? !opts.assist) && process.env.PILGRIM_POWERS !== "0";
     this.plan = opts.assist || process.env.PILGRIM_BUILD === "0" ? undefined : pickBuildPlan(s.player);
   }
@@ -148,6 +160,107 @@ export class Pilgrim {
   /** Applies one action and keeps the pilgrim upright (assist) or stops at death. */
   /** What the world gave it, for the bench row: conditions caught, points drained, turns begun in bad air. */
   caught: Record<string, number> = {};
+  /** Economy & survival telemetry (read-only; never touches RNG). */
+  dramsMin = Infinity;
+  dramsPeak = 0;
+  thirstNearMisses = 0;
+  bitsPeak = 0;
+  readonly bossStats: Record<string, { fights: number; kills: number; turns: number; dmgTaken: number }> = {};
+  private readonly activeBosses = new Map<string, { label: string; turns: number; dmgTaken: number }>();
+
+  private bossLabelOf(e: E.TobActor): string | null {
+    if (e.bossId === "cistern_mind") return "Cistern-Mind";
+    if (e.isBoss || /Chrome Cherub/.test(e.name)) return "Chrome Cherub";
+    if (/Chrome Pyramid/.test(e.name)) return "Chrome Pyramid";
+    if (e.isGuardian) return "Act II Guardian";
+    return null;
+  }
+
+  private noteTelemetry(before: E.TobGameState): void {
+    const p = this.s.player;
+    if (p.waterDrams < this.dramsMin) this.dramsMin = p.waterDrams;
+    if (p.waterDrams > this.dramsPeak) this.dramsPeak = p.waterDrams;
+    if ((p.bits ?? 0) > this.bitsPeak) this.bitsPeak = p.bits ?? 0;
+    const dt = Math.max(0, this.s.turn - before.turn);
+    if (dt > 0 && (p.waterDrams <= 5 || (p.thirst ?? 0) >= 80)) this.thirstNearMisses++;
+
+    const sameZone =
+      before.viewMode === "local" &&
+      this.s.viewMode === "local" &&
+      before.zoneName === this.s.zoneName &&
+      before.depth === this.s.depth;
+    if (!sameZone) {
+      this.activeBosses.clear();
+      return;
+    }
+
+    const { w } = E.getMapDims(this.s);
+    const seenBosses: Array<{ e: E.TobActor; label: string; dist: number }> = [];
+    for (const e of this.s.enemies) {
+      const label = this.bossLabelOf(e);
+      if (!label) continue;
+      if (this.s.visible[e.y * w + e.x] === 1 && E.isHostileToPlayer(this.s, e)) {
+        const dist = Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+        seenBosses.push({ e, label, dist });
+        if (!this.activeBosses.has(e.id)) {
+          this.activeBosses.set(e.id, { label, turns: 0, dmgTaken: 0 });
+          const st = (this.bossStats[label] ??= { fights: 0, kills: 0, turns: 0, dmgTaken: 0 });
+          st.fights++;
+        }
+        this.activeBosses.get(e.id)!.turns += Math.min(20, Math.max(1, dt));
+      }
+    }
+
+    const lost = Math.max(0, before.player.hp - p.hp);
+    if (lost > 0 && seenBosses.length > 0 && before.player.maxHp === p.maxHp) {
+      const nearest = seenBosses.sort((a, b) => a.dist - b.dist)[0];
+      const rec = this.activeBosses.get(nearest.e.id);
+      if (rec) rec.dmgTaken += lost;
+    }
+
+    for (const [id, rec] of [...this.activeBosses.entries()]) {
+      const stillAlive = this.s.enemies.some((e) => e.id === id);
+      const mindDown = rec.label === "Cistern-Mind" && Boolean(this.s.sump?.mindSilenced);
+      const cherubDown = rec.label === "Chrome Cherub" && Boolean(this.s.cherubBroken);
+      if (!stillAlive || mindDown || cherubDown) {
+        const st = (this.bossStats[rec.label] ??= { fights: 0, kills: 0, turns: 0, dmgTaken: 0 });
+        st.kills++;
+        st.turns += rec.turns;
+        st.dmgTaken += rec.dmgTaken;
+        this.activeBosses.delete(id);
+      }
+    }
+  }
+
+  getTelemetry(): {
+    dramsMin: number;
+    dramsPeak: number;
+    thirstNearMisses: number;
+    bitsPeak: number;
+    bossStats: Record<string, { fights: number; kills: number; turns: number; dmgTaken: number }>;
+    act: 1 | 2 | 3;
+    depth: number;
+    zoneName: string;
+    killer: string;
+  } {
+    const act: 1 | 2 | 3 = this.s.quests.some((q) => q.kind === "act3") || this.s.sump
+      ? 3
+      : this.s.quests.some((q) => q.kind === "act2")
+        ? 2
+        : 1;
+    const killer = this.s.deathProvenance?.killerName ?? this.s.deathCause ?? "";
+    return {
+      dramsMin: this.dramsMin === Infinity ? this.s.player.waterDrams : this.dramsMin,
+      dramsPeak: this.dramsPeak,
+      thirstNearMisses: this.thirstNearMisses,
+      bitsPeak: this.bitsPeak,
+      bossStats: structuredClone(this.bossStats),
+      act,
+      depth: this.s.depth,
+      zoneName: this.s.zoneName,
+      killer,
+    };
+  }
 
   private noteCaught(before: E.TobGameState): void {
     const add = (k: string, n = 1) => (this.caught[k] = (this.caught[k] ?? 0) + n);
@@ -183,6 +296,7 @@ export class Pilgrim {
     this.s = fn(before);
     this.actions++;
     this.noteCaught(before);
+    this.noteTelemetry(before);
     if (before.precog && !this.s.precog && this.s.turn <= before.precog.anchorTurn) {
       this.foreseen++;
       this.waryUntil = this.s.turn + WARY_TURNS;
@@ -245,7 +359,79 @@ export class Pilgrim {
     if (this.actions > this.maxActions)
       throw new PilgrimStuck("action budget spent");
     this.spendPoints();
+    if (this.reloadEvery > 0 && (this.reloadDue || this.actions % this.reloadEvery === 0)) {
+      if (this.s.gameOver || this.s.precog || this.s.activeTalkNpcId || this.s.activeTradeNpcId || this.s.openContainer) {
+        this.reloadDue = true;
+      } else {
+        this.fuzzReload();
+      }
+    }
     return this.s !== before;
+  }
+
+  /** Serializes and rehydrates the live state, asserting exact persistence of core, QoL, quest, and arc fields. */
+  fuzzReload(): void {
+    const before = this.s;
+    const { payload } = E.serializeTobPayload(before);
+    const json = JSON.stringify(payload);
+    if (json.includes("data:image/")) {
+      throw new PilgrimStuck(`save hygiene failed at T${before.turn}: base64 image in payload`);
+    }
+    const chronicleLen = (payload.state as { chronicle?: unknown[] }).chronicle?.length ?? 0;
+    if (chronicleLen > 20) {
+      throw new PilgrimStuck(`save hygiene failed at T${before.turn}: chronicle length ${chronicleLen} > 20`);
+    }
+    if (json.length >= 10_000_000) {
+      throw new PilgrimStuck(`save hygiene failed at T${before.turn}: payload size ${json.length} bytes >= 10MB`);
+    }
+    const back = E.hydrateTobPayload(JSON.parse(json));
+    if (!back) throw new PilgrimStuck(`hydrateTobPayload returned null at T${before.turn}`);
+
+    const checkEq = (label: string, a: unknown, b: unknown) => {
+      if (a !== b) throw new PilgrimStuck(`reload mismatch (${label}) at T${before.turn} in ${before.zoneName}: ${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+    };
+    checkEq("player.id", before.player.id, back.player.id);
+    checkEq("player.hp", before.player.hp, back.player.hp);
+    checkEq("player.maxHp", before.player.maxHp, back.player.maxHp);
+    checkEq("player.level", before.player.level, back.player.level);
+    checkEq("player.xp", before.player.xp, back.player.xp);
+    checkEq("player.waterDrams", before.player.waterDrams, back.player.waterDrams);
+    checkEq("player.vow", before.player.vow, back.player.vow);
+    checkEq("turn", before.turn, back.turn);
+    checkEq("depth", before.depth, back.depth);
+    checkEq("owX", before.owX, back.owX);
+    checkEq("owY", before.owY, back.owY);
+    checkEq("viewMode", before.viewMode, back.viewMode);
+    checkEq("rngState", before.rngState, back.rngState);
+    checkEq("playMode", before.playMode, back.playMode);
+    checkEq("golemBuilt", before.golemBuilt, back.golemBuilt);
+    checkEq("inventory.length", before.player.inventory.length, back.player.inventory.length);
+
+    const beforeInv = new Map(before.player.inventory.map((it) => [it.id, it]));
+    for (const it of back.player.inventory) {
+      const prev = beforeInv.get(it.id);
+      if (!prev) throw new PilgrimStuck(`reload mismatch: unexpected item ${it.id} (${it.name}) at T${before.turn}`);
+      checkEq(`item.${it.id}.locked`, Boolean(prev.locked), Boolean(it.locked));
+      checkEq(`item.${it.id}.important`, Boolean(prev.important), Boolean(it.important));
+      checkEq(`item.${it.id}.note`, prev.note || undefined, it.note || undefined);
+    }
+
+    checkEq("quests.length", before.quests.length, back.quests.length);
+    for (let i = 0; i < before.quests.length; i++) {
+      const qb = before.quests[i];
+      const qa = back.quests[i];
+      checkEq(`quest[${i}].id`, qb.id, qa?.id);
+      checkEq(`quest[${i}].progress`, qb.progress, qa?.progress);
+      checkEq(`quest[${i}].completed`, Boolean(qb.completed), Boolean(qa?.completed));
+    }
+
+    const canon = (v: unknown) => JSON.stringify(v ?? null);
+    checkEq("companionArc", canon(before.companionArc), canon(back.companionArc));
+    checkEq("sump", canon(before.sump), canon(back.sump));
+
+    this.s = back;
+    this.reloads++;
+    this.reloadDue = false;
   }
 
   /** PILGRIM_WITHOUT=gear,tonics,points,shots,cooking,vaults takes a crutch away, to see which one is carrying a run. */
@@ -445,8 +631,48 @@ export class Pilgrim {
     if (this.triage()) return true;
     if (this.usePower()) return true;
     if (this.useSkill()) return true;
+    if (this.throwGrenade()) return true;
     if (!huntOnly && this.shoot()) return true;
     return false;
+  }
+
+  /** Throws a safe 3x3 grenade at a group, boss, or shielded/mechanical foe when one is in range. */
+  throwGrenade(): boolean {
+    if (!this.powered || this.s.domination || !this.local) return false;
+    const p = this.s.player;
+    const grenades = p.inventory
+      .filter((it): it is E.TobItem & { grenadeKind: NonNullable<E.TobItem["grenadeKind"]> } => Boolean(it.grenadeKind) && !it.locked)
+      .map((it) => ({ id: it.id, grenadeKind: it.grenadeKind }));
+    if (grenades.length === 0) return false;
+    const foes = this.visibleHostiles();
+    if (foes.length === 0) return false;
+    const alliesAndNeutrals = this.s.enemies
+      .filter((e) => e.isFollower || !E.isHostileToPlayer(this.s, e))
+      .map((e) => ({ x: e.x, y: e.y }));
+    const pick = pickGrenadeThrow(
+      p,
+      foes.map((e) => ({
+        id: e.id,
+        x: e.x,
+        y: e.y,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        isBoss: e.isBoss,
+        isMech: e.faction === "robots" || /chrome|turret|automata/i.test(e.name),
+        hasBubble: (e.forceBubbleTurns ?? 0) > 0,
+        level: e.level,
+        isRangedOrTurret: e.aiRole === "skirmisher" || Boolean(e.rangedRange) || /turret/i.test(e.name),
+      })),
+      alliesAndNeutrals,
+      grenades,
+      (x, y) => E.checkShot(this.s, this.s.player, x, y, "lob").verdict !== "wall",
+    );
+    if (!pick) return false;
+    const before = this.s;
+    this.act((s) => E.performThrowGrenade(s, pick.itemId, pick.x, pick.y));
+    if (this.s.turn === before.turn) return false;
+    this.grenades++;
+    return true;
   }
 
   /** Steps out of a telegraphed ring (the Gilded Reaping); boxed in, raises a Force Bubble if it can. */
@@ -702,6 +928,10 @@ export class Pilgrim {
   /** Puts on strict upgrades from the pack, slot by slot (never quest goods). */
   upgradeGear(): void {
     if (!this.local || this.hostileInSight() || this.without("gear")) return;
+    const enrich = (it: E.TobItem): BotGearItem =>
+      it.kind === "weapon" && !it.isRanged
+        ? { ...(it as BotGearItem), weaponClass: E.inferWeaponClass(it) }
+        : (it as BotGearItem);
     const slots = [
       ...new Set(
         this.s.player.bodyParts
@@ -716,24 +946,51 @@ export class Pilgrim {
         if (bp.slot === "hand" && bp.equipped?.kind === "weapon") this.act((s) => E.performUnequipPart(s, bp.id));
     for (const slot of slots) {
       if (openHand && slot === "hand") continue;
-      const parts = this.s.player.bodyParts.filter(
+      const pNow = this.s.player;
+      const bearing = E.getBearing(pNow);
+      const vow = pNow.vow;
+      const skills = pNow.skills ?? [];
+      const usesMissile = Boolean(E.getPlayerMissileWeapon(pNow));
+      const parts = pNow.bodyParts.filter(
         (bp) => !bp.severed && bp.slot === slot && !bp.equipped?.isFungus && !bp.equipped?.bound,
       );
+      const handWeaponParts = pNow.bodyParts.filter(
+        (bp) => !bp.severed && bp.slot === "hand" && bp.equipped?.kind === "weapon",
+      );
+      const mainHandId = handWeaponParts[0]?.id ?? pNow.bodyParts.find((bp) => !bp.severed && bp.slot === "hand")?.id;
+      const ctxFor = (bp: E.BodyPart) => {
+        let wornAVOther = 0;
+        for (const other of pNow.bodyParts) {
+          if (other.id === bp.id || other.severed || other.slot === "floating" || !other.equipped?.av) continue;
+          wornAVOther += Math.max(0, other.equipped.av - getRustPenalty(other.equipped).av);
+        }
+        return {
+          bearing,
+          wornAVOther,
+          vow,
+          skills,
+          usesMissile,
+          isOffhandSlot: slot === "hand" && bp.id !== mainHandId,
+        };
+      };
       const empty = parts.find((bp) => !bp.equipped);
       const weakest =
         empty ??
         [...parts].sort(
           (a, b) =>
-            scoreGear(a.equipped as BotGearItem) -
-            scoreGear(b.equipped as BotGearItem),
+            scoreGear(enrich(a.equipped!), ctxFor(a)) -
+            scoreGear(enrich(b.equipped!), ctxFor(b)),
         )[0];
       if (!weakest) continue;
-      const worn = (weakest.equipped ?? null) as BotGearItem | null;
-      const pack = this.s.player.inventory.filter(
-        // The Ontological Anchor shuts off the wearer's own powers: a choice, never an upgrade.
-        (it) => !it.isOntologicalAnchor && (!worn || it.kind === worn.kind),
-      ) as BotGearItem[];
-      const pick = pickSlotUpgrade(slot, worn, pack);
+      const ctx = ctxFor(weakest);
+      const worn = weakest.equipped ? enrich(weakest.equipped) : null;
+      const pack = pNow.inventory
+        .filter(
+          // The Ontological Anchor shuts off the wearer's own powers: a choice, never an upgrade.
+          (it) => !it.isOntologicalAnchor && (!worn || it.kind === worn.kind),
+        )
+        .map(enrich);
+      const pick = pickSlotUpgrade(slot, worn, pack, ctx);
       if (!pick) continue;
       const before = this.s;
       this.act((s) => E.performUseOrEquipItem(s, pick.id, weakest.id));
@@ -1141,6 +1398,42 @@ export class Pilgrim {
       }
     }
     const missile = E.getPlayerMissileWeapon(p);
+    // Swap depleted power cells on equipped cell-powered gear.
+    for (const bp of p.bodyParts) {
+      const eq = bp.equipped;
+      if (bp.severed || !eq || eq.unidentified || !E.canHoldPowerCell(eq)) continue;
+      if (!eq.powerCell || (eq.cellCharge ?? 0) <= 1) {
+        for (const kind of ["nuclear", "chem", "solar"] as const) {
+          if (E.getPowerCellBar(p, kind) === null) {
+            const before = this.s;
+            this.act((s) => E.performSwapPowerCell(s, eq.id, kind));
+            if (this.s !== before) {
+              this.cellsSwapped++;
+              return;
+            }
+          }
+        }
+      }
+    }
+    // Fit basic Tinker mods onto primary melee/missile weapons when bits are healthy.
+    if ((p.bits ?? 0) >= 5) {
+      const primaryHand = p.bodyParts.find((bp) => !bp.severed && bp.slot === "hand" && bp.equipped?.kind === "weapon")?.equipped;
+      const modTargets = [primaryHand, missile].filter(
+        (it): it is E.TobItem => Boolean(it && !it.unidentified && !it.questId && (it.mods?.length ?? 0) < 3),
+      );
+      for (const wpn of modTargets) {
+        for (const mod of ["overloaded", "electrified", "sharp", "flaming", "serrated", "masterwork", "willowy"] as const) {
+          if (E.getModBar(p, wpn, mod) === null) {
+            const before = this.s;
+            this.act((s) => E.performModItem(s, wpn.id, mod));
+            if (this.s !== before) {
+              this.modsFitted++;
+              return;
+            }
+          }
+        }
+      }
+    }
     if (missile && E.getMissileAmmoKind(missile) === "cell" && E.getActorAmmoCount(p, "cell") < 12) {
       const cells = E.TINKER_RECIPES.find((r) => r.id === "energy_cells");
       if (cells && E.canCraftTinkerRecipe(p, cells).ok) {

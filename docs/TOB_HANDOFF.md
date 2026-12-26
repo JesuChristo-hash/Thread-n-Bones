@@ -2,6 +2,33 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
+## Bot Coverage Upgrade, Recoiler Bug Fix & Unified Balance Matrix (latest)
+
+Closed the bot myopia, persistence/mode fuzzing, missing-verb systems, and balance-matrix gaps strictly for Caverns of Tob (no other modes touched). Uncovered and fixed a **real engine bug** in `performActivateRecoiler` (`src/utils/tob/engine/travel.ts`) where activating an Oakhaven Recoiler stranded companions in `zoneCache` under a legacy 3-part cache key instead of migrating them via `state.retinue` with `makeZoneCacheKey`.
+
+- **Step 1 — Bot myopia fixed (`scripts/tob-bot-tactics.ts`, `scripts/tob-pilgrim-bot.ts`, `scripts/playtest-tob-questline.ts`):**
+  - `scoreArmor` is now Bearing- & Vow-aware (`countWornAV` marginal cap, `wind` DV weight `2.8`, light vows `2.2`, `iron`/`maker` `1.2`, plus `aimBonus`/`moveSpeedBonus`/`wayfinding`).
+  - `scoreWeapon` is now weapon-class-skill-, `volley`-, `offhand`-, and non-baked Tinker-mod-aware (never double-counting Phase 19 baked PV/dmg/hit).
+  - Added pure `pickGrenadeThrow` + `Pilgrim.throwGrenade()` (`performThrowGrenade`, skipping `vortex`/`flare`, avoiding self/ally blasts, matching `emp`/`normality` to mechs/shields/bosses) and extended `tendTinkering()` with `performSwapPowerCell` and `performModItem`.
+  - **168-run honest re-baseline (`BENCH-1..24` × 7 builds):** **157/168 complete, 11 died, 0 `STUCK`, 0 errors** (prior: `158/168`, 10 died). Per build: `default` 24/24, `salt_taur` 24/24, `gunwing` 23/24 (1 thirst death), `mind_scribe` 18/24 (was 19/24 — confirms Esper early squishiness is real balance, not armor myopia), `praetorian` 22/24, `artifex` 23/24 (+1), `apostle_static` 23/24 (+1).
+- **Step 2 — Periodic save/reload & play-mode fuzzing (`scripts/tob-pilgrim-bot.ts`, `playtest-tob-questline.ts`, `playtest-tob-act3.ts`, `playtest-tob-oddroutes.ts`):**
+  - Added `reloadEvery` / `PILGRIM_RELOAD_EVERY` + `fuzzReload()` asserting no base64 images, Chronicle length `<= 20`, `< 10MB` payload, and exact round-trip preservation of player stats, inventory `locked`/`important`/`note` flags, quests, `companionArc`, `sump`, `rngState`, `turn`, and `playMode`.
+  - Added exported `resolvePlayMode()` (`mode=classic|roleplay|wander|daily` / `PILGRIM_MODE`).
+  - Verified: `QUESTLINE-1 default honest` (19 reloads) complete; `ACT3-1 honest ratify` (`PILGRIM_RELOAD_EVERY=250`) complete; `mode=wander` **6/6 complete**, `mode=classic` **6/6 complete**, 0 `STUCK`.
+- **Step 3 — Systems runner, oddroutes & engine bug fix (`src/utils/tob/engine/travel.ts`, `scripts/playtest-tob-systems.ts`, `scripts/playtest-tob-oddroutes.ts`, `scripts/playtest-tob-companion.ts`, `scripts/tob-wiring-known.txt`):**
+  - Fixed `performActivateRecoiler` (`travel.ts`): extracts non-clone followers into `state.retinue`, caches only `departingResidents` with `makeZoneCacheKey(owX, owY, subX ?? 1, subY ?? 1, depth)` and `getMapDims(state)`, and resets `subX = 1, subY = 1` on arrival.
+  - New `scripts/playtest-tob-systems.ts` (**5/5 pass**): `becoming-nook` (`praetorian`/`artifex` wedge redeem → `equipment_rack` install → gear on `arm_rack` → `-1` + reload → extract), `edge-hiking` (all 4 cardinal 64×40 borders via `performMoveOrAttack` with companion + world-edge refusal), `burrow-recoiler` (`burrowing_claws` breaking stone + real Firedamp cloud + Oakhaven/Imprinted Recoilers + domination snap-back), `survival-arts` (bench + town rust repair, brackish pool fill + campfire boil, `stanching` art trial, water-sib skill & schematic teaching), and `checkpoint-reload` (real death on `-1` → roleplay checkpoint hydrate → exit cleanly).
+  - Extended `playtest-tob-oddroutes.ts`: `heist` now runs `performTalkDown` + `performFenceStolenGoods`; added `usurp-orders` (`performOrderMachine`), `spray-meta-transit` (`performSprayABrain` + `metamorphosis` across stairs/reload + `performEndMetamorphosis`), and `combat-verbs` (`performCycleStance`, `performToggleSprint`, `performCloseDoor`, `performCharge`, `performJuke`, `performDisarm`). Replaced direct inventory injection in `playtest-tob-companion.ts` (`died`) with real `performGiveToCompanion` + `performPassAmmo`.
+  - Pruned all 8 newly covered `untested` lines from `scripts/tob-wiring-known.txt` (`28` → **`20` known and fine**; `0 new, 0 out of date, 0 known gaps`).
+- **Step 4 — Unified balance matrix & ablation bench (`scripts/tob-pilgrim-bot.ts`, `scripts/playtest-tob-bench.ts`, NOT in `tob:gate`):**
+  - Added read-only telemetry to `Pilgrim` (`dramsMin`/`dramsPeak`, `thirstNearMisses`, `bitsPeak`, per-boss `fights`/`kills`/`turns`/`dmgTaken`, `act`/`depth`/`killer`).
+  - Created `playtest-tob-bench.ts` with parallel worker lanes, `smoke` (4 seeds × 12 roles) and `full` (24 seeds + defects + Fugitive + optional `--act3` / `--ablation` / `--mode` / `--reload-every` / `--json`).
+  - **Smoke Matrix (`smoke`, 48 honest runs across 12 roles):** **44/48 complete, 4 died, 0 `STUCK`** (`role_consul` 2/4, `role_tinker` 3/4, `role_syzygyrior_wind` 3/4 — updated afterwards with `forceVow: "wind"` and verified `complete`, L17, AV 11 / DV 38; rest 4/4). Boss telemetry: `Act II Guardian` avgTTK 5.6t / avgDmg 1.9; `Chrome Cherub` avgTTK 11.9t / avgDmg 9.0; `Chrome Pyramid` avgTTK 91.9t (max 318!) / avgDmg 35.1.
+  - **Untested defects (`--seeds=2 --group=defects`):** **12/12 complete, 0 `STUCK`**.
+  - **Fugitive Act III (`--seeds=2 --group=fugitive --act3`):** **2/2 complete** (`usurp` 2/2, `void` 2/2), 0 `STUCK`.
+  - **Ablation check (`--seeds=1 --group=presets --ablation`):** baseline `7/7`, `nobuild` `3/7 (-57.1pp)`, `no_gear` `1/7 (-85.7pp)`, `no_points` `4/7 (-42.9pp)`, `no_shots` `6/7 (-14.3pp)`, `no_cooking` `6/7 (-14.3pp)`, `no_tonics`/`no_vaults` `7/7`.
+- **Verification:** `npm run tob:gate` passed (see latest gate output). No `deploy.sh` run; source changes uncommitted.
+
 ## Sculpted Diagnostic Paper-Doll Upgrade (latest)
 
 Upgraded all 9 body-plan silhouettes (`humanoid`, `quadruped`, `insect`, `avian`, `serpent`, `ooze`, `flora`, `construct`, `turret`) into closed volumetric anatomical diagnostic plates with live cursor/equipment/severed/rusted/chrome reactivity and orbital readouts, while keeping every Pass C / `tob:gate` contract (`svgPaths`, all `data-*` attributes) intact.

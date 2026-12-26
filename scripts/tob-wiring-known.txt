@@ -18,16 +18,8 @@ rule getFloorLootBudget -- OK: an old helper with nothing left that needs it
 rule getTileLore -- OK: an old helper with nothing left that needs it
 rule resolveScreenEdgeStep -- OK: kept for the checks of old sub-screens
 
-untested performGiveToCompanion -- OK: on screen since before this check; no script plays it yet
-untested performPassAmmo -- OK: on screen since before this check; no script plays it yet
-untested performCloseDoor -- OK: on screen since before this check; no script plays it yet
 untested performReportAutoExploreStop -- OK: on screen since before this check; no script plays it yet
 untested performReportTravelBlocked -- OK: on screen since before this check; no script plays it yet
-untested performCycleStance -- OK: on screen since before this check; no script plays it yet
-untested performUninstallCybernetic -- OK: on screen since before this check; no script plays it yet
-untested performToggleSprint -- OK: on screen since before this check; no script plays it yet
 untested performCommitPrecognition -- OK: on screen since before this check; no script plays it yet
 untested performRitualShareLore -- OK: on screen since before this check; no script plays it yet
 untested performCycleTargetLock -- OK: on screen since before this check; no script plays it yet
-untested performCharge -- OK: on screen since before this check; no script plays it yet
-untested performDisarm -- OK: on screen since before this check; no script plays it yet

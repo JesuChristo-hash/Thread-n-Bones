@@ -21,7 +21,7 @@ import {
   type SumpVerdict,
 } from "../src/utils/tob/tobSump";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
-import { type PylonChoice, resolvePylon, runToPylon } from "./playtest-tob-questline";
+import { type PylonChoice, resolvePlayMode, resolvePylon, runToPylon } from "./playtest-tob-questline";
 import { raiseTally } from "./tob-bot-tally";
 
 export interface Act3Route {
@@ -333,6 +333,7 @@ const clean = (err: unknown) =>
 
 if (process.argv[1]?.endsWith("playtest-tob-act3.ts")) {
   const args = process.argv.slice(2);
+  const playMode = resolvePlayMode(args);
   const presetId = args.find((a) => a.startsWith("preset="))?.slice(7);
   const build = E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build ?? E.DEFAULT_BUILD;
   if (presetId && build === E.DEFAULT_BUILD) throw new Error(`no preset "${presetId}": ${E.CHARACTER_PRESETS.map((p) => p.id).join(", ")}`);
@@ -345,7 +346,7 @@ if (process.argv[1]?.endsWith("playtest-tob-act3.ts")) {
   let start: E.TobGameState | null = null;
   if (snap && existsSync(snap)) start = E.hydrateTobPayload(JSON.parse(readFileSync(snap, "utf8")));
   else {
-    const bot = new Pilgrim(E.createInitialTobState(seed, { ...build, playMode: "roleplay", fugitive }), { assist });
+    const bot = new Pilgrim(E.createInitialTobState(seed, { ...build, playMode, fugitive }), { assist });
     try {
       runToPylon(bot);
       start = bot.s;

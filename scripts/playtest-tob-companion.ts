@@ -123,7 +123,28 @@ const PLAY: Record<string, () => Pilgrim> = {
     const bot = atPylon();
     regroup(bot);
     const gift = { ...E.createItemFromTemplate({ ...bot.s }, E.ITEM_TEMPLATES.find((t) => t.name === "Steel Buckler") ?? E.ITEM_TEMPLATES.find((t) => t.kind === "armor")!), id: "tally-gift" };
-    bot.s = { ...bot.s, enemies: bot.s.enemies.map((e) => (E.isTallyActor(e) ? { ...e, inventory: [...e.inventory, gift] } : e)) };
+    const pool = { arrow: 0, slug: 0, cell: 12, ...bot.s.player.ammoPool };
+    bot.s = {
+      ...bot.s,
+      player: {
+        ...bot.s.player,
+        ammoPool: pool,
+        ammo: pool.arrow + pool.slug + pool.cell,
+        inventory: [...bot.s.player.inventory, gift],
+      },
+    };
+    const tallyBefore = bot.s.enemies.find((e) => E.isTallyActor(e))!;
+    if (cheb(tallyBefore, bot.s.player) > 1) bot.bump(tallyBefore.id);
+    if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+    bot.act((s) => E.performGiveToCompanion(s, tallyBefore.id, gift.id));
+    bot.act((s) => E.performPassAmmo(s, tallyBefore.id, "cell", 1));
+    const tallyAfter = bot.s.enemies.find((e) => E.isTallyActor(e))!;
+    must(
+      tallyAfter.inventory.some((i) => i.id === gift.id) ||
+        tallyAfter.bodyParts.some((bp) => bp.equipped?.id === gift.id),
+      "performGiveToCompanion did not hand gift to Tally-00",
+    );
+    must((tallyAfter.ammoPool?.cell ?? 0) > 0, "performPassAmmo did not pass cells to Tally-00");
     strikeDown(bot);
     must(bot.s.companionArc!.retreated, "beaten on an errand, Tally-00 did not retreat");
     must(bot.s.groundItems.some((i) => i.id === gift.id), "what Tally-00 carried went with it");

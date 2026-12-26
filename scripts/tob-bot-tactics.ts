@@ -1,10 +1,10 @@
 /**
  * Pure tactical helpers for the engine-level pilgrim (scripts/tob-pilgrim-bot.ts): no engine import, no RNG.
- * The bot asks these in a fixed order each combat beat: dodge a telegraph, triage, shoot, then melee.
- * Drafted by Gemini and fitted to the engine's types (telegraphs are tile indices, dice are item fields,
- * rust is the engine's own penalty).
+ * The bot asks these in a fixed order each combat beat: dodge a telegraph, triage, throw a grenade, shoot, then melee.
  */
+import { getItemMods, type WeaponModKind } from "../src/utils/tob/tobArtifacts";
 import { getRustPenalty } from "../src/utils/tob/tobRust";
+import { countWornAV, isLightVow, type VowId } from "../src/utils/tob/tobVows";
 
 export interface Point {
   x: number;
@@ -68,39 +68,130 @@ export interface BotGearItem {
   id: string;
   kind: string;
   slot?: string;
+  name?: string;
   av?: number;
   dv?: number;
   diceCount?: number;
   diceSides?: number;
   dmgBonus?: number;
   basePV?: number;
+  maxPV?: number;
+  hitBonus?: number;
+  volley?: number;
+  offhand?: boolean;
+  aimBonus?: number;
+  wayfinding?: number;
+  moveSpeedBonus?: number;
+  mod?: WeaponModKind;
+  mods?: WeaponModKind[];
+  weaponClass?: string;
+  isPickaxe?: boolean;
   rusted?: boolean;
   isRanged?: boolean;
   questId?: string;
 }
 
+export interface BotBuildContext {
+  bearing?: number;
+  wornAVOther?: number;
+  vow?: VowId;
+  skills?: readonly string[];
+  isOffhandSlot?: boolean;
+  usesMissile?: boolean;
+}
+
+const WEAPON_CLASS_SKILLS: Readonly<Record<string, readonly string[]>> = {
+  long_blade: ["long_blade_stance", "lb_discipline", "lb_parry", "lb_master"],
+  axe: ["axe_cleave", "axe_hew", "axe_berserk", "axe_headsman"],
+  short_blade: ["short_blade_flurry", "sb_quick_hands", "sb_backstab", "sb_rapid_jab"],
+  cudgel: ["cudgel_slam", "cg_bonecrusher", "cg_concussive", "cg_shatterer"],
+};
+
+/** Non-baked Tinker mod value bonuses (raw PV/dmg/hit from sharp/overloaded/nanon/willowy/masterwork are already in item stats). */
+const MOD_EFFECT_BONUS: Readonly<Partial<Record<WeaponModKind, number>>> = {
+  serrated: 2.0,
+  flaming: 2.2,
+  freezing: 2.2,
+  electrified: 3.0,
+  masterwork: 1.5, // 19-20 crit
+  nanon: 1.5,      // severing
+  jacked: 2.5,
+};
+
 export function expectedDice(count = 0, sides = 0, bonus = 0): number {
   return count > 0 && sides > 0 ? count * ((sides + 1) / 2) + bonus : bonus;
 }
 
-/** AV is king against mid/late-game penetration; DV second. Rust as the engine reads it. */
-export function scoreArmor(item: BotGearItem): number {
+/**
+ * Bearing- and vow-aware armour scoring. Caps marginal AV value at the pilgrim's actual Bearing
+ * limit (zero excess under light vows wind/mind/eye, 1/3 otherwise) and weighs DV accordingly.
+ */
+export function scoreArmor(item: BotGearItem, ctx?: BotBuildContext): number {
   const rust = getRustPenalty(item as never);
-  return ((item.av ?? 0) - rust.av) * 3.0 + ((item.dv ?? 0) - rust.dv) * 1.4;
+  const av = Math.max(0, (item.av ?? 0) - rust.av);
+  const dv = (item.dv ?? 0) - rust.dv;
+  const effAV =
+    ctx?.bearing !== undefined && item.slot !== "floating"
+      ? countWornAV((ctx.wornAVOther ?? 0) + av, ctx.bearing, ctx.vow) -
+        countWornAV(ctx.wornAVOther ?? 0, ctx.bearing, ctx.vow)
+      : av;
+  const avWeight = ctx?.vow === "iron" ? 3.3 : 3.0;
+  const dvWeight =
+    ctx?.vow === "wind"
+      ? 2.8
+      : isLightVow(ctx?.vow)
+        ? 2.2
+        : ctx?.vow === "iron" || ctx?.vow === "maker"
+          ? 1.2
+          : 1.5;
+  const utility =
+    (item.aimBonus ?? 0) * (ctx?.usesMissile ? 1.4 : 0.4) +
+    (item.moveSpeedBonus ?? 0) * 0.08 +
+    (item.wayfinding ?? 0) * 1.5;
+  return effAV * avWeight + dv * dvWeight + utility;
 }
 
-export function scoreWeapon(item: BotGearItem): number {
+/**
+ * Weapon-class-, volley-, offhand-, and mod-aware weapon scoring. Never double-counts
+ * Phase 19 baked stat deltas (PV, dmg, hit); only adds bonuses for non-stat effects.
+ */
+export function scoreWeapon(item: BotGearItem, ctx?: BotBuildContext): number {
   const rust = getRustPenalty(item as never);
   const avg = expectedDice(
     item.diceCount,
     item.diceSides,
     (item.dmgBonus ?? 0) - rust.dmg,
   );
-  return avg * 1.5 + ((item.basePV ?? 0) - rust.pv) * 1.2;
+  const pv = (item.basePV ?? 0) - rust.pv;
+  const volleyMult = (item.volley ?? 1) > 1 ? 1 + ((item.volley ?? 1) - 1) * 0.55 : 1;
+  let score = avg * volleyMult * 1.5 + pv * 1.2 + (item.hitBonus ?? 0) * 0.7;
+
+  const skills = ctx?.skills;
+  if (skills && skills.length > 0 && item.weaponClass && !item.isRanged) {
+    const treeSkills = WEAPON_CLASS_SKILLS[item.weaponClass];
+    if (treeSkills) {
+      let matched = 0;
+      for (const sk of treeSkills) if (skills.includes(sk)) matched++;
+      score += matched * 3.5;
+    }
+  }
+
+  if (ctx?.isOffhandSlot && !item.isRanged) {
+    if (item.offhand) score += 3.5;
+    if (item.weaponClass === "short_blade" && skills?.includes("short_blade_flurry")) {
+      score += 5.0;
+    }
+  }
+
+  for (const mod of getItemMods(item)) {
+    score += MOD_EFFECT_BONUS[mod] ?? 0;
+  }
+
+  return score;
 }
 
-export function scoreGear(item: BotGearItem): number {
-  return item.kind === "armor" ? scoreArmor(item) : scoreWeapon(item);
+export function scoreGear(item: BotGearItem, ctx?: BotBuildContext): number {
+  return item.kind === "armor" ? scoreArmor(item, ctx) : scoreWeapon(item, ctx);
 }
 
 /**
@@ -111,15 +202,16 @@ export function pickSlotUpgrade(
   slot: string,
   current: BotGearItem | null | undefined,
   pack: readonly BotGearItem[],
+  ctx?: BotBuildContext,
 ): BotGearItem | null {
-  const currentScore = current ? scoreGear(current) : -Infinity;
+  const currentScore = current ? scoreGear(current, ctx) : -Infinity;
   let best: BotGearItem | null = null;
   let bestScore = currentScore;
   for (const item of pack) {
     if (item.slot !== slot || item.questId) continue;
     if (item.kind !== "weapon" && item.kind !== "armor") continue;
     if (slot === "missile" ? !item.isRanged : item.isRanged) continue;
-    const s = scoreGear(item);
+    const s = scoreGear(item, ctx);
     if (s > bestScore + 0.5) {
       bestScore = s;
       best = item;
@@ -136,6 +228,9 @@ export interface BotHostile extends Point {
   maxHp: number;
   isRangedOrTurret?: boolean;
   isBoss?: boolean;
+  isMech?: boolean;
+  hasBubble?: boolean;
+  level?: number;
 }
 
 /** Turrets and shooters first, then the nearly dead, then the nearest; never an adjacent foe. */
@@ -159,6 +254,68 @@ export function pickRangedTarget(
       best = h;
     }
   }
+  return best;
+}
+
+// --- 3b. Grenade selection ------------------------------------------------------
+
+export interface BotGrenade {
+  id: string;
+  grenadeKind: string;
+}
+
+const SKIP_GRENADES = new Set(["vortex", "flare"]);
+const DAMAGE_GRENADES = new Set(["freeze", "concussion", "acid", "thermal", "brine"]);
+
+/**
+ * Picks a safe 3x3 grenade throw against visible hostiles. Skips self-blasts, avoids catching any
+ * ally or neutral in the 3x3 blast, skips vortex/flare, and reserves EMP/normality for matching targets.
+ */
+export function pickGrenadeThrow(
+  player: Point,
+  hostiles: readonly BotHostile[],
+  alliesAndNeutrals: readonly Point[],
+  grenades: readonly BotGrenade[],
+  hasLobArc: (x: number, y: number) => boolean,
+): { itemId: string; x: number; y: number } | null {
+  if (grenades.length === 0 || hostiles.length === 0) return null;
+  const usable = grenades.filter((g) => !SKIP_GRENADES.has(g.grenadeKind));
+  if (usable.length === 0) return null;
+
+  let best: { itemId: string; x: number; y: number } | null = null;
+  let bestScore = -Infinity;
+
+  for (const h of hostiles) {
+    const cheb = Math.max(Math.abs(h.x - player.x), Math.abs(h.y - player.y));
+    const dist = Math.hypot(h.x - player.x, h.y - player.y);
+    if (cheb < 2 || cheb > 8 || dist > 9) continue;
+    if (alliesAndNeutrals.some((a) => Math.max(Math.abs(a.x - h.x), Math.abs(a.y - h.y)) <= 1)) {
+      continue;
+    }
+    if (!hasLobArc(h.x, h.y)) continue;
+
+    const inBlast = hostiles.filter((o) => Math.abs(o.x - h.x) <= 1 && Math.abs(o.y - h.y) <= 1);
+    const blastCount = inBlast.length;
+    const anyMechOrBubble = inBlast.some((o) => o.isMech || o.hasBubble);
+    const anyBossOrBubble = inBlast.some((o) => o.isBoss || o.hasBubble);
+    const worthyDamageTarget = blastCount >= 2 || Boolean(h.isBoss) || h.hp >= 22;
+
+    for (const g of usable) {
+      let score = -Infinity;
+      if (g.grenadeKind === "emp" && anyMechOrBubble) {
+        score = 60 + blastCount * 15 + (h.isBoss ? 20 : 0);
+      } else if (g.grenadeKind === "normality" && anyBossOrBubble) {
+        score = 45 + blastCount * 10 + (h.hasBubble ? 25 : 0);
+      } else if (DAMAGE_GRENADES.has(g.grenadeKind) && worthyDamageTarget) {
+        score = 20 + blastCount * 18 + (h.isBoss ? 25 : 0) + (g.grenadeKind === "freeze" ? 6 : g.grenadeKind === "concussion" ? 4 : 0);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = { itemId: g.id, x: h.x, y: h.y };
+      }
+    }
+  }
+
   return best;
 }
 

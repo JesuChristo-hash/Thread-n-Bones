@@ -12,21 +12,22 @@ import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP } from "../src/utils/tob/tobQuests";
 import { ACT3_STEP } from "../src/utils/tob/tobSump";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
-import { resolvePylon, runActOne, runActTwo, runToPylon, summarize } from "./playtest-tob-questline";
+import { resolvePlayMode, resolvePylon, runActOne, runActTwo, runToPylon, summarize } from "./playtest-tob-questline";
 import { ROUTES, answerLease, openCollar } from "./playtest-tob-act3";
 
 const honest = process.argv.includes("honest");
-const [route = "all", seed = "ODD-1"] = process.argv.slice(2).filter((a) => a !== "honest");
+const playMode = resolvePlayMode(process.argv.slice(2));
+const [route = "all", seed = "ODD-1"] = process.argv.slice(2).filter((a) => a !== "honest" && !a.includes("="));
 const AROUND = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 
 const fresh = (extra: Partial<E.CharacterBuildConfig> = {}) =>
-  new Pilgrim(E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: "roleplay", ...extra }), { assist: !honest });
+  new Pilgrim(E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode, ...extra }), { assist: !honest });
 
 /** A pilgrim standing at the open Pylon prompt, Acts I and II behind them. */
 function atPylon(fugitive = false, preset?: string): Pilgrim {
-  const file = process.env.PILGRIM_SNAP && `${process.env.PILGRIM_SNAP}/odd-${seed}-${fugitive ? "fugitive" : "plain"}${preset ? `-${preset}` : ""}-${honest}.json`;
+  const file = process.env.PILGRIM_SNAP && `${process.env.PILGRIM_SNAP}/odd-${seed}-${fugitive ? "fugitive" : "plain"}${preset ? `-${preset}` : ""}-${honest}-${playMode}.json`;
   if (file && existsSync(file)) return new Pilgrim(E.hydrateTobPayload(JSON.parse(readFileSync(file, "utf8")))!, { assist: !honest });
-  const bot = fresh({ ...E.CHARACTER_PRESETS.find((p) => p.id === preset)?.build, playMode: "roleplay", fugitive });
+  const bot = fresh({ ...E.CHARACTER_PRESETS.find((p) => p.id === preset)?.build, playMode, fugitive });
   runToPylon(bot);
   if (file) writeFileSync(file, JSON.stringify(E.serializeTobPayload(bot.s).payload));
   return bot;
@@ -328,6 +329,39 @@ const ODD: Record<string, () => Pilgrim> = {
     must(bot.fetchHere((it) => it.id === purse.id, "the goods"), "the goods could not be picked up");
     must(bot.s.player.inventory.some((i) => i.id === purse.id && i.stolenFrom), "the goods came clean");
     bot.mark(`staged: Domination given; ${mark!.name} robbed themself of a ${purse.name}; Water Guild ${guild} -> ${bot.s.factionRep.merchants}; grudge ${E.getTownGrudgeDays(bot.s)} days`);
+    // Talk down a provoked townsperson via performTalkDown.
+    const provokedTarget = bot.s.enemies.find((e) => !e.isFollower && e.id !== mark!.id && !E.isTownElder(bot.s, e) && e.hp > 0);
+    if (provokedTarget) {
+      bot.s = {
+        ...bot.s,
+        enemies: bot.s.enemies.map((e) => (e.id === provokedTarget.id ? { ...e, provoked: true, talkDownTried: false } : e)),
+        player: { ...bot.s.player, attrs: { ...bot.s.player.attrs, ego: 30 } },
+      };
+      const beforeProv = bot.s.enemies.find((e) => e.id === provokedTarget.id)!;
+      if (E.canTalkDown(bot.s, beforeProv)) {
+        bot.act((s) => E.performTalkDown(s, provokedTarget.id));
+        const afterProv = bot.s.enemies.find((e) => e.id === provokedTarget.id);
+        must(afterProv?.talkDownTried, "performTalkDown did not mark talkDownTried");
+        bot.mark(`talk-down tried on ${provokedTarget.name}: provoked=${Boolean(afterProv?.provoked)}`);
+      }
+    }
+    // Sell the stolen purse to a town fence in another town via performFenceStolenGoods.
+    const homeTown = { x: bot.s.owX, y: bot.s.owY };
+    const otherTown = bot.s.overworld
+      .filter((t) => t.biome === "settlement" && !(t.x === homeTown.x && t.y === homeTown.y))
+      .sort((a, b) => Math.hypot(a.x - homeTown.x, a.y - homeTown.y) - Math.hypot(b.x - homeTown.x, b.y - homeTown.y))[0];
+    bot.s = { ...bot.s, factionRep: { ...bot.s.factionRep, merchants: Math.max(bot.s.factionRep.merchants, 10) } };
+    bot.goTo({ x: otherTown.x, y: otherTown.y });
+    const fence = E.getTownFence(bot.s);
+    if (fence) {
+      const offer = E.getStolenGoodsOffer(bot.s, fence);
+      must(offer && offer.items.some((it) => it.id === purse.id), "fence did not offer to buy stolen purse");
+      const dr0 = bot.s.player.waterDrams;
+      bot.act((s) => E.performFenceStolenGoods(s, fence.id));
+      must(!bot.s.player.inventory.some((it) => it.id === purse.id), "fenced purse still in pack");
+      must(bot.s.player.waterDrams === dr0 + offer!.drams, `fence paid ${bot.s.player.waterDrams - dr0}, expected ${offer!.drams}`);
+      bot.mark(`fenced ${purse.name} to ${fence.name} in ${otherTown.name} for +${offer!.drams} dr`);
+    }
     // The hand it was done with goes back: the rest is played as anyone would.
     bot.s = { ...bot.s, player: { ...bot.s.player, attrs: p.attrs, mutations: p.mutations, mutationRanks: p.mutationRanks, abilities: p.abilities } };
     runActOne(bot);
@@ -440,6 +474,223 @@ const ODD: Record<string, () => Pilgrim> = {
     bot.mark(`collar: cleared ${Boolean(bot.s.sump?.cleared)}, auditors still at peace ${bot.s.enemies.filter((e) => e.auditTruce && !e.provoked).length}`);
     answerLease(bot, { ...ROUTES.console, polite: true });
     must(bot.s.sump?.mindSilenced === "override", `the Mind was ${bot.s.sump?.mindSilenced}, not overridden`);
+    return bot;
+  },
+
+  /** Post-Usurp machine orders: order a ledger-sworn machine to follow, take it across stairs + overworld, verify single copy. */
+  "usurp-orders": () => {
+    const bot = atPylon(true);
+    resolvePylon(bot, "breach");
+    openCollar(bot, ROUTES.usurp);
+    answerLease(bot, ROUTES.usurp);
+    must(bot.s.sump?.verdict === "usurp", "not under Usurp verdict");
+    let foundNpc = bot.s.enemies.find((e) => E.getMachineOrderRefusal(bot.s, e) === null);
+    if (!foundNpc) {
+      const donor = E.createInitialTobState("ODD-ROBOT").enemies.find((e) => e.faction === "robots") ?? E.createInitialTobState("ODD-ROBOT").enemies[0];
+      const spot = openBeside(bot, bot.s.player.x, bot.s.player.y)!;
+      foundNpc = {
+        ...structuredClone(donor),
+        id: "odd-ordered-drone",
+        name: "Ledger Drone",
+        faction: "robots",
+        aiRole: "melee",
+        isFollower: false,
+        isBoss: false,
+        isGuardian: false,
+        isMerchant: false,
+        ledgerSworn: true,
+        provoked: false,
+        x: spot.x,
+        y: spot.y,
+        hp: 60,
+        maxHp: 60,
+      };
+      bot.s = { ...bot.s, enemies: [...bot.s.enemies, foundNpc] };
+      bot.mark("staged: Ledger Drone placed beside pilgrim for performOrderMachine");
+    }
+    const botNpc: E.TobActor = foundNpc;
+    const targetId = botNpc.id;
+    must(E.getMachineOrderRefusal(bot.s, botNpc) === null, `cannot order ${botNpc.name}: ${E.getMachineOrderRefusal(bot.s, botNpc)}`);
+    bot.act((s) => E.performOrderMachine(s, targetId));
+    const ordered = bot.s.enemies.find((e) => e.id === targetId);
+    must(ordered?.isFollower && ordered.faction === "player", `machine did not fall in: ${said(bot)}`);
+    bot.stairs("down");
+    must(bot.s.enemies.filter((e) => e.id === targetId).length === 1, "ordered machine lost or duplicated on stairs");
+    bot.leaveToOverworld();
+    must((bot.s.retinue ?? []).filter((e) => e.id === targetId).length === 1, "ordered machine lost or duplicated on overworld");
+    bot.mark(`ordered ${ordered!.name} across stairs and overworld cleanly`);
+    return bot;
+  },
+
+  /** Spray-a-Brain wakes an adjacent wall/furniture; Metamorphosis crosses a stratum + reload and reverts cleanly. */
+  "spray-meta-transit": () => {
+    const bot = fresh();
+    const home = bot.homeTown();
+    bot.goTo({ x: home.x, y: home.y, depth: 1 });
+    const sprayTpl = E.ITEM_TEMPLATES.find((t) => t.isSprayABrain);
+    const spray: E.TobItem = sprayTpl
+      ? E.createItemFromTemplate({ ...bot.s }, sprayTpl)
+      : {
+          id: "odd-spray",
+          name: "Spray-a-Brain",
+          kind: "consumable",
+          glyph: "!",
+          color: "#f472b6",
+          valueDrams: 90,
+          weight: 1,
+          isSprayABrain: true,
+          description: "Test Spray-a-Brain.",
+        };
+    bot.s = { ...bot.s, player: { ...bot.s.player, inventory: [...bot.s.player.inventory, spray] } };
+    const { w, h } = E.getMapDims(bot.s);
+    let sprayed = false;
+    for (let i = 0; i < bot.s.tiles.length && !sprayed; i++) {
+      const t = bot.s.tiles[i];
+      const x = i % w;
+      const y = Math.floor(i / w);
+      if (x <= 1 || y <= 1 || x >= w - 2 || y >= h - 2) continue;
+      if (t.kind !== "wall" && t.kind !== "furniture") continue;
+      const stand = openBeside(bot, x, y);
+      if (!stand) continue;
+      const testState = { ...bot.s, player: { ...bot.s.player, x: stand.x, y: stand.y } };
+      const after = E.performSprayABrain(testState, spray.id, x - stand.x, y - stand.y);
+      if (after.enemies.length > testState.enemies.length) {
+        bot.s = after;
+        sprayed = true;
+      }
+    }
+    must(sprayed, `Spray-a-Brain woke nothing: ${said(bot)}`);
+    bot.mark("staged: Spray-a-Brain given; adjacent tile woken as independent sentient actor");
+
+    // Metamorphosis across a stratum + reload, then revert.
+    const origName = bot.s.player.name;
+    const origParts = bot.s.player.bodyParts.length;
+    const origStr = bot.s.player.attrs.str;
+    const p = bot.s.player;
+    const foe = bot.s.enemies.find((e) => !e.isBoss && !e.isFollower && e.hp > 0);
+    const metaSpot = openBeside(bot, p.x, p.y)!;
+    const targetFoe = foe ?? {
+      ...structuredClone(E.createInitialTobState("ODD-META").enemies[0]),
+      id: "odd-meta-foe",
+      name: "Salt Stalker",
+      faction: "beasts",
+      x: metaSpot.x,
+      y: metaSpot.y,
+      hp: 50,
+      maxHp: 50,
+      level: 2,
+    };
+    bot.s = {
+      ...bot.s,
+      enemies: foe ? bot.s.enemies : [...bot.s.enemies, targetFoe],
+      visible: bot.s.visible.map(() => 1) as Uint8Array<ArrayBuffer>,
+      player: {
+        ...p,
+        mutations: p.mutations.includes("metamorphosis") ? p.mutations : [...p.mutations, "metamorphosis"],
+        abilities: p.abilities.some((a) => a.id === "metamorphosis")
+          ? p.abilities.map((a) => (a.id === "metamorphosis" ? { ...a, cooldownLeft: 0 } : a))
+          : [...p.abilities, { id: "metamorphosis", cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+      },
+    };
+    const nowFoe = bot.s.enemies.find((e) => e.id === targetFoe.id)!;
+    bot.act((s) => E.performUseAbility(s, "metamorphosis", nowFoe.x, nowFoe.y));
+    must(bot.s.player.metamorphosis, `metamorphosis did not activate: ${said(bot)}`);
+    bot.stairs("down");
+    bot.fuzzReload();
+    must(bot.s.player.metamorphosis, "metamorphosis lost across stairs/reload");
+    bot.act(E.performEndMetamorphosis);
+    must(!bot.s.player.metamorphosis, "performEndMetamorphosis did not clear form");
+    must(bot.s.player.name === origName, `name mismatch after revert: ${bot.s.player.name}`);
+    must(bot.s.player.bodyParts.length === origParts, `bodyParts mismatch after revert: ${bot.s.player.bodyParts.length} vs ${origParts}`);
+    must(bot.s.player.attrs.str === origStr, `STR mismatch after revert: ${bot.s.player.attrs.str} vs ${origStr}`);
+    bot.mark(`metamorphosis survived stratum descent + reload and reverted cleanly to ${origName}`);
+    return bot;
+  },
+
+  /** Compact combat-verb drill: Stance, Sprint, Charge, Juke, Disarm, and Close Door. */
+  "combat-verbs": () => {
+    const bot = fresh();
+    const home = bot.homeTown();
+    bot.goTo({ x: home.x, y: home.y, depth: 0 });
+    // Cycle stance (Warden starts with long_blade_stance).
+    const stanceBefore = bot.s.player.stance;
+    bot.act(E.performCycleStance);
+    must(bot.s.player.stance !== stanceBefore, "performCycleStance did not change stance");
+
+    // Sprint toggle.
+    bot.act(E.performToggleSprint);
+    must((bot.s.player.sprintTurns ?? 0) > 0, "performToggleSprint did not activate sprint");
+
+    // Close an adjacent open door (open one first if needed, then close it).
+    const { w, h } = E.getMapDims(bot.s);
+    const doorIdx = bot.s.tiles.findIndex((t, i) => {
+      const x = i % w;
+      const y = Math.floor(i / w);
+      return x > 1 && y > 1 && x < w - 2 && y < h - 2 && (t.kind === "door" || t.openDoor);
+    });
+    must(doorIdx >= 0, "no door found in town for performCloseDoor");
+    const dx = doorIdx % w;
+    const dy = Math.floor(doorIdx / w);
+    const dStand = openBeside(bot, dx, dy)!;
+    bot.s = {
+      ...bot.s,
+      tiles: bot.s.tiles.map((t, i) => (i === doorIdx ? { ...t, kind: "floor", openDoor: true } : t)),
+      player: { ...bot.s.player, x: dStand.x, y: dStand.y },
+    };
+    bot.act(E.performCloseDoor);
+    must(bot.s.tiles[doorIdx].kind === "door", `performCloseDoor did not shut door: ${said(bot)}`);
+
+    // Charge, Juke, Disarm on Stratum -1.
+    bot.stairs("down");
+    const p = bot.s.player;
+    const { w: dw, h: dh } = E.getMapDims(bot.s);
+    // Clear a 7x3 straight open strip around pilgrim for deterministic Charge/Juke/Disarm drill.
+    const cx = Math.max(4, Math.min(dw - 6, p.x));
+    const cy = Math.max(4, Math.min(dh - 4, p.y));
+    const tiles = bot.s.tiles.slice();
+    for (let yy = cy - 1; yy <= cy + 1; yy++)
+      for (let xx = cx - 1; xx <= cx + 5; xx++)
+        tiles[yy * dw + xx] = { kind: "floor", glyphVariant: 0, liquid: null };
+    const foeTpl = E.createInitialTobState("ODD-DRILL").enemies.find((e) => !e.isMerchant && !e.isBoss) ?? bot.s.enemies[0];
+    const foe: E.TobActor = {
+      ...structuredClone(foeTpl),
+      id: "odd-drill-foe",
+      name: "Drill Marauder",
+      faction: "beasts",
+      isFollower: false,
+      isMerchant: false,
+      isBoss: false,
+      isGuardian: false,
+      x: cx + 3,
+      y: cy,
+      hp: 80,
+      maxHp: 80,
+      level: 2,
+    };
+    bot.s = {
+      ...bot.s,
+      tiles,
+      enemies: [...bot.s.enemies.filter((e) => Math.abs(e.x - cx) > 5 || Math.abs(e.y - cy) > 3), foe],
+      player: { ...bot.s.player, x: cx, y: cy, combatCooldowns: {} },
+    };
+    bot.act((s) => E.performCharge(s, cx + 3, cy));
+    must((bot.s.player.combatCooldowns?.charge ?? 0) > 0, `performCharge did not fire: ${said(bot)}`);
+
+    const jukeTurn = bot.s.turn;
+    const jukePos = { x: bot.s.player.x, y: bot.s.player.y };
+    bot.act((s) => E.performJuke(s, 0, -1));
+    must((bot.s.player.combatCooldowns?.juke ?? 0) > 0, `performJuke did not fire: ${said(bot)}`);
+    must(bot.s.turn === jukeTurn, "performJuke should be a free action");
+    must(bot.s.player.y === jukePos.y - 1, "performJuke did not move player");
+
+    // Step adjacent to the drill foe and Disarm.
+    const liveFoe = bot.s.enemies.find((e) => e.id === foe.id);
+    if (liveFoe) {
+      bot.s = { ...bot.s, player: { ...bot.s.player, x: liveFoe.x - 1, y: liveFoe.y } };
+      bot.act((s) => E.performDisarm(s, liveFoe.x, liveFoe.y));
+      must((bot.s.player.combatCooldowns?.disarm ?? 0) > 0, `performDisarm did not fire: ${said(bot)}`);
+    }
+    bot.mark("stance, sprint, close door, charge, juke, and disarm verified");
     return bot;
   },
 };
