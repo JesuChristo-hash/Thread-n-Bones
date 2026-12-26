@@ -120,7 +120,9 @@ export function getOverworldLostChance(state: TobGameState, biome: string, at?: 
     calling: p.calling,
     mutations: p.mutations,
     cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
-    gear: p.bodyParts.reduce((n, bp) => n + (bp.severed ? 0 : bp.equipped?.wayfinding ?? 0), 0),
+    gear:
+      p.bodyParts.reduce((n, bp) => n + (bp.severed ? 0 : bp.equipped?.wayfinding ?? 0), 0) +
+      p.inventory.reduce((n, it) => n + (it.kind === 'relic' ? (it.wayfinding ?? 0) : 0), 0),
   });
   const edgeMult = base > 0 && at && isSandEdge(state, at.x, at.y) ? SAND_EDGE_LOST_MULT : 1;
   // Phase 13.1: travelling blind by starlight strays off the trail more often.

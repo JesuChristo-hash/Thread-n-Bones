@@ -9,6 +9,7 @@ import type { ActorStain, ExoticIngredientKind, GasKind } from '../tobMatter';
 import type { MetamorphosisForm, PrecogState } from '../tobPrecog';
 import type { AttrDrainMap, ImprintedZone, WritLedger } from '../tobWildcards';
 import type { CompanionArcState } from '../tobCompanionArc';
+import type { SidePerks, SideQuestId, SideQuestOutcome, SideQuestRecord } from '../tobSideQuests';
 import type { GolemMake } from '../tobGolem';
 import type { AnimateMaterial } from '../tobAnimate';
 import type { BitLocker, PowerCellKind, WeaponModKind } from '../tobArtifacts';
@@ -482,6 +483,9 @@ export interface TobItem {
   isRepWrit?: boolean;
   reprogrammable?: boolean;
   imprintedZone?: ImprintedZone;
+  /** Authored side-quest reward flags. */
+  brineProof?: boolean;
+  antiLock?: boolean;
 }
 
 export interface BodyPart {
@@ -826,7 +830,13 @@ export interface TobQuest {
   giver: string;
   description: string;
   /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial' | 'tally';
+  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial' | 'tally' | 'side';
+  /** Authored side quests (tobSideQuests). */
+  sideId?: SideQuestId;
+  counterName?: string;
+  counterX?: number;
+  counterY?: number;
+  outcome?: SideQuestOutcome;
   /** Trials (tobArts): the art a master teaches once the trial's deeds are done. */
   artId?: ArtId;
   /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
@@ -967,6 +977,10 @@ export interface TobGameState {
   knownRecipes?: ExoticIngredientKind[];
   /** Strata (`owX,owY,depth`) whose vault was given a Drop of Eater Nectar. */
   nectarVaults?: string[];
+  /** Authored side quests: resolution outcome and dead named parties. */
+  sideQuests?: Partial<Record<SideQuestId, SideQuestRecord>>;
+  /** Permanent town perks earned from authored side quests. */
+  sidePerks?: SidePerks;
   owX: number;
   owY: number;
   subX?: number;

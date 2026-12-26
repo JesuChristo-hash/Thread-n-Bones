@@ -49,6 +49,7 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | File | What it holds |
 | --- | --- |
 | `quests.ts` | The main quest and Act II: steps, elders, places, markers, checkQuestProgress. |
+| `sideQuests.ts` | Authored side quests with staggered depths, fork rewards, world perks, and legacy Far Shore guards. |
 | `contracts.ts` | Paid work: offers, hunts, parcels, fences. |
 | `errand.ts` | The first errand. |
 | `containers.ts` | Containers: furnishing, opening, taking and storing. |

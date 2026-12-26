@@ -2,7 +2,24 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Wearable fungus (latest)
+## Authored side quests (latest)
+
+Clicked through in a live browser (`http://localhost:3000/`, Oakhaven Cistern, `Sefa the Basket-Weaver` → accepted *The Quiet Loom*, verified in Quests tab, **0 console errors**).
+
+- **Roster & staggered depths (`tobSideQuests.ts`, `engine/sideQuests.ts`):**
+  - *The Quiet Loom* (Oakhaven: `Sefa the Basket-Weaver` ↔ `Tinker-Adept Yael`): `Fungal Marshes`, Stratum `-1` (locker, `Live Relay Core`).
+  - *The Flat-Tone Cistern* (Salt-Well: `Well-Tender Basha` ↔ `Chrome-Broker Vex`): `Brine Reef`/`Salt Canyons`, Stratum `-2` (carried by `Cistern Siphoner`, `Stamped Siphon Valve`).
+  - *Glass Eyes of the Spindle* (Spindle Bazaar: `Lens-Grinder Miri` ↔ `Physicker Lin-4`): `Vitrified Steppe`/`Kiln Ruins`, Stratum `-3` (urn, `Eater Optical Prisms`).
+  - *The Unmarked Crossing* (Far Shore hamlet Mayor ↔ `Exarch Nima of Spindle`): Far Shore (`x >= LEGACY_OW_W`) surface cairn (`depth: 0`) + Stratum `-2` (chest, `Boundary Charter`); legacy pre-Far-Shore saves hide it cleanly.
+- **Reward seams:** `Anti-Lock Prism` wears on `face` (`+2 MA`, `+ANTI_LOCK_EXTRA_TURNS` warning vs. Chrome Pyramid Swarm Racks — never collides with the Fugitive's bound `floating` shard); Lin-4's `+60` Eater Automata obeys `isEvicted(state)` (`<= EVICTED_ROBOT_CAP`); `Brine-Proof Canteen` (16-dram `waterskin`, `brineProof: true`) drinks brackish water clean and is NOT acid-safe; `Exile's Way-Compass` (`kind: 'relic'`) grants `+2` wayfinding passively from pack; Salt-Well free care (`isSaltWellFreeService`) zeroes purgation and rust-scour quotes; Far Shore free rest restores HP/thirst and refills water to at least 30 drams. All 7 unique rewards sit outside `ITEM_TEMPLATES` and pass `!isRustProne`.
+- **Verb-collision & wiring discipline:** Turning in consumes the `questId` item strictly (never placed into the NPC's pocket) and locks `state.sideQuests[id].resolved`. Quest containers place as `kind: 'furniture'` with `liquid: null` using the `furnishHomes` single-open-run ring test so they never block 1-tile corridors or stairs (fixed `unmarked_crossing -> nima` bot stall). `check-tob-side-quests.ts` (67/67) exercises real arrival, real `performLift` no-kill stealth recovery, double-dip refusal, Spray-a-Brain on quest locker + Risen NPC, fire/acid/Polygel/Scrap Junk protection, mid-quest NPC death, Precognition revert, legacy save guard, and the Miri-as-fence `TobTalkCard` `<= 6` choice ceiling. `scripts/tob-pilgrim-bot.ts` now navigates doors for awake indoor NPCs (`Physicker Lin-4`).
+- **Known cosmetic polish:** the Quests tab footer on *The Quiet Loom* prints `+0 XP` because `rewardXp` on the `TobQuest` row is `0` while fork XP varies (`220–320 XP`). Also, `Glass Eyes`, `Flat-Tone Cistern`, and `Unmarked Crossing` turn-ins were verified by engine tests and Pilgrim bots rather than clicked in the browser.
+- **Gate, playtest & 168-run honest bench (`BENCH-1..24`, 7 builds):**
+  - `npm run tob:gate`: **38/38 passed** (`Wiring: 0 new, 0 out of date, 0 known gaps, 35 known and fine`; `check-tob-invariance.ts` `3,792/3,792`; `check-tob-engine-layout.ts` `10/10`; `tsc` + `vite build` clean; `supabaseClient-D9_51dGR.js` = `218,842` bytes).
+  - `playtest-tob-side-quests.ts SIDEQUEST-1`: **8/8 ok**.
+  - Honest bench: **155/168 complete** (`default` 23/24, `salt_taur` 24/24, `gunwing` 24/24, `mind_scribe` 19/24, `praetorian` 23/24, `artifex` 19/24, `apostle_static` 23/24), **13 died**, **0 `STUCK`**, **0 errors**; `glowcrust` in 32/168, `rooted` in 20/168.
+
+## Wearable fungus
 
 Not yet clicked through in a live browser.
 

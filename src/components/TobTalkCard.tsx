@@ -7,6 +7,12 @@
 import React, { useEffect, useState } from 'react';
 import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  getSideQuestOffer,
+  getSideQuestTurnIn,
+  isFarShoreFreeRest,
+  performFarShoreRest,
+  performResolveSideQuest,
+  performTakeSideQuest,
   DRAIN_CURE_DRAMS,
   getTotalStatDrain,
   performTownCureDrain,
@@ -147,6 +153,9 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   // Glotrot: only a water-priest opens a card at all, and only to treat it.
   const mute = p.glotrot;
   const treats = isWaterPriest(npc);
+  const sideOffer = mute ? null : getSideQuestOffer(game, npc);
+  const sideTurnIn = mute ? null : getSideQuestTurnIn(game, npc);
+  const farShoreRest = !mute && isFarShoreFreeRest(game, npc);
   const offer = mute ? null : getContractOffer(game, npc);
   const fence = getFenceOffer(game, npc);
   const stolen = getStolenGoodsOffer(game, npc);
@@ -217,6 +226,41 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => {
         setSaid(null);
         applyUpdate((prev) => performAskElder(prev, id));
+      },
+    });
+  }
+  if (sideTurnIn) {
+    main.push({
+      key: 'side-turnin',
+      label: sideTurnIn.label,
+      note: sideTurnIn.note,
+      color: '#fde047',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performResolveSideQuest(prev, id, sideTurnIn.sideId));
+      },
+    });
+  } else if (sideOffer) {
+    main.push({
+      key: 'side-offer',
+      label: sideOffer.label,
+      note: sideOffer.note,
+      color: '#5eead4',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performTakeSideQuest(prev, id, sideOffer.sideId));
+      },
+    });
+  }
+  if (farShoreRest) {
+    main.push({
+      key: 'far-shore-rest',
+      label: 'Rest & refill at the cistern (free)',
+      note: 'HP, thirst, 30+ dr',
+      color: '#38bdf8',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performFarShoreRest(prev, id));
       },
     });
   }

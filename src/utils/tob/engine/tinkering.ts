@@ -22,6 +22,7 @@ import {
 import { PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from '../tobCatalog';
 import { SLATE_DECODE_INT, SLATE_NOTE_INT } from '../tobReactions';
 import { RUST_REPAIR_COST, canScourRust, getRustServiceCost } from '../tobRust';
+import { isSaltWellFreeService } from './sideQuests';
 import type { AmmoKind, TinkerRecipeId, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, isHostileToPlayer, pushLog, randInt } from './core';
 import { AMMO_LABELS, TINKER_RECIPES, hasSkill } from './defs';
@@ -415,7 +416,8 @@ export function getRustedGear(player: TobActor): TobItem[] {
 export function getTownRepairQuote(state: TobGameState, npc: TobActor): { count: number; cost: number } | null {
   if (!canScourRust(npc) || isHostileToPlayer(state, npc) || isShunnedByTowns(state)) return null;
   const count = getRustedGear(state.player).length;
-  return { count, cost: getRustServiceCost(count, Boolean(npc.waterRitualDone)) };
+  const free = isSaltWellFreeService(state, npc);
+  return { count, cost: free ? 0 : getRustServiceCost(count, Boolean(npc.waterRitualDone)) };
 }
 
 /** Phase 23: a town tinker or smith scours every rusted thing you carry, for drams. */

@@ -28,6 +28,7 @@ import { getPilotBody } from './domination';
 import { settleTally } from './companionArc';
 import { stockRecoiler, stockWrit } from './wildcards';
 import { settleRecipes } from './recipes';
+import { isSaltWellFreeService, settleSideQuests } from './sideQuests';
 import { cureActorCondition } from './body';
 import { advanceScheduler } from './scheduler';
 import { workDoor } from './doors';
@@ -271,6 +272,7 @@ export function followRoutine(state: TobGameState, npc: TobActor): void {
 /** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
 export function settleOnArrival(state: TobGameState): void {
   settleTally(state);
+  settleSideQuests(state);
   stockWrit(state);
   stockRecoiler(state);
   settleRecipes(state);
@@ -384,7 +386,7 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
   }
 
   if (service === 'purgation') {
-    const cost = npcPrev.waterRitualDone ? 0 : 6;
+    const cost = npcPrev.waterRitualDone || isSaltWellFreeService(prev, npcPrev) ? 0 : 6;
     if (state.player.waterDrams < cost) {
       pushLog(state, `${npcPrev.name} asks for ${cost} drams of fresh water (or share the Water Ritual first).`, 'water');
       return state;

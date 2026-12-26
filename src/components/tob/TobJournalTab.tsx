@@ -132,6 +132,17 @@ export function TobJournalTab({
               Quests
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {(game.sidePerks?.saltWellFreeService || game.sidePerks?.farShoreFreeRest) && (
+                <div className="p-2 border border-[#38bdf8]/50 bg-[#081d26] text-[10px] text-[#bae6fd] flex flex-wrap gap-2">
+                  <span className="font-bold uppercase tracking-wider text-[#38bdf8]">Town Perks:</span>
+                  {game.sidePerks?.saltWellFreeService && (
+                    <span>Salt-Well Outpost — free purgation &amp; rust scouring</span>
+                  )}
+                  {game.sidePerks?.farShoreFreeRest && (
+                    <span>Far Shore hamlet — free rest &amp; cistern refill</span>
+                  )}
+                </div>
+              )}
               {(() => {
                 const act3 = quests.find((q) => q.kind === 'act3');
                 if (!act3) return null;

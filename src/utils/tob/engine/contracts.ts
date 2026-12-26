@@ -33,6 +33,7 @@ import { getSultanSecretsIn, revealHistoricSiteForSultan } from './sultans';
 import { carriesQuestItem, getTownFolk, isTownElder, updateQuest } from './quests';
 import { isShunnedByTowns } from './act3';
 import { isInSettlementTown } from './towns';
+import { getSideQuestOffer, getSideQuestTurnIn } from './sideQuests';
 import { findOpenTileNear, settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
 import { advanceScheduler } from './scheduler';
@@ -66,6 +67,7 @@ function getQuarry(state: TobGameState, place: ContractPlace): Array<{ name: str
 
 /** The work this townsperson has for the pilgrim, or null if they have none to give. Changes nothing. */
 export function getContractOffer(state: TobGameState, npc: TobActor): ContractDraft | null {
+  if (getSideQuestOffer(state, npc) || getSideQuestTurnIn(state, npc)) return null;
   if (!givesWork(state, npc) || getContractWith(state, npc)) return null;
   const town = state.overworld[owIdxOf(state.owX, state.owY)];
   const tier = getContractTier(state.player.level);
@@ -146,7 +148,7 @@ export function performRequestQuest(prev: TobGameState, npcId: string): TobGameS
 /** Hand back a contract. Costs a little standing, and whatever was carried for it. */
 export function performAbandonQuest(prev: TobGameState, questId: string): TobGameState {
   const q = prev.quests.find((o) => o.id === questId);
-  if (prev.gameOver || !q?.contract || q.completed) return prev;
+  if (prev.gameOver || (!q?.contract && q?.kind !== 'side') || q.completed) return prev;
   const state = cloneForMutation(prev);
   const keep = (it: TobItem) => it.questId !== questId;
   state.quests = state.quests.filter((o) => o.id !== questId);
@@ -155,6 +157,10 @@ export function performAbandonQuest(prev: TobGameState, questId: string): TobGam
   state.zoneCache = Object.fromEntries(
     Object.entries(state.zoneCache).map(([k, z]) => [k, z.groundItems.every(keep) ? z : { ...z, groundItems: z.groundItems.filter(keep) }])
   );
+  if (q.kind === 'side') {
+    pushLog(state, `You set aside "${q.title}".`, 'info');
+    return state;
+  }
   state.factionRep.merchants = (state.factionRep.merchants ?? 0) - CONTRACT_ABANDON_REP;
   pushLog(state, `You give up on "${q.title}". The Water Guild makes a note of it (-${CONTRACT_ABANDON_REP} rep).`, 'info');
   return state;

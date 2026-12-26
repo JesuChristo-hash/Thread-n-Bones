@@ -702,6 +702,36 @@ export {
 export { getVentNotice } from './tob/engine/sump';
 export { EXOTIC_INGREDIENTS, EXOTIC_KINDS, NECTAR_CAP, NECTAR_LEAF_ID, RECIPE_SOURCES, getButcherPart } from './tob/tobRecipes';
 export {
+  ANTI_LOCK_EXTRA_TURNS,
+  BRINE_CANTEEN_CAPACITY,
+  EXILE_COMPASS_WAYFINDING,
+  FAR_SHORE_REFILL_FLOOR,
+  SIDE_QUEST_META,
+  SIDE_QUEST_ORDER,
+  SIDE_QUEST_REWARDS,
+  buildSideRewardItem,
+} from './tob/tobSideQuests';
+export type { SidePerks, SideQuestId, SideQuestMeta, SideQuestOutcome, SideQuestRecord, SideQuestRewardSpec } from './tob/tobSideQuests';
+export {
+  getFarShoreTown,
+  getSideQuestCounterTile,
+  getSideQuestHomeTile,
+  getSideQuestOffer,
+  getSideQuestPlace,
+  getSideQuestTask,
+  getSideQuestTurnIn,
+  isFarShoreFreeRest,
+  isSaltWellFreeService,
+  noteSideNpcDeath,
+  performFarShoreRest,
+  performResolveSideQuest,
+  performTakeSideQuest,
+  pickSideQuestTile,
+  settleSideQuests,
+  syncSideQuests,
+} from './tob/engine/sideQuests';
+export type { SideQuestOffer, SideQuestTurnIn } from './tob/engine/sideQuests';
+export {
   QUIET_ENDING_CONSEQUENCES,
   QUIET_ENDING_EVICTED,
   RECKONER_DEPTHS,

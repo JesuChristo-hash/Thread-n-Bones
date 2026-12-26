@@ -5,6 +5,7 @@
 import type { WeaponModKind } from '../tobArtifacts';
 import { isRapidAdvanceLevel } from '../tobBody';
 import { isArcActor, isReckoner } from '../tobCompanionArc';
+import { noteSideNpcDeath } from './sideQuests';
 import { GLIMMER_HUNTER_EGO_CHANCE } from '../tobPrecog';
 import { buildSeveredFaceMeta } from '../tobBuilds';
 import { LIMB_GUARD_TURNS, getSeverChance, rollQudPenetrations } from '../tobCombat';
@@ -947,6 +948,7 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
   if (handleTallyDefeat(state, enemy) || recastGolem(state, enemy)) return;
   feedGolem(state, killer);
   handleReckonerDeath(state, enemy);
+  noteSideNpcDeath(state, enemy);
   burstPuffer(state, enemy);
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   // Judged before the corpse leaves the roster and before any standing changes below.

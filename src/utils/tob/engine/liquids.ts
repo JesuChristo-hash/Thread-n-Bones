@@ -860,7 +860,7 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
     return state;
   }
   const label = LIQUID_DEFS[liquid]?.label ?? liquid;
-  const gillsDrinkBrine = liquid === 'brackish_water' && drinksBrineClean(prev);
+  const gillsDrinkBrine = liquid === 'brackish_water' && (drinksBrineClean(prev) || Boolean(v.brineProof));
   if (!isPotableLiquid(liquid) && !gillsDrinkBrine && !confirm) {
     pushLog(state, `Drink ${label.toLowerCase()}? ${DRINK_WARNINGS[liquid]} Drink again to commit.`, 'damage');
     return state;
@@ -891,6 +891,8 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
         state,
         p.mutations.includes('brine_gills')
           ? `Your brine gills sieve the salt out. The ${v.name} gives you a clean dram.`
+          : v.brineProof
+          ? `The ${v.name}’s charcoal silt-screens strip the salt out. You drink clean.`
           : bearsSeal(state)
           ? `The Seal turns once at your shoulder, and the salt is struck from the record. The ${v.name} gives you a clean dram.`
           : `Since the Flood, salt sits in your blood like a native's. The ${v.name} gives you a clean dram.`,

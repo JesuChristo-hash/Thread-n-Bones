@@ -1468,8 +1468,8 @@ export class Pilgrim {
           : path[0]
         : undefined;
       if (!next) {
-        // Someone abed behind a door: go through the door (standing in it charts the room).
-        const door = a.asleep ? this.doorPathNear(a.x, a.y, triedDoors) : null;
+        // Someone indoors behind a door (asleep or awake, like Physicker Lin-4): go through the door.
+        const door = this.doorPathNear(a.x, a.y, triedDoors);
         const dn = door ? (door[0].x === this.s.player.x && door[0].y === this.s.player.y ? door[1] : door[0]) : undefined;
         if (dn && this.passPeaceful(dn, actorId)) continue;
         if (dn && this.act((s) => E.performMoveOrAttack(s, dn.x - s.player.x, dn.y - s.player.y))) {
@@ -1477,7 +1477,7 @@ export class Pilgrim {
           continue;
         }
         // No door charted yet: walk round the house to find one before searching the rest of the town.
-        const round = a.asleep ? this.roundHouse(a.x, a.y, triedSides) : null;
+        const round = this.roundHouse(a.x, a.y, triedSides);
         const rn = round ? (round[0].x === this.s.player.x && round[0].y === this.s.player.y ? round[1] : round[0]) : undefined;
         if (rn) {
           if (this.passPeaceful(rn, actorId)) continue;

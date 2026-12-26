@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { describeTallyStep } from '../tobCompanionArc';
+import { getSideQuestOffer, getSideQuestPlace, getSideQuestTask, getSideQuestTurnIn, syncSideQuests } from './sideQuests';
 import { isWardenLike } from '../tobCrime';
 import { GRUDGE_FADE_PER_DAY } from '../tobFactions';
 import { buildEffectiveFactionRep } from '../tobHistory';
@@ -274,7 +275,7 @@ export const carriesQuestItem = (state: TobGameState, q: TobQuest): boolean => s
 
 /** The work is finished and only the telling is left. */
 export function isQuestReady(q: TobQuest): boolean {
-  return !q.completed && q.homeX !== undefined && q.kind !== 'main' && q.kind !== 'errand' && q.kind !== 'deliver' && q.progress >= q.targetCount;
+  return !q.completed && q.homeX !== undefined && q.kind !== 'main' && q.kind !== 'errand' && q.kind !== 'deliver' && q.kind !== 'side' && q.progress >= q.targetCount;
 }
 
 /** Quests this person would close if spoken to now. */
@@ -524,6 +525,7 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
     const town = state.overworld.filter((t) => t.biome === 'settlement').sort((a, b) => far(a) - far(b))[0];
     return town ? at(town.x, town.y) : null;
   }
+  if (q.kind === 'side') return getSideQuestPlace(state, q);
   if (q.kind === 'errand') return at(q.homeX, q.homeY, q.progress === 1 ? 1 : undefined);
   if (isQuestReady(q)) return at(q.homeX, q.homeY);
   if (q.kind === 'relic' && q.homeX !== undefined) {
@@ -576,6 +578,7 @@ export function getQuestTask(state: TobGameState, q: TobQuest): string {
     if (q.completed && v) return VERDICT_SUMMARY[getVerdictOutcomeOf(state, v)];
     return describeAct3Step(q.progress, getSumpSeals(state));
   }
+  if (q.kind === 'side') return getSideQuestTask(state, q);
   if (q.kind === 'tally') return describeTallyStep(state.companionArc, hasTallyReading(state));
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
@@ -622,6 +625,8 @@ export function getQuestMarkers(state: TobGameState): QuestMarker[] {
 
 /** Whether speaking to this person would move a quest ('act') or they have fresh work ('offer'). */
 export function getQuestInterest(state: TobGameState, npc: TobActor): 'act' | 'offer' | null {
+  if (getSideQuestTurnIn(state, npc)) return 'act';
+  if (getSideQuestOffer(state, npc)) return 'offer';
   if (!npc.isMerchant || npc.isFollower || isHostileToPlayer(state, npc)) return null;
   if (getQuestsToClose(state, npc).length > 0) return 'act';
   const errand = getOpenErrand(state);
@@ -738,6 +743,7 @@ export function checkQuestProgress(state: TobGameState): void {
   placeAct2Parts(state);
   advanceAct3(state);
   advanceTally(state);
+  syncSideQuests(state);
   restoreLostCherub(state);
   placeCherubConduit(state);
   settleRoutines(state);

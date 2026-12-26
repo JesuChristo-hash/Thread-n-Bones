@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { SPORE_PUFFER_GLOWCRUST_CHANCE, hasCondition } from '../tobBody';
+import { ANTI_LOCK_EXTRA_TURNS } from '../tobSideQuests';
 import { isActorUnderNormality } from '../tobChrono';
 import { COMPANION_DRINK_AT, COMPANION_SHOT_RANGE, getDraughtHeal, pickDraught } from '../tobCompanions';
 import { isChromePyramid } from '../tobEndgame';
@@ -514,9 +515,10 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       return;
     }
     if (!npc.windup && targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
-      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y), firesAt: state.turn + PYRAMID_LOCK_TURNS };
+      const prismBonus = targetActor.bodyParts.some((bp) => !bp.severed && bp.equipped?.antiLock) ? ANTI_LOCK_EXTRA_TURNS : 0;
+      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y), firesAt: state.turn + PYRAMID_LOCK_TURNS + prismBonus };
       if (state.visible[idxOf(npc.x, npc.y)] === 1 || targetActor.isPlayer) {
-        pushLog(state, `The ${npc.name}'s Swarm Rack whirs and locks on${targetActor.isPlayer ? ' to you' : ` to the ${targetActor.name}`}: the ground around ${targetActor.isPlayer ? 'you' : 'it'} is marked. Get clear!`, 'crit');
+        pushLog(state, `The ${npc.name}'s Swarm Rack whirs and locks on${targetActor.isPlayer ? ' to you' : ` to the ${targetActor.name}`}: the ground around ${targetActor.isPlayer ? 'you' : 'it'} is marked.${prismBonus > 0 ? ' Your Anti-Lock Prism scrambles the lock for a moment!' : ''} Get clear!`, 'crit');
         state.recentPopups.push({ x: npc.x, y: npc.y, text: 'LOCKING ON', color: '#fb923c' });
       }
       npc.energy -= 100;
