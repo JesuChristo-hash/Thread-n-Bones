@@ -12,6 +12,7 @@ import {
   type PaperDollNode,
   buildPaperDollLayout,
 } from '../../utils/tob/tobPaperDoll';
+import { TobPaperDollPlate } from './TobPaperDollPlate';
 import { RUST_REPAIR_COST, describeRustPenalty, isRustProne } from '../../utils/tob/tobRust';
 import {
   type BodyPart, CYBERNETIC_DEFS, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
@@ -710,28 +711,12 @@ export function TobInventoryTab({
                     {dollLayout.leftLimbs.map((n) => renderSlotCard(n, true))}
                   </div>
                   <div className="space-y-1" data-doll-band="center">
-                    <div className="relative border border-[#16313a] bg-[#040c10] py-1 flex flex-col items-center justify-center">
-                      <svg
-                        viewBox="0 0 100 120"
-                        className="w-[84px] h-[96px] opacity-80"
-                        aria-hidden="true"
-                        data-doll-silhouette={dollLayout.plan}
-                      >
-                        {dollLayout.silhouette.svgPaths.map((d, idx) => (
-                          <path
-                            key={idx}
-                            d={d}
-                            fill="none"
-                            stroke="#2dd4bf"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            opacity="0.55"
-                          />
-                        ))}
-                      </svg>
-                      <span className="text-[8px] uppercase tracking-[0.14em] text-[#4c7d88] -mt-1">{dollLayout.silhouette.caption}</span>
-                    </div>
+                    <TobPaperDollPlate
+                      p={p}
+                      dollLayout={dollLayout}
+                      installedCybers={installedCybers}
+                      activePartId={invPane === 'equip' ? equipRows[eqIdx]?.part.id : undefined}
+                    />
                     {dollLayout.center.map((n) => renderSlotCard(n, true))}
                   </div>
                   <div className="space-y-1" data-doll-band="right-limbs">

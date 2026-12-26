@@ -2,7 +2,16 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## 5-Item Qud Polish & Tightening Batch (latest)
+## Sculpted Diagnostic Paper-Doll Upgrade (latest)
+
+Upgraded all 9 body-plan silhouettes (`humanoid`, `quadruped`, `insect`, `avian`, `serpent`, `ooze`, `flora`, `construct`, `turret`) into closed volumetric anatomical diagnostic plates with live cursor/equipment/severed/rusted/chrome reactivity and orbital readouts, while keeping every Pass C / `tob:gate` contract (`svgPaths`, all `data-*` attributes) intact.
+
+- **`src/utils/tob/tobPaperDoll.ts`** (LF-only): Added `PaperDollZone`, `PaperDollSegment`, `PaperDollJoint`, extended `PaperDollSilhouette` with `segments`, `details`, and `joints`, and kept `svgPaths` populated from `segments.map((s) => s.d)` via `makeSilhouette`.
+- **`src/components/tob/TobPaperDollPlate.tsx`** (new sibling, LF-only): Extracted the reactive diagnostic plate `<svg viewBox="0 0 100 120" data-doll-silhouette={dollLayout.plan}>` with `<defs>` (grid pattern, base/equipped/cursor/severed gradients, `#tob-doll-glow` filter), top-left floating relic diamond halo, top-right missile rangefinder reticle, etched internal linework, and surgical joint nodes (`#38bdf8` chrome rings for True Kin implants & `RACK` slots, crimson trauma slashes when severed).
+- **`src/components/tob/TobInventoryTab.tsx`**: Replaced the inline wireframe silhouette card inside `data-doll-band="center"` with `<TobPaperDollPlate ... />`, keeping `TobInventoryTab.tsx` at **1,395 lines** (below `check-tob-engine-layout`'s 1,600-line window cap).
+- **Verification:** `npm run tob:gate` **44/44 passed** (`Wiring: 0 new, 0 out of date, 0 known gaps, 28 known and fine`, `tsc`, `build`, `check-tob-engine-layout`, `check-tob-passc`, `check-tob-wiring`, `check-tob-invariance`). Committed (source and `dist/` separately) and deployed via `deploy.sh`.
+
+## 5-Item Qud Polish & Tightening Batch
 
 Landed dual-gated Tinkering ladder, 12 distinct declarative starting packs, HUD/modal long-name triage, `LASER` popup + non-clipping combat telemetry, and the `describeSeveredLimb` grammar engine. `ITEM_TEMPLATES` untouched; `npm run tob:gate` **44/44** green (`Wiring: 0 new, 0 out of date, 0 known gaps, 28 known and fine`), `check-tob-invariance.ts` **3,792/3,792**, `check-tob-polish-batch.ts` **130/130**, **168-run honest bench 158/168 complete, 10 died, 0 `STUCK`**, and live **1280×800 Chromium verification with 0 console errors**.
 
