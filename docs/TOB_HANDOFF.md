@@ -2,7 +2,26 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Junk worth hoarding & expanded items (latest)
+## Codex turn-ins & debt sweep (latest)
+
+Verified in a live browser (`http://localhost:3000/`, Stratum `-1`: `Burned Relay Fuse` inline brief bar wraps cleanly with zero `2× Tie..` clipping, action popup drops `line-clamp-3`, read `Data-Slate: Saboth Breaker of Spindles` and verified `Studied · Paper value with Thal` badge on `L Look`, **0 console errors**).
+
+- **Codex turn-ins (`isBook` → `Relic-Assayer Thal` in `engine/hoard.ts`, `engine/itemUse.ts`, `tobHoard.ts`):**
+  - Unread codex (`!bookRead`): `+45 dr`, `+60 XP`, `+15 Water Guild` (capped at `CODEX_REP_CAP = 4`, max `+60` standing/run); **transcribes Sultan deeds, historic site reveals, and Act III lease margins via shared `transcribeCodexKnowledge` before removing the book**, so archiving never strands clues.
+  - Studied codex (`bookRead`): flat `+12 dr` paper fee only (`0 XP`, `0 rep` — zero double-dip after the `+30 XP` read).
+  - Reuses hoard guardrails: skips `stolenFrom`, `questId`, and unidentified books; refuses muted/shunned/Risen Thal; consumes strictly (never enters Thal's pocket); suppresses rotating contracts when active.
+  - `TobTalkCard` merges curio + codex turn-ins into a single `Archive curios & codices (N)` row when both are held, keeping Thal strictly `<= 6` choices.
+  - `TobInventoryTab` shows `Unread codex · Archive with Relic-Assayer Thal` / `Studied · Paper value with Thal` badges.
+- **Debt sweep:**
+  - Removed `salt` from `FIREPROOF` (`tobFire.ts`) and `ACIDPROOF` (`tobCollisions.ts`) and added `prism`: `Salt-Cured Leather`, `Salt-Hide Duster`, `Quilted Salt-Jack`, `Salt-Crust Waders`, `Cured Brine Salt`, and `Mnemon-Salt Inhaler` now burn and dissolve normally, while `Alkalisalt Prism` still survives both.
+  - Fixed `TobInventoryTab` inline brief bar (`min-h-[54px] max-h-[68px]`, `line-clamp-2` instead of `truncate`) and dropped `line-clamp-3` from the scrollable action popup description.
+  - Already clean on `main`: `dist/index.html` LF-only via `plainLineEndings()` in `vite.config.ts`, `Varies by fork` footer in `TobJournalTab`, and Tally-00 / Golem / Cistern-Mind hold-fire.
+- **Browser & bot coverage:** Thal's actual `Archive codices` / combined `Archive curios & codices` talk-card handover was verified by `check-tob-codex.ts` rather than walked in the browser; `codex_turned` was `0` in the 168-run bench because the Pilgrim bot does not detour to Spindle Bazaar specifically for books.
+- **Gate & 168-run honest bench (`BENCH-1..24`, 7 builds):**
+  - `npm run tob:gate`: **40/40 passed** (`Wiring: 0 new, 0 out of date, 0 known gaps, 35 known and fine`; `check-tob-invariance.ts` `3,792/3,792`; `check-tob-codex.ts`, `check-tob-quirks.ts`, `check-tob-phase23.ts` all passed; `supabaseClient-D9_51dGR.js` = `218,842` bytes).
+  - Honest bench: **155/168 complete**, **13 died**, **0 `STUCK`**, **0 errors** (`hoard_turned` 7/168, `codex_turned` 0/168).
+
+## Junk worth hoarding & expanded items
 
 Verified in a live browser (`http://localhost:3000/`, Stratum `-1` beneath Oakhaven Cistern: looted `Burned Relay Fuse` from an abandoned Scavenger Pack, inspected `Scrap: +3 bits, 2× Tier-B` badge + `X Scrap (+3 bits, 2B)` action, clicked `Scrap Junk (2)` → `Bits 5 [A0 B3 C0 D0]`, **0 console errors**).
 

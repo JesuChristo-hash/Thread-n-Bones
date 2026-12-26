@@ -15,6 +15,12 @@ export interface SalvageYield {
 }
 
 export const CURIO_REP_CAP_PER_BUYER = 2;
+export const CODEX_ARCHIVIST_NAME = 'Relic-Assayer Thal';
+export const CODEX_UNREAD_DRAMS = 45;
+export const CODEX_UNREAD_XP = 60;
+export const CODEX_UNREAD_REP = 15;
+export const CODEX_READ_DRAMS = 12;
+export const CODEX_REP_CAP = 4;
 export const MAGNET_CUFF_BONUS_BITS = 1;
 export const CAPACITOR_RECHARGE_AMOUNT = 4;
 export const SONGBIRD_NOISE_RADIUS = 10;

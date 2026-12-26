@@ -147,8 +147,13 @@ export function TobInventoryTab({
           </span>
         )}
       </div>
-      {!it.unidentified && (it.salvageYield || it.curioPatron || it.capacitorCharge || it.magnetCuff || it.acidWader || it.examineBonus) && (
+      {!it.unidentified && (it.salvageYield || it.curioPatron || it.capacitorCharge || it.magnetCuff || it.acidWader || it.examineBonus || it.isBook) && (
         <div className="flex flex-wrap gap-1 text-[10px]">
+          {it.isBook && (
+            <span className={`px-1 border ${it.bookRead ? 'border-[#64748b]/70 bg-[#0f172a] text-[#94a3b8]' : 'border-[#fde047]/70 bg-[#1f1a0a] text-[#fef08a]'}`}>
+              {it.bookRead ? 'Studied · Paper value with Thal' : 'Unread codex · Archive with Relic-Assayer Thal'}
+            </span>
+          )}
           {it.salvageYield && (() => {
             const y = computeActorDisassembleYield(p, it);
             return (
@@ -604,7 +609,7 @@ export function TobInventoryTab({
               {(() => {
                 const focus = invPane === 'equip' ? cursorPart?.equipped ?? null : cursorItem;
                 return (
-                  <div className="px-3 py-1 border-t border-[#1f444f] shrink-0 h-[46px] text-[11px] leading-snug overflow-hidden" data-inv-brief="1">
+                  <div className="px-3 py-1 border-t border-[#1f444f] shrink-0 min-h-[54px] max-h-[68px] text-[11px] leading-snug overflow-hidden" data-inv-brief="1">
                     {focus ? (
                       <>
                         <span className="font-bold" style={{ color: focus.unidentified ? '#e879f9' : focus.color }}>
@@ -612,7 +617,7 @@ export function TobInventoryTab({
                         </span>
                         <span className="text-[#67e8f9]"> {itemStatLine(focus)}</span>
                         {focus.rusted && <span className="text-[#fdba74]"> · rusted: {describeRustPenalty(focus)}</span>}
-                        <span className="block truncate text-[#9ec2cb]">{focus.unidentified ? 'An unidentified artifact.' : itemBlurb(focus)}</span>
+                        <span className="block line-clamp-2 text-[#9ec2cb]">{focus.unidentified ? 'An unidentified artifact.' : itemBlurb(focus)}</span>
                       </>
                     ) : (
                       <span className="text-[#5e8089] italic">
@@ -932,7 +937,7 @@ export function TobInventoryTab({
                   </div>
                 ) : (
                   <div className="flex-1 min-h-0 overflow-y-auto">
-                    <div className="px-3 py-1.5 text-xs leading-relaxed text-[#cfe3e8] line-clamp-3">
+                    <div className="px-3 py-1.5 text-xs leading-relaxed text-[#cfe3e8]">
                       {it.unidentified ? 'An unidentified artifact. Examine it to learn what it is.' : itemBlurb(it)}
                     </div>
                     {inPack && <div className="px-3">{renderGearComparison(it, p)}</div>}

@@ -82,7 +82,7 @@ export function burnOut<T extends FlammableTile>(tile: T, undergrowth: boolean):
 }
 
 /** Names of things that come through a fire whole: metal, stone, glass and the like. */
-const FIREPROOF = /(iron|steel|bronze|copper|brass|tin|lead|alloy|carbide|fullerite|zetachrome|crysteel|chrome|glass|stone|gem|crystal|bone|ceramic|clay|salt|coin|ingot|canteen|thermos|cell)/i;
+const FIREPROOF = /(iron|steel|bronze|copper|brass|tin|lead|alloy|carbide|fullerite|zetachrome|crysteel|chrome|glass|stone|gem|crystal|prism|bone|ceramic|clay|coin|ingot|canteen|thermos|cell)/i;
 
 /** Whether a container's item survives the container burning around it. */
 export function survivesFire(item: { name: string; kind?: string; questId?: string }): boolean {

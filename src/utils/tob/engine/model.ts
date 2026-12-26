@@ -994,6 +994,8 @@ export interface TobGameState {
   sidePerks?: SidePerks;
   /** Collector curio standing payouts claimed per buyer (capped at CURIO_REP_CAP_PER_BUYER). */
   curioRepCounts?: Partial<Record<import('../tobHoard').CurioPatronId, number>>;
+  /** Unread codex standing payouts claimed from Relic-Assayer Thal (capped at CODEX_REP_CAP). */
+  codexRepCount?: number;
   /** Zone keys already populated with hash-placed hoard items/stock (never touches legacy 40×25 or Turn-1 Oakhaven). */
   hoardSettled?: string[];
   owX: number;

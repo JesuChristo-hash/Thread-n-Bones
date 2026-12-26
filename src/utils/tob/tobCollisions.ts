@@ -17,7 +17,7 @@ export const ACID_WALL_DAMAGE: Readonly<Record<'stone' | 'salt' | 'chrome' | 'va
 };
 
 /** Names of things that come through acid whole: glass, stone, crysteel and the like. Metal pits; wood and cloth go. */
-const ACIDPROOF = /(glass|crysteel|zetachrome|stone|gem|crystal|ceramic|clay|gold|salt|phial)/i;
+const ACIDPROOF = /(glass|crysteel|zetachrome|stone|gem|crystal|prism|ceramic|clay|gold|phial)/i;
 
 /** Whether a container's item survives the acid that ate the container. Quest goods always do. */
 export function survivesAcid(item: { name: string; kind?: string; questId?: string }): boolean {

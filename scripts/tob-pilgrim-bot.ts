@@ -755,10 +755,17 @@ export class Pilgrim {
     }
     for (const npc of this.s.enemies) {
       const offer = E.getCurioTurnIn(this.s, npc);
-      if (!offer) continue;
-      const beforeCount = offer.items.length;
-      this.act((s) => E.performTurnInCurios(s, npc.id));
-      this.caught.hoard_turned = (this.caught.hoard_turned ?? 0) + beforeCount;
+      if (offer) {
+        const beforeCount = offer.items.length;
+        this.act((s) => E.performTurnInCurios(s, npc.id));
+        this.caught.hoard_turned = (this.caught.hoard_turned ?? 0) + beforeCount;
+      }
+      const books = E.getCodexTurnIn(this.s, npc);
+      if (books) {
+        const beforeCount = books.items.length;
+        this.act((s) => E.performTurnInCodices(s, npc.id));
+        this.caught.codex_turned = (this.caught.codex_turned ?? 0) + beforeCount;
+      }
     }
   }
 

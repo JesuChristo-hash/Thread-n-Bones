@@ -7,7 +7,9 @@
 import React, { useEffect, useState } from 'react';
 import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  getCodexTurnIn,
   getCurioTurnIn,
+  performTurnInCodices,
   performTurnInCurios,
   getSideQuestOffer,
   getSideQuestTurnIn,
@@ -155,6 +157,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   // Glotrot: only a water-priest opens a card at all, and only to treat it.
   const mute = p.glotrot;
   const treats = isWaterPriest(npc);
+  const codexTurnIn = mute ? null : getCodexTurnIn(game, npc);
   const curioTurnIn = mute ? null : getCurioTurnIn(game, npc);
   const sideOffer = mute ? null : getSideQuestOffer(game, npc);
   const sideTurnIn = mute ? null : getSideQuestTurnIn(game, npc);
@@ -267,7 +270,29 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       },
     });
   }
-  if (curioTurnIn) {
+  if (curioTurnIn && codexTurnIn) {
+    main.push({
+      key: 'archive-all',
+      label: `Archive curios & codices (${curioTurnIn.items.length + codexTurnIn.items.length})`,
+      note: `+${curioTurnIn.totalDrams + codexTurnIn.totalDrams} dr${curioTurnIn.totalXp + codexTurnIn.totalXp > 0 ? `, +${curioTurnIn.totalXp + codexTurnIn.totalXp} XP` : ''}`,
+      color: '#5eead4',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performTurnInCodices(performTurnInCurios(prev, id), id));
+      },
+    });
+  } else if (codexTurnIn) {
+    main.push({
+      key: 'codices',
+      label: codexTurnIn.label,
+      note: codexTurnIn.note,
+      color: '#fde047',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performTurnInCodices(prev, id));
+      },
+    });
+  } else if (curioTurnIn) {
     main.push({
       key: 'curios',
       label: curioTurnIn.label,

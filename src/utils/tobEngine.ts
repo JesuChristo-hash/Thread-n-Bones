@@ -795,6 +795,12 @@ export type { GolemRecipe, GolemStores } from './tob/engine/golem';
 export {
   CAPACITOR_RECHARGE_AMOUNT,
   CENSER_RADIUS,
+  CODEX_ARCHIVIST_NAME,
+  CODEX_READ_DRAMS,
+  CODEX_REP_CAP,
+  CODEX_UNREAD_DRAMS,
+  CODEX_UNREAD_REP,
+  CODEX_UNREAD_XP,
   CURIO_PATRONS,
   CURIO_REP_CAP_PER_BUYER,
   HOARD_CURIO_KEYS,
@@ -825,11 +831,13 @@ export type {
 } from './tob/tobHoard';
 export {
   getAcidWaderCoverage,
+  getCodexTurnIn,
   getCurioTurnIn,
   getPitonTurnsLeft,
   hasMagnetCuff,
   isPitonAnchored,
+  performTurnInCodices,
   performTurnInCurios,
   settleHoardItems,
 } from './tob/engine/hoard';
-export type { CurioTurnInView } from './tob/engine/hoard';
+export type { CodexTurnInView, CurioTurnInView } from './tob/engine/hoard';

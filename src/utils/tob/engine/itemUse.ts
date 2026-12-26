@@ -58,6 +58,34 @@ import { performImprintRecoiler, performTriggerImprintedRecoiler } from './wildc
 import { performDrinkVessel, replacePlayerItem } from './liquids';
 
 /**
+ * Transcribes any Sultan deed, historic site, or Act III lease margin carried inside `item` into the journal.
+ * Shared between reading a codex (`performUseOrEquipItem`) and handing an unread codex to Relic-Assayer Thal,
+ * so archiving a volume never strands Sultan clues. Returns true if new lore/progress was recorded.
+ */
+export function transcribeCodexKnowledge(state: TobGameState, item: TobItem): boolean {
+  if (!item.bookRead) {
+    state.codicesRead = (state.codicesRead ?? 0) + 1;
+    if (typeof item.sultanIdx === 'number' && state.sultans?.[item.sultanIdx]) {
+      const k0 = `sultan-${item.sultanIdx}-0`;
+      const k1 = `sultan-${item.sultanIdx}-1`;
+      const addKey = !state.discoveredLoreIds.includes(k0) ? k0 : !state.discoveredLoreIds.includes(k1) ? k1 : null;
+      if (addKey) state.discoveredLoreIds = [...state.discoveredLoreIds, addKey];
+      revealHistoricSiteForSultan(state, item.sultanIdx);
+    }
+    readLeaseMargin(state, item.sultanIdx);
+    checkQuestProgress(state);
+    return true;
+  }
+  const before = state.discoveredLoreIds.length;
+  readLeaseMargin(state, item.sultanIdx);
+  if (state.discoveredLoreIds.length > before) {
+    checkQuestProgress(state);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Use a consumable or equip gear. When `targetPartId` is given and names an intact body part
  * whose slot matches the item, gear goes onto that exact limb (quick-swap from the limb tree);
  * otherwise the first free matching limb is used, falling back to the first matching limb.
@@ -407,23 +435,13 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
           it.id === item.id ? { ...it, bookRead: true } : it
         );
         state.player.xp += 30;
-        state.codicesRead = (state.codicesRead ?? 0) + 1;
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+30 XP CODEX', color: '#fde047' });
-        if (typeof item.sultanIdx === 'number' && state.sultans?.[item.sultanIdx]) {
-          const k0 = `sultan-${item.sultanIdx}-0`;
-          const k1 = `sultan-${item.sultanIdx}-1`;
-          const addKey = !state.discoveredLoreIds.includes(k0) ? k0 : !state.discoveredLoreIds.includes(k1) ? k1 : null;
-          if (addKey) state.discoveredLoreIds = [...state.discoveredLoreIds, addKey];
-          revealHistoricSiteForSultan(state, item.sultanIdx);
-        }
-        readLeaseMargin(state, item.sultanIdx);
+        transcribeCodexKnowledge(state, item);
         state.pendingAudio.push('mutation');
-        checkQuestProgress(state);
       } else {
-        const before = state.discoveredLoreIds.length;
-        readLeaseMargin(state, item.sultanIdx);
-        if (state.discoveredLoreIds.length > before) checkQuestProgress(state);
-        else pushLog(state, '(Already studied—you can still barter this volume to merchants.)', 'info');
+        if (!transcribeCodexKnowledge(state, item)) {
+          pushLog(state, '(Already studied—Relic-Assayer Thal still pays a paper fee for it.)', 'info');
+        }
       }
       return state;
     }

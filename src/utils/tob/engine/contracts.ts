@@ -34,7 +34,7 @@ import { carriesQuestItem, getTownFolk, isTownElder, updateQuest } from './quest
 import { isShunnedByTowns } from './act3';
 import { isInSettlementTown } from './towns';
 import { getSideQuestOffer, getSideQuestTurnIn } from './sideQuests';
-import { getCurioTurnIn } from './hoard';
+import { getCodexTurnIn, getCurioTurnIn } from './hoard';
 import { findOpenTileNear, settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
 import { advanceScheduler } from './scheduler';
@@ -68,7 +68,7 @@ function getQuarry(state: TobGameState, place: ContractPlace): Array<{ name: str
 
 /** The work this townsperson has for the pilgrim, or null if they have none to give. Changes nothing. */
 export function getContractOffer(state: TobGameState, npc: TobActor): ContractDraft | null {
-  if (getSideQuestOffer(state, npc) || getSideQuestTurnIn(state, npc) || getCurioTurnIn(state, npc)) return null;
+  if (getSideQuestOffer(state, npc) || getSideQuestTurnIn(state, npc) || getCurioTurnIn(state, npc) || getCodexTurnIn(state, npc)) return null;
   if (!givesWork(state, npc) || getContractWith(state, npc)) return null;
   const town = state.overworld[owIdxOf(state.owX, state.owY)];
   const tier = getContractTier(state.player.level);

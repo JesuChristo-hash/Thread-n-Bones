@@ -7,6 +7,12 @@ import { hydrateBitLocker } from '../tobArtifacts';
 import { EVICTED_ROBOT_CAP } from '../tobFugitive';
 import { getFactionDisplayName } from '../tobFactions';
 import {
+  CODEX_ARCHIVIST_NAME,
+  CODEX_READ_DRAMS,
+  CODEX_REP_CAP,
+  CODEX_UNREAD_DRAMS,
+  CODEX_UNREAD_REP,
+  CODEX_UNREAD_XP,
   CURIO_PATRONS,
   CURIO_REP_CAP_PER_BUYER,
   HOARD_CURIO_KEYS,
@@ -40,6 +46,7 @@ import {
 import { getReachableFloor } from './joinery';
 import { isEvicted, isShunnedByTowns } from './act3';
 import { settleLevelUps } from './combat';
+import { transcribeCodexKnowledge } from './itemUse';
 
 /** True when any intact arm slot wears a Tinker's Magnet-Cuff (caps at +1 total across multi-arm builds). */
 export function hasMagnetCuff(actor: TobActor): boolean {
@@ -200,6 +207,126 @@ export function performTurnInCurios(prev: TobGameState, npcId: string): TobGameS
     'loot'
   );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${offer.totalDrams} DR`, color: '#5eead4' });
+  state.pendingAudio.push('pickup');
+  settleLevelUps(state);
+  return state;
+}
+
+export interface CodexTurnInView {
+  items: TobItem[];
+  unreadCount: number;
+  readCount: number;
+  totalDrams: number;
+  totalXp: number;
+  repGain: number;
+  repCapped: boolean;
+  label: string;
+  note: string;
+}
+
+/**
+ * Codex archive turn-in offer for Relic-Assayer Thal (skips stolen/quest/unidentified books).
+ * Unread volumes pay full archive drams + XP + capped Water Guild rep; studied ones pay paper drams only.
+ * Render-safe: zero RNG, zero `nextId`.
+ */
+export function getCodexTurnIn(state: TobGameState, npc: TobActor): CodexTurnInView | null {
+  if (
+    state.gameOver ||
+    state.player.glotrot ||
+    npc.name !== CODEX_ARCHIVIST_NAME ||
+    npc.hp <= 0 ||
+    npc.isFollower ||
+    npc.animated ||
+    isHostileToPlayer(state, npc) ||
+    isShunnedByTowns(state)
+  ) {
+    return null;
+  }
+  const items = state.player.inventory.filter(
+    (it) => Boolean(it.isBook) && !it.stolenFrom && !it.questId && !it.unidentified
+  );
+  if (items.length === 0) return null;
+
+  let unreadCount = 0;
+  let readCount = 0;
+  let totalDrams = 0;
+  let totalXp = 0;
+  let repGain = 0;
+  const usedBefore = state.codexRepCount ?? 0;
+  let used = usedBefore;
+
+  for (const it of items) {
+    if (it.bookRead) {
+      readCount++;
+      totalDrams += CODEX_READ_DRAMS;
+    } else {
+      unreadCount++;
+      totalDrams += CODEX_UNREAD_DRAMS;
+      totalXp += CODEX_UNREAD_XP;
+      if (used < CODEX_REP_CAP) {
+        repGain += CODEX_UNREAD_REP;
+        used++;
+      }
+    }
+  }
+  const parts: string[] = [`+${totalDrams} dr`];
+  if (totalXp > 0) parts.push(`+${totalXp} XP`);
+  if (repGain > 0) parts.push(`+${repGain} ${getFactionDisplayName('merchants', state.sultans)}`);
+  else if (unreadCount > 0 && usedBefore >= CODEX_REP_CAP) parts.push('rep capped');
+  if (unreadCount === 0) parts.push('paper fee');
+
+  return {
+    items,
+    unreadCount,
+    readCount,
+    totalDrams,
+    totalXp,
+    repGain,
+    repCapped: unreadCount > 0 && usedBefore >= CODEX_REP_CAP,
+    label: `Archive codices (${items.length})`,
+    note: parts.join(', '),
+  };
+}
+
+/**
+ * Hands over non-stolen codices strictly (never placed in Thal's pocket).
+ * Unread Sultan clues and Act III lease margins are transcribed straight into the journal before removal.
+ */
+export function performTurnInCodices(prev: TobGameState, npcId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  if (!npcPrev) return prev;
+  const offer = getCodexTurnIn(prev, npcPrev);
+  if (!offer) return prev;
+
+  const state = cloneForMutation(prev);
+  const loreBefore = state.discoveredLoreIds.length;
+  for (const it of offer.items) {
+    transcribeCodexKnowledge(state, it);
+  }
+  const ids = new Set(offer.items.map((it) => it.id));
+  state.player.inventory = state.player.inventory.filter((it) => !ids.has(it.id));
+  state.player.waterDrams += offer.totalDrams;
+  if (offer.totalXp > 0) state.player.xp += offer.totalXp;
+  if (offer.repGain > 0) {
+    const used = Math.min(CODEX_REP_CAP, (state.codexRepCount ?? 0) + offer.unreadCount);
+    state.codexRepCount = used;
+    state.factionRep.merchants = (state.factionRep.merchants ?? 0) + offer.repGain;
+  }
+  const loreGained = state.discoveredLoreIds.length - loreBefore;
+  const npc = state.enemies.find((e) => e.id === npcId);
+  if (npc) {
+    npc.npcQuote =
+      offer.unreadCount > 0
+        ? 'Unbroken spines—I will copy the Sultan margins into your journal myself before shelving them.'
+        : 'Already thumb-worn, but clean rag-paper still fetches a fair measure.';
+  }
+  pushLog(
+    state,
+    `Archived ${offer.items.length} codex${offer.items.length === 1 ? '' : 'es'} with ${CODEX_ARCHIVIST_NAME} (${offer.note}${loreGained > 0 ? `; ${loreGained} lore noted` : ''}).`,
+    'loot'
+  );
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${offer.totalDrams} DR`, color: '#fde047' });
   state.pendingAudio.push('pickup');
   settleLevelUps(state);
   return state;
