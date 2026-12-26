@@ -6,6 +6,7 @@ import { VOWS, type VowId, WARD_REST_TURNS, getVowRefusal, splitWard } from '../
 import type { TobActor, TobGameState } from './model';
 import { attrMod, cloneForMutation, pushLog } from './core';
 import { getActorWeapons, getWardMax } from './stats';
+import { slipsBlow } from './golem';
 import { handleEnemyDeath, isOutOfPhaseWith, resolveSingleWeaponSwing } from './combat';
 
 /** Swears the one vow of the run. It cannot be unsworn. Costs no time. */
@@ -27,6 +28,7 @@ export function performSwearVow(prev: TobGameState, vow: VowId): TobGameState {
 
 /** Vow of the Still Mind: the ward takes what it can of a blow. Returns the damage left for the flesh. */
 export function soakWard(state: TobGameState, victim: TobActor, dmg: number): number {
+  if (dmg > 0 && slipsBlow(state, victim)) return 0;
   if (!victim.isPlayer || victim.vow !== 'mind' || dmg <= 0) return dmg;
   victim.wardStruckAt = state.turn;
   const split = splitWard(victim.ward ?? 0, dmg);

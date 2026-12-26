@@ -192,7 +192,7 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
               {getCreatureLore(a.name, a.faction, a.isMerchant)}
             </div>
             {a.isFollower && a.aiRole !== 'decoy' && (
-              <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] follow / hold / stand down</div>
+              <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] follow / hold / yield</div>
             )}
             {(Boolean(a.windup) || (a.teeth ?? 0) > 0 || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
               <div className="flex flex-wrap gap-1">

@@ -4,10 +4,22 @@
  */
 import { isActorUnderNormality } from '../tobChrono';
 import { type NonPlayerFactionId, getFactionDisplayName } from '../tobFactions';
-import { DRAIN_CURE_DRAMS, REP_WRIT_BONUS, cureStatDrain, getTotalStatDrain } from '../tobWildcards';
+import { feudRoll } from '../tobFeuds';
+import {
+  DRAIN_CURE_DRAMS,
+  REP_WRIT_BONUS,
+  WRIT_NAME,
+  WRIT_SHRINE_CAP,
+  WRIT_SHRINE_ODDS,
+  WRIT_VALUE,
+  type WritLedger,
+  cureStatDrain,
+  getTotalStatDrain,
+} from '../tobWildcards';
 import { makeZoneCacheKey } from '../tobZones';
-import type { TobGameState } from './model';
-import { MAP_H, MAP_W, cloneForMutation, idxOf, isHostileToPlayer, pushLog } from './core';
+import type { TobGameState, TobItem } from './model';
+import { MAP_H, MAP_W, cloneForMutation, idxOf, isHostileToPlayer, owIdxOf, pushLog } from './core';
+import { isEvicted } from './act3';
 import { recallMindBeforeLeaving } from './domination';
 import { hasVisibleHostile } from './scheduler';
 import { computeFov, getStateFovRadius } from './stats';
@@ -42,7 +54,66 @@ export function performTownCureDrain(prev: TobGameState, npcId: string): TobGame
   return state;
 }
 
-/** Consumes a Blank Faction-Rep Writ to shift standing with a chosen faction by +150. */
+/** Made only here, outside ITEM_TEMPLATES: no loot roll, no crate and no ordinary restock ever turns one up. */
+export function createRepWrit(state: { nextId: number }): TobItem {
+  return {
+    id: `item-${state.nextId++}`,
+    name: WRIT_NAME,
+    kind: 'relic',
+    glyph: '?',
+    color: '#fde047',
+    valueDrams: WRIT_VALUE,
+    weight: 0.1,
+    isRepWrit: true,
+    description: `Heavy paper, sealed and witnessed, with the name left out. Sign it over to one faction from the Reputation tab: +${REP_WRIT_BONUS} standing. Nobody honours a second.`,
+  };
+}
+
+const writsOf = (state: TobGameState): WritLedger => state.writs ?? { shrines: 0, signed: [] };
+
+/** A shrine read for the first time underground: one in a few has a writ under it, two in a run. By hash, never the RNG. */
+export function findShrineWrit(state: TobGameState): void {
+  const w = writsOf(state);
+  if (state.depth < 1 || w.shrines >= WRIT_SHRINE_CAP) return;
+  if (feudRoll(state.seed, state.owX, state.owY, state.depth, `writ:${state.player.x},${state.player.y}`) % WRIT_SHRINE_ODDS !== 0) return;
+  state.writs = { ...w, shrines: w.shrines + 1 };
+  state.player.inventory = [...state.player.inventory, createRepWrit(state)];
+  pushLog(state, 'Someone has left a sealed paper under the shrine’s lip: a writ of standing, witnessed, the name left blank.', 'loot');
+}
+
+/** The first Sultan's relic read has one folded into it. */
+export function findRelicWrit(state: TobGameState): void {
+  const w = writsOf(state);
+  if (w.relic) return;
+  state.writs = { ...w, relic: true };
+  state.player.inventory = [...state.player.inventory, createRepWrit(state)];
+  pushLog(state, 'A paper has been folded into it for a very long time: a writ of standing, sealed, the name left blank.', 'loot');
+}
+
+/** The only one ever sold: on one specialist's stall, in one town the seed picks, from the pilgrim's first visit. */
+export function stockWrit(state: TobGameState): void {
+  const w = writsOf(state);
+  if (w.stocked || state.viewMode !== 'local' || state.depth !== 0) return;
+  const here = state.overworld[owIdxOf(state.owX, state.owY)];
+  if (!here?.settlementId || here.settlementId === 'frontier_village') return;
+  const towns = state.overworld.filter((t) => t.settlementId && t.settlementId !== 'frontier_village');
+  const at = towns[feudRoll(state.seed, 0, 0, 0, 'writ-town') % towns.length];
+  if (at.x !== here.x || at.y !== here.y) return;
+  const sellers = state.enemies.filter((e) => e.isMerchant && e.shopStock && e.merchantSpecialty && !['balanced', 'produce', 'provisions'].includes(e.merchantSpecialty));
+  if (sellers.length === 0) return;
+  const seller = sellers[feudRoll(state.seed, here.x, here.y, 0, 'writ-stall') % sellers.length];
+  seller.shopStock = [...seller.shopStock!, createRepWrit(state)];
+  state.writs = { ...w, stocked: true };
+}
+
+/** Why a faction would not honour a writ, or null. Render-safe. */
+export function getWritRefusal(state: TobGameState, faction: NonPlayerFactionId): string | null {
+  if (writsOf(state).signed.includes(faction)) return 'They have honoured one already';
+  if (faction === 'robots' && isEvicted(state)) return 'The ledger has no name of yours to put on it';
+  return null;
+}
+
+/** Signs a Blank Writ of Standing over to one faction. */
 export function performUseRepWrit(
   prev: TobGameState,
   itemId: string,
@@ -52,6 +123,13 @@ export function performUseRepWrit(
   const item = prev.player.inventory.find((it) => it.id === itemId && it.isRepWrit);
   if (!item) return prev;
   const state = cloneForMutation(prev);
+  const refusal = getWritRefusal(prev, faction);
+  if (refusal) {
+    pushLog(state, `${refusal}.`, 'info');
+    return state;
+  }
+  const w = writsOf(state);
+  state.writs = { ...w, signed: [...w.signed, faction] };
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
   state.factionRep[faction] = (state.factionRep[faction] ?? 0) + REP_WRIT_BONUS;
   const label = getFactionDisplayName(faction, state.sultans);

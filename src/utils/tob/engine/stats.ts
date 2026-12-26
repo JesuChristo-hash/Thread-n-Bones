@@ -627,7 +627,7 @@ function rustPart(state: TobGameState, actor: TobActor, part: BodyPart, cause: s
  * leave every roll where it was.
  */
 export function rustActorGear(state: TobGameState, actor: TobActor, chance: number, prefer: BodyPartSlot[], cause: string): boolean {
-  if (hasArt(actor, 'rustless_hand')) return false;
+  if (hasArt(actor, 'rustless_hand') || actor.golem) return false;
   if (chance <= 0 || actor.hp <= 0 || !hasRustableGear(actor.bodyParts)) return false;
   if (nextRand(state) >= chance) return false;
   const partId = pickRustTarget(actor.bodyParts, prefer, nextRand(state));
@@ -639,7 +639,7 @@ export function rustActorGear(state: TobGameState, actor: TobActor, chance: numb
 
 /** Phase 23: the weapon that struck a rusting hide may rust in turn. */
 export function rustWieldedWeapon(state: TobGameState, actor: TobActor, weaponName: string, chance: number, cause: string): void {
-  if (hasArt(actor, 'rustless_hand')) return;
+  if (hasArt(actor, 'rustless_hand') || actor.golem) return;
   const part = actor.bodyParts.find(
     (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && bp.equipped.name === weaponName
   );

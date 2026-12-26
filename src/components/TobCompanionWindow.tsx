@@ -26,6 +26,9 @@ import {
   getCompanionOrder,
   COMPANION_ORDER_LABELS,
   previewGift,
+  GOLEM_CATALYSTS,
+  isGolemActor,
+  performBoardGolem,
 } from '../utils/tobEngine';
 import { AMMO_HANDFUL, hasHands } from '../utils/tob/tobCompanions';
 
@@ -148,6 +151,14 @@ export const TobCompanionWindow: React.FC<Props> = ({
     };
   }, [game, npc, bar, pack, statLine, blurb]);
 
+  const golem = npc && isGolemActor(npc) ? npc : null;
+  const afar = golem ? Math.max(Math.abs(golem.x - game.player.x), Math.abs(golem.y - game.player.y)) > 1 : false;
+  const board = () => {
+    if (!golem || afar || game.domination) return;
+    onClose();
+    applyUpdate(performBoardGolem);
+  };
+
   const at = (side: 'theirs' | 'mine') => Math.max(0, Math.min(cursor[side], rows[side].length - 1));
 
   useEffect(() => {
@@ -174,6 +185,7 @@ export const TobCompanionWindow: React.FC<Props> = ({
       pick((now + (e.shiftKey ? band.length - 1 : 1)) % Math.max(1, band.length));
     } else if (/^[1-9]$/.test(e.key)) pick(Number(e.key) - 1);
     else if (e.key === ';') applyUpdate(performToggleCompanionHold);
+    else if (golem && (e.key === 'b' || e.key === 'B')) board();
     else if (e.key === 'Enter' || e.key === ' ') {
       const row = rows[pane][at(pane)];
       if (row && !row.disabled) applyUpdate(row.run);
@@ -321,12 +333,30 @@ export const TobCompanionWindow: React.FC<Props> = ({
           </div>
         )}
 
+        {golem && (
+          <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-t border-[#1f444f] shrink-0" data-golem-hatch="1">
+            <span className="text-[11px] text-[#cfe3e8] truncate">
+              {golem.golem
+                ? `${GOLEM_CATALYSTS[golem.golem.catalyst].label}: ${GOLEM_CATALYSTS[golem.golem.catalyst].note} Its heart is ${golem.golem.core}.`
+                : 'The hatch is stiff, but it opens.'}
+            </span>
+            <button
+              type="button"
+              disabled={afar || Boolean(game.domination)}
+              onClick={board}
+              className="px-2 py-1 border text-[11px] font-bold shrink-0 bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              [B] {afar ? 'Climb in (stand beside it)' : 'Climb in'}
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-3 px-3 py-1 border-t border-[#1f444f] text-[10px] text-[#7fa4ad] shrink-0">
           <span className={bar ? 'text-[#fbbf24]' : undefined} data-band-bar="1">
             {bar ?? (npc && !hasHands(npc.name) ? `${npc.name} has no hands: it carries, but cannot wear.` : '[ENTER] give or take  [←→] side  [↑↓] item')}
           </span>
           <span className="shrink-0">
-            [TAB] next companion{'  '}[{holdKey}] follow / hold / stand down{'  '}[{openKey}] close
+            [TAB] next companion{'  '}[{holdKey}] follow / hold / yield{'  '}[{openKey}] close
           </span>
         </div>
       </div>

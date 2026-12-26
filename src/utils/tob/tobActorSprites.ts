@@ -115,6 +115,9 @@ export type ActorSpriteId =
   | 'enemy_caustic_ooze'
   | 'enemy_mycelial_stalker'
   | 'enemy_salvage_automaton'
+  | 'special_tally'
+  | 'special_reckoner'
+  | 'special_golem'
   | 'enemy_cavern_silverback'
   | 'enemy_chrome_templar'
   | 'enemy_cult_1'
@@ -160,7 +163,34 @@ export interface ResolvedActorVisual {
   cacheKey: string;
 }
 
+/** The Automaton's silhouette: worn as built by the wild ones, and in their own colours by Tally-00, the one sent to close it, and Tob's Golem. */
+const AUTOMATON_GRID: string[] = [
+  '....2.......2...',
+  '.....3.....3....',
+  '......333333....',
+  '.....33333333...',
+  '.....33......3..',
+  '.....33..222.3..',
+  '......33....33..',
+  '.......333333...',
+  '..222222........',
+  '.33333332.33....',
+  '3333333333..33..',
+  '3333.333333..33.',
+  '.333..333333.33.',
+  '..33333333..33.3',
+  '....222222..3..3',
+  '....333..333....',
+  '...33......33...',
+  '...33......33...',
+  '..333......333..',
+  '.3333......333..',
+];
+
 export const ACTOR_SPRITES: Record<ActorSpriteId, ActorSpriteDef> = {
+  special_tally: { id: 'special_tally', category: 'special', palette: { 1: '#0f3f3c', 2: '#0e7490', 3: '#67e8f9', 4: '#fde68a', 5: '#e5eef5' }, grid: AUTOMATON_GRID },
+  special_reckoner: { id: 'special_reckoner', category: 'special', palette: { 1: '#4c0519', 2: '#be123c', 3: '#fda4af', 4: '#fde68a', 5: '#e5eef5' }, grid: AUTOMATON_GRID },
+  special_golem: { id: 'special_golem', category: 'special', palette: { 1: '#451a03', 2: '#b45309', 3: '#fbbf24', 4: '#7dd3fc', 5: '#fef3c7' }, grid: AUTOMATON_GRID },
   // ==========================================================================
   // PLAYER CALLINGS (MUTANT) — 7 distinct desert-pilgrim silhouettes
   // ==========================================================================
@@ -1773,28 +1803,7 @@ export const ACTOR_SPRITES: Record<ActorSpriteId, ActorSpriteDef> = {
     id: 'enemy_salvage_automaton',
     category: 'enemy',
     palette: { 1: '#0c4a6e', 2: '#38bdf8', 3: '#e5eef5', 4: '#fb923c', 5: '#7dd3fc' },
-    grid: [
-      '....2.......2...',
-      '.....3.....3....',
-      '......333333....',
-      '.....33333333...',
-      '.....33......3..',
-      '.....33..222.3..',
-      '......33....33..',
-      '.......333333...',
-      '..222222........',
-      '.33333332.33....',
-      '3333333333..33..',
-      '3333.333333..33.',
-      '.333..333333.33.',
-      '..33333333..33.3',
-      '....222222..3..3',
-      '....333..333....',
-      '...33......33...',
-      '...33......33...',
-      '..333......333..',
-      '.3333......333..',
-    ],
+    grid: AUTOMATON_GRID,
   },
   enemy_cavern_silverback: {
     id: 'enemy_cavern_silverback',
@@ -2437,6 +2446,10 @@ export function isPilgrimActor(actor: ActorSpriteInput): boolean {
 
 export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
   // 1. Player, dormant original body, Temporal Fugue clones, Cloning Draught player clones
+  // Built, not born: neither at heel nor at the controls do they pass for a True Kin.
+  if (/^Tob Golem/.test(actor.name ?? '')) return 'special_golem';
+  if (/^Tally-00/.test(actor.name ?? '')) return 'special_tally';
+  if (/^Reckoner-9/.test(actor.name ?? '')) return 'special_reckoner';
   if (isPilgrimActor(actor)) {
     const isTrueKin = actor.genotype ? actor.genotype === 'truekin' : Boolean(actor.cybernetic);
     if (isTrueKin) {

@@ -96,6 +96,7 @@ export interface ChronoItemLike {
   isFungus?: boolean;
   questId?: string;
   sultanIdx?: number;
+  isRepWrit?: boolean;
   /** Bound to its bearer (the Fugitive's shard): never copied into another's keeping. */
   bound?: string;
   x?: number;
@@ -202,6 +203,7 @@ export function isOneOfAKind(it: ChronoItemLike): boolean {
     Boolean(it.isCloningDraught) ||
     Boolean(it.questId) ||
     Boolean(it.bound) ||
+    Boolean(it.isRepWrit) ||
     it.sultanIdx !== undefined
   );
 }

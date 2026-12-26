@@ -174,6 +174,7 @@ function hurt(state: TobGameState, foe: TobActor, dmg: number, tag: string, colo
     state.recentPopups.push({ x: foe.x, y: foe.y, text: 'NO EFFECT', color: '#94a3b8' });
     return false;
   }
+  foe.struck = true;
   foe.hp -= dmg;
   foe.hitFlash = 1;
   state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} ${tag}`, color });
@@ -187,6 +188,7 @@ const stun = (foe: TobActor, turns: number) => {
 
 /** One swing of one weapon, with a fight's noise. */
 function strikeOnce(state: TobGameState, foe: TobActor, weapon: WeaponProfile, bonusPV = 0): void {
+  foe.struck = true;
   if (state.depth === 0) makeNoise(state, foe.x, foe.y, FIGHT_NOISE, false);
   resolveSingleWeaponSwing(state, state.player, foe, weapon, false, bonusPV);
 }

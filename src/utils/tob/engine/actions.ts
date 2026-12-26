@@ -2,6 +2,7 @@
  * Caverns of Tob engine: the pilgrim’s basic acts: move, wait, rest, drop, pick up.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { isArcActor } from '../tobCompanionArc';
 import { getFactionDisplayName, isKinOfHost } from '../tobFactions';
 import { LIQUID_DEFS, normalizeMixture, takeLiquidFromPool } from '../tobLiquids';
 import { type ClockPhase, formatClockReadout, getTobTime, turnsUntilPhase } from '../tobTime';
@@ -112,7 +113,7 @@ export function performMoveOrAttack(
       state.activeTradeNpcId = null;
       pushLog(
         state,
-        groggy ? `${occupant.name} startles awake and blinks at you: "Mm? At this hour? ...Speak, then."` : `${occupant.name}: "Live and drink, pilgrim."`,
+        groggy ? `${occupant.name} startles awake and blinks at you: "Mm? At this hour? ...Speak, then."` : `${occupant.name}: "${isArcActor(occupant) && occupant.npcQuote ? occupant.npcQuote : 'Live and drink, pilgrim.'}"`,
         'water'
       );
       return state;

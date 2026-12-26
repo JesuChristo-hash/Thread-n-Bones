@@ -239,7 +239,7 @@ export function TobJournalTab({
                     <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex items-center justify-between gap-2">
                       <span>For {q.giver}</span>
                       <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-[#38bdf8]">+{q.rewardDrams} dr · +{q.rewardXp} XP</span>
+                        <span className="text-[#38bdf8]">{q.rewardDrams > 0 ? `+${q.rewardDrams} dr · ` : ''}+{q.rewardXp} XP</span>
                         {q.contract && (
                           <button
                             type="button"

@@ -243,7 +243,7 @@ export function TobAttributeBar({
             tone="#38bdf8"
             active={showBand}
             badge={getCompanions(game).length}
-            title={`Companions: health and gear (${kc("'")}) · ${kc(';')} follow, hold or stand down`}
+            title={`Companions: health and gear (${kc("'")}) · ${kc(';')} follow, hold or yield`}
             onClick={() => setShowBand((v) => !v)}
           />
         )}

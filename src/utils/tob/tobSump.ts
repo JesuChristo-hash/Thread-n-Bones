@@ -14,7 +14,7 @@
 // Step 5: the Flood hears of the Sump too, from a drowned scout. The collar, the name and the gate are the same;
 // the throat is not plugged but held by a brood of brine crabs, and Kiln Zealots hold the ground outside.
 
-import { QUIET_ENDING_CONSEQUENCES, QUIET_ENDING_SUMMARY } from './tobCompanionArc';
+import { QUIET_ENDING_CONSEQUENCES, QUIET_ENDING_EVICTED, QUIET_ENDING_SUMMARY } from './tobCompanionArc';
 import { BAILIFF_NAME } from './tobFugitive';
 
 // ----------------------------------------------------------------------------
@@ -639,6 +639,11 @@ export const VERDICT_SUMMARY: Record<VerdictOutcome, string> = {
     'You wrote your own name on the landlord’s line, and the ledger, which has never cared whose, accepted it. The machines have stopped looking for you. They are waiting for instructions.',
   amended: QUIET_ENDING_SUMMARY,
 };
+
+/** What a verdict's card says it does; the quiet ending has one thing more to say to a Fugitive. */
+export function getVerdictConsequences(outcome: VerdictOutcome, fugitive = false): readonly string[] {
+  return outcome === 'amended' && fugitive ? QUIET_ENDING_EVICTED : VERDICT_CONSEQUENCES[outcome];
+}
 
 /** What each verdict changes, in the words the Act III card shows. Only what the rules really do. */
 export const VERDICT_CONSEQUENCES: Record<VerdictOutcome, readonly string[]> = {

@@ -2,7 +2,26 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Steps 2 and 3A–7 (latest)
+## Tally-00, writs, the Golem and the quiet ending (latest)
+
+The four decisions left open below were made by the user and are built, with screens.
+
+- **The errands happen in the world.** Tally-00 stands at the Rust Wells. The Calibration is taken at any shrine or console once it is within 3 tiles and nothing hostile is in sight. Reckoner-9 then waits on the first unvisited stratum -2 to -4, under a truce until blood is drawn. `reconciled`: hand over the reading (+50 machines), argue it (Ego, or Will for a telepath, once, +100) or show standing of 50 (+100). `grown`: refuse, and win with Tally-00 alive. `died`: refuse, and lose it for good. If something else kills the Auditor, another is sent.
+- **Standing.** Tally-00 asks for 0. Writs of Standing are +60, one per faction: two at most under shrines, one in the first Sultan's relic, one on a single stall in the world.
+- **Fugitives** get a direct bypass: Tally-00 is off the ledger too. The quiet ending is open to them; `amend` strikes their number and lifts the machines to 0.
+- **The Golem** is raised at the Pylon (its prompt, `[G]`) once the Pylon can hear the pilgrim, or after its question is answered. Frame, 4 drams of a liquid, a weapon and a heart: 280 to 340 HP, AV 18 to 22. A Sultan's relic is a tier II heart, because every run arrives with three or four; tier III is a great body or a strong severed face.
+- **Companions step off marked ground** (`engine/peril.ts`), the Sump's vents included. Some catalysts are heatproof or acidproof.
+- **The Cistern-Mind** is spared by the whole band once the ward is taught, until marked or struck. Tally-00 says one line at the sanctum's door.
+
+**Measured**
+
+- The 72 and 125 blows on the old Golem were single melee swings that penetrated several times, not telegraphs or vents. AV did more for it than dodging. Honest `sump` 5 of 5 and `follow` 5 of 5 finish; the Golem itself survives 3 of 5 in each (0 of 3 before). Chrome Pyramids and the Spillway crowd are what still kill it.
+- Standing earned with nothing staged (`playtest-tob-companion.ts earned`, six seeds): two reached 0, both helped by a relic's pull on the machines; three were still short, at -15, -90 and -125; one died. A writ is worth 60 of the 125; feuds pay 10 a kill, but the bands are about three strong and the machines often win before the pilgrim lands one.
+- Honest `amend` with `mind_scribe`: 2 of 9 finish. Most die before the Pylon.
+
+**Known and left alone:** `playtest-tob-contract-routes.ts` `deliver-opened` fails ("Stoppered Reed Pipe: not paid"), and did before this work. `playtest-tob-oddroutes.ts heist ODD-1` now dies where it used to finish; ODD-2 to 4 are unchanged. `performTriggerImprintedRecoiler` sets `tiles` directly rather than through `installZoneMap`, and leaves followers behind; nobody can get the item yet.
+
+## Steps 2 and 3A–7
 
 All seven planned Qud-parity steps are implemented, gated, and deployed (source `1cb0dfe9`, build `b67a5c70`). All 29 `scripts/check-tob-*.ts` suites pass and `check-tob-invariance.ts` matches all 3,792/3,792 fingerprints.
 
@@ -27,11 +46,10 @@ All seven planned Qud-parity steps are implemented, gated, and deployed (source 
 
 ### Bots retuned for them, and what that turned up
 
-**Read this first: most of what landed cannot be reached by a player yet.** The rules work; nothing offers them.
+**Read this first: part of what landed cannot be reached by a player yet.** The rules work; nothing offers them.
 
-- No key, button or talk-card row calls: Tally-00 (`performBefriendTally`, `performAdvanceTallyArc`), the Golem (`performAssembleGolem`, `performBoardGolem`, `performExitGolem`), `performRapidAdvance` (the log announces the surge, and it then sits unspent), `performCookExoticMeal`, `performBurrowStep`, `performUseRepWrit`, the imprinted recoiler, `performTownCureDrain`, `performCommitPrecognition`. Hunger has no chip on the HUD.
-- Nothing in the world causes or drops: wearable fungus, salt-palsy and ash-lung (`infectActorCondition` has no caller; old exposures still set the plain `glotrot`/`glowcrust` flags), stat drain (`applyStatDrain`), exotic ingredients, writs, reprogrammable recoilers.
-- Design gaps left for the user: Tally-00's two errands have no content (each call just advances the arc); the machines start near -125, and no honest way to 50 has been shown; the Golem costs 40 drams and nothing else, so on turn 1 it is 160 to 215 HP at AV 12 to 16.
+- No key, button or talk-card row calls: `performRapidAdvance` (the log announces the surge, and it then sits unspent), `performCookExoticMeal`, `performBurrowStep`, the imprinted recoiler, `performTownCureDrain`, `performCommitPrecognition`. Hunger has no chip on the HUD.
+- Nothing in the world causes or drops: wearable fungus, salt-palsy and ash-lung (`infectActorCondition` has no caller; old exposures still set the plain `glotrot`/`glowcrust` flags), stat drain (`applyStatDrain`), exotic ingredients, reprogrammable recoilers.
 
 So the playtests call for these by name and label what they hand over ("staged: ...").
 
@@ -39,8 +57,8 @@ So the playtests call for these by name and label what they hand over ("staged: 
 
 | Script | Scenarios | Result |
 | --- | --- | --- |
-| `playtest-tob-companion.ts [scenario\|all] [seed] [honest]` | `road` (Acts I and II with Tally-00), `died`, `reconciled`, `grown` (console, `amend`, then goes to look whether the card told the truth), `unbound` (the ward never closes in a real fight) | TALLY-1: 5 of 5. Honest `road` (TALLY-2 to 6): 3 of 5 |
-| `playtest-tob-golem.ts [scenario\|all] [seed] [honest]` | `road` (Act I with it, in and out of the cockpit), `felled`, `sump` (the last act from the cockpit) | HATCH-1: 3 of 3. Honest: 5 of 5 finish; the Golem itself is lost in the Spillway in both honest `sump` runs (blows of 72 and 125 against 185 HP) |
+| `playtest-tob-companion.ts [scenario\|all] [seed] [honest]` | `road` (Acts I and II with Tally-00), `died`, `reconciled`, `grown` (console, `amend`, then goes to look whether the card told the truth), `unbound` (the ward never closes in a real fight), `earned` (standing with nothing staged) | TALLY-1: all finish. Honest `road` (TALLY-1 to 5): 3 of 5 |
+| `playtest-tob-golem.ts [scenario\|all] [seed] [honest]` (`GOLEM=frame,catalyst`) | `road` (in and out of the cockpit), `felled`, `sump` (the last act from the cockpit), `follow` (the last act with it at heel); all start at the Pylon | HATCH-1: all finish. Honest: see above |
 | `playtest-tob-act3.ts ... preset=mind_scribe amend` | The quiet ending; only when named | Assisted: finishes. Honest: 1 of 5, all deaths in the Sump, much like `console` for that build (0 of 3) |
 | `playtest-tob-oddroutes.ts` | `foreseen`, `heist`, `twins` added | ODD-1: all finish |
 
@@ -55,8 +73,6 @@ So the playtests call for these by name and label what they hand over ("staged: 
 - `amend` said the audit leaves, no Pyramid wakes and the water runs clean, and did none of it. It does now.
 - A fresh run gets hungry. Hunger counts from the first turn lived, so `newGame.ts` and the invariance baseline are untouched.
 - Town purgation now cures the new conditions.
-
-**Worth knowing:** a band left to its own devices beats the Cistern-Mind to death, which closes the quiet ending. The pilgrim has to order them to stand down first. Nothing tells the player.
 
 ## The main quest test: all three acts played by the bot
 

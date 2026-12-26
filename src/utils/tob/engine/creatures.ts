@@ -33,7 +33,7 @@ import {
   rollToughnessSave,
 } from './stats';
 import { isZoneTileWalkable } from './joinery';
-import { keepHeldPlace, runCisternMind } from './sump';
+import { isMindSpared, keepHeldPlace, runCisternMind } from './sump';
 import {
   PYRAMID_LOCK_TURNS,
   PYRAMID_SHIELD_REST,
@@ -60,6 +60,7 @@ import { getSparedQuarryNames } from './companions';
 import { crumbleRisen, feedOnCarrion, trailFire } from './corpses';
 import { useEchoAbility } from './scheduler';
 import { workDoor } from './doors';
+import { getPerilTiles, stepOffPeril } from './peril';
 import { soakWard } from './vows';
 
 /** How far round an obstacle a creature will look when the straight way is shut: a pillar, a wall's corner. */
@@ -251,17 +252,27 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   }
 
   if (npc.isFollower) {
-    if (npc.aiRole === 'decoy' || drinkWhenHurt(state, npc)) {
+    if (npc.aiRole === 'decoy') {
+      npc.energy -= 100;
+      return;
+    }
+    // Off ground that is about to be struck before anything else, orders to hold it included.
+    const peril = getPerilTiles(state);
+    if (stepOffPeril(state, npc, peril)) {
+      npc.energy -= getActorMoveCost(npc);
+      return;
+    }
+    if (drinkWhenHurt(state, npc)) {
       npc.energy -= 100;
       return;
     }
     // Companions know the pilgrim's work: runaways to be brought round alive are left alone unless marked,
-    // and a companion told to stand down strikes only the marked foe.
+    // and so, to anyone Tally-00 has taught, is the Cistern-Mind. One told to yield strikes only the marked foe.
     const spare = getSparedQuarryNames(state);
     const hostiles = state.enemies.filter(
       (e) =>
         e.id !== npc.id && e.hp > 0 && areActorsHostile(npc, e, state.factionRep) &&
-        (e.id === state.lockedTargetId || (!npc.standDown && !spare.has(e.name)))
+        (e.id === state.lockedTargetId || (!npc.standDown && !spare.has(e.name) && !isMindSpared(state, e)))
     );
     let nearest: TobActor | null = null;
     let bestD = Infinity;
@@ -290,6 +301,14 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
     const prevFx = npc.x;
     const prevFy = npc.y;
+    // Never into a marked blow either: it waits at the edge for it to land.
+    const advance = (x: number, y: number) => {
+      stepToward(state, npc, x, y);
+      if (peril.has(idxOf(npc.x, npc.y)) && !peril.has(idxOf(prevFx, prevFy))) {
+        npc.x = prevFx;
+        npc.y = prevFy;
+      }
+    };
     if (npc.isTemporalClone && nearest && useEchoAbility(state, npc, hostiles, nearest, bestD)) {
       npc.energy -= 100;
       return;
@@ -300,12 +319,12 @@ export function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     } else if (shootAsCompanion(state, npc, hostiles, marked)) {
       npc.energy -= 100;
     } else if (nearest && bestD <= 8) {
-      stepToward(state, npc, nearest.x, nearest.y);
+      advance(nearest.x, nearest.y);
       trailFire(state, npc, prevFx, prevFy);
       npc.energy -= npc.x !== prevFx || npc.y !== prevFy ? getActorMoveCost(npc) : 100;
     } else {
       const pDist = Math.max(Math.abs(state.player.x - npc.x), Math.abs(state.player.y - npc.y));
-      if (pDist > 2) stepToward(state, npc, state.player.x, state.player.y);
+      if (pDist > 2) advance(state.player.x, state.player.y);
       trailFire(state, npc, prevFx, prevFy);
       npc.energy -= npc.x !== prevFx || npc.y !== prevFy ? getActorMoveCost(npc) : 100;
     }

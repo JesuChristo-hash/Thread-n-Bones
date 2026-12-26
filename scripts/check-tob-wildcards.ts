@@ -212,10 +212,58 @@ function check(label: string, cond: boolean, detail = ''): void {
     'robots'
   );
   check(
-    'performUseRepWrit grants +150 standing to chosen faction and consumes writ',
+    'A writ is worth a modest bump to the faction signed for, and is spent',
     (signed.factionRep.robots ?? 0) === repBefore + E.REP_WRIT_BONUS &&
+      E.REP_WRIT_BONUS >= 50 &&
+      E.REP_WRIT_BONUS <= 75 &&
       !signed.player.inventory.some((i) => i.id === 'writ-1')
   );
+  const again = E.performUseRepWrit({ ...signed, player: { ...signed.player, inventory: [...signed.player.inventory, { ...writ, id: 'writ-2' }] } }, 'writ-2', 'robots');
+  check(
+    'No faction honours a second, and a refused one is kept',
+    again.factionRep.robots === signed.factionRep.robots && again.player.inventory.some((i) => i.id === 'writ-2') && E.getWritRefusal(signed, 'zealots') === null
+  );
+  const evicted = E.createInitialTobState('WILDCARD-EVICTED', { ...E.DEFAULT_BUILD, playMode: 'roleplay', fugitive: true });
+  check('The machines honour none for a Fugitive; others do', E.getWritRefusal(evicted, 'robots') !== null && E.getWritRefusal(evicted, 'zealots') === null);
+  check('No loot table holds one', !E.ITEM_TEMPLATES.some((t) => /writ/i.test(t.name) || (t as { isRepWrit?: boolean }).isRepWrit));
+
+  // Every town of two dozen runs walked into: how many are for sale, and that none is ever put back.
+  let forSale = 0;
+  let mostInARun = 0;
+  const writsIn = (s: E.TobGameState) => s.enemies.reduce((n, e) => n + (e.shopStock ?? []).filter((i) => i.isRepWrit).length, 0);
+  let relisted = 0;
+  for (let k = 0; k < 24; k++) {
+    let run = E.performExitToOverworld({ ...E.createInitialTobState(`WRIT-${k}`), enemies: [] });
+    let here = 0;
+    for (const t of run.overworld.filter((o) => o.settlementId)) {
+      const s = E.performEnterZone({ ...run, owX: t.x, owY: t.y });
+      const n = writsIn(s);
+      here += n;
+      if (n > 0) {
+        const back = E.performEnterZone({ ...E.performExitToOverworld({ ...s, enemies: s.enemies.map((e) => ({ ...e, shopStock: e.shopStock?.filter((i) => !i.isRepWrit) })) }), turn: s.turn + 1200 * 20 });
+        relisted += writsIn(back);
+      }
+      run = E.performExitToOverworld({ ...s, enemies: [] });
+    }
+    if (here > 0) forSale++;
+    mostInARun = Math.max(mostInARun, here);
+  }
+  check('At most one is for sale in a whole run, and once bought it is not restocked', mostInARun === 1 && forSale >= 18 && relisted === 0, `${forSale}/24 runs, most ${mostInARun}, relisted ${relisted}`);
+
+  // Every shrine in a great many strata: two to a run, however many are read.
+  const under = { ...s0, depth: 1, enemies: [] };
+  let deep: E.TobGameState = { ...under, player: { ...under.player, inventory: [] } };
+  let firstAt = 0;
+  for (let i = 0; i < 60; i++) {
+    const at = { ...deep, owX: i % 40, owY: i % 17, player: { ...deep.player } };
+    E.findShrineWrit(at);
+    if (!firstAt && at.player.inventory.length > 0) firstAt = i + 1;
+    deep = at;
+  }
+  check('Shrines under the ground hold two in a run, and not every one of them', deep.player.inventory.filter((i) => i.isRepWrit).length === 2 && firstAt > 0, `first at shrine ${firstAt}`);
+  const surface = { ...under, depth: 0, player: { ...under.player, inventory: [] } };
+  for (let i = 0; i < 30; i++) E.findShrineWrit(Object.assign(surface, { owX: i }));
+  check('A town shrine holds none', surface.player.inventory.length === 0);
 
   const recoiler: E.TobItem = {
     id: 'rec-1',

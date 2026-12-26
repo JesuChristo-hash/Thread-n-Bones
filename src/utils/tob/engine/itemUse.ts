@@ -8,6 +8,7 @@ import { syncActorDynamicAnatomy } from '../tobBuilds';
 import { buildCloningDraughtActor, cloneItemDeep, isActorUnderNormality, pickPolygelTarget } from '../tobChrono';
 import { BOUND_LINE, MASK_LINE } from '../tobFugitive';
 import { buildHologramDecoyActor } from '../tobGadgets';
+import { GOLEM_RIVETED, isGolemActor } from '../tobGolem';
 import { LIQUID_DEFS, VESSEL_DEFS, isVesselItem } from '../tobLiquids';
 import type { MutationDef, MutationId, TobActor, TobGameState, TobItem } from './model';
 import {
@@ -508,6 +509,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
   }
 
   if (item.slot) {
+    if (isGolemActor(state.player)) {
+      pushLog(state, GOLEM_RIVETED, 'info');
+      return state;
+    }
     const intactMatching = state.player.bodyParts.filter(
       (bp) => bp.slot === item.slot && !bp.severed
     );
@@ -582,6 +587,10 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   const part = state.player.bodyParts.find((bp) => bp.id === partId);
   if (!part || !part.equipped) return prev;
   const removed = part.equipped;
+  if (isGolemActor(state.player)) {
+    pushLog(state, GOLEM_RIVETED, 'info');
+    return state;
+  }
   if (removed.bound) {
     pushLog(state, BOUND_LINE, 'info');
     return state;

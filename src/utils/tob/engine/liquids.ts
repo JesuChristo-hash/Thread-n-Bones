@@ -4,6 +4,7 @@
  */
 import { cloneItemDeep, isOneOfAKind } from '../tobChrono';
 import { CALMED_BY_WATER, WATER_CALM_TURNS, WATER_INDIFFERENT, WATER_INSULT_REP } from '../tobCollisions';
+import { isArcActor } from '../tobCompanionArc';
 import { getFactionDisplayName } from '../tobFactions';
 import {
   ALL_LIQUID_KINDS,
@@ -375,7 +376,7 @@ function applyLiquidImpact(
     if (!primary) return;
     if (targetActors.length > 0) {
       const src = targetActors[0];
-      if (src.isLoyaltyCompanion || isGolemActor(src)) {
+      if (isArcActor(src) || isGolemActor(src)) {
         pushLog(state, `${src.name}’s sealed chassis rejects the Cloning Draught.`, 'info');
         return;
       }
@@ -559,6 +560,7 @@ function finishLiquidVerb(
 ): void {
   if (HARMFUL_LIQUIDS.has(liquid)) {
     for (const e of state.enemies) {
+      if (harmed.has(e.id)) e.struck = true;
       if (e.hp > 0 && harmed.has(e.id) && peaceful.has(e.id)) registerAssault(state, e);
     }
   }

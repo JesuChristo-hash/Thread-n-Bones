@@ -4,6 +4,7 @@
  */
 import { getBlueprintCost } from '../tobArtifacts';
 import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } from '../tobArts';
+import { isArcActor } from '../tobCompanionArc';
 import { KIN_TRADE_REP } from '../tobCollisions';
 import { type NonPlayerFactionId, getFactionDisplayName, isKinOfHost } from '../tobFactions';
 import { ACT2_STEP, FOURTH_NAME_PRICE } from '../tobQuests';
@@ -334,7 +335,7 @@ export function performRitualLearnSchematic(prev: TobGameState, npcId: string, t
 export function performRitualRecruit(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.isMerchant || npcPrev.isFollower || npcPrev.isBoss) return prev;
+  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.isMerchant || npcPrev.isFollower || npcPrev.isBoss || isArcActor(npcPrev)) return prev;
   if (isHostileToPlayer(prev, npcPrev)) return prev;
   if (npcPrev.animated?.rooted) {
     const s = cloneForMutation(prev);

@@ -3,6 +3,7 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { buildTemporalCloneActor, isActorUnderNormality } from '../tobChrono';
+import { isArcActor } from '../tobCompanionArc';
 import { swapActorBodies } from '../tobMind';
 import { canBurrowWall } from '../tobMatter';
 import { MERCHANT_DOM_MA_BONUS } from '../tobPrecog';
@@ -670,6 +671,7 @@ export function performUseAbility(
     const struck = shot.blocker ?? targetEnemy;
     if (shot.blocker) pushLog(state, `The ${struck.name} stands in the beam's path.`, 'info');
     if (!struck.isFollower && !struck.isDormantBody && !isHostileToPlayer(state, struck)) registerAssault(state, struck);
+    struck.struck = true;
     fireLaseBeam(state, state.player, struck);
     state.player.energy -= 100;
     advanceScheduler(state);
@@ -725,7 +727,7 @@ export function performUseAbility(
       targetEnemy.isMerchant ||
       targetEnemy.isBoss ||
       targetEnemy.isDormantBody ||
-      targetEnemy.isLoyaltyCompanion
+      isArcActor(targetEnemy)
     ) {
       pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
@@ -779,7 +781,7 @@ export function performUseAbility(
       pushLog(state, 'Your consciousness is already projected into a host.', 'info');
       return state;
     }
-    if (targetEnemy.isFollower || targetEnemy.isBoss || targetEnemy.isDormantBody || targetEnemy.isLoyaltyCompanion) {
+    if (targetEnemy.isFollower || targetEnemy.isBoss || targetEnemy.isDormantBody || isArcActor(targetEnemy)) {
       pushLog(state, `You cannot dominate ${targetEnemy.name}.`, 'info');
       return state;
     }

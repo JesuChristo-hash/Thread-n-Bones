@@ -2,6 +2,7 @@
  * Caverns of Tob engine: Act III above ground: the news, the shard, the lease, and advanceAct3.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { isArcActor } from '../tobCompanionArc';
 import { getCounterSignatory, getKnownLeaseFragments } from '../tobDeeds';
 import { BAILIFF_NAME, BREACH_ACT3_WORDS, EVICTED_ROBOT_CAP, USURP_ROBOT_REP } from '../tobFugitive';
 import {
@@ -102,7 +103,7 @@ export function keepLedgerTerms(state: TobGameState): void {
 
 /** Why a machine cannot be ordered to follow; null when it can; 'Not now' hides the choice. Render-safe. */
 export function getMachineOrderRefusal(state: TobGameState, npc: TobActor): string | null {
-  if (state.sump?.verdict !== 'usurp' || npc.faction !== 'robots' || npc.isFollower || npc.isBoss || npc.isGuardian || npc.isMerchant) return 'Not now';
+  if (state.sump?.verdict !== 'usurp' || npc.faction !== 'robots' || npc.isFollower || npc.isBoss || npc.isGuardian || npc.isMerchant || isArcActor(npc)) return 'Not now';
   if (isHostileToPlayer(state, npc)) return 'Not now';
   if (npc.aiRole === 'turret' || npc.animated?.rooted) return 'It is bolted where it stands';
   return null;

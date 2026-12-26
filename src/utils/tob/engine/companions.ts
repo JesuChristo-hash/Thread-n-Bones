@@ -41,7 +41,7 @@ export function getSparedQuarryNames(state: TobGameState): Set<string> {
   return names;
 }
 
-/** Cycles the band's order: follow (fight what is near), hold this ground, stand down (only the marked foe). */
+/** Cycles the band's order: follow (fight what is near), hold this ground, yield (only the marked foe). */
 export function performToggleCompanionHold(prev: TobGameState): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const state = cloneForMutation(prev);
@@ -61,7 +61,7 @@ export function performToggleCompanionHold(prev: TobGameState): TobGameState {
   const words: Record<CompanionOrder, string> = {
     follow: `${who} fall${s} in behind you, ready to fight what comes near.`,
     hold: `${who} hold${s} this ground, striking only what comes close.`,
-    stand_down: `${who} stand${s} down: they follow, and strike only what you mark.`,
+    stand_down: `${who} yield${s}: they follow, and strike only what you mark.`,
   };
   pushLog(state, words[next], 'system');
   return state;
@@ -89,10 +89,11 @@ export function getCompanionBar(state: TobGameState, npc: TobActor): string | nu
 
 /** A body without hands was born with what it wears: that cannot be taken. */
 export function canTakeFrom(npc: TobActor, item: TobItem): boolean {
-  return actorHasHands(npc) || npc.inventory.some((it) => it.id === item.id);
+  return (actorHasHands(npc) && !npc.golem) || npc.inventory.some((it) => it.id === item.id);
 }
 
 function refit(npc: TobActor): RefitResult<TobItem> {
+  if (npc.golem) return { donned: [], doffed: [] };
   return refitCompanion<TobItem, BodyPart>(npc, (missile) => getShotsLeft(npc, missile) > 0);
 }
 

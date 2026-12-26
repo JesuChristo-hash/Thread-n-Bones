@@ -2,7 +2,8 @@
  * Caverns of Tob engine: the Deep Sump: strata, hazards, seals, the Cistern-Mind and the verdict.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { canChooseQuietEnding } from '../tobCompanionArc';
+import { hasGolemWard } from '../tobGolem';
+import { AMENDED_ROBOT_REP, AMENDED_SHARD_TEXT, canChooseQuietEnding } from '../tobCompanionArc';
 import { getCounterSignatory, getLaterDeeds } from '../tobDeeds';
 import { FACTION_LABELS, type FactionId, getFactionDisplayName, hasTileLineOfSight } from '../tobFactions';
 import {
@@ -284,6 +285,14 @@ function spawnCisternMind(state: TobGameState, x: number, y: number): TobActor {
   };
 }
 
+/**
+ * The Cistern-Mind, to companions of anyone who learned the cadence: left alone like a runaway hunt's quarry until
+ * the pilgrim marks it or lays a hand on it. Whoever wants the fight has it for one key press. Render-safe.
+ */
+export function isMindSpared(state: TobGameState, e: TobActor): boolean {
+  return e.bossId === 'cistern_mind' && e.hp > 0 && !e.struck && state.lockedTargetId !== e.id && Boolean(getPilotBody(state).taughtWardUnbind);
+}
+
 /** Per turn under the Sump: the vents breathe heat, the rust vents breathe mist, and the sanctum's sluices turn. */
 export function tickSumpHazards(state: TobGameState): void {
   if (state.viewMode !== 'local') return;
@@ -316,7 +325,7 @@ export function tickSumpHazards(state: TobGameState): void {
             pushLog(state, 'The vent beside you shudders: it breathes next turn. Step off it and its four neighbours.', 'damage');
           }
           // Bosses keep their own heat (no ground hazard touches them).
-          if (vent && !a.isBoss) {
+          if (vent && !a.isBoss && !hasGolemWard(a, 'heat')) {
             a.temp = Math.min(BODY_TEMP_MAX, a.temp + VENT_HEAT);
             if (state.visible[idxOf(tx, ty)] === 1) state.recentPopups.push({ x: tx, y: ty, text: 'SCALD', color: '#fb923c' });
             if (a.isPlayer) scalded = true;
@@ -607,6 +616,11 @@ export function performResolveVerdict(prev: TobGameState, v: SumpVerdict): TobGa
     patchSump(state, { verdict: 'amend' });
     state.cherubBroken = true;
     if (isInDeepSump(state)) state.enemies = state.enemies.filter((e) => !e.auditTruce);
+    if (state.fugitive) {
+      const mark = findBoundPart(state);
+      if (mark?.equipped) mark.equipped = { ...mark.equipped, bound: 'spent', description: AMENDED_SHARD_TEXT };
+      if ((state.factionRep.robots ?? 0) < AMENDED_ROBOT_REP) moves.robots = AMENDED_ROBOT_REP - (state.factionRep.robots ?? 0);
+    }
     pushLog(state, VERDICT_SUMMARY.amended, 'mutation');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LEDGER AMENDED', color: '#a7f3d0' });
   } else if (v === 'usurp') {

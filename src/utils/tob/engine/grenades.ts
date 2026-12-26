@@ -95,6 +95,7 @@ export function detonateCatalogGrenade(
       if (Math.abs(a.x - cx) <= 1 && Math.abs(a.y - cy) <= 1) {
         const evaded = nextRand(state) < getHazardAvoidanceChance(a);
         const dmg = evaded ? 5 : 9;
+        a.struck = true;
         a.hp -= dmg;
         a.temp = (a.temp ?? 25) - 15;
         a.cleavePenalty = Math.max(a.cleavePenalty ?? 0, 2);
@@ -128,6 +129,7 @@ export function detonateChronoGrenade(
           (a.faction === 'robots' || isChromePyramid(a) || a.name.includes('Chrome') || a.name.includes('Turret'));
         if (isMech) {
           const empDmg = randInt(state, 22, 34);
+          a.struck = true;
           a.hp -= empDmg;
           a.stunTurns = Math.max(a.stunTurns ?? 0, 4);
           state.recentPopups.push({ x: a.x, y: a.y, text: `-${empDmg} EMP`, color: '#38bdf8' });
@@ -175,6 +177,7 @@ export function detonateChronoGrenade(
           );
         }
         if (!a.isPlayer && (a.isBoss || a.name.includes('Glimmer') || a.name.includes('Chrome') || a.name.includes('Hologram'))) {
+          a.struck = true;
           a.hp -= 16;
           state.recentPopups.push({ x: a.x, y: a.y, text: '-16 NORM', color: '#cbd5e1' });
           if (a.hp <= 0) handleEnemyDeath(state, a);
@@ -305,6 +308,7 @@ export function performThrowGrenade(
   const blastActors: TobActor[] = [state.player, ...state.enemies];
   for (const a of blastActors) {
     if (Math.abs(a.x - targetX) <= 1 && Math.abs(a.y - targetY) <= 1) {
+      a.struck = true;
       if (kind === 'thermal') {
         a.temp = (a.temp ?? 25) + 85;
         a.burnTurns = Math.max(a.burnTurns ?? 0, 3);

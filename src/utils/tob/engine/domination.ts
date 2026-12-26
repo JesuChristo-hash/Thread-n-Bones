@@ -10,6 +10,7 @@ import { cloneForMutation, findOpenBeside, pushLog } from './core';
 import { computeFov, getStateFovRadius } from './stats';
 import { handleEnemyDeath, settleLevelUps } from './combat';
 import { restorePrecogAnchor } from './precog';
+import { recastGolem } from './golem';
 
 // ============================================================================
 // Phase 4.4: Domination Snap-Back Helpers
@@ -34,6 +35,8 @@ export interface DominationStatus {
   bodyMaxHp: number;
   /** HP the body can still lose before pain breaks the tether. */
   painLeft: number;
+  /** At a Golem's controls: no tether to run out or break. */
+  golem: boolean;
 }
 
 export function getDominationStatus(state: TobGameState): DominationStatus | null {
@@ -44,6 +47,7 @@ export function getDominationStatus(state: TobGameState): DominationStatus | nul
     hostName: state.player.name,
     bodyName: body.name,
     turnsLeft: state.domination.turnsLeft,
+    golem: Boolean(state.domination.golemPilot),
     bodyHp: body.hp,
     bodyMaxHp: body.maxHp,
     painLeft: Math.max(0, getTetherPainThreshold(body.maxHp) - Math.max(0, start - body.hp)),
@@ -117,7 +121,7 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
 
   if (hostDied) {
     state.enemies = state.enemies.filter((e) => e.id !== host.id);
-    const worn = host.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []));
+    const worn = host.golem ? [] : host.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []));
     for (const it of [...worn, ...host.inventory]) state.groundItems.push({ ...it, x: host.x, y: host.y });
     const backlash = Math.min(Math.max(1, Math.round(state.player.maxHp * 0.1)), Math.max(0, state.player.hp - 1));
     state.player.hp -= backlash;
@@ -164,6 +168,7 @@ export function killPlayer(state: TobGameState, cause: string): boolean {
     state.timelineReverted = state.player.energy;
     return false;
   }
+  if (recastGolem(state, state.player)) return false;
   if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
     return false;
   }
@@ -229,6 +234,9 @@ export function recallMindBeforeLeaving(prev: TobGameState): TobGameState | null
 export function performReleaseDomination(prev: TobGameState): TobGameState {
   if (!prev.domination || prev.gameOver) return prev;
   const state = cloneForMutation(prev);
-  snapBackFromDomination(state, 'You sever the psychic tether and return to your original body.');
+  snapBackFromDomination(
+    state,
+    prev.domination.golemPilot ? 'You unseal the Golem hatch and step out.' : 'You sever the psychic tether and return to your original body.'
+  );
   return state;
 }

@@ -5,7 +5,7 @@
  * One seed's Acts I and II are played once, then every branch is played from that same moment at the Pylon.
  * Run: npx tsx scripts/playtest-tob-act3.ts [seed] [honest|assisted] [fugitive] [preset=id] [branch...]
  * Branches: ratify, shatter, polite, console, governor (Weir), flood-ratify, flood-shatter; usurp, void (Fugitive).
- * `amend`, the quiet ending, is played only when named: Tally-00's arc is staged for it (see raiseTally), and it needs a
+ * `amend`, the quiet ending, is played only when named: Tally-00's arc is walked for it (tob-bot-tally), and it needs a
  * pilgrim who can work the console, so ask for preset=mind_scribe. scripts/playtest-tob-companion.ts plays it in full.
  * PILGRIM_SNAP=dir keeps the moment at the Pylon there, so a second run of the seed starts from it.
  * PILGRIM_LOG=n prints the last n log lines of a branch that does not finish.
@@ -22,6 +22,7 @@ import {
 } from "../src/utils/tob/tobSump";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
 import { type PylonChoice, resolvePylon, runToPylon } from "./playtest-tob-questline";
+import { raiseTally } from "./tob-bot-tally";
 
 export interface Act3Route {
   ending: PylonChoice;
@@ -98,12 +99,15 @@ function takeFrom(bot: Pilgrim, itemId: string, polite: boolean): void {
   const has = () => bot.s.player.inventory.some((it) => it.id === itemId);
   const holder = () => bot.s.enemies.find((e) => e.inventory.some((it) => it.id === itemId));
   // Whoever it is may have been talked over to the pilgrim's side (Beguiling does it mid-fight): then it is asked for.
-  const ally = holder();
-  if (ally?.isFollower) {
-    if (cheb(ally, bot.s.player) > 1) bot.bump(ally.id);
-    bot.act((s) => E.performTakeFromCompanion(s, ally.id, itemId));
-    if (has()) return;
-  }
+  const askAlly = () => {
+    for (let i = 0; i < 6 && !has() && holder()?.isFollower; i++) {
+      const ally = holder()!;
+      if (cheb(ally, bot.s.player) > 1) bot.bump(ally.id);
+      bot.act((s) => E.performTakeFromCompanion(s, ally.id, itemId));
+    }
+  };
+  askAlly();
+  if (has()) return;
   if (polite) {
     for (let i = 0; i < 4 && !has(); i++) {
       const h = holder();
@@ -130,29 +134,11 @@ function takeFrom(bot: Pilgrim, itemId: string, polite: boolean): void {
       }
       bot.act((s) => E.performMoveOrAttack(s, now.x - s.player.x, now.y - s.player.y, true));
     }
-    bot.hunt((e) => e.id === h.id, () => !bot.s.enemies.some((e) => e.id === h.id), 900);
+    bot.hunt((e) => e.id === h.id && !e.isFollower, () => !bot.s.enemies.some((e) => e.id === h.id && !e.isFollower), 900);
     bot.fight();
+    askAlly();
   }
   if (!has()) bot.fetchHere((it) => it.id === itemId, itemId);
-}
-
-/**
- * Tally-00 at the pilgrim's side with its arc settled. Staged: nothing in the game yet offers the recruitment, its two
- * errands or the reckoning, so the standing is handed over and each stage is called for by name.
- */
-export function raiseTally(bot: Pilgrim, outcome?: "died" | "reconciled" | "grown"): void {
-  if (!bot.s.companionArc?.recruited) {
-    const had = bot.s.factionRep.robots;
-    if (had < E.TALLY_MIN_ROBOT_REP) bot.s = { ...bot.s, factionRep: { ...bot.s.factionRep, robots: E.TALLY_MIN_ROBOT_REP } };
-    bot.act(E.performBefriendTally);
-    if (!bot.s.companionArc?.recruited) throw new PilgrimStuck(`Tally-00 would not come: ${lastLines(bot, 1)}`);
-    bot.mark(`staged: Eater Machine standing ${had} -> ${bot.s.factionRep.robots}; Tally-00 recruited`);
-  }
-  if (!outcome) return;
-  for (let i = 0; i < 2 && bot.s.companionArc!.stage !== "loyalty"; i++) bot.act((s) => E.performAdvanceTallyArc(s));
-  bot.act((s) => E.performAdvanceTallyArc(s, outcome));
-  if (bot.s.companionArc?.outcome !== outcome) throw new PilgrimStuck(`the reckoning would not end in "${outcome}": ${lastLines(bot, 1)}`);
-  bot.mark(`staged: Tally-00's arc ends "${outcome}"`);
 }
 
 /** Lets the news come, then opens the collar's three seals. */
@@ -271,8 +257,8 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
   bot.mark(`${bot.s.zoneName}`);
   if (route.governor) breakGovernor(bot);
   bot.heal();
-  // A band left to itself beats the Mind to death while its console is being worked, and the quiet ending with it.
-  if (route.console) order(bot, "stand_down");
+  // Those taught to open its ward need say nothing: their band leaves the Mind alone. Anyone else's must be told.
+  if (route.console && !E.getPilotBody(bot.s).taughtWardUnbind) order(bot, "stand_down");
   bot.stairs("down");
   bot.heal();
   bot.mark(`${bot.s.zoneName} (hp ${bot.s.player.hp}/${bot.s.player.maxHp})`);
@@ -327,10 +313,15 @@ export function answerLease(bot: Pilgrim, route: Act3Route): void {
   }
 }
 
+const spire = (bot: Pilgrim) => {
+  const t = bot.s.overworld.find((o) => o.landmarkId === "spindle_spire")!;
+  return { x: t.x, y: t.y, depth: 6 };
+};
+
 export function runAct3(bot: Pilgrim, route: Act3Route): void {
   if (route.verdict === "amend" && bot.s.companionArc?.outcome !== "grown") {
-    bot.act(E.performDismissPylonPrompt);
     raiseTally(bot, "grown");
+    if (bot.s.depth !== 6 || !bot.s.pylonPromptOpen) bot.goTo(spire(bot));
   }
   resolvePylon(bot, route.ending);
   openCollar(bot, route);

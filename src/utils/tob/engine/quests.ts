@@ -2,6 +2,7 @@
  * Caverns of Tob engine: the main quest and Act II: steps, elders, places, markers, checkQuestProgress.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
+import { describeTallyStep } from '../tobCompanionArc';
 import { isWardenLike } from '../tobCrime';
 import { GRUDGE_FADE_PER_DAY } from '../tobFactions';
 import { buildEffectiveFactionRep } from '../tobHistory';
@@ -59,6 +60,8 @@ import { isCherub, spawnSultanVaultBoss } from './bosses';
 import { isPlayerOathbreaker, settleRoutines } from './towns';
 import { LITURGY_ID } from './stealth';
 import { getArtDeedCount } from './rituals';
+import { advanceTally, hasTallyReading } from './companionArc';
+import { findRelicWrit } from './wildcards';
 import { settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
 
@@ -573,6 +576,7 @@ export function getQuestTask(state: TobGameState, q: TobQuest): string {
     if (q.completed && v) return VERDICT_SUMMARY[getVerdictOutcomeOf(state, v)];
     return describeAct3Step(q.progress, getSumpSeals(state));
   }
+  if (q.kind === 'tally') return describeTallyStep(state.companionArc, hasTallyReading(state));
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
     const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
@@ -645,6 +649,7 @@ function noteSultanNames(state: TobGameState): void {
     const have = getKnownNames(state).length;
     pushLog(state, `A name is cut into the ${it.name}, where a thumb would cover it. You will not forget it. (${have} of ${NAMES_NEEDED})`, 'mutation');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'NAME READ', color: '#fde047' });
+    if (it.kind === 'relic') findRelicWrit(state);
     if (getMainQuest(state)?.progress !== MAIN_STEP.NAMES) continue;
     const next = chartNextTomb(state);
     if (next) {
@@ -732,6 +737,7 @@ export function checkQuestProgress(state: TobGameState): void {
   placeContractThings(state);
   placeAct2Parts(state);
   advanceAct3(state);
+  advanceTally(state);
   restoreLostCherub(state);
   placeCherubConduit(state);
   settleRoutines(state);

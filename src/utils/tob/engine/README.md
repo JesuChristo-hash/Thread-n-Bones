@@ -85,8 +85,9 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `tactics.ts` | Targeting and the combat verbs: charge, juke, disarm. |
 | `creatures.ts` | How a creature takes its turn. |
 | `companions.ts` | Companion orders and gear. |
-| `companionArc.ts` | Tally-00 companion arc and loyalty climax. |
-| `golem.ts` | Assembling and piloting Tob's Golem. |
+| `companionArc.ts` | Tally-00: met at the Rust Wells, its two errands, the Auditor and the reckoning. |
+| `golem.ts` | Raising Tob's Golem at the Pylon, what its catalyst does, and piloting it. |
+| `peril.ts` | Ground about to be struck, and how companions step off it. |
 | `corpses.ts` | Corpses, carrion, and Spray-a-Brain. |
 
 ## The turn, the pilgrim and the way about

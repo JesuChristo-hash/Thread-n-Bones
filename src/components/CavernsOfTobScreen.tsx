@@ -22,7 +22,7 @@ import {
   getTobSaveMeta, saveTobGame, TobItem, TobGameState, TobSaveMeta, getInstalledCybernetics,
   isAdjacentToBecomingNook, performPourLiquid, performFillVessel, performDrinkVessel, performBoilBrackish,
   getOverworldTileName, performSplashLiquid, SPLASH_RANGE, PHIAL_THROW_RANGE, VESSEL_DEFS, isVesselItem,
-  getVesselDrams, getVesselCapacity, performDismissPylonPrompt, performDismissVerdictPrompt,
+  getVesselDrams, getVesselCapacity, performDismissVerdictPrompt,
   performDismissVerdictCard, performResolveVerdict, getVerdictOutcomeOf, getVerdictRefusal, TINKER_RECIPES,
   performCraftTinkerItem, saveTobCheckpoint, clearTobCheckpoint, getActorCarryWeight, getActorCarryCap,
   isOverburdened, noteBurdenChange, getItemWeight, getTradeStock, performLift, quoteBarterTrade,
@@ -50,7 +50,7 @@ import {
   TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey,
 } from '../utils/tob/tobKeymap';
 import { getBoiledYield, getVesselBlurb } from '../utils/tob/tobLiquids';
-import { VERDICT_CONSEQUENCES, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
+import { getVerdictConsequences, VERDICT_SUMMARY, VERDICT_TITLES } from '../utils/tob/tobSump';
 import { readTobUnlocks, unlockFugitive } from '../utils/tob/tobUnlocks';
 import { TobCampfireWindow } from './tob/TobCampfireWindow';
 import { TobCharacterCreation } from './tob/TobCharacterCreation';
@@ -360,6 +360,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const invKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const bandKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const pylonKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const tradeKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const talkKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const boxKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -1353,7 +1354,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (game.pylonPromptOpen) {
         e.preventDefault();
-        if (e.key === 'Escape') applyUpdate((prev) => performDismissPylonPrompt(prev));
+        pylonKeyRef.current?.(e);
         return;
       }
 
@@ -2447,6 +2448,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         stay: true,
       });
     }
+    if (inPack && it.isRepWrit) {
+      acts.push({ key: 'sign', hot: 'S', label: 'Sign it over…', tone: '#fde047', run: () => openCharTab('reputation') });
+    }
     if (inPack && it.corpse) {
       acts.push({ key: 'throw', hot: 'T', label: `Throw as bait (${getCorpseThrowRange(it)})`, bar: !local ? 'Only in a zone' : null, tone: '#fed7aa', run: () => beginGrenadeTargeting(id) });
       acts.push({ key: 'butcher', hot: 'B', label: 'Butcher at a campfire', bar: !local ? 'Only in a zone' : null, tone: '#fdba74', run: () => applyUpdate((prev) => performButcherCorpse(prev, id)) });
@@ -2896,7 +2900,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ? [{ key: 'over', label: 'OVERBURDENED', tone: '#ef4444', title: 'Carrying too much: every step takes twice as long, overworld legs too. No Sprint, Charge or Juke. Attacks are not slowed.' }]
       : []),
     ...(dominationStatus
-      ? [{ key: 'dominating', label: `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: `Dominating ${dominationStatus.hostName}. Press R to return.` }]
+      ? [{ key: 'dominating', label: dominationStatus.golem ? 'IN THE GOLEM' : `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: dominationStatus.golem ? 'At the controls. Press R to climb out.' : `Dominating ${dominationStatus.hostName}. Press R to return.` }]
       : []),
     ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
     ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
@@ -2998,7 +3002,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   Piloting: {dominationStatus.hostName}
                 </span>
                 <span className={`font-bold shrink-0 ${dominationStatus.turnsLeft <= 5 ? 'text-[#f87171]' : 'text-[#e879f9]'}`}>
-                  {dominationStatus.turnsLeft}t
+                  {dominationStatus.golem ? '' : `${dominationStatus.turnsLeft}t`}
                 </span>
               </div>
               <div>
@@ -3015,7 +3019,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   />
                 </div>
                 <div className="text-[10px] text-[#a98ab5] mt-0.5">
-                  {dominationStatus.painLeft} more damage to it breaks the tether
+                  {dominationStatus.golem ? 'Aboard, behind the hatch. Nothing reaches it there.' : `${dominationStatus.painLeft} more damage to it breaks the tether`}
                 </div>
               </div>
               <button
@@ -3023,7 +3027,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 onClick={() => applyUpdate((prev) => performReleaseDomination(prev))}
                 className="w-full py-1 bg-[#2b1240] hover:bg-[#3f1b5e] border border-[#e879f9] text-[10px] font-bold uppercase text-[#fae8ff] cursor-pointer"
               >
-                Return to your body [R]
+                {dominationStatus.golem ? 'Climb out [R]' : 'Return to your body [R]'}
               </button>
             </div>
           )}
@@ -3116,7 +3120,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Ascension Pylon 3-Choice Modal (Act II Climax) */}
-          {game.pylonPromptOpen && !game.gameOver && <TobPylonWindow game={game} applyUpdate={applyUpdate} />}
+          {game.pylonPromptOpen && !game.gameOver && <TobPylonWindow game={game} applyUpdate={applyUpdate} keyRef={pylonKeyRef} />}
 
           {game.verdictPromptOpen && !game.gameOver && (
             <TobVerdictWindow game={game} applyUpdate={applyUpdate} />
@@ -3131,7 +3135,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   {VERDICT_SUMMARY[getVerdictOutcomeOf(game, game.sump.verdict)]}
                 </div>
                 <ul className="text-[11px] text-left text-[#bfe3ea] mb-4 space-y-1 border-t border-[#1f444f] pt-2">
-                  {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, game.sump.verdict)].map((line) => (
+                  {getVerdictConsequences(getVerdictOutcomeOf(game, game.sump.verdict), Boolean(game.fugitive)).map((line) => (
                     <li key={line}>· {line}</li>
                   ))}
                 </ul>
@@ -3260,7 +3264,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {showFactions && !game.gameOver && (
-            <TobReputationTab game={game} setShowFactions={setShowFactions} renderCharTabs={renderCharTabs} />
+            <TobReputationTab game={game} setShowFactions={setShowFactions} renderCharTabs={renderCharTabs} applyUpdate={applyUpdate} />
           )}
 
           {/* Phase 22: Message Log tab of the character window: the whole kept log, stamped with day and hour. */}

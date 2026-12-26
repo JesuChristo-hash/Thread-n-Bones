@@ -67,6 +67,14 @@ import {
   performRitualShareLore,
   performTownRepair,
   performWaterRitual,
+  getReckoningTerms,
+  getTallyRefusal,
+  isReckoner,
+  isTallyActor,
+  performBefriendTally,
+  performFaceReckoner,
+  RECONCILED_REP,
+  TALLY_WORDS,
 } from '../utils/tobEngine';
 import { CONTRACT_KIND_LABELS, FOURTH_NAME_PRICE, MAIN_QUEST_TITLE, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
 import { getCreatureLore } from '../utils/tob/tobLore';
@@ -356,7 +364,27 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => applyUpdate((prev) => performTalkDown(prev, id)),
     },
   ];
-  const choices = (standoff ? standoffChoices : view === 'main' ? main : view === 'teach' ? teach : ritual).slice(0, 6);
+  // Tally-00 at its dial, and the one sent to close it: people of one subject. Neither shares water or takes work.
+  const terms = getReckoningTerms(game, npc);
+  const tallyRefusal = getTallyRefusal(game);
+  const past: Choice[] = main.filter((c) => c.key === 'past');
+  const arcChoices: Choice[] | null = terms
+    ? [
+        { key: 'reading', label: 'Hand over the calibration reading', note: `+${RECONCILED_REP.reading} Automata`, bar: terms.bars.reading, color: '#67e8f9', run: () => applyUpdate((prev) => performFaceReckoner(prev, 'reading')) },
+        { key: 'words', label: terms.by === 'Will' ? 'Put the case into its mind' : 'Argue the case', note: `${terms.by} ${Math.round(terms.odds * 100)}% · once · +${RECONCILED_REP.words} Automata`, color: '#fde68a', run: () => applyUpdate((prev) => performFaceReckoner(prev, 'words')) },
+        { key: 'standing', label: 'Tell it to look you up', note: `+${RECONCILED_REP.standing} Automata`, bar: terms.bars.standing, color: '#fde047', run: () => applyUpdate((prev) => performFaceReckoner(prev, 'standing')) },
+        { key: 'refuse', label: 'Refuse the recall', note: 'it attacks', color: '#fca5a5', run: () => applyUpdate((prev) => performFaceReckoner(prev, 'refuse')) },
+      ]
+    : isTallyActor(npc) && !npc.isFollower
+      ? [
+          { key: 'talk', label: 'Ask what it is reading', color: '#fde68a', run: () => setSaid(TALLY_WORDS.reading_what) },
+          { key: 'join', label: 'Ask it to walk with you', bar: tallyRefusal, color: '#bbf7d0', run: () => applyUpdate(performBefriendTally) },
+          ...past,
+        ]
+      : isReckoner(npc)
+        ? [{ key: 'talk', label: 'Ask its business', color: '#fde68a', run: () => setSaid(TALLY_WORDS.business) }, ...past]
+        : null;
+  const choices = (arcChoices ?? (standoff ? standoffChoices : view === 'main' ? main : view === 'teach' ? teach : ritual)).slice(0, 6);
   const at = Math.max(0, Math.min(choices.length - 1, cursor));
   const choose = (c: Choice | undefined) => {
     if (!c || c.bar) return;

@@ -4,6 +4,7 @@
  */
 import type { WeaponModKind } from '../tobArtifacts';
 import { isRapidAdvanceLevel } from '../tobBody';
+import { isArcActor, isReckoner } from '../tobCompanionArc';
 import { GLIMMER_HUNTER_EGO_CHANCE } from '../tobPrecog';
 import { buildSeveredFaceMeta } from '../tobBuilds';
 import { LIMB_GUARD_TURNS, getSeverChance, rollQudPenetrations } from '../tobCombat';
@@ -77,7 +78,8 @@ import { corpseSourceOf, dropCorpse } from './corpses';
 import { triggerCustomMealEffect } from './cooking';
 import { triggerUnstableGenomeMutation } from './growth';
 import { answerMiss, shockAttacker, soakWard, supOnWound } from './vows';
-import { handleTallyDefeat } from './companionArc';
+import { handleReckonerDeath, handleTallyDefeat } from './companionArc';
+import { feedGolem, markGolemBlow, recastGolem } from './golem';
 
 // ============================================================================
 // Combat & Dismemberment
@@ -317,6 +319,7 @@ export function resolveSingleWeaponSwing(
 
   defender.hp -= totalDmg;
   defender.hitFlash = 1;
+  if (totalDmg > 0) markGolemBlow(state, attacker, defender);
 
   if (!weapon.isMissile) {
     supOnWound(state, attacker);
@@ -560,6 +563,7 @@ export function resolveMeleeAttack(
   ) {
     registerAssault(state, defender);
   }
+  if (attacker.isPlayer) defender.struck = true;
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
     if (defender.hp <= 0 || attacker.hp <= 0 || state.gameOver) break;
@@ -804,6 +808,7 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
 
 /** Phase 13.3: routes kills to handleEnemyDeath (murder) and surviving peaceful victims to registerAssault. */
 export function finalizePlayerOffensiveHit(state: TobGameState, victim: TobActor, wasHostileBefore: boolean): void {
+  victim.struck = true;
   if (victim.hp <= 0) {
     handleEnemyDeath(state, victim, state.player);
   } else if (!wasHostileBefore && !victim.isFollower && !victim.isDormantBody) {
@@ -895,7 +900,8 @@ export function resolveHostileMentalAttack(
 /** Everything a fallen companion wore, carried and had to shoot. Echoes and holograms leave nothing. */
 export function dropCompanionGear(state: TobGameState, npc: TobActor): void {
   if (npc.isTemporalClone || npc.aiRole === 'decoy') return;
-  const gear = [...getCompanionWorn(npc), ...npc.inventory];
+  // What a Golem was given is part of it, and breaks with it.
+  const gear = [...(npc.golem ? [] : getCompanionWorn(npc)), ...npc.inventory];
   for (const kind of ['arrow', 'slug', 'cell'] as const) {
     const left = npc.ammoPool?.[kind] ?? 0;
     const tpl = left > 0 ? ITEM_TEMPLATES.find((t) => t.kind === 'ammo' && t.ammoKind === kind) : undefined;
@@ -912,7 +918,7 @@ export function dropCompanionGear(state: TobGameState, npc: TobActor): void {
 /** Sweeps up whoever a blast of the pilgrim's killed. Companions leave their gear, and a boss still counts as beaten. */
 export function clearBlastDead(state: TobGameState): void {
   for (const e of state.enemies.filter((a) => a.hp <= 0)) {
-    if (e.isFollower || e.isBoss) {
+    if (e.isFollower || e.isBoss || isArcActor(e)) {
       handleEnemyDeath(state, e, state.player);
       continue;
     }
@@ -926,7 +932,9 @@ export function clearBlastDead(state: TobGameState): void {
 }
 
 export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
-  if (handleTallyDefeat(state, enemy)) return;
+  if (handleTallyDefeat(state, enemy) || recastGolem(state, enemy)) return;
+  feedGolem(state, killer);
+  handleReckonerDeath(state, enemy);
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   // Judged before the corpse leaves the roster and before any standing changes below.
   const wasWronged =
@@ -936,6 +944,8 @@ export function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: 
     enemy.faction !== 'player' &&
     // Cutting down a bounty warden who rode you down is self-defence, not murder.
     !enemy.id.startsWith('bounty-') &&
+    // Nor is refusing the Auditor what it came to take.
+    !isReckoner(enemy) &&
     (Boolean(enemy.provoked) || !isHostileToPlayer(state, enemy));
   state.enemies = state.enemies.filter((e) => e.id !== enemy.id);
   if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;

@@ -7,8 +7,9 @@ export type { SkillDef, SkillId, SkillTree };
 import type { ActorCondition, HungerState } from '../tobBody';
 import type { ActorStain, ExoticIngredientKind, GasKind } from '../tobMatter';
 import type { MetamorphosisForm, PrecogState } from '../tobPrecog';
-import type { AttrDrainMap, ImprintedZone } from '../tobWildcards';
+import type { AttrDrainMap, ImprintedZone, WritLedger } from '../tobWildcards';
 import type { CompanionArcState } from '../tobCompanionArc';
+import type { GolemMake } from '../tobGolem';
 import type { AnimateMaterial } from '../tobAnimate';
 import type { BitLocker, PowerCellKind, WeaponModKind } from '../tobArtifacts';
 import type { ArtId } from '../tobArts';
@@ -630,6 +631,8 @@ export interface TobActor {
   isLoyaltyCompanion?: boolean;
   taughtWardUnbind?: boolean;
   isGolem?: boolean;
+  /** What it was made of (tobGolem): its wards and quirk are read from here, never baked in. */
+  golem?: GolemMake;
   bits: number;
   bitLocker?: BitLocker;
   licenseTier?: number;
@@ -725,6 +728,8 @@ export interface TobActor {
   beguiled?: { fromFaction: FactionId; sinceTurn: number; bonusHp: number };
   /** Phase 12.3: personally wronged by the player; hostile to the player side whatever its faction thinks. */
   provoked?: boolean;
+  /** Struck by the pilgrim's own hand: a foe companions were sparing is fair game from then on (isMindSpared). */
+  struck?: boolean;
   /** Phase 12.3: crime tally, kept on the pilot body (see getPilotBody). Deep-copied in cloneForMutation. */
   crimes?: CrimeRecord;
 }
@@ -817,7 +822,7 @@ export interface TobQuest {
   giver: string;
   description: string;
   /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial';
+  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial' | 'tally';
   /** Trials (tobArts): the art a master teaches once the trial's deeds are done. */
   artId?: ArtId;
   /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
@@ -950,6 +955,8 @@ export interface TobGameState {
   companionArc?: CompanionArcState;
   /** Step 7: bespoke Act III Golem assembled. */
   golemBuilt?: boolean;
+  /** Blank Writs of Standing: how many shrines and relics have given up, whether the one for sale is out, who has honoured one. */
+  writs?: WritLedger;
   owX: number;
   owY: number;
   subX?: number;

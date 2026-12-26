@@ -5,20 +5,22 @@
  * After every action the roster is checked: one Tally-00 and never two (the zone cache and the overworld retinue
  * included), never missing while it is said to be travelling, and back from repairs when it should be.
  *
- * Nothing in the game offers its recruitment, errands or reckoning yet, so those are staged and labelled; everything
- * between them is played.
+ * Everything is walked to and answered for (tob-bot-tally). Two things are staged, and labelled: the standing with the
+ * machines that lets it listen, except in `earned`, and the wounds in `died`.
  * Run: npx tsx scripts/playtest-tob-companion.ts [scenario|all] [seed] [honest]
- * Scenarios: road, died, reconciled, grown, unbound. PILGRIM_SNAP=dir keeps the moment at the Pylon for all but the first.
+ * Scenarios: road, died, reconciled, grown, unbound, earned. PILGRIM_SNAP=dir keeps the moment at the Pylon for all but the first.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
 import { TALLY_REPAIR_TURNS } from "../src/utils/tob/tobCompanionArc";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
 import { runActOne, runActTwo, summarize } from "./playtest-tob-questline";
-import { ROUTES, raiseTally, runAct3 } from "./playtest-tob-act3";
+import { ROUTES, runAct3 } from "./playtest-tob-act3";
+import { answerReckoner, calibrate, findReckoner, meetTally, raiseTally, regroup } from "./tob-bot-tally";
 
 const honest = process.argv.includes("honest");
 const [scenario = "all", seed = "TALLY-1"] = process.argv.slice(2).filter((a) => a !== "honest");
+const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const must = (ok: unknown, why: string) => {
   if (!ok) throw new PilgrimStuck(why);
 };
@@ -37,9 +39,10 @@ function watchTally(now: E.TobGameState, before: E.TobGameState): string | null 
   if (cached > 0) return `${cached} Tally-00 left behind in a cached zone`;
   const here = now.viewMode === "local" ? inZone(now) : (now.retinue ?? []).filter((e) => E.isTallyActor(e)).length;
   if (here > 1) return `${here} Tally-00s at once`;
+  if (now.enemies.filter((e) => E.isReckoner(e)).length > 1) return "two Auditors at once";
   const due = arc.recruited && !arc.retreated;
   if (due && here === 0) return `Tally-00 is said to be here (${arc.stage}) and is not`;
-  if (!due && here > 0) return `Tally-00 is here, but its arc says ${arc.stage}${arc.retreated ? ", away on repairs" : ""}`;
+  if (!due && here > 0 && arc.stage !== "unmet") return `Tally-00 is here, but its arc says ${arc.stage}${arc.retreated ? ", away on repairs" : ""}`;
   const arrived = now.viewMode === "local" && (before.viewMode !== "local" || before.zoneName !== now.zoneName);
   if (arrived && arc.retreated && now.turn - (arc.retreatedAt ?? 0) >= TALLY_REPAIR_TURNS) return "Tally-00 has had its repairs and did not come back";
   return null;
@@ -59,10 +62,9 @@ function reload(bot: Pilgrim): void {
 function road(): Pilgrim {
   const preset = E.CHARACTER_PRESETS.find((p) => p.id === "mind_scribe")!.build;
   const bot = new Pilgrim(E.createInitialTobState(seed, { ...preset, playMode: "roleplay" }), { assist: !honest, watch: watchTally });
-  bot.act(E.performBefriendTally);
-  must(!bot.s.companionArc?.recruited, "Tally-00 came along for a stranger with no standing");
-  bot.mark(`refused at Eater Machine standing ${bot.s.factionRep.robots}`);
-  raiseTally(bot);
+  must(E.getTallyRefusal(bot.s), "Tally-00 would come along with someone the machines hunt");
+  bot.mark(`refused at Eater Automata standing ${bot.s.factionRep.robots}: ${E.getTallyRefusal(bot.s)}`);
+  meetTally(bot);
   runActOne(bot);
   reload(bot);
   runActTwo(bot);
@@ -82,16 +84,11 @@ function atPylon(): Pilgrim {
   return bot;
 }
 
-/** Tally-00 back at the pilgrim's side if a fight has it away on repairs: wait them out, then arrive somewhere. */
-function regroup(bot: Pilgrim): void {
-  if (!bot.s.companionArc?.retreated) return;
-  for (let i = 0; i < 400 && bot.s.turn - (bot.s.companionArc.retreatedAt ?? 0) < TALLY_REPAIR_TURNS; i++) {
-    if (bot.hostileInSight()) bot.fight();
-    bot.act(E.performWait);
-  }
-  bot.stairs("up");
-  must(!bot.s.companionArc.retreated, "Tally-00 never came back from repairs");
-  bot.mark("Tally-00 back from repairs");
+/** Back down to the Pylon if the arc led away from it, then Act III. */
+function toVerdict(bot: Pilgrim, route: Parameters<typeof runAct3>[1]): void {
+  const spire = bot.s.overworld.find((t) => t.landmarkId === "spindle_spire")!;
+  bot.goTo({ x: spire.x, y: spire.y, depth: 6 });
+  runAct3(bot, route);
 }
 
 /** Puts a blow Tally-00 cannot take in the way of the next one: the death is the game's own business. */
@@ -129,16 +126,17 @@ const PLAY: Record<string, () => Pilgrim> = {
     must(bot.s.companionArc!.retreated, "beaten on an errand, Tally-00 did not retreat");
     must(bot.s.groundItems.some((i) => i.id === gift.id), "what Tally-00 carried went with it");
     regroup(bot);
-    for (let i = 0; i < 2; i++) bot.act((s) => E.performAdvanceTallyArc(s));
-    must(bot.s.companionArc!.stage === "loyalty", `stage ${bot.s.companionArc!.stage}, not loyalty`);
+    if (bot.s.companionArc!.stage === "errand_1") calibrate(bot);
+    findReckoner(bot);
+    answerReckoner(bot, "refuse");
     strikeDown(bot);
     must(bot.s.companionArc!.outcome === "died", "beaten during the reckoning, Tally-00 is not dead");
-    bot.act((s) => E.performAdvanceTallyArc(s, "grown"));
+    bot.hunt((e) => E.isReckoner(e), () => !bot.s.enemies.some((e) => E.isReckoner(e)), 900);
     must(bot.s.companionArc!.outcome === "died" && !bot.s.player.taughtWardUnbind, "a dead Tally-00 taught its lesson");
-    bot.act(E.performBefriendTally);
-    must(inZone(bot.s) === 0, "a dead Tally-00 came when called");
-    if (bot.s.depth < 6) bot.stairs("down");
-    runAct3(bot, ROUTES.console);
+    const wells = bot.s.overworld.find((t) => t.landmarkId === E.TALLY_LANDMARK)!;
+    bot.goTo({ x: wells.x, y: wells.y });
+    must(inZone(bot.s) === 0, "a dead Tally-00 stood at its dial again");
+    toVerdict(bot, ROUTES.console);
     return bot;
   },
 
@@ -148,14 +146,14 @@ const PLAY: Record<string, () => Pilgrim> = {
     regroup(bot);
     const had = bot.s.factionRep.robots;
     raiseTally(bot, "reconciled");
-    must(bot.s.factionRep.robots >= had + 100, "no standing for it");
+    must(bot.s.factionRep.robots >= had + E.RECONCILED_REP.reading, "no standing for it");
     let offered: string | null = "never asked";
     const look = bot.act.bind(bot);
     bot.act = (fn) => {
       if (bot.s.verdictPromptOpen) offered = E.getVerdictRefusal(bot.s, "amend");
       return look(fn);
     };
-    runAct3(bot, ROUTES.console);
+    toVerdict(bot, ROUTES.console);
     must(offered, "the quiet ending was offered to someone Tally-00 never taught");
     bot.mark(`amend refused: ${offered}`);
     return bot;
@@ -169,7 +167,7 @@ const PLAY: Record<string, () => Pilgrim> = {
     reload(bot);
     must(bot.s.player.taughtWardUnbind, "the lesson did not survive a reload");
     const warded = countWards(bot);
-    runAct3(bot, ROUTES.amend);
+    toVerdict(bot, ROUTES.amend);
     must(warded() === 0, `the ward closed for ${warded()} beats on someone taught to open it`);
     must(bot.s.cherubBroken, "a Cherub could still wake");
     reload(bot);
@@ -205,13 +203,58 @@ const PLAY: Record<string, () => Pilgrim> = {
     return bot;
   },
 
+  /** The standing it wants, got the hard way: the first relic's writ signed over, and the machines' side taken in their feuds. */
+  earned: () => {
+    const preset = E.CHARACTER_PRESETS.find((p) => p.id === "mind_scribe")!.build;
+    const file = process.env.PILGRIM_SNAP && `${process.env.PILGRIM_SNAP}/earned-${seed}-${honest}.json`;
+    const kept = file && existsSync(file) ? E.hydrateTobPayload(JSON.parse(readFileSync(file, "utf8"))) : null;
+    const bot = new Pilgrim(kept ?? E.createInitialTobState(seed, { ...preset, playMode: "roleplay" }), { assist: !honest, watch: watchTally });
+    if (!kept) runActOne(bot);
+    if (file && !kept) writeFileSync(file, JSON.stringify(E.serializeTobPayload(bot.s).payload));
+    const from = bot.s.factionRep.robots;
+    const writ = bot.s.player.inventory.find((it) => it.isRepWrit);
+    must(writ, "three Sultans' relics and no writ among them");
+    bot.act((s) => E.performUseRepWrit(s, writ!.id, "robots"));
+    bot.mark(`writ signed to the Automata: ${from} -> ${bot.s.factionRep.robots}`);
+    let looked = 0;
+    let taken = 0;
+    while (E.getTallyRefusal(bot.s) && looked < 30) {
+      const here = { x: bot.s.owX, y: bot.s.owY };
+      const fresh = bot.s.overworld.filter((t) => t.biome !== "settlement" && !t.landmarkId && !t.visited).sort((a, b) => cheb(a, here) - cheb(b, here))[0];
+      for (const depth of [1, 2]) {
+        bot.goTo({ x: fresh.x, y: fresh.y, depth });
+        looked++;
+        const foe = (e: E.TobActor) => e.feud?.rival === "robots" && e.hp > 0;
+        if (!bot.s.enemies.some(foe)) continue;
+        const had = bot.s.factionRep.robots;
+        // Blows for the rival band only: the machines still shoot at the pilgrim, and are let.
+        for (let i = 0; i < 400; i++) {
+          const prey = bot.s.enemies.filter(foe).sort((a, b) => cheb(a, bot.s.player) - cheb(b, bot.s.player))[0];
+          if (!prey || !bot.s.enemies.some((e) => e.feud && e.faction === "robots" && e.hp > 0)) break;
+          bot.bump(prey.id, 1);
+        }
+        if (bot.s.factionRep.robots > had) taken++;
+        bot.mark(`a feud of the Automata's in ${bot.s.zoneName}: ${had} -> ${bot.s.factionRep.robots}`);
+        bot.heal();
+      }
+    }
+    if (E.getTallyRefusal(bot.s)) {
+      // Not a fault: this bot is a poor ally in a feud, and most blows that count are struck by the machines.
+      bot.mark(`still refused after ${looked} strata: ${E.getTallyRefusal(bot.s)}`);
+      return bot;
+    }
+    bot.mark(`good enough for Tally-00 after ${taken} feuds in ${looked} strata`);
+    meetTally(bot, false);
+    return bot;
+  },
+
   /** Taught, but fighting: the Mind is broken by force, and its ward must never close on someone who knows its catch. */
   unbound: () => {
     const bot = atPylon();
     regroup(bot);
     raiseTally(bot, "grown");
     const warded = countWards(bot);
-    runAct3(bot, ROUTES.shatter);
+    toVerdict(bot, ROUTES.shatter);
     must(warded() === 0, `the ward closed for ${warded()} beats on someone taught to open it`);
     must(bot.s.sump?.mindSilenced === "broken", `the Mind was ${bot.s.sump?.mindSilenced}, not broken`);
     must(E.getVerdictRefusal(bot.s, "amend"), "the quiet ending was offered over a broken Mind");

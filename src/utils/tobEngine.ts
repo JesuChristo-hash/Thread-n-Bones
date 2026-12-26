@@ -645,6 +645,7 @@ export {
 export {
   DRAIN_CURE_DRAMS,
   REP_WRIT_BONUS,
+  WRIT_SHRINE_CAP,
   applyStatDrain,
   cureStatDrain,
   getStatDrain,
@@ -655,10 +656,26 @@ export {
   performImprintRecoiler,
   performTownCureDrain,
   performTriggerImprintedRecoiler,
+  createRepWrit,
+  getWritRefusal,
   performUseRepWrit,
+  findShrineWrit,
 } from './tob/engine/wildcards';
 export {
   QUIET_ENDING_CONSEQUENCES,
+  QUIET_ENDING_EVICTED,
+  RECKONER_DEPTHS,
+  RECKONER_ID,
+  RECKONER_NAME,
+  RECKONER_STANDING,
+  RECONCILED_REP,
+  TALLY_LANDMARK,
+  TALLY_QUEST_ID,
+  TALLY_READING_ID,
+  TALLY_REPAIR_TURNS,
+  TALLY_WORDS,
+  describeTallyStep,
+  isReckoner,
   QUIET_ENDING_PROMPT,
   QUIET_ENDING_SUMMARY,
   TALLY_ID,
@@ -668,31 +685,39 @@ export {
   getTallyRecruitRefusal,
   isTallyActor,
 } from './tob/tobCompanionArc';
-export type { CompanionArcState, CompanionStage, LoyaltyOutcome } from './tob/tobCompanionArc';
+export { isMindSpared } from './tob/engine/sump';
+export { getPerilTiles } from './tob/engine/peril';
+export type { CompanionArcState, CompanionStage, LoyaltyOutcome, ReckoningWay } from './tob/tobCompanionArc';
 export {
   handleTallyDefeat,
-  performAdvanceTallyArc,
+  getReckoningTerms,
+  getTallyHere,
+  getTallyRefusal,
+  hasTallyReading,
   performBefriendTally,
+  performFaceReckoner,
+  type ReckoningTerms,
 } from './tob/engine/companionArc';
 export {
-  GOLEM_ARMAMENT_LABELS,
-  GOLEM_CATALYST_LABELS,
-  GOLEM_FRAME_LABELS,
+  GOLEM_CATALYSTS,
+  GOLEM_CATALYST_DRAMS,
+  GOLEM_FRAMES,
   GOLEM_ID,
-  GOLEM_MIN_DRAMS,
-  GOLEM_TROPHY_LABELS,
-  buildGolemStats,
+  GOLEM_TIERS,
+  getGolemCoreTier,
+  getGolemStats,
   isGolemActor,
+  isGolemArmament,
+  mountArmament,
 } from './tob/tobGolem';
-export type {
-  GolemArmamentId,
-  GolemCatalystId,
-  GolemFrameId,
-  GolemSpec,
-  GolemTrophyId,
-} from './tob/tobGolem';
+export type { GolemFrameId, GolemMake, GolemTier } from './tob/tobGolem';
 export {
+  GOLEM_RESERVE,
+  getGolemBar,
+  getGolemStores,
   performAssembleGolem,
   performBoardGolem,
   performExitGolem,
+  previewGolem,
 } from './tob/engine/golem';
+export type { GolemRecipe, GolemStores } from './tob/engine/golem';

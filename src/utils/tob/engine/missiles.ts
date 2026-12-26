@@ -182,6 +182,7 @@ export function performFireMissile(
     registerAssault(state, defender);
   }
 
+  defender.struck = true;
   const hpBefore = defender.hp;
   looseVolley(state, state.player, defender);
   if (state.player.skillTurns?.ar_steady_aim) delete state.player.skillTurns.ar_steady_aim;

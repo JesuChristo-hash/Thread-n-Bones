@@ -18,30 +18,65 @@ function check(label: string, cond: boolean, detail = ''): void {
   }
 }
 
-// 1. Hard to befriend via Eater Machines standing
-{
-  const s0 = E.createInitialTobState('COMP-RECRUIT');
-  const lowRep: E.TobGameState = {
-    ...s0,
-    enemies: [],
-    factionRep: { ...s0.factionRep, robots: 10 },
-  };
-  const refused = E.performBefriendTally(lowRep);
-  check(
-    'performBefriendTally refuses below 50 Eater Machine standing',
-    !refused.companionArc?.recruited && !refused.enemies.some((e) => E.isTallyActor(e))
-  );
+/** The dry wells, arrived at on foot, with whatever standing is asked for and Tally-00 within reach. */
+function atWells(seed: string, robots: number, build: Partial<E.CharacterBuildConfig> = {}): E.TobGameState {
+  const s0 = E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: 'roleplay', ...build });
+  const wells = s0.overworld.find((t) => t.landmarkId === E.TALLY_LANDMARK)!;
+  const s = E.performEnterZone({ ...E.performExitToOverworld({ ...s0, enemies: [] }), owX: wells.x, owY: wells.y, factionRep: { ...s0.factionRep, robots } });
+  return beside(s, (e) => E.isTallyActor(e));
+}
+/** The same moment, with everyone else gone and one actor moved to the pilgrim's side. */
+function beside(s: E.TobGameState, who: (e: E.TobActor) => boolean, keep: (e: E.TobActor) => boolean = () => false): E.TobGameState {
+  const { w } = E.getMapDims(s);
+  const p = s.player;
+  const kept = s.enemies.filter((e) => who(e) || keep(e));
+  const spot = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: p.x + dx, y: p.y + dy }))).find(
+    (c) => (c.x !== p.x || c.y !== p.y) && E.isWalkableTile(s.tiles[c.y * w + c.x]?.kind) && !kept.some((e) => !who(e) && e.x === c.x && e.y === c.y)
+  )!;
+  return { ...s, enemies: kept.map((e) => (who(e) ? { ...e, ...spot } : e)) };
+}
+const tallyOf = (s: E.TobGameState) => s.enemies.find((e) => E.isTallyActor(e));
+const reckonerOf = (s: E.TobGameState) => s.enemies.find((e) => E.isReckoner(e));
+/** A shrine at the pilgrim's elbow. */
+function atShrine(s: E.TobGameState): E.TobGameState {
+  const { w } = E.getMapDims(s);
+  const p = s.player;
+  const spot = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => (p.y + dy) * w + p.x + dx).find((i) => E.isWalkableTile(s.tiles[i].kind) && !s.enemies.some((e) => e.y * w + e.x === i))!;
+  return { ...s, tiles: s.tiles.map((t, i) => (i === spot ? { ...t, kind: 'shrine' as const } : t)) };
+}
+/** Down a stair into a stratum of open ground, Tally-00 along. */
+function descend(s: E.TobGameState, depth: number, at?: { x: number; y: number }): E.TobGameState {
+  E.bindStateMap(s);
+  const { w } = E.getMapDims(s);
+  const here = s.player.y * w + s.player.x;
+  const wild = at ?? s.overworld.find((t) => t.biome !== 'settlement' && !t.landmarkId && !t.visited)!;
+  return E.performStairs({ ...s, owX: wild.x, owY: wild.y, depth: depth - 1, tiles: s.tiles.map((t, i) => (i === here ? { ...t, kind: 'stairs_down' as const, feature: undefined } : t)) }, 'down');
+}
 
-  const highRep: E.TobGameState = {
-    ...lowRep,
-    factionRep: { ...lowRep.factionRep, robots: E.TALLY_MIN_ROBOT_REP },
-  };
+// 1. Met at the dry wells, and joined only once the machines do not hunt the pilgrim
+{
+  const hunted = atWells('COMP-RECRUIT', -10);
+  const met = tallyOf(hunted);
+  check('Tally-00 stands at the dry wells, at peace and nobody\'s', Boolean(met) && !met!.isFollower && !E.isHostileToPlayer(hunted, met!) && !hunted.companionArc);
+  const refused = E.performBefriendTally(hunted);
+  check('It refuses while the machines hunt the pilgrim', !refused.companionArc?.recruited && !tallyOf(refused)!.isFollower && refused.turn === hunted.turn);
+  const afar = { ...hunted, factionRep: { ...hunted.factionRep, robots: 0 }, enemies: [{ ...met!, x: met!.x > 30 ? met!.x - 20 : met!.x + 20 }] };
+  check('It is asked at its side, not from across the map', E.performBefriendTally(afar) === afar);
+
+  const highRep: E.TobGameState = { ...hunted, factionRep: { ...hunted.factionRep, robots: E.TALLY_MIN_ROBOT_REP } };
   const joined = E.performBefriendTally(highRep);
-  const tally = joined.enemies.find((e) => E.isTallyActor(e));
+  const tally = tallyOf(joined);
   check(
-    'performBefriendTally succeeds at 50+ standing and spawns Tally-00',
-    Boolean(tally) && joined.companionArc?.stage === 'errand_1' && joined.companionArc.recruited
+    'At 0 standing it comes along, with a line in the journal',
+    E.TALLY_MIN_ROBOT_REP === 0 && Boolean(tally?.isFollower) && joined.companionArc?.stage === 'errand_1' && joined.companionArc.recruited && joined.quests.some((q) => q.kind === 'tally' && !q.completed)
   );
+  const talked = E.performMoveOrAttack(highRep, met!.x - highRep.player.x, met!.y - highRep.player.y);
+  check('Bumping it opens its card', talked.activeTalkNpcId === met!.id);
+  const away = E.performEnterZone({ ...E.performExitToOverworld({ ...hunted, enemies: [] }), owX: hunted.owX, owY: hunted.owY });
+  check('Gone from cached ground, it is at its dial again on the next arrival, once', away.enemies.filter((e) => E.isTallyActor(e)).length === 1);
+
+  const fugitive = atWells('COMP-FUGITIVE', -250, { fugitive: true });
+  check('A Fugitive is off the ledger too: no standing asked', E.getTallyRefusal(fugitive) === null && Boolean(E.performBefriendTally(fugitive).companionArc?.recruited));
 
   // 2. Immune to beguiling, domination, and Cloning Draught
   const px = joined.player.x;
@@ -96,29 +131,71 @@ function check(label: string, cond: boolean, detail = ''): void {
   );
 }
 
-// 4. Loyalty outcomes: died, reconciled, grown -> ward unbind + quiet ending
+// 4. The errands and the reckoning
+let loyal: E.TobGameState;
 {
-  const s0 = E.createInitialTobState('COMP-LOYALTY');
-  const start = E.performBefriendTally({
-    ...s0,
-    enemies: [],
-    factionRep: { ...s0.factionRep, robots: 60 },
-  });
-  const e2 = E.performAdvanceTallyArc(start);
-  const loy = E.performAdvanceTallyArc(e2);
-  check('Arc advances errand_1 -> errand_2 -> loyalty', loy.companionArc?.stage === 'loyalty');
+  const start = E.performBefriendTally(atWells('COMP-LOYALTY', 0));
+  check('Nothing is read where there is nothing true', E.performWait({ ...start, enemies: start.enemies.filter((e) => E.isTallyActor(e)) }).companionArc?.stage === 'errand_1');
+  const read = E.performWait(atShrine(start));
+  check('Beside any shrine, with Tally-00 near, the reading is taken', read.companionArc?.stage === 'errand_2' && E.hasTallyReading(read));
+  const lonely = atShrine(start);
+  const { w } = E.getMapDims(lonely);
+  const farOff = lonely.tiles.findIndex((t, i) => E.isWalkableTile(t.kind) && Math.abs((i % w) - lonely.player.x) > 15);
+  check('...and not while it stands across the map', E.performWait({ ...lonely, enemies: lonely.enemies.map((e) => ({ ...e, x: farOff % w, y: Math.floor(farOff / w), holdZone: lonely.zoneName })) }).companionArc?.stage === 'errand_1');
 
-  const died = E.performAdvanceTallyArc(loy, 'died');
-  check('Loyalty outcome died removes Tally-00 permanently', died.companionArc?.stage === 'died' && !died.companionArc.recruited);
+  const bed: E.TobGameState = { ...read, enemies: read.enemies.filter((e) => E.isTallyActor(e)) };
+  const shallow = descend(bed, 1);
+  check('No Auditor in the first stratum', !reckonerOf(shallow) && shallow.depth === 1);
+  const deep = descend(bed, 2);
+  const r = reckonerOf(deep);
+  check('One waits in the first middle stratum never walked', Boolean(r) && Boolean(deep.companionArc?.reckonerAt), `depth ${deep.depth}`);
+  const alone = descend({ ...bed, enemies: [], companionArc: { ...bed.companionArc!, retreated: true, retreatedAt: bed.turn } }, 2);
+  check('...but not while Tally-00 is away', !reckonerOf(alone));
+  check('Placing it moves no ground and no roll of the run\'s own', deep.rngState === alone.rngState && deep.tiles.length === alone.tiles.length && deep.tiles.every((t, i) => t.kind === alone.tiles[i].kind), `${deep.rngState} ${alone.rngState}`);
+  const spire = bed.overworld.find((t) => t.landmarkId === 'spindle_spire')!;
+  check('Never under a landmark', !reckonerOf(descend(bed, 2, spire)));
 
-  const rec = E.performAdvanceTallyArc(loy, 'reconciled');
-  check('Loyalty outcome reconciled raises robots rep', (rec.factionRep.robots ?? 0) === (loy.factionRep.robots ?? 0) + 100);
+  loyal = E.performWait(beside(deep, (e) => E.isReckoner(e), (e) => E.isTallyActor(e)));
+  check('It keeps the peace until answered', loyal.companionArc?.stage === 'loyalty' && !E.isHostileToPlayer(loyal, reckonerOf(loyal)!) && reckonerOf(E.performWait(E.performWait(loyal)))!.hp === reckonerOf(loyal)!.maxHp);
+}
+{
+  loyal = beside(loyal, (e) => E.isReckoner(e), (e) => E.isTallyActor(e));
+  const terms = (s: E.TobGameState) => E.getReckoningTerms(s, reckonerOf(s)!);
+  const had = loyal.factionRep.robots;
+  const byReading = E.performFaceReckoner(loyal, 'reading');
+  check('The reading settles it, and is handed over', byReading.companionArc?.outcome === 'reconciled' && !reckonerOf(byReading) && !E.hasTallyReading(byReading) && byReading.factionRep.robots === had + E.RECONCILED_REP.reading);
+  const bare = { ...loyal, player: { ...loyal.player, inventory: loyal.player.inventory.filter((i) => i.id !== E.TALLY_READING_ID) } };
+  check('...and cannot be stated without it', terms(bare)?.bars.reading !== null && E.performFaceReckoner(bare, 'reading') === bare);
+  check('Standing is refused below what it asks, and enough at it', terms(loyal)?.bars.standing !== null && E.performFaceReckoner({ ...loyal, factionRep: { ...loyal.factionRep, robots: E.RECKONER_STANDING } }, 'standing').companionArc?.outcome === 'reconciled');
+  let won = 0;
+  let angered = 0;
+  for (let i = 0; i < 200; i++) {
+    const out = E.performFaceReckoner({ ...loyal, rngState: loyal.rngState + i * 7919 }, 'words');
+    if (out.companionArc?.outcome === 'reconciled') won++;
+    else if (reckonerOf(out)?.provoked && E.getReckoningTerms(out, reckonerOf(out)!) === null) angered++;
+  }
+  const odds = terms(loyal)!.odds;
+  check('Words are believed about as often as the card says, and are stated once', Math.abs(won / 200 - odds) < 0.12 && won + angered === 200, `${won}/200 at ${Math.round(odds * 100)}%`);
+  const silver = { ...loyal, player: { ...loyal.player, attrs: { ...loyal.player.attrs, ego: 30 } } };
+  check('A better talker has better odds', terms(silver)!.odds > odds);
+  const reader: E.TobGameState = { ...loyal, player: { ...loyal.player, attrs: { ...loyal.player.attrs, ego: 6, wil: 30 }, mutations: ['sunder_mind'] } };
+  check('A telepath is judged on Will when that is the better', terms(reader)!.by === 'Will', JSON.stringify(terms(reader)));
 
-  const grown = E.performAdvanceTallyArc(loy, 'grown');
-  check(
-    'Loyalty outcome grown teaches permanent Cistern-Mind ward unbinding',
-    grown.companionArc?.outcome === 'grown' && Boolean(grown.player.taughtWardUnbind)
-  );
+  const fight = E.performFaceReckoner(loyal, 'refuse');
+  check('Refusal draws blood', Boolean(reckonerOf(fight)?.provoked) && E.isHostileToPlayer(fight, reckonerOf(fight)!) && fight.companionArc?.stage === 'loyalty');
+  const fell = (s: E.TobGameState, who: (e: E.TobActor) => boolean) => {
+    for (let i = 0; i < 8 && s.enemies.some(who); i++) s = E.performWait({ ...s, enemies: s.enemies.map((e) => (who(e) ? { ...e, hp: 1, bleedTurns: 5 } : e)), player: { ...s.player, hp: s.player.maxHp } });
+    return s;
+  };
+  const died = fell(fight, (e) => E.isTallyActor(e));
+  check('Tally-00 beaten in that fight is gone for good', died.companionArc?.outcome === 'died' && !died.companionArc.recruited && !tallyOf(died) && died.quests.some((q) => q.kind === 'tally' && q.completed));
+  check('...and stands at no dial again', !tallyOf(E.performEnterZone({ ...E.performExitToOverworld({ ...died, depth: 0, enemies: [] }), ...(({ x, y }) => ({ owX: x, owY: y }))(died.overworld.find((t) => t.landmarkId === E.TALLY_LANDMARK)!) })));
+  check('The dead teach nothing', !fell(died, (e) => E.isReckoner(e)).player.taughtWardUnbind);
+
+  const grown = fell({ ...fight, enemies: fight.enemies.map((e) => (E.isTallyActor(e) ? { ...e, hp: 5000, maxHp: 5000 } : e)) }, (e) => E.isReckoner(e));
+  check('The Auditor beaten with Tally-00 standing: grown, and the pilgrim taught', grown.companionArc?.outcome === 'grown' && Boolean(grown.player.taughtWardUnbind));
+  const byOthers = fell({ ...loyal, companionArc: { ...loyal.companionArc! } }, (e) => E.isReckoner(e));
+  check('An Auditor that dies of something else settles nothing: another is sent', byOthers.companionArc?.stage === 'errand_2' && !byOthers.companionArc.reckonerAt && !byOthers.player.taughtWardUnbind);
 
   // 5. Cistern-Mind ward never closes when taughtWardUnbind is true
   const mind: E.TobActor = {
@@ -206,9 +283,8 @@ function check(label: string, cond: boolean, detail = ''): void {
 
 // 7. A defeat outside the reckoning: gear left behind, repairs, and back at the first arrival after them
 {
-  const s0 = E.createInitialTobState('COMP-RETURN');
-  const joined = E.performBefriendTally({ ...s0, enemies: [], factionRep: { ...s0.factionRep, robots: 60 } });
-  const gift = { ...s0.player.inventory[0], id: 'tally-gift' };
+  const joined = E.performBefriendTally(atWells('COMP-RETURN', 0));
+  const gift = { ...joined.player.inventory[0], id: 'tally-gift' };
   const fall = (from: E.TobGameState): E.TobGameState => {
     let s: E.TobGameState = { ...from, enemies: from.enemies.map((e) => (E.isTallyActor(e) ? { ...e, hp: 1, bleedTurns: 5, inventory: [gift] } : e)) };
     for (let i = 0; i < 8 && s.enemies.some((e) => E.isTallyActor(e)); i++) s = E.performWait(s);
@@ -222,15 +298,32 @@ function check(label: string, cond: boolean, detail = ''): void {
   check('It does not come back before its repairs are done', !early.enemies.some((e) => E.isTallyActor(e)) && Boolean(early.companionArc?.retreated));
   const late = arrive({ ...beaten, turn: beaten.turn + TALLY_REPAIR_TURNS });
   check('It is back at the first arrival after them, once', late.enemies.filter((e) => E.isTallyActor(e)).length === 1 && !late.companionArc?.retreated);
+}
 
-  const loyalty = E.performAdvanceTallyArc(E.performAdvanceTallyArc(joined));
-  const lost = fall(loyalty);
-  check('Beaten during the reckoning it is gone for good', lost.companionArc?.outcome === 'died' && !lost.companionArc.recruited && !lost.companionArc.retreated);
-  const taught = E.performAdvanceTallyArc(lost, 'grown');
-  check('The dead teach nothing', !taught.player.taughtWardUnbind && taught.companionArc?.outcome === 'died');
-
-  const away = E.performAdvanceTallyArc(beaten);
-  check('The arc waits while Tally-00 is away', away.companionArc?.stage === beaten.companionArc?.stage);
+// 8. Those taught the cadence have a band that leaves the Mind alone, until it is marked or struck
+{
+  const base = E.createInitialTobState('COMP-MIND');
+  const { w } = E.getMapDims(base);
+  const p = base.player;
+  const tiles = base.tiles.map((t, i) => (Math.abs((i % w) - p.x) <= 4 && Math.abs(Math.floor(i / w) - p.y) <= 4 ? { ...t, kind: 'floor' as const, feature: undefined, liquid: null } : t)) as E.TileCell[];
+  const [a, b] = base.enemies;
+  const mate: E.TobActor = { ...a, id: 'mate', x: p.x + 1, y: p.y, isFollower: true, faction: 'player', hp: 4000, maxHp: 4000, isMerchant: false, aiRole: undefined };
+  const mind: E.TobActor = { ...b, id: 'boss-cistern', name: 'The Cistern-Mind', bossId: 'cistern_mind', isBoss: true, x: p.x + 2, y: p.y, faction: 'robots', hp: 4000, maxHp: 4000, isMerchant: false, provoked: true, aiRole: undefined };
+  const room = (taught: boolean): E.TobGameState => ({ ...base, tiles, enemies: [mate, mind], player: { ...p, hp: 9000, maxHp: 9000, taughtWardUnbind: taught || undefined } });
+  const beaten = (s: E.TobGameState) => {
+    for (let i = 0; i < 6; i++) s = E.performWait(s);
+    return 4000 - (s.enemies.find((e) => e.id === mind.id)?.hp ?? 0);
+  };
+  const untaught = beaten(room(false));
+  check('A band fights the Mind for someone never taught', untaught > 0, `${untaught}`);
+  check('Taught, it leaves the Mind alone', beaten(room(true)) === 0);
+  check('...until it is marked', beaten(E.performSetTargetLock(room(true), mind.id)) > 0);
+  const swing = { ...room(true), enemies: [{ ...mate, x: p.x, y: p.y + 1 }, { ...mind, x: p.x + 1 }] };
+  let s: E.TobGameState = swing;
+  for (let i = 0; i < 12 && !s.enemies.find((e) => e.id === mind.id)?.struck; i++) s = E.performMoveOrAttack(s, 1, 0, true);
+  const after = s.enemies.find((e) => e.id === mind.id)!;
+  const later = beaten({ ...s, lockedTargetId: null });
+  check('...or struck by the pilgrim', Boolean(after.struck) && later > 4000 - after.hp, `${later} vs ${4000 - after.hp}`);
 }
 
 console.log(`\nCompanionArc: ${passed} checks passed${failed > 0 ? `, ${failed} FAILED` : ''}.`);

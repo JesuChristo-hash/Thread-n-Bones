@@ -2,30 +2,41 @@
  * Caverns of Tob: the Pylon, the Verdict Console, victory and death.
  */
 import type React from 'react';
+import { useState } from 'react';
 import { ENDING_CONSEQUENCES, FOURTH_NAME_PATH_LABELS } from '../../utils/tob/tobEndings';
 import { QUIET_ENDING_PROMPT } from '../../utils/tob/tobCompanionArc';
 import { BREACH_PROMPT, FUGITIVE_VERDICT_PROMPT } from '../../utils/tob/tobFugitive';
 import type { PylonEnding } from '../../utils/tob/tobQuests';
 import {
-  FLOOD_VERDICT_PROMPT, type SumpVerdict, VERDICT_CONSEQUENCES, VERDICT_PROMPT,
+  FLOOD_VERDICT_PROMPT, type SumpVerdict, getVerdictConsequences, VERDICT_PROMPT,
 } from '../../utils/tob/tobSump';
 import {
   type LiquidKind, type MutationId, type SkillId, PYLON_DEAF_LINE, type TobActor, type TobGameState, getPylonMissing,
   getVerdictOutcomeOf, getVerdictRefusal, hasTobCheckpoint, isFloodRun, loadTobCheckpoint,
   performDismissPylonPrompt, performDismissVerdictPrompt, performDismissVictory, performResolvePylon,
-  performResolveVerdict,
+  performResolveVerdict, getGolemBar,
 } from '../../utils/tobEngine';
 import { VERDICT_TONES, getVerdictChoices } from './tobScreenShared';
+import { TobGolemWindow } from './TobGolemWindow';
 
 interface TobPylonWindowProps {
   game: TobGameState;
+  keyRef: React.MutableRefObject<((e: KeyboardEvent) => boolean) | null>;
   applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
 }
 
-export function TobPylonWindow({ game, applyUpdate }: TobPylonWindowProps) {
+export function TobPylonWindow({ game, applyUpdate, keyRef }: TobPylonWindowProps) {
+  const [forging, setForging] = useState(false);
+  const golemBar = getGolemBar(game);
   const pylonMissing = getPylonMissing(game);
   const canWeir = pylonMissing.length === 0;
   const choose = (c: PylonEnding) => applyUpdate((prev) => performResolvePylon(prev, c));
+  if (forging && !golemBar) return <TobGolemWindow game={game} applyUpdate={applyUpdate} onBack={() => setForging(false)} keyRef={keyRef} />;
+  keyRef.current = (e) => {
+    if (e.key === 'Escape') applyUpdate((prev) => performDismissPylonPrompt(prev));
+    else if ((e.key === 'g' || e.key === 'G') && !golemBar) setForging(true);
+    return true;
+  };
   return (
     <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
       <div className="w-[520px] bg-[#08151b] border-2 border-[#38bdf8] p-5 shadow-2xl space-y-3">
@@ -44,12 +55,15 @@ export function TobPylonWindow({ game, applyUpdate }: TobPylonWindowProps) {
         <p className="text-xs text-[#cfe3e8] leading-relaxed">
           The Fourth Sultan’s counterweight hums in the dark, balancing Tob’s deep aquifer against the upper firmament.
         </p>
-        {!canWeir && (
+        {game.pylonEnding && (
+          <p className="text-[11px] text-[#a7f3d0] leading-relaxed">You have answered it. It asks nothing more.</p>
+        )}
+        {!canWeir && !game.pylonEnding && (
           <p className="text-[11px] text-[#fca5a5] leading-relaxed border border-[#4b1d1d] bg-[#1a0b0b] px-2 py-1.5">
             {PYLON_DEAF_LINE} Missing: {pylonMissing.join(', ')}.
           </p>
         )}
-        {game.fugitive ? (
+        {game.pylonEnding ? null : game.fugitive ? (
           <button
             type="button"
             disabled={!canWeir}
@@ -102,6 +116,20 @@ export function TobPylonWindow({ game, applyUpdate }: TobPylonWindowProps) {
           </button>
         </div>
         )}
+        <button
+          type="button"
+          data-pylon-golem="1"
+          disabled={Boolean(golemBar)}
+          onClick={() => setForging(true)}
+          className={`w-full text-left p-2.5 border ${golemBar ? 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed' : 'bg-[#1c1408] hover:bg-[#2b1f0c] border-[#fbbf24] text-[#fde68a] cursor-pointer'}`}
+        >
+          <div className="text-xs font-bold uppercase tracking-wider">[G] Raise a Golem</div>
+          <div className="text-[11px] mt-0.5">
+            {golemBar
+              ? `${golemBar}.`
+              : 'The lattice will hold one shape for you: a frame, a liquid, a weapon and a heart, all out of your own pack. It answers no question and ends nothing.'}
+          </div>
+        </button>
       </div>
     </div>
   );
@@ -154,7 +182,7 @@ export function TobVerdictWindow({ game, applyUpdate }: TobVerdictWindowProps) {
                 <div className="text-[11px] mt-0.5">{why ?? texts[v]}</div>
                 {!why && (
                   <ul className={`text-[10px] mt-1 space-y-0.5 ${tone.list}`}>
-                    {VERDICT_CONSEQUENCES[getVerdictOutcomeOf(game, v)].map((line) => (
+                    {getVerdictConsequences(getVerdictOutcomeOf(game, v), Boolean(game.fugitive)).map((line) => (
                       <li key={line}>· {line}</li>
                     ))}
                   </ul>

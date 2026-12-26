@@ -6,6 +6,7 @@ import { PATROL_HATRED_THRESHOLD } from '../../utils/tob/tobCrime';
 import { GRUDGE_FADE_PER_DAY } from '../../utils/tob/tobFactions';
 import {
   FACTION_RITUAL_PROTOCOLS, type TobGameState, getCrimeRecord, getFactionDisplayName, isPlayerOathbreaker,
+  REP_WRIT_BONUS, getWritRefusal, performUseRepWrit,
 } from '../../utils/tobEngine';
 import { DISPLAY_FACTIONS } from './tobScreenShared';
 
@@ -13,9 +14,11 @@ interface TobReputationTabProps {
   game: TobGameState;
   setShowFactions: (v: boolean | ((open: boolean) => boolean)) => void;
   renderCharTabs: () => React.JSX.Element;
+  applyUpdate: (updater: (prev: TobGameState) => TobGameState) => void;
 }
 
-export function TobReputationTab({ game, setShowFactions, renderCharTabs }: TobReputationTabProps) {
+export function TobReputationTab({ game, setShowFactions, renderCharTabs, applyUpdate }: TobReputationTabProps) {
+  const writs = game.player.inventory.filter((it) => it.isRepWrit);
   const alliedCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) >= 100).length;
   const friendlyCnt = DISPLAY_FACTIONS.filter((f) => {
     const r = game.factionRep[f] ?? 0;
@@ -82,6 +85,12 @@ export function TobReputationTab({ game, setShowFactions, renderCharTabs }: TobR
           </div>
         )}
 
+        {writs.length > 0 && (
+          <div className="px-3 py-1.5 border-b border-[#1f444f] bg-[#1a1606] text-[10px] text-[#e6dc9c] shrink-0" data-writs={writs.length}>
+            You carry {writs.length === 1 ? 'a blank writ' : `${writs.length} blank writs`} of standing. Signing one over is worth +{REP_WRIT_BONUS}; no faction honours a second.
+          </div>
+        )}
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-3">
           <div className="grid grid-cols-2 gap-2">
@@ -120,8 +129,22 @@ export function TobReputationTab({ game, setShowFactions, renderCharTabs }: TobR
                       style={{ width: `${barPct}%`, backgroundColor: barColor }}
                     />
                   </div>
-                  <div className="text-[10px] text-[#7ea1aa] uppercase tracking-wider">
-                    Water Ritual: <span className="text-[#b7d4dc]">{ritual?.liquid ?? 'water'}</span>
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-[#7ea1aa] uppercase tracking-wider">
+                    <span>
+                      Water Ritual: <span className="text-[#b7d4dc]">{ritual?.liquid ?? 'water'}</span>
+                    </span>
+                    {writs.length > 0 && (
+                      <button
+                        type="button"
+                        data-sign-writ={fid}
+                        disabled={getWritRefusal(game, fid) !== null}
+                        title={getWritRefusal(game, fid) ?? undefined}
+                        onClick={() => applyUpdate((prev) => performUseRepWrit(prev, writs[0].id, fid))}
+                        className="px-1.5 border border-[#8a7430] bg-[#1c1808] hover:bg-[#2e2810] text-[#fde047] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        {getWritRefusal(game, fid) ? 'Will not honour it' : `Sign writ (+${REP_WRIT_BONUS})`}
+                      </button>
+                    )}
                   </div>
                 </div>
               );

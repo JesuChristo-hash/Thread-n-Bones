@@ -16,7 +16,25 @@ export interface ImprintedZone {
 }
 
 export const DRAIN_CURE_DRAMS = 60;
-export const REP_WRIT_BONUS = 150;
+/**
+ * Blank Writs of Standing. Four at most in a run (two under shrines, one folded into the first Sultan's relic read,
+ * one on one stall in all of Tob), a modest sum each, and no faction honours a second: a writ is worth pairing with
+ * something, never a way past a grudge by itself.
+ */
+export const REP_WRIT_BONUS = 60;
+export const WRIT_NAME = 'Blank Writ of Standing';
+export const WRIT_SHRINE_CAP = 2;
+/** One underground shrine in this many has one under it, by hash. */
+export const WRIT_SHRINE_ODDS = 3;
+export const WRIT_VALUE = 180;
+
+export interface WritLedger {
+  shrines: number;
+  relic?: boolean;
+  stocked?: boolean;
+  /** Factions that have honoured one. */
+  signed: string[];
+}
 
 /** Applies persistent attribute drain onto an actor without mutating base `attrs`. */
 export function applyStatDrain(

@@ -62,6 +62,7 @@ import { isCherub } from './bosses';
 import { isInSettlementTown, provokeActor } from './towns';
 import { getPilotBody } from './domination';
 import { advanceScheduler } from './scheduler';
+import { findShrineWrit } from './wildcards';
 
 // ============================================================================
 // Tier 4: Procedural Sultan History, Shrines, Engraved Relics, & Quests
@@ -312,6 +313,7 @@ export function inspectShrine(state: TobGameState, tile: TileCell): void {
   );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+25 XP LORE', color: '#fde047' });
   revealHistoricSiteForSultan(state, sIdx);
+  findShrineWrit(state);
   state.pendingAudio.push('mutation');
   checkQuestProgress(state);
 }

@@ -6,6 +6,7 @@ import { POWER_CELL_DEFS } from '../tobArtifacts';
 import { isActorUnderNormality, stepSpaceTimeVortices, suppressAstralEffects } from '../tobChrono';
 import { ACID_WALL_DAMAGE, STEAM_TURNS, survivesAcid } from '../tobCollisions';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from '../tobFire';
+import { hasGolemWard } from '../tobGolem';
 import { isWaterLike } from '../tobLiquids';
 import { STAIN_DURATION, canBurrowWall, getGasKind } from '../tobMatter';
 import { getElectricalProfile } from '../tobMutations';
@@ -55,6 +56,7 @@ import { warpPlayerViaVortex } from './travel';
 import { triggerCustomMealEffect } from './cooking';
 import { ensureBecomingNook } from './implants';
 import { tickSkills } from './skills';
+import { tickGolem } from './golem';
 
 /** Whether bare ground here is dry undergrowth that burns (tobFire). */
 export function isUndergrowthHere(state: TobGameState): boolean {
@@ -342,7 +344,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
     const isFlying = a.mutations.includes('wings') || (a.phaseTurns ?? 0) > 0 || Boolean(a.isBoss);
     // Thermal Carapace meal / Dermal Insulation: genuinely immune to fire, burning and freezing.
     const thermalImmune =
-      a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'));
+      hasGolemWard(a, 'heat') || (a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation')));
     if ((tile.fireTurns ?? 0) > 0 && !isFlying) {
       if (!thermalImmune) {
         if (nextRand(state) < getHazardAvoidanceChance(a)) {
@@ -371,7 +373,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       if (!isFlying && state.viewMode === 'local' && state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId === 'rust_wells') {
         rustActorGear(state, a, RUST_CHANCE.rustWater, ['feet'], 'The orange water of the Rust Wells');
       }
-    } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0 && !isFlying && !(tile.iceTurns && tile.iceTurns > 0)) {
+    } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0 && !isFlying && !hasGolemWard(a, 'acid') && !(tile.iceTurns && tile.iceTurns > 0)) {
       if (nextRand(state) < getHazardAvoidanceChance(a)) {
         if (a.isPlayer) pushLog(state, 'You pick your footing cleanly over the caustic acid!', 'info');
       } else {
@@ -391,6 +393,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       gKind !== null &&
       (a.phaseTurns ?? 0) <= 0 &&
       (a.forceBubbleTurns ?? 0) <= 0 &&
+      !a.golem &&
       !hasCybernetic(a, 'filter_lung')
     ) {
       if (gKind === 'corrosive' && !a.mutations.includes('corrosive_gas')) {
@@ -429,7 +432,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       } else if (isWaterLike(a.stain.liquid) && a.burnTurns > 0) {
         a.burnTurns = 0;
         if (a.isPlayer) pushLog(state, 'Water soaking your gear quenches the flames.', 'info');
-      } else if (a.stain.liquid === 'acid') {
+      } else if (a.stain.liquid === 'acid' && !hasGolemWard(a, 'acid')) {
         a.hp -= 1;
         if (a.isPlayer) pushLog(state, 'Acid soaking your gear stings (-1 HP).', 'damage');
       }
@@ -608,6 +611,8 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       pushLog(state, 'Luminous spores take root on your skin — you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
     }
   }
+
+  tickGolem(state);
 
   // Clean up enemies slain by fire/acid/poison. Every death goes through handleEnemyDeath, as a bleed does:
   // a Cherub that burned or bled out here once left the roster unbroken, and its Sanctum was cached without
