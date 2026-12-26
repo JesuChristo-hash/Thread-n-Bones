@@ -250,7 +250,15 @@ export function TobJournalTab({
                     <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex items-center justify-between gap-2">
                       <span>For {q.giver}</span>
                       <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-[#38bdf8]">{q.rewardDrams > 0 ? `+${q.rewardDrams} dr · ` : ''}+{q.rewardXp} XP</span>
+                        {q.kind === 'side' ? (
+                          <span className="text-[#5eead4]">Varies by fork</span>
+                        ) : q.rewardDrams > 0 || q.rewardXp > 0 ? (
+                          <span className="text-[#38bdf8]">
+                            {[q.rewardDrams > 0 ? `+${q.rewardDrams} dr` : '', q.rewardXp > 0 ? `+${q.rewardXp} XP` : '']
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        ) : null}
                         {q.contract && (
                           <button
                             type="button"
