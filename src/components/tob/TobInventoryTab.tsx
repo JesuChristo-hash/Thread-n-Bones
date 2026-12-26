@@ -10,7 +10,7 @@ import {
   type BodyPart, LIQUID_DEFS, PHIAL_THROW_RANGE, POWER_CELL_DEFS, type PowerCellKind, SCRAP_JUNK_MAX_VALUE,
   SPLASH_RANGE, TINKER_RECIPES, type TobActor, type TobBlueprint, type TobGameState, type TobItem, UI_MOD_ORDER,
   VESSEL_DEFS, WEAPON_MOD_DEFS, type WeaponModKind, type WeaponProfile, canCraftTinkerRecipe, canHoldPowerCell,
-  computeDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar, getFactionDisplayName,
+  CURIO_PATRONS, computeActorDisassembleYield, getActorEffectiveInt, getActorTinkerTier, getBearing, getBlueprintBar, getFactionDisplayName,
   getItemMods, getItemWeight, getModBar, getPowerCellBar, getReverseEngineerBar, getRustRepairBar,
   getVesselCapacity, getVesselDrams, getWornAV, hasLearnedTinkerRecipe, isScrapJunk, isVesselItem, isVolatileLiquid,
   performBuildBlueprint, performCraftTinkerItem, performDisassembleItem, performModItem, performRepairRust,
@@ -147,6 +147,43 @@ export function TobInventoryTab({
           </span>
         )}
       </div>
+      {!it.unidentified && (it.salvageYield || it.curioPatron || it.capacitorCharge || it.magnetCuff || it.acidWader || it.examineBonus) && (
+        <div className="flex flex-wrap gap-1 text-[10px]">
+          {it.salvageYield && (() => {
+            const y = computeActorDisassembleYield(p, it);
+            return (
+              <span className="px-1 border border-[#7e22ce]/70 bg-[#1e1528] text-[#d8b4fe]">
+                Scrap: +{y.bits} bits, {y.tierCount}× Tier-{y.tier}
+              </span>
+            );
+          })()}
+          {it.capacitorCharge && (
+            <span className="px-1 border border-[#38bdf8]/70 bg-[#0b2028] text-[#7dd3fc]">
+              Use: +{it.capacitorCharge} cell charge
+            </span>
+          )}
+          {it.curioPatron && (
+            <span className="px-1 border border-[#5eead4]/70 bg-[#0c2a2b] text-[#99f6e4]">
+              Collector: {CURIO_PATRONS[it.curioPatron].npcName}
+            </span>
+          )}
+          {it.examineBonus && (
+            <span className="px-1 border border-[#fde047]/70 bg-[#1f1a0a] text-[#fef08a]">
+              +{it.examineBonus} Examine roll
+            </span>
+          )}
+          {it.magnetCuff && (
+            <span className="px-1 border border-[#5eead4]/70 bg-[#0c2a2b] text-[#99f6e4]">
+              +1 Bit on found scrap (max +1)
+            </span>
+          )}
+          {it.acidWader && (
+            <span className="px-1 border border-[#4ade80]/70 bg-[#0c2618] text-[#86efac]">
+              Floor-acid rust shield
+            </span>
+          )}
+        </div>
+      )}
       {inPack && renderGearComparison(it, p)}
       {inPack && isVesselItem(it) && (() => {
         const vdef = VESSEL_DEFS[it.vesselKind];
@@ -225,7 +262,7 @@ export function TobInventoryTab({
               type="button"
               onClick={() => applyUpdate((prev) => performDisassembleItem(prev, it.id))}
               title={(() => {
-                const y = computeDisassembleYield(it.valueDrams);
+                const y = computeActorDisassembleYield(p, it);
                 return `Scrap for ${y.bits} bits and ${y.tierCount} ${y.tier} salvage`;
               })()}
               className="px-2 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
@@ -233,7 +270,7 @@ export function TobInventoryTab({
               <span className="text-[#fde047]">X</span> Scrap
             </button>
           )}
-          {canScrap(it) && !it.unidentified && (
+          {canScrap(it) && !it.unidentified && (it.kind === 'weapon' || it.kind === 'armor') && (
             <button
               type="button"
               disabled={Boolean(getReverseEngineerBar(p, it))}

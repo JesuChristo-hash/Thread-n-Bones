@@ -74,6 +74,9 @@ export interface PackSortable {
   powerCell?: string;
   ingredientKind?: string;
   isBook?: boolean;
+  curioPatron?: string;
+  salvageOddment?: boolean;
+  capacitorCharge?: number;
   consumableEffect?: unknown;
 }
 
@@ -81,12 +84,12 @@ export interface PackSortable {
 export function getPackSection(it: PackSortable): PackSectionId {
   if (it.questId) return 'quest';
   if (it.unidentified) return 'misc';
-  if (it.isTradeGood) return 'trade';
+  if (it.isTradeGood || it.curioPatron) return 'trade';
   if (it.kind === 'weapon') return it.slot === 'missile' ? 'missile' : 'melee';
   if (it.kind === 'ammo') return 'missile';
   if (it.kind === 'armor') return 'armor';
   if (it.kind === 'waterskin') return 'liquids';
   if (it.tonicKind || it.healHp || it.consumableEffect) return 'meds';
-  if (it.grenadeKind || it.gadgetKind || it.recoilerKind || it.reprogrammable || it.isPickaxe || it.dataDiskRecipeId || it.powerCell) return 'tools';
+  if (it.grenadeKind || it.gadgetKind || it.recoilerKind || it.reprogrammable || it.isPickaxe || it.dataDiskRecipeId || it.powerCell || it.capacitorCharge) return 'tools';
   return 'misc';
 }

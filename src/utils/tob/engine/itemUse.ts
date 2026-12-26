@@ -3,6 +3,8 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { POWER_CELL_DEFS } from '../tobArtifacts';
+import { CAPACITOR_RECHARGE_AMOUNT, CENSER_RADIUS, PITON_AV_BONUS, PITON_TURNS, SONGBIRD_NOISE_RADIUS } from '../tobHoard';
+import { makeNoise } from './stealth';
 import { cureActorCondition } from './body';
 import { syncActorDynamicAnatomy } from '../tobBuilds';
 import { buildCloningDraughtActor, cloneItemDeep, isActorUnderNormality, pickPolygelTarget } from '../tobChrono';
@@ -77,6 +79,37 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
   }
   if (item.exoticIngredient) {
     pushLog(state, `Raw, ${item.name} is only a waste of it. It wants a campfire, and someone who knows the dish.`, 'info');
+    return state;
+  }
+  if (item.capacitorCharge) {
+    const needsCharge = (it: TobItem) =>
+      it.id !== item.id &&
+      it.powerCell &&
+      (it.cellCharge ?? 0) < POWER_CELL_DEFS[it.powerCell].maxCharge;
+    const invHits = state.player.inventory.filter(needsCharge);
+    const wornHits = state.player.bodyParts
+      .filter((bp) => !bp.severed && bp.equipped && needsCharge(bp.equipped))
+      .map((bp) => bp.equipped!);
+    const target = [...invHits, ...wornHits].sort((a, b) => (a.cellCharge ?? 0) - (b.cellCharge ?? 0))[0];
+    if (!target || !target.powerCell) {
+      pushLog(state, 'Nothing you carry or wear holds a drained power cell.', 'info');
+      return state;
+    }
+    const maxC = POWER_CELL_DEFS[target.powerCell].maxCharge;
+    const nextC = Math.min(maxC, (target.cellCharge ?? 0) + (item.capacitorCharge || CAPACITOR_RECHARGE_AMOUNT));
+    const gain = nextC - (target.cellCharge ?? 0);
+    const patch = (it: TobItem) => (it.id === target.id ? { ...it, cellCharge: nextC } : it);
+    state.player.inventory = state.player.inventory
+      .filter((it) => it.id !== item.id)
+      .map(patch);
+    state.player.bodyParts = state.player.bodyParts.map((bp) =>
+      bp.equipped?.id === target.id ? { ...bp, equipped: patch(bp.equipped) } : bp
+    );
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${gain} CHARGE`, color: '#38bdf8' });
+    pushLog(state, `Drained the ${item.name} into ${target.name} (+${gain} charge → ${nextC}/${maxC}).`, 'mutation');
+    state.pendingAudio.push('pickup');
+    state.player.energy -= 100;
+    advanceScheduler(state);
     return state;
   }
 
@@ -187,6 +220,110 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FORCEFIELD!', color: '#a855f7' });
       pushLog(state, `Force Bracelet hums to life — a personal phase-forcefield shields you for 5 turns (${Math.max(0, charge - 1)} charge left).`, 'mutation');
       state.pendingAudio.push('mutation');
+      return state;
+    }
+    if (item.gadgetKind === 'phase_silt_censer') {
+      let cleared = 0;
+      for (let dy = -CENSER_RADIUS; dy <= CENSER_RADIUS; dy++) {
+        for (let dx = -CENSER_RADIUS; dx <= CENSER_RADIUS; dx++) {
+          const tx = state.player.x + dx;
+          const ty = state.player.y + dy;
+          if (!inBounds(tx, ty)) continue;
+          const ti = idxOf(tx, ty);
+          const t = state.tiles[ti];
+          if ((t.gasTurns ?? 0) > 0 || (t.mistTurns ?? 0) > 0) {
+            state.tiles[ti] = { ...t, gasTurns: 0, gasKind: undefined, gasDmg: undefined, mistTurns: 0 };
+            cleared++;
+          }
+        }
+      }
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'AIR CLEARED', color: '#99f6e4' });
+      pushLog(
+        state,
+        cleared > 0
+          ? `Phase-Silt Censer purges gas and rust mist across ${cleared} tile${cleared === 1 ? '' : 's'} (steam untouched).`
+          : 'Phase-Silt Censer puffs dry mineral dust across clear air.',
+        'info'
+      );
+      state.pendingAudio.push('mutation');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.gadgetKind === 'clockwork_songbird') {
+      const charge = item.cellCharge ?? 0;
+      if (charge <= 0) {
+        pushLog(state, 'Clockwork Songbird is wound down! Socket a fresh Solar Cell.', 'info');
+        return state;
+      }
+      state.player.inventory = state.player.inventory.map((it) =>
+        it.id === item.id ? { ...it, cellCharge: Math.max(0, charge - 1) } : it
+      );
+      const roused = makeNoise(state, state.player.x, state.player.y, SONGBIRD_NOISE_RADIUS, true);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'CHIRP!', color: '#fde68a' });
+      pushLog(
+        state,
+        `Clockwork Songbird lets out a piercing brass trill (radius ${SONGBIRD_NOISE_RADIUS}; ${roused} hostile${roused === 1 ? '' : 's'} stirred, ${charge - 1} charge left).`,
+        'info'
+      );
+      state.pendingAudio.push('pickup');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.gadgetKind === 'silt_anchor_piton') {
+      state.player.pitonAnchor = { x: state.player.x, y: state.player.y, untilTurn: state.turn + PITON_TURNS };
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'ANCHORED', color: '#cbd5e1' });
+      pushLog(
+        state,
+        `You drive the Silt-Anchor Piton home (${PITON_TURNS} turns: +${PITON_AV_BONUS} AV, braced, teleport-immune; stepping off breaks it).`,
+        'info'
+      );
+      state.pendingAudio.push('clang');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.gadgetKind === 'sounding_rod') {
+      if (state.viewMode !== 'local') {
+        pushLog(state, 'Brass Sounding Rod only pings underground strata or local ground.', 'info');
+        return state;
+      }
+      const charge = item.cellCharge ?? 0;
+      if (charge <= 0) {
+        pushLog(state, 'Brass Sounding Rod is drained! Socket a fresh Chem Cell.', 'info');
+        return state;
+      }
+      state.player.inventory = state.player.inventory.map((it) =>
+        it.id === item.id ? { ...it, cellCharge: Math.max(0, charge - 1) } : it
+      );
+      let stairs = 0;
+      let vaults = 0;
+      let chests = 0;
+      for (let i = 0; i < state.tiles.length; i++) {
+        const t = state.tiles[i];
+        if (t.kind === 'stairs_down' || t.kind === 'stairs_up') {
+          state.explored[i] = 1;
+          stairs++;
+        } else if (t.kind === 'vault_door') {
+          state.explored[i] = 1;
+          vaults++;
+        } else if (t.container && !t.container.opened) {
+          state.explored[i] = 1;
+          chests++;
+        }
+      }
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PING!', color: '#fbbf24' });
+      pushLog(
+        state,
+        `Sounding Rod echoes back: ${stairs} stair${stairs === 1 ? '' : 's'}, ${vaults} vault${vaults === 1 ? '' : 's'}, ${chests} sealed container${chests === 1 ? '' : 's'} marked on this map (${charge - 1} charge left).`,
+        'info'
+      );
+      state.pendingAudio.push('stairs');
+      state.player.energy -= 100;
+      advanceScheduler(state);
       return state;
     }
     if (item.isSprayABrain) {

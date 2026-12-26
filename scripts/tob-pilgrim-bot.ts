@@ -161,6 +161,12 @@ export class Pilgrim {
     if (drain > 0) add("drain", drain);
     const t = this.local ? this.s.tiles[this.s.player.y * E.getMapDims(this.s).w + this.s.player.x] : undefined;
     if (t && this.s.turn > before.turn && E.isFoulAirFor(this.s.player, t)) add(`gas_${E.getGasKind(t)}`);
+    const newItems = this.s.player.inventory.filter((it) => !before.player.inventory.some((b) => b.id === it.id));
+    for (const it of newItems) {
+      if (it.salvageOddment) add("hoard_odd");
+      else if (it.curioPatron) add("hoard_curio");
+      else if (it.slot === "floating" || it.acidWader || it.magnetCuff || it.examineBonus) add("hoard_gear");
+    }
   }
 
   act(fn: (s: E.TobGameState) => E.TobGameState): boolean {
@@ -737,6 +743,22 @@ export class Pilgrim {
           `equipped ${this.s.player.bodyParts.find((bp) => bp.id === weakest.id)?.equipped?.name ?? pick.id} on ${weakest.label}`,
         );
       }
+    }
+    this.tendHoard();
+  }
+
+  /** Opportunistically strips pure salvage oddments and hands in non-stolen curios when already in the buyer's town. */
+  private tendHoard(): void {
+    if (!this.local || this.hostileInSight()) return;
+    if (this.s.player.inventory.some((it) => it.salvageOddment && !it.capacitorCharge && !it.stolenFrom && E.isScrapJunk(it))) {
+      this.act(E.performScrapAllJunk);
+    }
+    for (const npc of this.s.enemies) {
+      const offer = E.getCurioTurnIn(this.s, npc);
+      if (!offer) continue;
+      const beforeCount = offer.items.length;
+      this.act((s) => E.performTurnInCurios(s, npc.id));
+      this.caught.hoard_turned = (this.caught.hoard_turned ?? 0) + beforeCount;
     }
   }
 

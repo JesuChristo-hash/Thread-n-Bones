@@ -52,6 +52,7 @@ import { infectActorCondition } from './body';
 import { getTicGround } from './joinery';
 import { BODY_TEMP_MAX, BODY_TEMP_MIN } from './quests';
 import { isBraced } from './held';
+import { clearPitonAnchor, getAcidWaderCoverage, isPitonAnchored } from './hoard';
 import { spillStore } from './containers';
 import { damageGovernor, tickSumpHazards } from './sump';
 import { getFireKiller } from './bosses';
@@ -384,10 +385,21 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
       if (nextRand(state) < getHazardAvoidanceChance(a)) {
         if (a.isPlayer) pushLog(state, 'You pick your footing cleanly over the caustic acid!', 'info');
       } else {
-        a.hp -= 3;
-        rustActorGear(state, a, RUST_CHANCE.acidPool, ['feet'], 'The acid underfoot');
+        const cov = getAcidWaderCoverage(a);
+        const burn = cov >= 1 ? 1 : cov > 0 ? 2 : 3;
+        a.hp -= burn;
+        const rustOdds = RUST_CHANCE.acidPool * (1 - cov);
+        if (rustOdds > 0) rustActorGear(state, a, rustOdds, ['feet'], 'The acid underfoot');
         if (a.isPlayer) {
-          pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
+          pushLog(
+            state,
+            cov >= 1
+              ? `Your waders blunt the acid underfoot (-${burn} HP, boots spared).`
+              : cov > 0
+                ? `Your waders cover half your footing against the acid (-${burn} HP).`
+                : 'Acid burns your feet for 3 damage!',
+            'damage'
+          );
           if (!a.glotrot && nextRand(state) < getDiseaseExposureChance(a, 0.08)) {
             a.glotrot = true;
             pushLog(state, 'Caustic fumes blister your throat — you have contracted GLOTROT!', 'damage');
@@ -513,7 +525,15 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         a.hp = Math.min(a.maxHp, a.hp + 1);
       }
     }
+    if (a.isPlayer && a.pitonAnchor && (state.turn > a.pitonAnchor.untilTurn || a.x !== a.pitonAnchor.x || a.y !== a.pitonAnchor.y)) {
+      const expired = state.turn > a.pitonAnchor.untilTurn;
+      clearPitonAnchor(a);
+      if (expired) pushLog(state, 'Your Silt-Anchor Piton works loose and gives way.', 'info');
+    }
     if (a.isPlayer && a.hitFlash >= 0.9 && a.defects?.includes('blinking_tic') && nextRand(state) < 0.18) {
+      if (isPitonAnchored(state, a)) {
+        pushLog(state, 'Your piton holds you fast against the Blinking Tic!', 'info');
+      } else {
       const candidates: Array<{ x: number; y: number }> = [];
       const joined = getTicGround(state, a);
       for (let dy = -4; dy <= 4; dy++) {
@@ -535,6 +555,7 @@ export function tickChemistryAndStatuses(state: TobGameState): void {
         pushLog(state, 'Blinking Tic! Spatial spasm teleports you across the room!', 'mutation');
         state.recentPopups.push({ x: dst.x, y: dst.y, text: 'TIC BLINK', color: '#e879f9' });
         state.pendingAudio.push('mutation');
+      }
       }
     }
 

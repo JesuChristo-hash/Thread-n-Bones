@@ -22,6 +22,8 @@ import {
 import { PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from '../tobCatalog';
 import { SLATE_DECODE_INT, SLATE_NOTE_INT } from '../tobReactions';
 import { RUST_REPAIR_COST, canScourRust, getRustServiceCost } from '../tobRust';
+import { MAGNET_CUFF_BONUS_BITS } from '../tobHoard';
+import { hasMagnetCuff } from './hoard';
 import { isSaltWellFreeService } from './sideQuests';
 import type { AmmoKind, TinkerRecipeId, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, isHostileToPlayer, pushLog, randInt } from './core';
@@ -37,6 +39,7 @@ import {
   getKnownTinkerRecipes,
   hasCybernetic,
   hasLearnedTinkerRecipe,
+  sumEquippedStatBonus,
   updateHeldItem,
 } from './stats';
 import { createItemFromTemplate } from './items';
@@ -62,11 +65,12 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
     Boolean(state.player.learnedBlueprints?.length) ||
     hasCybernetic(state.player, 'neural_coprocessor');
   const coprocessorBonus = hasCybernetic(state.player, 'neural_coprocessor') ? 2 : 0;
+  const loupeBonus = sumEquippedStatBonus(state.player, 'examineBonus');
   const outcome = rollArtifactExamine(
     getActorEffectiveInt(state.player),
     isTinker,
     target.valueDrams,
-    Math.min(20, roll + coprocessorBonus)
+    Math.min(20, roll + coprocessorBonus + loupeBonus)
   );
 
   if (outcome.result === 'success') {
@@ -134,6 +138,21 @@ function stripBits(p: TobActor, bits: number): number {
   return hasSkill(p, 'tk_strip') ? Math.ceil(bits * 1.5) : bits;
 }
 
+/** Shared disassemble yield for both single-item and bulk scrap (Magnet-Cuff caps at +1 and skips crafted gear). */
+export function computeActorDisassembleYield(
+  player: TobActor,
+  item: TobItem
+): { bits: number; tier: BitTier; tierCount: number } {
+  const base = item.salvageYield ?? computeDisassembleYield(item.valueDrams);
+  const coproc = hasCybernetic(player, 'neural_coprocessor') ? 1 : 0;
+  const cuff = !item.craftedByPlayer && hasMagnetCuff(player) ? MAGNET_CUFF_BONUS_BITS : 0;
+  return {
+    bits: stripBits(player, base.bits) + coproc + cuff,
+    tier: base.tier,
+    tierCount: base.tierCount,
+  };
+}
+
 export function performDisassembleItem(prev: TobGameState, itemId: string): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
@@ -141,8 +160,7 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
 
   const state = cloneForMutation(prev);
   if (judgeStolenBreakup(state, item, 'Scrap it again to break it up anyway.')) return state;
-  const { bits: baseGain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
-  const gain = stripBits(state.player, baseGain) + (hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0);
+  const { bits: gain, tier, tierCount } = computeActorDisassembleYield(state.player, item);
   const locker = hydrateBitLocker(state.player.bitLocker);
   locker[tier] += tierCount;
   state.player.bitLocker = locker;
@@ -162,21 +180,24 @@ export const SCRAP_JUNK_SPARED_MATERIAL = /crysteel|zetachrome/i;
 export const SCRAP_JUNK_MAX_VALUE = 150;
 
 /**
- * True for unmodded, identified, non-quest, non-utility mundane weapons and armor safe to bulk-scrap.
- * Crysteel, zetachrome and anything worth `SCRAP_JUNK_MAX_VALUE` drams or more is never junk.
+ * True for unmodded, identified, non-quest, non-utility mundane weapons/armor and pure Salvage Oddments.
+ * Spares Capacitor Coils, Collector Curios, crysteel, zetachrome and anything worth `SCRAP_JUNK_MAX_VALUE`+.
  */
 export function isScrapJunk(item: TobItem): boolean {
+  if (item.questId || item.unidentified || item.curioPatron) return false;
+  if (item.salvageOddment && !item.capacitorCharge) return true;
   if (item.kind !== 'weapon' && item.kind !== 'armor') return false;
   if (SCRAP_JUNK_SPARED_MATERIAL.test(item.name) || (item.valueDrams ?? 0) >= SCRAP_JUNK_MAX_VALUE) return false;
   if (
-    item.questId ||
-    item.unidentified ||
     item.isPickaxe ||
     item.isVibro ||
     item.recoilerKind ||
     item.grantsExtraHands ||
     item.lightSource ||
     item.disguiseFaction ||
+    item.magnetCuff ||
+    item.acidWader ||
+    item.examineBonus ||
     typeof item.sultanIdx === 'number'
   ) {
     return false;
@@ -184,7 +205,7 @@ export function isScrapJunk(item: TobItem): boolean {
   return getItemMods(item).length === 0;
 }
 
-/** Bulk-scrap all mundane unequipped weapons/armor in the pack into Bits & salvage. */
+/** Bulk-scrap all mundane unequipped weapons/armor and pure salvage oddments in the pack into Bits & salvage. */
 export function performScrapAllJunk(prev: TobGameState): TobGameState {
   if (prev.gameOver) return prev;
   // Stolen goods are left for the pilgrim to decide about one at a time.
@@ -193,11 +214,10 @@ export function performScrapAllJunk(prev: TobGameState): TobGameState {
 
   const state = cloneForMutation(prev);
   const locker = hydrateBitLocker(state.player.bitLocker);
-  const coproc = hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0;
   let totalBits = 0;
   for (const it of junk) {
-    const { bits: baseGain, tier, tierCount } = computeDisassembleYield(it.valueDrams);
-    totalBits += stripBits(state.player, baseGain) + coproc;
+    const { bits: gain, tier, tierCount } = computeActorDisassembleYield(state.player, it);
+    totalBits += gain;
     locker[tier] += tierCount;
   }
   const junkIds = new Set(junk.map((j) => j.id));
@@ -335,6 +355,7 @@ export function performBuildBlueprint(prev: TobGameState, name: string): TobGame
   payTinkerCost(state.player, bp.bitsCost, bp.tier, bp.tierCost);
   const built = createItemFromTemplate(state, bp.template);
   built.unidentified = false;
+  built.craftedByPlayer = true;
   state.player.inventory.push(built);
   pushLog(state, `You build ${built.name} from your own blueprint (-${bp.bitsCost} bits, -${bp.tierCost} ${bp.tier} salvage).`, 'mutation');
   state.pendingAudio.push('mutation');
@@ -532,6 +553,7 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
     if (!tpl) return prev;
     const crafted = createItemFromTemplate(state, tpl);
     crafted.unidentified = false;
+    crafted.craftedByPlayer = true;
     state.player.inventory.push(crafted);
     pushLog(
       state,

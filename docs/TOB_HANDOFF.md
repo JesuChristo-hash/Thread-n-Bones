@@ -2,7 +2,23 @@
 
 **What to build next is in `docs/TOB_PLAN_HANDOFF.md`.** For sprite work, read only `docs/TOB_SPRITE_HANDOFF.md`. Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADMAP.md` (what each phase did and why). Start with `git pull`, then `git status -sb`: anything ahead of `origin/main` is committed here but not pushed.
 
-## Authored side quests (latest)
+## Junk worth hoarding & expanded items (latest)
+
+Verified in a live browser (`http://localhost:3000/`, Stratum `-1` beneath Oakhaven Cistern: looted `Burned Relay Fuse` from an abandoned Scavenger Pack, inspected `Scrap: +3 bits, 2× Tier-B` badge + `X Scrap (+3 bits, 2B)` action, clicked `Scrap Junk (2)` → `Bits 5 [A0 B3 C0 D0]`, **0 console errors**).
+
+- **Roster (22 items in `tobHoard.ts`, zero `ITEM_TEMPLATES` changes, zero `"salt"` substring traps):**
+  - **6 Salvage Oddments** (`salvageOddment: true`, NEVER stocked on merchant shelves): `Burned Relay Fuse` (-1+), `Cracked Lens-Housing` (-2+), `Seized Servo-Spindle` (-2+), `Sump Capacitor Coil` (-3+, `capacitorCharge: 4`, spared by bulk `Scrap Junk`), `Crysteel Shaving Vial` (-4+), `Eater Logic-Wafer` (-4+).
+  - **6 Collector Curios** (`curioPatron`, NO `questId`, destructible by fire/acid, spared by bulk `Scrap Junk`): `Copper-Braided Marsh Spindle` / `Chitinous Song-Reed` (`sefa`), `Brine-Etched Cistern Tally` (`basha`), `Pre-Collapse Surveying Plumb` (`yael`), `Vitrified Automaton Eye` (`lin4`), `Wax-Sealed Ledger Shard` (`thal`).
+  - **3 Floating Curios** (`slot: 'floating'`): `Floating Glow-Sphere` (-1+, `lightSource: true`, warns 5→9 dark spot range), `Magnetized Gyro-Pebble` (-2+, `+2 DV`), `Resonance Chime-Orb` (-3+, `+1 MA, +1 FOV` — never eclipses `Anti-Lock Prism`).
+  - **4 Active Field Gadgets:** `Phase-Silt Censer` (3×3 clears gas + Sump rust mist, keeps Steam), `Clockwork Songbird` (`solar`, radius-10 `makeNoise`, blocked by walls/doors, skips waiting feuds), `Silt-Anchor Piton` (8t braced + `+2 AV` + teleport-immune, breaks on step/stairs/exit), `Brass Sounding Rod` (`chem`, reveals stairs/vaults/sealed containers on active stratum only).
+  - **3 Utility Wearables** (all `!isRustProne`): `Assayer’s Loupe` (`face`, `+1 INT`, `+3` Examine), `Tinker’s Magnet-Cuff` (`arm`, `+1` Bit on found scrap, capped at `+1`, `+0` on `craftedByPlayer`), `Silt-Hide Waders` (`feet`, `1 AV / 1 DV`, `worn / feet.length` floor-acid rust shield & scaled burn).
+- **Placement & invariants (`engine/hoard.ts`):** `settleHoardItems` runs hash-only via `feudRoll` in `settleOnArrival`, strictly out of sight (`state.visible[i] !== 1`), skipping legacy 40×25 maps and Turn-1 Oakhaven Cistern. `performDisassembleItem` and `performScrapAllJunk` share `computeActorDisassembleYield`. `getCurioTurnIn` caps standing at `CURIO_REP_CAP_PER_BUYER` (2 per buyer, drams-only after), respects `isEvicted` on `lin4`, skips `stolenFrom`, consumes strictly (never enters NPC pockets), and suppresses rotating contracts so `TobTalkCard` stays `<= 6` choices. `CavernsOfTobScreen.tsx` blocks equipping floating items while the Fugitive's bound shard occupies the slot. `tobEffectRows.ts` shows `ANCHORED` while piton-anchored.
+- **Browser & minor notes:** only `Burned Relay Fuse` (loot, badge, Look modal, bulk scrap) was clicked through in the browser; collector turn-ins, floating gear, gadgets, and wearables were verified by `check-tob-hoard.ts` and Pilgrim bots. On the Equipment/Pack single-line inline preview before opening `L Look`, long oddment descriptions truncate slightly at the right edge (`2× Tie..`).
+- **Gate & 168-run honest bench (`BENCH-1..24`, 7 builds):**
+  - `npm run tob:gate`: **39/39 passed** (`Wiring: 0 new, 0 out of date, 0 known gaps, 35 known and fine`; `check-tob-invariance.ts` `3,792/3,792`; `check-tob-foul-air.ts` `69/69`; `check-tob-hoard.ts` `27/27`; `tsc` + `vite build` clean; `supabaseClient-D9_51dGR.js` = `218,842` bytes).
+  - Honest bench: **155/168 complete** (exact match to 155/168 baseline: `default` 23/24, `salt_taur` 24/24, `gunwing` 23/24, `mind_scribe` 20/24, `praetorian` 19/24, `artifex` 23/24, `apostle_static` 23/24), **13 died**, **0 `STUCK`**, **0 errors**. Encountered: `hoard_odd` **168/168** (2,470 total), `hoard_curio` **168/168** (908 total), `hoard_gear` **158/168** (442 total), `hoard_turned` **7/168** (25 total, all `gunwing`).
+
+## Authored side quests
 
 Clicked through end to end in a live browser (`http://localhost:3000/`, Oakhaven Cistern, `Sefa the Basket-Weaver` → accepted *The Quiet Loom* → verified `Varies by fork` in Quests tab → walked to Fungal Marshes `[27, 11]`, descended to Stratum `-1`, looted `Live Relay Core` from `Rusted Locker`, returned to Sefa's turn-in card `[2] Leave the loom rooted for Sefa · +75 Spore Hive, +30 Guild, Reed Mantle`, **0 console errors**).
 

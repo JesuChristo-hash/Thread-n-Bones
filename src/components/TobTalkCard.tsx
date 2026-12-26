@@ -7,6 +7,8 @@
 import React, { useEffect, useState } from 'react';
 import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  getCurioTurnIn,
+  performTurnInCurios,
   getSideQuestOffer,
   getSideQuestTurnIn,
   isFarShoreFreeRest,
@@ -153,6 +155,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   // Glotrot: only a water-priest opens a card at all, and only to treat it.
   const mute = p.glotrot;
   const treats = isWaterPriest(npc);
+  const curioTurnIn = mute ? null : getCurioTurnIn(game, npc);
   const sideOffer = mute ? null : getSideQuestOffer(game, npc);
   const sideTurnIn = mute ? null : getSideQuestTurnIn(game, npc);
   const farShoreRest = !mute && isFarShoreFreeRest(game, npc);
@@ -261,6 +264,18 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => {
         setSaid(null);
         applyUpdate((prev) => performFarShoreRest(prev, id));
+      },
+    });
+  }
+  if (curioTurnIn) {
+    main.push({
+      key: 'curios',
+      label: curioTurnIn.label,
+      note: curioTurnIn.note,
+      color: '#5eead4',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performTurnInCurios(prev, id));
       },
     });
   }

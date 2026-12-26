@@ -8,18 +8,22 @@
  */
 import type { TobActor, TobGameState } from './model';
 import { pushLog } from './core';
+import { isPitonAnchored } from './hoard';
 
 /** Turns after a hold in which nothing can stun or freeze the pilgrim. */
 export const HOLD_GUARD_TURNS = 5;
 
-/** True while the pilgrim is held or has just come round: a new stun or freeze will not take. Render-safe. */
+/** True while the pilgrim is held, piton-anchored, or has just come round: a new stun or freeze will not take. Render-safe. */
 export function isBraced(state: TobGameState, actor: TobActor): boolean {
-  return actor.isPlayer && state.turn <= (actor.bracedUntil ?? 0);
+  return (actor.isPlayer && state.turn <= (actor.bracedUntil ?? 0)) || isPitonAnchored(state, actor);
 }
 
 /** Turns of bracing left after this one. Render-safe. */
 export function getBracedTurns(state: TobGameState): number {
-  return Math.max(0, (state.player.bracedUntil ?? 0) - state.turn);
+  const p = state.player;
+  const base = Math.max(0, (p.bracedUntil ?? 0) - state.turn);
+  const piton = isPitonAnchored(state, p) && p.pitonAnchor ? Math.max(0, p.pitonAnchor.untilTurn - state.turn) : 0;
+  return Math.max(base, piton);
 }
 
 /** Clears any hold and keeps new ones off for a spell: tonics that settle the nerves. */

@@ -21,6 +21,7 @@ import { compassWord } from '../tobErrand';
 import { ALL_NON_PLAYER_FACTIONS, fadeFactionGrudges, getFactionDisplayName } from '../tobFactions';
 import { FUGITIVE_START_REP } from '../tobFugitive';
 import { getHabitatWeight, isRoadNative } from '../tobHabitats';
+import { clearPitonAnchor, isPitonAnchored } from './hoard';
 import { buildEffectiveFactionRep } from '../tobHistory';
 import { weightedPick } from '../tobLoot';
 import { SUMP_STRATA, SUMP_STRATUM_NAMES } from '../tobSump';
@@ -587,6 +588,7 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
   const recalled = recallMindBeforeLeaving(prev);
   if (recalled) return recalled;
   const state = cloneForMutation(prev);
+  clearPitonAnchor(state.player);
   const curSubX = state.subX ?? 1;
   const curSubY = state.subY ?? 1;
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
@@ -626,6 +628,10 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
 }
 
 export function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
+  if (isPitonAnchored(state, state.player)) {
+    pushLog(state, 'Your piton holds you fast against the vortex’s pull!', 'info');
+    return;
+  }
   if (state.domination) {
     const hostId = state.player.id;
     if (snapBackFromDomination(state, 'The vortex swallows your host whole. The tether holds, and hauls you home.')) {
@@ -776,6 +782,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
 
   const nextDepth = direction === 'down' ? prev.depth + 1 : Math.max(0, prev.depth - 1);
   const state = cloneForMutation(prev);
+  clearPitonAnchor(state.player);
   const curSubX = state.subX ?? 1;
   const curSubY = state.subY ?? 1;
   state.subX = curSubX;

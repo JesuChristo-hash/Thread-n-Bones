@@ -1,6 +1,13 @@
 import type { FactionId } from './tobFactions';
 
-export type GadgetKind = 'hologram_bracelet' | 'portable_wall' | 'force_bracelet';
+export type GadgetKind =
+  | 'hologram_bracelet'
+  | 'portable_wall'
+  | 'force_bracelet'
+  | 'phase_silt_censer'
+  | 'clockwork_songbird'
+  | 'silt_anchor_piton'
+  | 'sounding_rod';
 
 export interface Phase7GadgetTemplate {
   name: string;

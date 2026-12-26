@@ -8,7 +8,7 @@ import {
   CONDITION_DEFS, CONDITION_ONSET_TURNS, CYBERNETIC_DEFS, DEFECT_DEFS, MUTATION_DEFS, type AttrKey, type ConditionId, type TobGameState,
   getActorCarryCap, getActorCarryWeight, getDominationStatus, getInstalledCybernetics, getPlayerHeatThirstMultiplier,
   getStatDrain, getTotalStatDrain, getWardMax, hasCondition, isOverburdened, isPlayerChilled, isPlayerOathbreaker,
-  EXOTIC_COOK_DEFS, FUNGUS_AV, FUNGUS_DV, FUNGUS_HIVE_REP, GLAZE_BEGUILE_BONUS, getBracedTurns, knowsRecipe,
+  EXOTIC_COOK_DEFS, FUNGUS_AV, FUNGUS_DV, FUNGUS_HIVE_REP, GLAZE_BEGUILE_BONUS, PITON_AV_BONUS, getBracedTurns, getPitonTurnsLeft, isPitonAnchored, knowsRecipe,
 } from '../../utils/tobEngine';
 import { VOW_ORDER, getVowRefusal } from '../../utils/tob/tobVows';
 
@@ -95,6 +95,7 @@ export function getEffectRows(state: TobGameState, skillsKey: string): EffectRow
   add(state.isLost, () => ({ key: 'lost', group: 'ailment', name: 'Lost', label: `LOST ${state.lostTurns}t`, tone: '#f59e0b', effect: 'You cannot return to the world map.', lasts: turns(state.lostTurns), cure: 'Time. Any turn spent here counts.' }));
   add((p.burnTurns ?? 0) > 0, () => ({ key: 'burn', group: 'ailment', name: 'Burning', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', effect: insulated ? '-1 HP a turn (your insulated gear takes the rest).' : '-3 HP a turn. Insulated gear cuts it to 1.', lasts: `${turns(p.burnTurns)}, and again while your body is at 100° or more`, cure: 'Step into water, or cool down.' }));
   // A stun or freeze is spent before the pilgrim can look at it (engine/held.ts), so what shows is the bracing after.
+  add(isPitonAnchored(state, p), () => ({ key: 'anchored', group: 'passing', name: 'Anchored', label: `ANCHORED ${getPitonTurnsLeft(state)}t`, tone: '#cbd5e1', effect: `Pinned by a Silt-Anchor Piton: +${PITON_AV_BONUS} AV, braced against stun and freeze, teleport-immune. Stepping off breaks it.`, lasts: turns(getPitonTurnsLeft(state)) }));
   add(getBracedTurns(state) > 0, () => ({ key: 'braced', group: 'passing', name: 'Braced', label: `BRACED ${getBracedTurns(state)}t`, tone: '#fde047', effect: 'Nothing can stun you or freeze you stiff. A stun or a freeze takes your turns; this follows, so that one cannot run into the next.', lasts: turns(getBracedTurns(state)) }));
   add((p.poisonTurns ?? 0) > 0, () => ({ key: 'poison', group: 'ailment', name: 'Poison', label: `POISON ${p.poisonTurns}t`, tone: '#a3e635', effect: `${respirator ? '-1 HP a turn (your respirator takes the rest)' : '-2 HP a turn. A respirator cuts it to 1'}. Each turn a Toughness save can shorten it.`, lasts: turns(p.poisonTurns), cure: `${DRAUGHT}, an Alkali Purger Ampoule, Witchwood Decoction at a campfire${dishCure(state, 'beast_organ')}, or ${PHYSICKER}.` }));
   add(p.bleedTurns > 0, () => ({ key: 'bleed', group: 'ailment', name: 'Bleeding', label: `BLEED ${p.bleedTurns}t`, tone: '#ef4444', effect: p.defects?.includes('thin_blood') ? '-2 HP a turn: Thin Blood doubles it, and it will not clot early.' : '-1 HP a turn. Each turn a Toughness save can shorten it.', lasts: turns(p.bleedTurns), cure: `Ubernostrum, an Alkali Purger Ampoule, Witchwood Decoction at a campfire${dishCure(state, 'beast_organ')}, or ${PHYSICKER}.` }));

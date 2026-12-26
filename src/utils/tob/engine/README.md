@@ -24,6 +24,7 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | --- | --- |
 | `stats.ts` | What a body adds up to: attributes, AV, DV, speed, weapons, carrying weight, sight and field of view. |
 | `items.ts` | An item made from its template, and weighted picks. |
+| `hoard.ts` | Junk worth hoarding: salvage oddments, collector curios, floating curios, gadgets, wearables, and hash placement. |
 | `merchants.ts` | Merchants: stock, purses, restocking, town essentials and the road kit. |
 | `population.ts` | Who and what is put in a zone: creatures, legendaries, feuds, patrols, containers, growing things. |
 

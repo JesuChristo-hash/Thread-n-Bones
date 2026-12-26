@@ -29,6 +29,7 @@ import { settleTally } from './companionArc';
 import { stockRecoiler, stockWrit } from './wildcards';
 import { settleRecipes } from './recipes';
 import { isSaltWellFreeService, settleSideQuests } from './sideQuests';
+import { settleHoardItems } from './hoard';
 import { cureActorCondition } from './body';
 import { advanceScheduler } from './scheduler';
 import { workDoor } from './doors';
@@ -273,6 +274,7 @@ export function followRoutine(state: TobGameState, npc: TobActor): void {
 export function settleOnArrival(state: TobGameState): void {
   settleTally(state);
   settleSideQuests(state);
+  settleHoardItems(state);
   stockWrit(state);
   stockRecoiler(state);
   settleRecipes(state);

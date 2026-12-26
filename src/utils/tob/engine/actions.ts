@@ -33,6 +33,7 @@ import { createItemFromTemplate } from './items';
 import { restockMerchantIfDue } from './merchants';
 import { getHarvest } from './population';
 import { getWallDig, getWallSmashRefusal, strikeWall } from './walls';
+import { clearPitonAnchor } from './hoard';
 import { bearsSeal } from './worldgen';
 import { canTalkDown, inspectShrine } from './sultans';
 import { talkToQuestFolk } from './quests';
@@ -231,6 +232,7 @@ export function performMoveOrAttack(
     if ((state.player.phaseTurns ?? 0) > 0 && isInterior) {
       state.player.x = nx;
       state.player.y = ny;
+      if (clearPitonAnchor(state.player)) pushLog(state, 'You pull free of the piton.', 'info');
       state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');
       pushLog(state, 'You drift through solid strata out of phase.', 'mutation');
@@ -263,6 +265,9 @@ export function performMoveOrAttack(
 
   state.player.x = nx;
   state.player.y = ny;
+  if (clearPitonAnchor(state.player)) {
+    pushLog(state, 'You pull free of the piton.', 'info');
+  }
   state.player.energy -= getActorMoveCost(state.player);
   state.pendingAudio.push('step');
 

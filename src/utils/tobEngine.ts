@@ -551,6 +551,7 @@ export {
   getRustRepairBar,
   getRustedGear,
   getTownRepairQuote,
+  computeActorDisassembleYield,
   isScrapJunk,
   performBuildBlueprint,
   performCraftTinkerItem,
@@ -791,3 +792,44 @@ export {
   previewGolem,
 } from './tob/engine/golem';
 export type { GolemRecipe, GolemStores } from './tob/engine/golem';
+export {
+  CAPACITOR_RECHARGE_AMOUNT,
+  CENSER_RADIUS,
+  CURIO_PATRONS,
+  CURIO_REP_CAP_PER_BUYER,
+  HOARD_CURIO_KEYS,
+  HOARD_FLOATING_KEYS,
+  HOARD_GADGET_KEYS,
+  HOARD_ODDMENT_KEYS,
+  HOARD_WEARABLE_KEYS,
+  LOUPE_EXAMINE_BONUS,
+  MAGNET_CUFF_BONUS_BITS,
+  PITON_AV_BONUS,
+  PITON_TURNS,
+  SONGBIRD_NOISE_RADIUS,
+  buildHoardItem,
+  getCurioPatronForNpc,
+  getCurioPayoutDrams,
+} from './tob/tobHoard';
+export type {
+  CurioPatronDef,
+  CurioPatronId,
+  HoardCurioKey,
+  HoardFloatingKey,
+  HoardGadgetKey,
+  HoardItemKey,
+  HoardItemShape,
+  HoardOddmentKey,
+  HoardWearableKey,
+  SalvageYield,
+} from './tob/tobHoard';
+export {
+  getAcidWaderCoverage,
+  getCurioTurnIn,
+  getPitonTurnsLeft,
+  hasMagnetCuff,
+  isPitonAnchored,
+  performTurnInCurios,
+  settleHoardItems,
+} from './tob/engine/hoard';
+export type { CurioTurnInView } from './tob/engine/hoard';

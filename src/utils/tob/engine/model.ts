@@ -486,6 +486,15 @@ export interface TobItem {
   /** Authored side-quest reward flags. */
   brineProof?: boolean;
   antiLock?: boolean;
+  /** Junk worth hoarding & expanded items (tobHoard). */
+  salvageYield?: { bits: number; tier: import('../tobArtifacts').BitTier; tierCount: number };
+  salvageOddment?: boolean;
+  capacitorCharge?: number;
+  curioPatron?: import('../tobHoard').CurioPatronId;
+  magnetCuff?: boolean;
+  acidWader?: boolean;
+  examineBonus?: number;
+  craftedByPlayer?: boolean;
 }
 
 export interface BodyPart {
@@ -517,6 +526,8 @@ export interface TobActor {
   holdZone?: string;
   /** Companion order: strike only what the pilgrim marks (target lock), wherever they go. */
   standDown?: boolean;
+  /** Authored piton anchor underfoot: cleared on step or expiry (tobHoard). */
+  pitonAnchor?: { x: number; y: number; untilTurn: number };
   /** Attribute points the pilgrim has earned and not yet spent. */
   attributePoints?: number;
   isMerchant?: boolean;
@@ -981,6 +992,10 @@ export interface TobGameState {
   sideQuests?: Partial<Record<SideQuestId, SideQuestRecord>>;
   /** Permanent town perks earned from authored side quests. */
   sidePerks?: SidePerks;
+  /** Collector curio standing payouts claimed per buyer (capped at CURIO_REP_CAP_PER_BUYER). */
+  curioRepCounts?: Partial<Record<import('../tobHoard').CurioPatronId, number>>;
+  /** Zone keys already populated with hash-placed hoard items/stock (never touches legacy 40×25 or Turn-1 Oakhaven). */
+  hoardSettled?: string[];
   owX: number;
   owY: number;
   subX?: number;

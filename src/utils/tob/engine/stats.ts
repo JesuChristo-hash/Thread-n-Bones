@@ -72,6 +72,7 @@ import {
   pushLog,
 } from './core';
 import { MUTATION_DEFS, TINKER_RECIPES, getSkillTurns, hasArt, hasSkill } from './defs';
+import { PITON_AV_BONUS } from '../tobHoard';
 
 // ============================================================================
 // Body Parts Builder
@@ -98,9 +99,10 @@ type GearNumericStatKey =
   | 'touBonus'
   | 'agiBonus'
   | 'strBonus'
-  | 'fovBonus';
+  | 'fovBonus'
+  | 'examineBonus';
 
-function sumEquippedStatBonus(actor: TobActor, key: GearNumericStatKey): number {
+export function sumEquippedStatBonus(actor: TobActor, key: GearNumericStatKey): number {
   let total = 0;
   for (const bp of actor.bodyParts ?? []) {
     if (bp.severed || !bp.equipped) continue;
@@ -728,6 +730,9 @@ export function getActorAV(actor: TobActor): number {
   if (getSkillTurns(actor, 'tac_steel_skin') > 0) av += BRACE_AV;
   if (hasSkill(actor, 'tac_veteran')) av += 1;
   if (hasArt(actor, 'brine_ward')) av += 2;
+  if (actor.isPlayer && actor.pitonAnchor && actor.x === actor.pitonAnchor.x && actor.y === actor.pitonAnchor.y) {
+    av += PITON_AV_BONUS;
+  }
   const worn = getWornAV(actor);
   av += sumGearAV(actor, true);
   // Bearing binds the pilgrim (including swapped hosts), while NPC creatures wear what they were made for.

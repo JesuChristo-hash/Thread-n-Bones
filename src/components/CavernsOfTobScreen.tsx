@@ -14,7 +14,7 @@ import {
   performMoveOrAttack, performOverworldMove, performPickup, performCloseDoor, isContainerForbidden,
   performStairs, performUnequipPart, performUseAbility, performUseOrEquipItem, performDisassembleItem,
   performExamineItem, performFireMissile, performModItem, performReverseEngineerItem, performBuildBlueprint,
-  computeDisassembleYield, getBlueprintBar, getLearnedBlueprints, getModBar, getReverseEngineerBar, getShotsLeft,
+  computeActorDisassembleYield, getBlueprintBar, getLearnedBlueprints, getModBar, getReverseEngineerBar, getShotsLeft,
   UI_MOD_ORDER, getItemMods, getQuestMarkers, performThrowItem, performSprayABrain, performButcherCorpse,
   getCorpseFreshness, getCorpseThrowRange, performCycleStance, getMissileAmmoKind, AMMO_LABELS,
   performToggleSprint, performReleaseDomination, getDominationStatus, performWait, performRest,
@@ -2332,6 +2332,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ? 'Eat raw'
             : it.isSprayABrain
               ? 'Spray'
+              : it.capacitorCharge
+                ? 'Recharge'
           : it.kind === 'consumable'
             ? it.dataDiskRecipeId
               ? 'Learn'
@@ -2378,7 +2380,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     else if (it.isSprayABrain && game.viewMode === 'local') beginSprayTargeting(it.id);
     else applyUpdate((prev) => performUseOrEquipItem(prev, it.id));
   };
-  const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor';
+  const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor' || Boolean(it.salvageOddment);
 
   const eqIdx = Math.max(0, Math.min(invEquipIdx, equipRows.length - 1));
   const followIdx = invFollowId ? packRows.findIndex((r) => r.kind === 'item' && r.it.id === invFollowId) : -1;
@@ -2443,7 +2445,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       acts.push({ key: 'unequip', hot: 'U', label: 'Unequip', bar: fungusBar, tone: '#fca5a5', run: () => applyUpdate((prev) => performUnequipPart(prev, part.id)) });
     }
     if (inPack && !it.unidentified && it.slot && (it.kind === 'weapon' || it.kind === 'armor')) {
-      acts.push({ key: 'equip', hot: 'E', label: 'Equip', tone: '#bbf7d0', run: () => applyUpdate((prev) => performUseOrEquipItem(prev, id)) });
+      const floatBoundBar =
+        it.slot === 'floating' && p.bodyParts.some((bp) => bp.slot === 'floating' && bp.equipped?.bound)
+          ? 'Floating slot bound by Unindexed Shard'
+          : null;
+      acts.push({ key: 'equip', hot: 'E', label: 'Equip', bar: floatBoundBar, tone: '#bbf7d0', run: () => applyUpdate((prev) => performUseOrEquipItem(prev, id)) });
     }
     const primary = inPack && !isVesselItem(it) && !it.reprogrammable ? itemPrimaryLabel(it) : null;
     if (primary && primary !== 'Equip') {
@@ -2534,9 +2540,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       acts.push({ key: 'open', hot: 'O', label: 'Open the parcel', tone: '#fca5a5', run: () => applyUpdate((prev) => performOpenParcel(prev, id)) });
     }
     if (inPack && canScrap(it)) {
-      const y = computeDisassembleYield(it.valueDrams);
-      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits)`, bar: it.questId ? 'Someone is waiting for it' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
-      if (!it.unidentified) {
+      const y = computeActorDisassembleYield(p, it);
+      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits, ${y.tierCount}${y.tier})`, bar: it.questId ? 'Someone is waiting for it' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
+      if (!it.unidentified && (it.kind === 'weapon' || it.kind === 'armor')) {
         acts.push({ key: 'reveng', hot: 'R', label: 'Reverse engineer', bar: getReverseEngineerBar(p, it), tone: '#a5f3fc', run: () => applyUpdate((prev) => performReverseEngineerItem(prev, id)) });
       }
     }
@@ -2659,7 +2665,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       else if (isVesselItem(cursorItem) && (k === 'p' || k === 'P')) pourVesselAction(cursorItem);
       else if (isVesselItem(cursorItem) && (k === 's' || k === 'S')) beginSplashTargeting(id);
       else if ((k === 'x' || k === 'X') && canScrap(cursorItem)) applyUpdate((prev) => performDisassembleItem(prev, id));
-      else if ((k === 'r' || k === 'R') && canScrap(cursorItem) && !cursorItem.unidentified)
+      else if ((k === 'r' || k === 'R') && canScrap(cursorItem) && !cursorItem.unidentified && (cursorItem.kind === 'weapon' || cursorItem.kind === 'armor'))
         applyUpdate((prev) => performReverseEngineerItem(prev, id));
     }
     return true;
