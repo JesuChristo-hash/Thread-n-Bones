@@ -4,7 +4,33 @@
 
 ## Steps 2 and 3A–7 (latest)
 
-All seven planned Qud-parity steps are implemented and gated (`check-tob-anatomy.ts`, `check-tob-body.ts`, `check-tob-matter.ts`, `check-tob-mind.ts`, `check-tob-wildcards.ts`, `check-tob-companion-arc.ts`, `check-tob-golem.ts`); all 29 `check-tob-*.ts` suites pass and `check-tob-invariance.ts` matches all 3,792 fingerprints.
+All seven planned Qud-parity steps are implemented, gated, and deployed (source `1cb0dfe9`, build `b67a5c70`). All 29 `scripts/check-tob-*.ts` suites pass and `check-tob-invariance.ts` matches all 3,792/3,792 fingerprints.
+
+### What landed
+
+- **Step 3A — Anatomy & Symmetry** (`src/utils/tob/tobAnatomy.ts`, `scripts/check-tob-anatomy.ts` 12/12): `BodyPlanId`, `buildBodyPlanParts`, `inferBodyPlan`, `actorHasHands`, `inferSpeciesProfile`. Wired into `enemyTemplates.ts`, `population.ts`, `stats.ts` (Bearing now binds `actor.isPlayer`), `tobBuilds.ts` (`construct` uses `missile` mount for `Swarm Rack`), `companions.ts`, `corpses.ts`, and `saves.ts`.
+- **Step 3B — The Body & Build Spikes** (`src/utils/tob/tobBody.ts`, `src/utils/tob/engine/body.ts`, `scripts/check-tob-body.ts` 17/17): unified `ActorCondition` list, wearable `Luminous Glowcrust` fungus (refuses `bound` shard slot), `salt_palsy` & `ash_lung` with odd cures, turn-derived soft hunger (`getHungerState`, `lastAteTurn`), `tonic_allergy` / `socially_repugnant` / `static_leak` defects, and mutant Rapid Advancement (`rapidAdvancePending`, `getRapidAdvanceChoices`, `performRapidAdvance` every 5 levels for `+3` physical mutation ranks).
+- **Step 4 — Matter, Chemistry & Exotic Cooking** (`src/utils/tob/tobMatter.ts`, `scripts/check-tob-matter.ts` 15/15): gas clouds (`GasKind`), actor staining (`ActorStain`, guarded by `!tile.civicWater`), vessel mix guard (`checkVesselMixGuard`), sparse pool mixture compaction (`compactTileMixture`), wall burrowing (`performBurrowStep` in `walls.ts`), and exotic single-ingredient cooking (`performCookExoticMeal` in `cooking.ts`).
+- **Step 5 — Mind, Precognition & Sandbox Powers** (`src/utils/tob/tobPrecog.ts`, `src/utils/tob/engine/precog.ts`, `scripts/check-tob-mind.ts` 12/12): `performStartPrecognition`, `performReturnToPrecogAnchor`, `performDismissPrecogVision` (exact `rngState` + `Uint8Array` FOV restore, no nesting, death-in-vision revert, save/checkpoint excluded); `burgeoning`, `teleport_other`, `metamorphosis`; Glimmer Hunter 15% `+1` permanent Ego; Merchant Domination allowed (`+2` MA bonus, `stolenFrom: 'merchants'` on forced drops, snap-back `tradeRefused` + `provoked` + `-25` Water Guild rep).
+- **Step 6 — Wildcards & Faction Play** (`src/utils/tob/tobWildcards.ts`, `src/utils/tob/engine/wildcards.ts`, `scripts/check-tob-wildcards.ts` 10/10): persistent friction-curable `attrDrain` (cured by Physicker 60 drams or exotic `nectar_drop`/`beast_organ`), bounded Polygel & stripped-stock Cloning Draught (`tobChrono.ts`, `liquids.ts`), `performUseRepWrit`, and `performImprintRecoiler` / `performTriggerImprintedRecoiler`.
+- **Step 2 — Tally-00 & Quiet Ending** (`src/utils/tob/tobCompanionArc.ts`, `src/utils/tob/engine/companionArc.ts`, `scripts/check-tob-companion-arc.ts` 12/12): Tally-00 decommissioned meter-clerk (`50+` `robots` rep, retreats outside loyalty climax, immune to beguiling/domination/cloning, 3 loyalty outcomes; `grown` teaches `taughtWardUnbind`), unmarked quiet ending `'amend'`/`'amended'` wired into `tobSump.ts`, `sump.ts`, `TobEndingWindows.tsx`, and `tobScreenShared.tsx`.
+- **Step 7 — Pilotable Golem** (`src/utils/tob/tobGolem.ts`, `src/utils/tob/engine/golem.ts`, `scripts/check-tob-golem.ts` 7/7): `performAssembleGolem`, `performBoardGolem`, `performExitGolem`; `golemPilot: true` on `DominationLink` exempt from tether countdown and `recallMindBeforeLeaving`.
+
+### Bot sweep baseline (at `b67a5c70`)
+
+- `playtest-tob-questline.ts QUESTLINE-8`: `complete` (T12893, L16).
+- `playtest-tob-routes.ts all ROUTES-9`: all `complete`.
+- `playtest-tob-act3.ts BENCH-1 honest` (plain & `fugitive`): all 7 plain + `usurp`/`void` `complete`.
+- `playtest-tob-oddroutes.ts all ODD-1`: 9/10 `complete`; `sump-gently` died to 2 Albino Apes on Stratum -6 (`-222/221 HP`) and passed on `ODD-2`.
+- `playtest-tob-contracts.ts CONTRACTS-1`: 14/15 `paid` (L9 fetch carrier baboon escaped).
+- `playtest-tob-contract-routes.ts all CONTRACTS-8`: 7/8 `ok`; `fetch-carried-beguile` stalled 6 tiles short of the beguiled Skeletal Thrall while trading shots with a baboon (`CONTRACTS-1..10`: 9/10 `ok`).
+
+### Bot retuning backlog for Claude
+
+1. **`scripts/tob-pilgrim-bot.ts`**: spend `rapidAdvancePending` via `performRapidAdvance`; handle `attrDrain` recovery (Physicker / exotic meal); support cooking/exotic meals (`performCookExoticMeal`); optionally use new powers (`burgeoning`, `teleport_other`, `precognition`) and burrowing (`performBurrowStep`) when stuck or fighting; recognize `salt_palsy`/`ash_lung`/fungus conditions and odd cures.
+2. **`scripts/playtest-tob-act3.ts` / `scripts/playtest-tob-oddroutes.ts`**: add routes/branches for the unmarked `'amend'` quiet ending (requires Tally-00 `grown` -> `taughtWardUnbind`), Golem assembly + piloting, Merchant Domination heist + grudge/refusal, Precognition death-revert, and Polygel / stripped-stock Cloning Draught.
+3. **`scripts/playtest-tob-contract-routes.ts`**: in `fetch-carried-beguile`, close distance with `trueStep` (or step past / clear pests) instead of 6× `walkTo(c.x, c.y)` which stalls when a hostile is in view.
+4. **Quirk to decide/fix before tuning hunger in bots**: `scheduler.ts:243` gates hunger on `state.player.lastAteTurn !== undefined`, and `newGame.ts` leaves `lastAteTurn` undefined (to preserve `check-tob-invariance.ts` fingerprints), while `saves.ts:472` seeds it on load. As a result, a fresh run never gets hungry until the player eats once or reloads a save. Decide whether to seed `lastAteTurn: 0` in `newGame.ts` (and check invariance impact) or keep it opt-in until the first meal.
 
 ## The main quest test: all three acts played by the bot
 
