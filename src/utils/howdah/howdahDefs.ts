@@ -14,7 +14,9 @@ export type WeaponId =
   | 'spore_glob' | 'needle_spray' | 'tendon_snap' | 'crown_volley' | 'blight_lance';
 
 export interface RoomDef { id: OrganId; x: number; y: number; w: number; h: number; hp: number }
-export interface CrewDef { name: string; trade: Trade; hp?: number }
+export type MasteryStation = 'eye' | 'gut' | 'scab' | 'legs';
+export type CrewMastery = Partial<Record<MasteryStation, number>>;
+export interface CrewDef { name: string; trade: Trade; hp?: number; mastery?: CrewMastery; station?: OrganId }
 /** Per-beast rule modifiers applied by organ grafts. Unset fields use the global defaults. */
 export interface BeastMods {
   woundDrainMult?: number;
@@ -69,6 +71,12 @@ export const AIM_CREW = 0.1;
 export const BLIND_STRAY = 0.6;
 /** How much faster a crewed organ works (gut, scab, lungs). */
 export const CREW_HASTE = 0.2;
+export const MASTERY_STATIONS: readonly MasteryStation[] = ['eye', 'gut', 'scab', 'legs'];
+export const MASTERY_XP_RANK1 = 30;
+export const MASTERY_XP_RANK2 = 75;
+export const MASTERY_AIM_PER_RANK = 0.04;
+export const MASTERY_DODGE_PER_RANK = 0.03;
+export const MASTERY_HASTE_PER_RANK = 0.08;
 export const CROP_HEAL = 7;
 
 export const BREATH_GAIN = 5;
@@ -82,6 +90,12 @@ export const BREATH_ROT_STARVES = 35;
 export const ROT_START = 45;
 export const ROT_GROWTH = 3.5;
 export const ROT_STARVE = 9;
+/** Air drained per second inside a chamber with an open exterior flank vent. */
+export const VENT_DRAIN = 36;
+/** Per-second airflow equalization coefficient across an open interior sphincter valve. */
+export const AIR_EQUALIZE = 2.4;
+/** Additional rot snuffing per second when toxic ash-air floods a vented chamber. */
+export const VENT_ROT_SNUFF = 26;
 export const ROT_SPREAD_AT = 80;
 export const ROT_SPREAD_CHANCE = 0.09;
 /** Seconds of rot at half strength or more that cost an organ one part. */

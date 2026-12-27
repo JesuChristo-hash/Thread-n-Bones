@@ -50,6 +50,7 @@ export const COLLAPSE_DURATION = 1.0;
  */
 export class HowdahAnim {
   scrollDist = 0;
+  groundStopped = false;
   hitstop = 0;
   shake = 0;
   weather: WeatherSpec = { kind: 'ash_clear', intensity: 0.35, windX: 1 };
@@ -273,6 +274,7 @@ export class HowdahAnim {
 
     // Parallax scroll follows Mother Tallow's powered legs (and stops on collapse!)
     const legPulse = s.outcome ? 0 : getRoom(s.you, 'legs').pulse;
+    this.groundStopped = legPulse === 0;
     const speed = legPulse > 0 ? 12 + legPulse * 4.5 : 0;
     this.scrollDist = (this.scrollDist + dt * speed) % PX_W;
 

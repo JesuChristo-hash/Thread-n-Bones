@@ -1,19 +1,26 @@
 /**
- * Howdah: serializable run controller, branching 6-column ash-road route graph,
- * camp/shrine resolvers, tincture satchel, and localStorage persistence.
+ * Howdah: serializable run controller, Marrow economy, Upgrade Bay,
+ * connected 6-column ash-road sector graph, camp/shrine resolvers,
+ * tincture satchel, and localStorage persistence.
  */
-import { CREW_HP, FOE_ROSTER, YOUR_BEAST } from './howdahDefs';
-import type { BeastDef } from './howdahDefs';
+import {
+  CREW_HP, DODGE_PER_LEG, FOE_ROSTER, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB, YOUR_BEAST,
+} from './howdahDefs';
+import type { BeastDef, OrganId } from './howdahDefs';
 import type { Beast, Fight } from './howdahEngine';
 import { GRAFTS, applyGraft, cloneBeastDef, pickGraftOffers } from './howdahGrafts';
 import type { GraftDef, GraftId } from './howdahGrafts';
 
 export const HOWDAH_SAVE_KEY = 'howdah_run_v1';
+export const STARTING_MARROW = 15;
+export const GRAFT_BUTCHER_MARROW = 22;
 
 export type AshWeather = 'ash_clear' | 'cinder_squall' | 'spore_drift' | 'blood_eclipse';
-export type RunNodeKind = 'hunt' | 'hazard' | 'surgeon' | 'shrine' | 'boss';
+export type RunNodeKind = 'hunt' | 'hazard' | 'event' | 'surgeon' | 'shrine' | 'boss';
 export type SavedPhase = 'fight' | 'graft' | 'event' | 'event_result' | 'route' | 'camp';
 export type TinctureId = 'salve' | 'bellows_oil' | 'ash_bile';
+export type UpgradeOrgan = 'heart' | 'scab' | 'gut' | 'legs' | 'lungs' | 'crop' | 'eye';
+export type ServiceId = 'patch_hull' | 'tend_crew' | 'buy_salve' | 'buy_bellows' | 'buy_ash_bile';
 
 export interface RouteNode {
   id: string;
@@ -24,6 +31,8 @@ export interface RouteNode {
   foeIndex: number;
   weather: AshWeather;
   rewardTincture?: TinctureId;
+  marrowBonus?: number;
+  next?: string[];
   cleared: boolean;
 }
 
@@ -50,8 +59,11 @@ export interface RunState {
   phase: SavedPhase;
   beast: BeastDef;
   stats: RunStats;
+  marrow: number;
+  lastMarrowGain: number;
   route: RouteNode[][];
   activeNodeId: string;
+  visitedNodeIds: string[];
   graftOfferIds: GraftId[];
   seenEvents: string[];
   lastFoeName: string;
@@ -75,6 +87,63 @@ export const TINCTURE_DEFS: Record<TinctureId, Omit<AuxSlot, 'charges'>> = {
   ash_bile:    { id: 'ash_bile',    name: 'Ash-Bile Flask', maxCharges: 1, hint: '-2 foe blood, -1 foe armor, rot foe Weapons.' },
 };
 
+export const UPGRADE_ORGANS: readonly UpgradeOrgan[] = ['heart', 'scab', 'gut', 'legs', 'lungs', 'crop', 'eye'];
+
+export interface UpgradeSpec {
+  id: UpgradeOrgan;
+  name: string;
+  maxHp: number;
+  baseCost: number;
+  stepCost: number;
+  effect: string;
+}
+
+export const UPGRADE_SPECS: Record<UpgradeOrgan, UpgradeSpec> = {
+  heart: {
+    id: 'heart', name: 'Heart Reactor', maxHp: 6, baseCost: 28, stepCost: 18,
+    effect: `+${PULSE_PER_HEART} max Reactor Pulse & +1 Heart HP.`,
+  },
+  scab: {
+    id: 'scab', name: ORGANS.scab.name, maxHp: 6, baseCost: 22, stepCost: 14,
+    effect: `+1 Carapace cap (every ${PULSE_PER_SCAB} pulse = +1 armor layer).`,
+  },
+  gut: {
+    id: 'gut', name: ORGANS.gut.name, maxHp: 8, baseCost: 20, stepCost: 12,
+    effect: '+1 Weapon power cap & chamber durability.',
+  },
+  legs: {
+    id: 'legs', name: ORGANS.legs.name, maxHp: 5, baseCost: 20, stepCost: 12,
+    effect: `+${Math.round(DODGE_PER_LEG * 100)}% max Dodge cap & +1 Legs HP.`,
+  },
+  lungs: {
+    id: 'lungs', name: ORGANS.lungs.name, maxHp: 4, baseCost: 16, stepCost: 10,
+    effect: '+1 Lungs durability & stronger O₂ recovery buffer.',
+  },
+  crop: {
+    id: 'crop', name: ORGANS.crop.name, maxHp: 4, baseCost: 16, stepCost: 10,
+    effect: '+1 Med-Sac durability & higher healing pulse cap.',
+  },
+  eye: {
+    id: 'eye', name: ORGANS.eye.name, maxHp: 4, baseCost: 16, stepCost: 10,
+    effect: '+1 Eye durability against blinding hits.',
+  },
+};
+
+export interface ServiceSpec {
+  id: ServiceId;
+  label: string;
+  cost: number;
+  effect: string;
+}
+
+export const SERVICE_SPECS: readonly ServiceSpec[] = [
+  { id: 'patch_hull',   label: 'Patch Hull',     cost: 12, effect: '+4 Blood (up to max).' },
+  { id: 'tend_crew',    label: 'Tend Crew',      cost: 14, effect: '+30 HP to every living crew member.' },
+  { id: 'buy_salve',    label: 'Tallow Salve',   cost: 22, effect: 'Add 1 Tallow Salve to satchel.' },
+  { id: 'buy_bellows',  label: 'Bellows Oil',    cost: 24, effect: 'Add 1 Bellows Oil to satchel.' },
+  { id: 'buy_ash_bile', label: 'Ash-Bile Flask', cost: 26, effect: 'Add 1 Ash-Bile Flask to satchel.' },
+];
+
 const weatherForFoe = (name: string, idx: number, total: number): AshWeather => {
   if (idx >= total - 1 || name === 'The Pale Sovereign') return 'blood_eclipse';
   if (name === 'The Sump' || name === 'The Hive-Sow') return 'spore_drift';
@@ -82,50 +151,79 @@ const weatherForFoe = (name: string, idx: number, total: number): AshWeather => 
   return 'ash_clear';
 };
 
-/** Builds the 6-column branching crossing graph (Hunts, Hazards, Bone Surgeon, Pilgrimage Shrine -> Boss). */
+/** Builds the connected 6-column sector graph (Hunts, Hazards, Ash Events, Surgeon, Shrine -> Boss). */
 export function buildCrossingRoute(): RouteNode[][] {
   const total = FOE_ROSTER.length;
-  return FOE_ROSTER.map((foe, idx) => {
-    const baseWeather = weatherForFoe(foe.name, idx, total);
-    if (idx === 0) {
-      return [{
-        id: 'c0_0', col: 0, kind: 'hunt', label: foe.name, sub: 'First crossing',
-        foeIndex: 0, weather: 'ash_clear', cleared: false,
-      }];
-    }
-    if (idx === total - 1) {
-      return [{
-        id: `c${idx}_0`, col: idx, kind: 'boss', label: foe.name, sub: 'The far rim',
-        foeIndex: idx, weather: 'blood_eclipse', cleared: false,
-      }];
-    }
-    const primary: RouteNode = {
-      id: `c${idx}_0`, col: idx, kind: 'hunt', label: foe.name, sub: 'Standard hunt',
-      foeIndex: idx, weather: baseWeather, cleared: false,
-    };
-    if (idx === 1) {
-      return [primary, {
-        id: 'c1_1', col: 1, kind: 'hazard', label: foe.name, sub: 'Cinder squall · +Bellows Oil',
-        foeIndex: 1, weather: 'cinder_squall', rewardTincture: 'bellows_oil', cleared: false,
-      }];
-    }
-    if (idx === 2) {
-      return [primary, {
-        id: 'c2_1', col: 2, kind: 'surgeon', label: 'Bone Surgeon', sub: 'Mend hull or brew salve',
-        foeIndex: 2, weather: 'ash_clear', cleared: false,
-      }];
-    }
-    if (idx === 3) {
-      return [primary, {
-        id: 'c3_1', col: 3, kind: 'hazard', label: foe.name, sub: 'Spore mire · +Ash-Bile',
-        foeIndex: 3, weather: 'spore_drift', rewardTincture: 'ash_bile', cleared: false,
-      }];
-    }
-    return [primary, {
-      id: `c${idx}_1`, col: idx, kind: 'shrine', label: 'Ash Shrine', sub: 'Bless hull or recruit hand',
-      foeIndex: idx, weather: 'ash_clear', cleared: false,
-    }];
-  });
+  const f = (idx: number) => FOE_ROSTER[Math.min(total - 1, idx)];
+  return [
+    [
+      {
+        id: 'c0_0', col: 0, kind: 'hunt', label: f(0).name, sub: 'First crossing · ~28 Marrow',
+        foeIndex: 0, weather: 'ash_clear', next: ['c1_0', 'c1_1'], cleared: false,
+      },
+    ],
+    [
+      {
+        id: 'c1_0', col: 1, kind: 'hunt', label: f(1).name, sub: 'Standard hunt · ~40 Marrow',
+        foeIndex: 1, weather: weatherForFoe(f(1).name, 1, total), next: ['c2_0', 'c2_1'], cleared: false,
+      },
+      {
+        id: 'c1_1', col: 1, kind: 'hazard', label: f(1).name, sub: 'Cinder squall · +18 Marrow & Bellows Oil',
+        foeIndex: 1, weather: 'cinder_squall', rewardTincture: 'bellows_oil', marrowBonus: 18,
+        next: ['c2_1', 'c2_2'], cleared: false,
+      },
+    ],
+    [
+      {
+        id: 'c2_0', col: 2, kind: 'event', label: 'Ash Encounter', sub: 'Strange road omen · +16 Marrow',
+        foeIndex: 2, weather: 'ash_clear', marrowBonus: 16, next: ['c3_0', 'c3_1'], cleared: false,
+      },
+      {
+        id: 'c2_1', col: 2, kind: 'hunt', label: f(2).name, sub: 'Standard hunt · ~52 Marrow',
+        foeIndex: 2, weather: weatherForFoe(f(2).name, 2, total), next: ['c3_0', 'c3_1', 'c3_2'], cleared: false,
+      },
+      {
+        id: 'c2_2', col: 2, kind: 'surgeon', label: 'Bone Surgeon', sub: 'Mend hull (+10) or decant Salve',
+        foeIndex: 2, weather: 'ash_clear', next: ['c3_1', 'c3_2'], cleared: false,
+      },
+    ],
+    [
+      {
+        id: 'c3_0', col: 3, kind: 'hazard', label: f(3).name, sub: 'Spore mire · +20 Marrow & Ash-Bile',
+        foeIndex: 3, weather: 'spore_drift', rewardTincture: 'ash_bile', marrowBonus: 20,
+        next: ['c4_0', 'c4_1'], cleared: false,
+      },
+      {
+        id: 'c3_1', col: 3, kind: 'hunt', label: f(3).name, sub: 'Standard hunt · ~64 Marrow',
+        foeIndex: 3, weather: weatherForFoe(f(3).name, 3, total), next: ['c4_0', 'c4_1', 'c4_2'], cleared: false,
+      },
+      {
+        id: 'c3_2', col: 3, kind: 'event', label: 'Ash Encounter', sub: 'Derelict wreck · +18 Marrow',
+        foeIndex: 3, weather: 'ash_clear', marrowBonus: 18, next: ['c4_1', 'c4_2'], cleared: false,
+      },
+    ],
+    [
+      {
+        id: 'c4_0', col: 4, kind: 'hunt', label: f(4).name, sub: 'Standard hunt · ~76 Marrow',
+        foeIndex: 4, weather: weatherForFoe(f(4).name, 4, total), next: ['c5_0'], cleared: false,
+      },
+      {
+        id: 'c4_1', col: 4, kind: 'shrine', label: 'Ash Shrine', sub: 'Anoint hull, recruit hand, or draw oil',
+        foeIndex: 4, weather: 'ash_clear', next: ['c5_0'], cleared: false,
+      },
+      {
+        id: 'c4_2', col: 4, kind: 'hazard', label: f(4).name, sub: 'Cinder squall · +24 Marrow & Salve',
+        foeIndex: 4, weather: 'cinder_squall', rewardTincture: 'salve', marrowBonus: 24,
+        next: ['c5_0'], cleared: false,
+      },
+    ],
+    [
+      {
+        id: 'c5_0', col: 5, kind: 'boss', label: f(total - 1).name, sub: 'The far rim · Sovereign showdown',
+        foeIndex: total - 1, weather: 'blood_eclipse', next: [], cleared: false,
+      },
+    ],
+  ];
 }
 
 export function getActiveNode(run: RunState): RouteNode | undefined {
@@ -134,6 +232,25 @@ export function getActiveNode(run: RunState): RouteNode | undefined {
     if (hit) return hit;
   }
   return run.route[run.stage]?.[0];
+}
+
+export function getReachableNodeIds(run: RunState): Set<string> {
+  const col = run.route[run.stage] ?? [];
+  const colIds = new Set(col.map((n) => n.id));
+  const active = getActiveNode(run);
+  if (active && Array.isArray(active.next) && active.next.length > 0) {
+    const linked = active.next.filter((id) => colIds.has(id));
+    if (linked.length > 0) return new Set(linked);
+  }
+  return colIds;
+}
+
+export function calcVictoryMarrow(run: RunState, fight: Fight): number {
+  const active = getActiveNode(run);
+  const base = 28 + run.stage * 12;
+  const hazard = active?.marrowBonus ?? (active?.kind === 'hazard' ? 18 : 0);
+  const cleanCrew = fight.stats.crewLost === 0 ? 10 : 0;
+  return base + hazard + cleanCrew;
 }
 
 export function grantTincture(tinctures: readonly AuxSlot[], id: TinctureId): AuxSlot[] {
@@ -155,6 +272,7 @@ export function consumeTincture(tinctures: readonly AuxSlot[], id: TinctureId): 
 
 export function createFreshRun(seed = Math.floor(Math.random() * 0xffffffff)): RunState {
   const route = buildCrossingRoute();
+  const startId = route[0]?.[0]?.id ?? 'c0_0';
   return {
     version: 1,
     seed,
@@ -162,8 +280,11 @@ export function createFreshRun(seed = Math.floor(Math.random() * 0xffffffff)): R
     phase: 'fight',
     beast: cloneBeastDef(YOUR_BEAST),
     stats: { ...EMPTY_STATS },
+    marrow: STARTING_MARROW,
+    lastMarrowGain: 0,
     route,
-    activeNodeId: route[0]?.[0]?.id ?? 'c0_0',
+    activeNodeId: startId,
+    visitedNodeIds: [startId],
     graftOfferIds: [],
     seenEvents: [],
     lastFoeName: FOE_ROSTER[0].name,
@@ -180,6 +301,8 @@ export function carryBeastFromFight(b: Beast): BeastDef {
     name: c.name,
     trade: c.trade,
     hp: Math.max(1, Math.min(CREW_HP, Math.ceil(c.hp))),
+    mastery: { ...c.mastery },
+    station: c.station,
   }));
   next.crewStart = b.crew.map((c) => c.room);
   next.weaponsOn = b.weapons.map((w) => w.on);
@@ -191,6 +314,7 @@ export function recordFightVictory(run: RunState, fight: Fight, rng: () => numbe
   const carried = carryBeastFromFight(fight.you);
   const offers = pickGraftOffers(fight.foe.name, carried.grafts ?? [], rng, 3);
   const active = getActiveNode(run);
+  const gainedMarrow = calcVictoryMarrow(run, fight);
   const nextTinctures = active?.rewardTincture ? grantTincture(run.tinctures, active.rewardTincture) : run.tinctures;
   const route = run.route.map((col) =>
     col.map((node) => (node.id === run.activeNodeId ? { ...node, cleared: true } : node)),
@@ -199,6 +323,8 @@ export function recordFightVictory(run: RunState, fight: Fight, rng: () => numbe
     ...run,
     phase: 'graft',
     beast: carried,
+    marrow: run.marrow + gainedMarrow,
+    lastMarrowGain: gainedMarrow,
     route,
     tinctures: nextTinctures,
     lastFoeName: fight.foe.name,
@@ -214,11 +340,29 @@ export function recordFightVictory(run: RunState, fight: Fight, rng: () => numbe
 }
 
 export function applyRunGraft(run: RunState, id: GraftId): RunState {
-  return { ...run, phase: 'event', beast: applyGraft(run.beast, id), graftOfferIds: [] };
+  const nextStage = Math.min(FOE_ROSTER.length - 1, run.stage + 1);
+  return {
+    ...run,
+    stage: nextStage,
+    phase: 'route',
+    beast: applyGraft(run.beast, id),
+    graftOfferIds: [],
+    roadTitle: '',
+    eventOutcome: '',
+  };
 }
 
 export function skipRunGraft(run: RunState): RunState {
-  return { ...run, phase: 'event', graftOfferIds: [] };
+  const nextStage = Math.min(FOE_ROSTER.length - 1, run.stage + 1);
+  return {
+    ...run,
+    stage: nextStage,
+    phase: 'route',
+    marrow: run.marrow + GRAFT_BUTCHER_MARROW,
+    graftOfferIds: [],
+    roadTitle: '',
+    eventOutcome: '',
+  };
 }
 
 export function recordEventChoice(
@@ -228,12 +372,20 @@ export function recordEventChoice(
   nextBeast: BeastDef,
   outcome: string,
 ): RunState {
+  const active = getActiveNode(run);
+  const bonus = active?.marrowBonus ?? 14;
+  const route = run.route.map((col) =>
+    col.map((node) => (node.id === run.activeNodeId ? { ...node, cleared: true } : node)),
+  );
   return {
     ...run,
     phase: 'event_result',
     beast: nextBeast,
+    marrow: run.marrow + bonus,
+    lastMarrowGain: bonus,
+    route,
     roadTitle,
-    eventOutcome: outcome,
+    eventOutcome: `${outcome} (+${bonus} Marrow salvaged)`,
     seenEvents: run.seenEvents.includes(eventId) ? run.seenEvents : [...run.seenEvents, eventId],
   };
 }
@@ -252,13 +404,84 @@ export function openRouteMap(run: RunState): RunState {
 
 export function selectRouteNode(run: RunState, nodeId: string): RunState {
   const col = run.route[run.stage] ?? [];
-  const chosen = col.find((n) => n.id === nodeId) ?? col[0];
+  const reachable = getReachableNodeIds(run);
+  const chosen = col.find((n) => n.id === nodeId && reachable.has(n.id))
+    ?? col.find((n) => reachable.has(n.id))
+    ?? col[0];
   if (!chosen) return { ...run, phase: 'fight' };
-  const nextPhase: SavedPhase = chosen.kind === 'surgeon' || chosen.kind === 'shrine' ? 'camp' : 'fight';
+  const nextPhase: SavedPhase = chosen.kind === 'surgeon' || chosen.kind === 'shrine'
+    ? 'camp'
+    : chosen.kind === 'event'
+      ? 'event'
+      : 'fight';
+  const visitedNodeIds = run.visitedNodeIds.includes(chosen.id)
+    ? run.visitedNodeIds
+    : [...run.visitedNodeIds, chosen.id];
   return {
     ...run,
     activeNodeId: chosen.id,
+    visitedNodeIds,
     phase: nextPhase,
+  };
+}
+
+export function getOrganUpgradeCost(beast: BeastDef, organ: UpgradeOrgan): number | null {
+  const spec = UPGRADE_SPECS[organ];
+  const room = beast.rooms.find((r) => r.id === organ);
+  if (!room || room.hp >= spec.maxHp) return null;
+  const baseHp = YOUR_BEAST.rooms.find((r) => r.id === organ)?.hp ?? room.hp;
+  const steps = Math.max(0, room.hp - baseHp);
+  return spec.baseCost + steps * spec.stepCost;
+}
+
+export function upgradeRunOrgan(run: RunState, organ: UpgradeOrgan): RunState {
+  const cost = getOrganUpgradeCost(run.beast, organ);
+  if (cost === null || run.marrow < cost) return run;
+  const nextBeast = cloneBeastDef(run.beast);
+  const room = nextBeast.rooms.find((r) => r.id === organ);
+  if (!room) return run;
+  room.hp += 1;
+  return {
+    ...run,
+    marrow: run.marrow - cost,
+    beast: nextBeast,
+  };
+}
+
+export function getServiceDisabledReason(run: RunState, id: ServiceId): string {
+  const spec = SERVICE_SPECS.find((s) => s.id === id);
+  if (!spec) return 'Unavailable';
+  if (run.marrow < spec.cost) return `Need ${spec.cost} Marrow`;
+  const curBlood = run.beast.startBlood ?? run.beast.blood;
+  if (id === 'patch_hull' && curBlood >= run.beast.blood) return 'Hull already full';
+  if (id === 'tend_crew' && run.beast.crew.every((c) => (c.hp ?? CREW_HP) >= CREW_HP)) return 'Crew already healthy';
+  return '';
+}
+
+export function buyRunService(run: RunState, id: ServiceId): RunState {
+  if (getServiceDisabledReason(run, id)) return run;
+  const spec = SERVICE_SPECS.find((s) => s.id === id)!;
+  const nextBeast = cloneBeastDef(run.beast);
+  let nextTinctures = run.tinctures;
+  const curBlood = nextBeast.startBlood ?? nextBeast.blood;
+
+  if (id === 'patch_hull') {
+    nextBeast.startBlood = Math.min(nextBeast.blood, curBlood + 4);
+  } else if (id === 'tend_crew') {
+    nextBeast.crew = nextBeast.crew.map((c) => ({ ...c, hp: Math.min(CREW_HP, (c.hp ?? CREW_HP) + 30) }));
+  } else if (id === 'buy_salve') {
+    nextTinctures = grantTincture(nextTinctures, 'salve');
+  } else if (id === 'buy_bellows') {
+    nextTinctures = grantTincture(nextTinctures, 'bellows_oil');
+  } else if (id === 'buy_ash_bile') {
+    nextTinctures = grantTincture(nextTinctures, 'ash_bile');
+  }
+
+  return {
+    ...run,
+    marrow: run.marrow - spec.cost,
+    beast: nextBeast,
+    tinctures: nextTinctures,
   };
 }
 
@@ -328,6 +551,7 @@ export function deserializeRunState(raw: string | null): RunState | null {
     if (!Array.isArray(parsed.route) || parsed.route.length !== FOE_ROSTER.length) return null;
     const validPhases: SavedPhase[] = ['fight', 'graft', 'event', 'event_result', 'route', 'camp'];
     if (!parsed.phase || !validPhases.includes(parsed.phase)) return null;
+    const activeNodeId = typeof parsed.activeNodeId === 'string' ? parsed.activeNodeId : `c${parsed.stage}_0`;
     return {
       version: 1,
       seed: typeof parsed.seed === 'number' ? parsed.seed : 1,
@@ -341,8 +565,13 @@ export function deserializeRunState(raw: string | null): RunState | null {
         taken: Number(parsed.stats?.taken) || 0,
         crewLost: Number(parsed.stats?.crewLost) || 0,
       },
+      marrow: typeof parsed.marrow === 'number' && Number.isFinite(parsed.marrow) ? Math.max(0, Math.floor(parsed.marrow)) : STARTING_MARROW,
+      lastMarrowGain: typeof parsed.lastMarrowGain === 'number' ? Math.max(0, Math.floor(parsed.lastMarrowGain)) : 0,
       route: parsed.route,
-      activeNodeId: typeof parsed.activeNodeId === 'string' ? parsed.activeNodeId : `c${parsed.stage}_0`,
+      activeNodeId,
+      visitedNodeIds: Array.isArray(parsed.visitedNodeIds)
+        ? parsed.visitedNodeIds.filter((s): s is string => typeof s === 'string')
+        : [activeNodeId],
       graftOfferIds: Array.isArray(parsed.graftOfferIds)
         ? parsed.graftOfferIds.filter((id): id is GraftId => Boolean(GRAFTS[id as GraftId]))
         : [],
