@@ -30,7 +30,7 @@ export { LEFT, TOP, getRoomRect };
 
 const weaponTone = (id: WeaponId): { fill: string; glow: string; dark: string; tag: string } => {
   const def = WEAPONS[id];
-  if (def.ticks) return { fill: MINERAL.tickMid, glow: MINERAL.tickBright, dark: MINERAL.tickDeep, tag: 'TICKS' };
+  if (def.ticks) return { fill: MINERAL.tickMid, glow: MINERAL.tickBright, dark: MINERAL.tickDeep, tag: 'PARASITES' };
   if (def.rot) return { fill: MINERAL.rotMid, glow: MINERAL.rotBright, dark: MINERAL.rotDeep, tag: 'ROT' };
   if (def.pierce) return { fill: MINERAL.bloodBright, glow: MINERAL.bloodFlare, dark: MINERAL.bloodDeep, tag: 'PIERCE' };
   return { fill: MINERAL.boneLight, glow: MINERAL.boneSpec, dark: MINERAL.umberDeep, tag: 'BONE' };
@@ -1724,15 +1724,16 @@ function drawEnemyIntentHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Pictur
       g.setLineDash([]);
 
       g.globalAlpha = 0.72 + pulse * 0.28;
-      const pillW = 48;
+      g.font = '800 8.5px system-ui, sans-serif';
+      const pillTxt = `! ${tone.tag}`;
+      const pillW = Math.max(48, Math.ceil(g.measureText(pillTxt).width) + 10);
       const px0 = rk.x + 4;
       const py0 = rk.y + rk.h - 17;
       g.fillStyle = 'rgba(18,8,8,0.92)'; g.fillRect(px0, py0, pillW, 13);
       g.strokeStyle = tone.fill; g.lineWidth = 1; g.strokeRect(px0, py0, pillW, 13);
       g.fillStyle = tone.glow;
-      g.font = '800 8.5px system-ui, sans-serif';
       g.textAlign = 'center';
-      g.fillText(`! ${tone.tag}`, px0 + pillW / 2, py0 + 7);
+      g.fillText(pillTxt, px0 + pillW / 2, py0 + 7);
       g.restore();
     }
   });

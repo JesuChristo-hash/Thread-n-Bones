@@ -31,10 +31,11 @@ rm -rf .git
 git init -q
 git checkout -B gh-pages -q
 git add -A
-git commit -m "deploy: Nightly update" -q
+git -c gc.auto=0 commit -m "deploy: Nightly update" -q
 git push -f https://github.com/JesuChristo-hash/Thread-n-Bones.git gh-pages
 cd ..
-mv dist/.git /tmp/dist-git-$$ && rm -rf /tmp/dist-git-$$
+chmod -R u+w dist/.git 2>/dev/null || true
+rm -rf dist/.git
 
 # 4. Sync source code to origin/main
 echo "[*] Syncing source code to origin/main..."

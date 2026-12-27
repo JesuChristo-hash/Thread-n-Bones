@@ -276,9 +276,9 @@ export function getPulseRefusal(b: Beast, id: PulseOrgan): string {
   const room = findRoom(b, id);
   if (!room) return 'No such organ';
   if (id === 'gut') return b.weapons.every((w) => w.on) ? 'Every weapon is already on' : '';
-  if (b.want[id] >= room.maxHp) return `${ORGANS[id].name} takes no more pulse`;
+  if (b.want[id] >= room.maxHp) return `${ORGANS[id].name} takes no more power`;
   if (b.want[id] >= room.hp) return `${ORGANS[id].name} is too hurt to take more`;
-  if (getSparePulse(b) < 1) return 'No pulse to spare';
+  if (getSparePulse(b) < 1) return 'No power to spare';
   return '';
 }
 export function changePulse(b: Beast, id: Exclude<PulseOrgan, 'gut'>, by: 1 | -1): string {
@@ -294,8 +294,8 @@ export function getWeaponRefusal(b: Beast, slot: number): string {
   const w = b.weapons[slot];
   if (w.on) return '';
   const cost = WEAPONS[w.id].pulse;
-  if (getSparePulse(b) < cost) return `${WEAPONS[w.id].name} needs ${cost} pulse to spare`;
-  if (getRoom(b, 'gut').hp < getGutWant(b) + cost) return 'The gut is too hurt to feed it';
+  if (getSparePulse(b) < cost) return `${WEAPONS[w.id].name} needs ${cost} power to spare`;
+  if (getRoom(b, 'gut').hp < getGutWant(b) + cost) return 'Weapons are too hurt to power it';
   return '';
 }
 export function toggleWeapon(b: Beast, slot: number): string {
@@ -348,7 +348,7 @@ export function useTincture(s: Fight, kind: TinctureKind): string {
   if (foeGut.rot < ROT_START) foeGut.rot = ROT_START;
   s.cues.push('heavy');
   show(s, 'heavy', 'foe', 'gut', '-2');
-  say(s, 'Ash-Bile splashes across the foe’s gut!', 'good');
+  say(s, 'Ash-Bile splashes across the foe’s weapons!', 'good');
   judge(s);
   return '';
 }
@@ -378,7 +378,7 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
     s.foe.scabGrow = 0;
     s.cues.push('feed');
     show(s, 'heavy', 'foe', 'heart', 'AWAKENS');
-    say(s, 'The Pale Sovereign sheds its shroud! Its scab hardens and its blood boils.', 'bad');
+    say(s, 'The Pale Sovereign sheds its shroud! Its armor hardens and its blood boils.', 'bad');
   }
   clearDead(s, s.you);
   clearDead(s, s.foe);
@@ -523,7 +523,7 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
                 delete b.doorChew[key];
                 s.cues.push('hit');
                 show(s, 'hit', b.side, next.room, 'BREACH');
-                say(s, `Ticks breach the seal into ${ownWord(b)} ${ORGANS[next.room].name.toLowerCase()}!`, toneFor(b.side));
+                say(s, `Parasites breach the seal into ${ownWord(b)} ${ORGANS[next.room].name.toLowerCase()}!`, toneFor(b.side));
                 t.room = next.room;
                 t.path.shift();
               }
@@ -587,7 +587,7 @@ function stepWeapons(s: Fight, b: Beast, dt: number) {
           b.ticks.push({ id: s.nextId++, hp: TICK_HP, room: 'gut', chew: 0, path: [], lunge: 0, ...getSlot(gut, n, 0.42) });
           s.cues.push('ticks');
           show(s, 'ticks', b.side, 'gut', 'hatched!');
-          say(s, `A tick hatches inside ${ownWord(b)} gut!`, toneFor(b.side));
+          say(s, `A parasite hatches inside ${ownWord(b)} weapons!`, toneFor(b.side));
         }
       }
       continue;
@@ -612,7 +612,7 @@ function landShot(s: Fight, shot: Shot) {
     at.scab--;
     if (!at.def.mods?.keepScabGrow) at.scabGrow = 0;
     s.cues.push('scab');
-    show(s, 'scab', at.side, r.id, 'scab');
+    show(s, 'scab', at.side, r.id, 'armor');
     return;
   }
   if (shot.from === 'you') s.stats.landed++; else s.stats.taken++;
@@ -640,8 +640,8 @@ function landShot(s: Fight, shot: Shot) {
       at.ticks.push({ id: s.nextId++, hp: TICK_HP, room: r.id, chew: 0, path: [], lunge: 0, ...getSlot(r, n, 0.42) });
     }
     s.cues.push('ticks');
-    show(s, 'ticks', at.side, r.id, 'ticks!');
-    say(s, `Ticks burst out in ${ownWord(at)} ${ORGANS[r.id].name.toLowerCase()}!`, toneFor(at.side));
+    show(s, 'ticks', at.side, r.id, 'parasites!');
+    say(s, `Parasites burst out in ${ownWord(at)} ${ORGANS[r.id].name.toLowerCase()}!`, toneFor(at.side));
   }
 }
 

@@ -72,7 +72,7 @@ const weaponBarColour = (id: WeaponId, ready: boolean): string => {
 
 const weaponTag = (id: WeaponId): { text: string; cls: string } => {
   const d = WEAPONS[id];
-  if (d.ticks) return { text: `${d.ticks} TICKS`, cls: 'bg-[#3b122b] border-[#bd3b88] text-[#ffb5e2]' };
+  if (d.ticks) return { text: d.ticks === 1 ? '1 PARASITE' : `${d.ticks} PARASITES`, cls: 'bg-[#3b122b] border-[#bd3b88] text-[#ffb5e2]' };
   if (d.rot) return { text: d.rot >= 1 ? 'ROT' : `${Math.round(d.rot * 100)}% ROT`, cls: 'bg-[#22300d] border-[#78a629] text-[#d6ff66]' };
   if (d.pierce) return { text: `${d.damage} PIERCE`, cls: 'bg-[#3d1514] border-[#bd453a] text-[#ffbaa8]' };
   return { text: d.shots > 1 ? `${d.shots}×${d.damage}` : `${d.damage} DMG`, cls: 'bg-[#2a1f18] border-[#6e543e] text-[#f2e2c2]' };
@@ -584,7 +584,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         return (
           <>
             <b className="text-[#ffe2a0]">{ORGANS[door.a].name}–{ORGANS[door.b].name} valve ({closed ? 'sealed' : 'open'})</b>
-            {' '}— {closed ? `delays ticks ${DOOR_CHEW_TIME}s, cuts rot spread ${Math.round((1 - DOOR_ROT_MULT) * 100)}%. Click or D to open.` : 'click to seal (D toggles all).'}
+            {' '}— {closed ? `delays parasites ${DOOR_CHEW_TIME}s, cuts rot spread ${Math.round((1 - DOOR_ROT_MULT) * 100)}%. Click or D to open.` : 'click to seal (D toggles all).'}
           </>
         );
       }
@@ -1020,8 +1020,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 <ul className="text-[13.5px] leading-relaxed space-y-1.5 mb-4">
                   <li><b className="text-[#ebc25b]">Shoot:</b> pick a weapon (Q–R), then click a chamber on {foe.name}. Radial rings on the target track charge.</li>
                   <li><b className="text-[#ebc25b]">Crew:</b> pick someone (1 to 5), then click a chamber inside {you.name}. They fight, burn, staunch, mend and work automatically.</li>
-                  <li><b className="text-[#ebc25b]">Pulse:</b> left-click organ stacks at bottom-left to feed pulse, right-click to pull it back.</li>
-                  <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against ticks and rot.</li>
+                  <li><b className="text-[#ebc25b]">Power:</b> left-click organ stacks at bottom-left to feed power, right-click to pull it back.</li>
+                  <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against parasites and rot.</li>
                   <li><b className="text-[#ebc25b]">Pause:</b> Space, at any time. All orders work while paused, and every chamber label reveals itself.</li>
                 </ul>
                 {savedRun && (

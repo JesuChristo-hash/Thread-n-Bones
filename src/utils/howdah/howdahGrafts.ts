@@ -52,7 +52,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
     id: 'bile_bladder',
     name: 'Bile-Bladder',
     benefit: 'Replaces slot W with Scald Jet (2 shots, rot + wound) and adds +2 lungs HP.',
-    cost: '-2 scab HP (max 1 layer) and Scald Jet demands 2 gut pulse.',
+    cost: '-2 Carapace HP (max 1 armor layer) and Scald Jet demands 2 Weapons power.',
     apply: (b) => {
       b.weapons[1] = 'scald_jet';
       room(b, 'lungs').hp = clamp(room(b, 'lungs').hp + 2, 1, 5);
@@ -62,7 +62,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   ossified_hide: {
     id: 'ossified_hide',
     name: 'Ossified Hide',
-    benefit: '+1 scab HP (buffer over 2 layers) and +10 max & current blood.',
+    benefit: '+1 Carapace HP (buffer over 2 armor layers) and +10 max & current blood.',
     cost: '-2 legs HP (drops leg dodge ceiling by 14%).',
     apply: (b) => {
       room(b, 'scab').hp = clamp(room(b, 'scab').hp + 1, 0, 5);
@@ -74,8 +74,8 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   spine_sac: {
     id: 'spine_sac',
     name: 'Spine-Sac',
-    benefit: 'Replaces slot Q with Spine Flurry (4 fast shots to shred heavy scab).',
-    cost: 'Takes 3 gut pulse (crowds out other weapons) and -1 eye HP.',
+    benefit: 'Replaces slot Q with Spine Flurry (4 fast shots to shred heavy armor).',
+    cost: 'Takes 3 Weapons power (crowds out other weapons) and -1 Eye HP.',
     apply: (b) => {
       b.weapons[0] = 'spine_flurry';
       room(b, 'eye').hp = clamp(room(b, 'eye').hp - 1, 1, 5);
@@ -85,7 +85,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
     id: 'stalk_eyes',
     name: 'Stalk-Eyes',
     benefit: '+2 eye HP and +2 legs HP (+14% dodge ceiling).',
-    cost: '-1 gut HP (tighter weapon cap, faster gut collapse).',
+    cost: '-1 Weapons HP (tighter weapon cap, faster Weapons collapse).',
     apply: (b) => {
       room(b, 'eye').hp = clamp(room(b, 'eye').hp + 2, 1, 5);
       room(b, 'legs').hp = clamp(room(b, 'legs').hp + 2, 0, 5);
@@ -96,7 +96,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
     id: 'parasite_twin',
     name: 'Parasite Twin',
     benefit: 'Grows a spare hand (Silt) for boarding, repairs, or maw fuel.',
-    cost: '-1 heart HP (-2 max pulse) and -8 max blood.',
+    cost: '-1 Heart HP (-2 max power) and -8 max blood.',
     apply: (b) => {
       b.crew.push({ name: 'Silt', trade: 'hand' });
       b.crewStart.push('throat');
@@ -107,7 +107,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   twin_heart: {
     id: 'twin_heart',
     name: 'Twin Heart',
-    benefit: '+1 heart HP (+2 max pulse).',
+    benefit: '+1 Heart HP (+2 max power).',
     cost: 'Open wounds drain blood twice as fast and take twice as long to staunch.',
     apply: (b) => {
       room(b, 'heart').hp = clamp(room(b, 'heart').hp + 1, 2, 6);
@@ -119,8 +119,8 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   brood_sac: {
     id: 'brood_sac',
     name: 'Brood Sac',
-    benefit: 'Replaces slot E with Tick Pod (1 pulse, pierces scab, spawns 2 ticks).',
-    cost: '35% chance each pod fired hatches 1 tick inside your own gut.',
+    benefit: 'Replaces slot E with Tick Pod (1 power, pierces armor, spawns 2 parasites).',
+    cost: '35% chance each pod fired hatches 1 parasite inside your own Weapons.',
     apply: (b) => {
       b.weapons[2] = 'tick_pod';
       const m = (b.mods ??= {});
@@ -142,7 +142,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   tallow_gland: {
     id: 'tallow_gland',
     name: 'Tallow Gland',
-    benefit: 'Scab regrows ~36% faster and taking a scab hit no longer resets regrowth.',
+    benefit: 'Armor regrows ~36% faster and taking an armor hit no longer resets regrowth.',
     cost: 'Breath drops twice as fast with lungs off, and rot only starves under 15% breath.',
     apply: (b) => {
       const m = (b.mods ??= {});
@@ -167,8 +167,8 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   blood_crop: {
     id: 'blood_crop',
     name: 'Blood Crop',
-    benefit: 'Crop heals crew 3x as fast.',
-    cost: 'Drains 0.5 blood/s from your beast whenever the crop is actively healing someone.',
+    benefit: 'Med-Sac heals crew 3x as fast.',
+    cost: 'Drains 0.5 blood/s from your beast whenever the Med-Sac is actively healing someone.',
     apply: (b) => {
       const m = (b.mods ??= {});
       m.cropHealMult = (m.cropHealMult ?? 1) * 3;

@@ -142,7 +142,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
           const b = cloneBeastDef(def);
           addBlood(b, 16);
           room(b, 'eye').hp = clamp(room(b, 'eye').hp - 1, 1, 5);
-          return { beast: sanitize(b), outcome: 'Thick red marrow fills the gut, though grit scars the optic.' };
+          return { beast: sanitize(b), outcome: 'Thick red marrow fills the hull, though grit scars the optic.' };
         },
       },
       {
@@ -202,7 +202,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
     choices: [
       {
         label: 'Bleed her into the trough',
-        hint: '+1 heart HP (+2 max pulse). -12 blood.',
+        hint: '+1 Heart HP (+2 max power). -12 blood.',
         disabled: (b) => (room(b, 'heart').hp < 6 ? needBlood(b, 12) : 'Heart already at max'),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -212,15 +212,15 @@ export const ROAD_EVENTS: RoadEvent[] = [
         },
       },
       {
-        label: 'Pack them into the crop',
-        hint: '+2 crop HP, heal crew to full. -1 legs HP.',
+        label: 'Pack them into the Med-Sac',
+        hint: '+2 Med-Sac HP, heal crew to full. -1 Legs HP.',
         disabled: (b) => (room(b, 'legs').hp > 1 ? '' : 'Legs already at 1 HP'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           room(b, 'crop').hp = clamp(room(b, 'crop').hp + 2, 0, 5);
           room(b, 'legs').hp = clamp(room(b, 'legs').hp - 1, 1, 5);
           healAllCrew(b, CREW_HP);
-          return { beast: sanitize(b), outcome: 'The crop hums with clean warmth, though her gait drags.' };
+          return { beast: sanitize(b), outcome: 'The Med-Sac hums with clean warmth, though her gait drags.' };
         },
       },
       {
@@ -241,8 +241,8 @@ export const ROAD_EVENTS: RoadEvent[] = [
     choices: [
       {
         label: 'Let them trim and pack the hide',
-        hint: '+1 scab HP. -9 blood.',
-        disabled: (b) => (room(b, 'scab').hp < 5 ? needBlood(b, 9) : 'Scab already at max'),
+        hint: '+1 Carapace HP. -9 blood.',
+        disabled: (b) => (room(b, 'scab').hp < 5 ? needBlood(b, 9) : 'Carapace already at max'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           room(b, 'scab').hp = clamp(room(b, 'scab').hp + 1, 0, 5);
@@ -252,7 +252,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Trade a hand for masterwork',
-        hint: 'Lose weakest crewman. +1 gut HP and +1 heart HP.',
+        hint: 'Lose weakest crewman. +1 Weapons HP and +1 Heart HP.',
         disabled: (b) => needSpareCrew(b),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -294,14 +294,14 @@ export const ROAD_EVENTS: RoadEvent[] = [
         },
       },
       {
-        label: 'Bottle the vent into the gut',
-        hint: 'Replace slot W with Mire Belch (2 shots, rot). -1 scab HP.',
-        disabled: (b) => needWeaponFree(b, 'mire_belch') || (room(b, 'scab').hp > 1 ? '' : 'Scab too thin'),
+        label: 'Bottle the vent into Weapons',
+        hint: 'Replace slot W with Mire Belch (2 shots, rot). -1 Carapace HP.',
+        disabled: (b) => needWeaponFree(b, 'mire_belch') || (room(b, 'scab').hp > 1 ? '' : 'Carapace too thin'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           b.weapons[1] = 'mire_belch';
           room(b, 'scab').hp = clamp(room(b, 'scab').hp - 1, 1, 5);
-          return { beast: sanitize(b), outcome: 'The gut gurgles with hot mire; outer crust peels back from the heat.' };
+          return { beast: sanitize(b), outcome: 'The Weapons chamber gurgles with hot mire; outer carapace peels back from the heat.' };
         },
       },
       {
@@ -401,11 +401,11 @@ export const ROAD_EVENTS: RoadEvent[] = [
   {
     id: 'tick_shepherd',
     title: 'The Tick-Shepherd',
-    body: 'A hooded herder drives a rattling cloud of purple ticks with a copper bell. They offer a clay jar without looking up.',
+    body: 'A hooded herder drives a rattling cloud of purple parasites with a copper bell. They offer a clay jar without looking up.',
     choices: [
       {
         label: 'Swallow the jar into slot E',
-        hint: 'Replace slot E with Brood Spit (1 pulse, fast tick). Crew take 15 damage.',
+        hint: 'Replace slot E with Brood Spit (1 power, fast parasite). Crew take 15 damage.',
         disabled: (b) => needWeaponFree(b, 'brood_spit'),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -416,8 +416,8 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Let the swarm clean your hide',
-        hint: '+16 blood, +25 HP to all crew. -1 scab HP.',
-        disabled: (b) => (room(b, 'scab').hp > 1 ? '' : 'Scab too thin'),
+        hint: '+16 blood, +25 HP to all crew. -1 Carapace HP.',
+        disabled: (b) => (room(b, 'scab').hp > 1 ? '' : 'Carapace too thin'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           addBlood(b, 16);
@@ -458,13 +458,13 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Bleed on the basalt',
-        hint: '+1 gut HP. -10 blood.',
-        disabled: (b) => (room(b, 'gut').hp < 5 ? needBlood(b, 10) : 'Gut already at max'),
+        hint: '+1 Weapons HP. -10 blood.',
+        disabled: (b) => (room(b, 'gut').hp < 5 ? needBlood(b, 10) : 'Weapons already at max'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           room(b, 'gut').hp = clamp(room(b, 'gut').hp + 1, 2, 5);
           addBlood(b, -10);
-          return { beast: sanitize(b), outcome: 'The gut widens to carry heavier pulse.' };
+          return { beast: sanitize(b), outcome: 'The Weapons chamber widens to carry heavier power.' };
         },
       },
       {
@@ -492,7 +492,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Pack quills into the hide',
-        hint: '+1 scab HP and +6 max blood. -1 legs HP.',
+        hint: '+1 Carapace HP and +6 max blood. -1 Legs HP.',
         disabled: (b) => (room(b, 'legs').hp > 1 ? '' : 'Legs already at 1 HP'),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -522,14 +522,14 @@ export const ROAD_EVENTS: RoadEvent[] = [
     choices: [
       {
         label: 'Pay in chamber-meat for a full stitch',
-        hint: 'Full blood and full crew HP. -1 heart HP (-2 max pulse).',
+        hint: 'Full blood and full crew HP. -1 Heart HP (-2 max power).',
         disabled: (b) => (room(b, 'heart').hp > 2 ? '' : 'Heart too small to cut'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           room(b, 'heart').hp = clamp(room(b, 'heart').hp - 1, 2, 6);
           b.startBlood = b.blood;
           healAllCrew(b, CREW_HP);
-          return { beast: sanitize(b), outcome: 'Every leak sealed, every hand mended, though the pulse runs thinner.' };
+          return { beast: sanitize(b), outcome: 'Every leak sealed, every hand mended, though the heart’s power runs thinner.' };
         },
       },
       {
@@ -546,9 +546,9 @@ export const ROAD_EVENTS: RoadEvent[] = [
         },
       },
       {
-        label: 'Trade crop-lining for blood',
-        hint: '+12 blood. -1 crop HP.',
-        disabled: (b) => (room(b, 'crop').hp > 0 ? '' : 'Crop already gone'),
+        label: 'Trade Med-Sac lining for blood',
+        hint: '+12 blood. -1 Med-Sac HP.',
+        disabled: (b) => (room(b, 'crop').hp > 0 ? '' : 'Med-Sac already gone'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           addBlood(b, 12);
@@ -616,8 +616,8 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Camp inside the damp rib',
-        hint: '+12 blood, +30 HP to all crew. -1 scab HP.',
-        disabled: (b) => (room(b, 'scab').hp > 1 ? '' : 'Scab too thin'),
+        hint: '+12 blood, +30 HP to all crew. -1 Carapace HP.',
+        disabled: (b) => (room(b, 'scab').hp > 1 ? '' : 'Carapace too thin'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           addBlood(b, 12);
@@ -669,14 +669,14 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Smash it with the jaw',
-        hint: '+1 gut HP. -1 eye HP and -6 blood.',
+        hint: '+1 Weapons HP. -1 Eye HP and -6 blood.',
         disabled: (b) => (room(b, 'eye').hp > 1 && room(b, 'gut').hp < 5 ? needBlood(b, 6) : 'Cannot take this cut'),
         apply: (def) => {
           const b = cloneBeastDef(def);
           room(b, 'gut').hp = clamp(room(b, 'gut').hp + 1, 2, 5);
           room(b, 'eye').hp = clamp(room(b, 'eye').hp - 1, 1, 5);
           addBlood(b, -6);
-          return { beast: sanitize(b), outcome: 'Shards lodge in the brow while the gut hardens on black glass.' };
+          return { beast: sanitize(b), outcome: 'Shards lodge in the brow while the Weapons chamber hardens on black glass.' };
         },
       },
     ],

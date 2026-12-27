@@ -71,8 +71,8 @@ export const WEATHER_PROFILES: Record<AshWeather, { label: string; intensity: nu
 
 export const TINCTURE_DEFS: Record<TinctureId, Omit<AuxSlot, 'charges'>> = {
   salve:       { id: 'salve',       name: 'Tallow Salve',   maxCharges: 1, hint: '+6 blood, +25 crew HP, staunch all wounds.' },
-  bellows_oil: { id: 'bellows_oil', name: 'Bellows Oil',    maxCharges: 1, hint: '100% breath, 5s frenzy, +1 scab layer.' },
-  ash_bile:    { id: 'ash_bile',    name: 'Ash-Bile Flask', maxCharges: 1, hint: '-2 foe blood, -1 foe scab, rot foe gut.' },
+  bellows_oil: { id: 'bellows_oil', name: 'Bellows Oil',    maxCharges: 1, hint: '100% air, 5s frenzy, +1 armor layer.' },
+  ash_bile:    { id: 'ash_bile',    name: 'Ash-Bile Flask', maxCharges: 1, hint: '-2 foe blood, -1 foe armor, rot foe Weapons.' },
 };
 
 const weatherForFoe = (name: string, idx: number, total: number): AshWeather => {
