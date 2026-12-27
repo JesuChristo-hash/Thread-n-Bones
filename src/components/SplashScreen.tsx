@@ -106,6 +106,7 @@ export default function SplashScreen({
   const nachtClicksRef = React.useRef<number[]>([]);
   const rtsClicksRef = React.useRef<number[]>([]);
   const tobClicksRef = React.useRef<number[]>([]);
+  const howdahClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
@@ -175,6 +176,11 @@ export default function SplashScreen({
     try { playSound('stone_move'); } catch {}
     setAudioEnabled(true);
     setScreen('CAVERNS_OF_TOB');
+  }, [setAudioEnabled, setScreen]);
+  const triggerSecretHowdah = React.useCallback(() => {
+    try { playSound('bell'); } catch {}
+    setAudioEnabled(true);
+    setScreen('HOWDAH');
   }, [setAudioEnabled, setScreen]);
   const [scrabbleHoldGlow, setScrabbleHoldGlow] = React.useState(0);
   const scrabbleHoldStartRef = React.useRef<number | null>(null);
@@ -260,11 +266,14 @@ export default function SplashScreen({
       } else if (e.altKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) {
         e.preventDefault();
         triggerSecretCavernsOfTob();
+      } else if (e.altKey && e.shiftKey && (e.key === 'H' || e.key === 'h')) {
+        e.preventDefault();
+        triggerSecretHowdah();
       }
     };
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
-  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts, triggerSecretCavernsOfTob]);
+  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts, triggerSecretCavernsOfTob, triggerSecretHowdah]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -731,6 +740,23 @@ export default function SplashScreen({
        }
      }}
      className="fixed bottom-0 left-0 z-40 w-10 h-10 opacity-0 select-none cursor-default"
+   />
+
+   {/* Secret 3-Click Howdah Entry (Invisible Top-Left Corner Hotspot) */}
+   <div
+     role="presentation"
+     onClick={(e) => {
+       e.stopPropagation();
+       const now = Date.now();
+       const recent = howdahClicksRef.current.filter((t) => now - t < 1800);
+       recent.push(now);
+       howdahClicksRef.current = recent;
+       if (recent.length >= 3) {
+         howdahClicksRef.current = [];
+         triggerSecretHowdah();
+       }
+     }}
+     className="fixed top-0 left-0 z-40 w-12 h-12 opacity-0 select-none cursor-default"
    />
 
    {/* Occult Passcode Challenge Modal */}
