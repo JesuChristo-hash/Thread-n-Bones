@@ -2,9 +2,9 @@
  * Howdah: draws the two beasts, what is going on inside them, and the shots between them.
  * Placeholder art, all shapes. Reads the fight and never changes it.
  */
-import { CREW_HP, FEED_FRENZY, SCAB_REGROW, TICK_HP, TRADES } from '../../utils/howdah/howdahDefs';
+import { CREW_HP, TICK_HP, TRADES } from '../../utils/howdah/howdahDefs';
 import type { OrganId, Side } from '../../utils/howdah/howdahDefs';
-import { getDoor, getMaxScab, getRoom, isBlind } from '../../utils/howdah/howdahEngine';
+import { getDoor, getFeedFrenzy, getMaxScab, getRoom, getScabRegrow, isBlind } from '../../utils/howdah/howdahEngine';
 import type { Beast, Fight, Room } from '../../utils/howdah/howdahEngine';
 import { ORGANS, WEAPONS } from '../../utils/howdah/howdahDefs';
 
@@ -210,7 +210,7 @@ function drawScab(g: CanvasRenderingContext2D, b: Beast) {
     const whole = i < b.scab;
     if (!whole && i > b.scab) continue;
     g.strokeStyle = whole ? 'rgba(214,170,120,0.8)' : 'rgba(214,170,120,0.3)'; g.lineWidth = whole ? 5 : 3;
-    const half = whole ? Math.PI : Math.PI * (b.scabGrow / SCAB_REGROW);
+    const half = whole ? Math.PI : Math.PI * (b.scabGrow / getScabRegrow(b));
     g.beginPath(); g.ellipse(x, y, rx + i * 9, ry + i * 9, 0, -Math.PI / 2 - half, -Math.PI / 2 + half); g.stroke();
   }
 }
@@ -229,7 +229,7 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
     drawDoors(g, b);
     if (!dark) drawPeople(g, b, pic);
     if (b.frenzy > 0) {
-      g.globalAlpha = 0.12 + 0.12 * (b.frenzy / FEED_FRENZY); g.fillStyle = '#ff2a1a';
+      g.globalAlpha = 0.12 + 0.12 * (b.frenzy / getFeedFrenzy(b)); g.fillStyle = '#ff2a1a';
       for (const r of b.rooms) { const k = getRoomRect(b.side, r); g.fillRect(k.x, k.y, k.w, k.h); }
       g.globalAlpha = 1;
     }

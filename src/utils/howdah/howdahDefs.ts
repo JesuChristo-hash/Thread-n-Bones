@@ -8,16 +8,42 @@ export type OrganId = 'heart' | 'scab' | 'gut' | 'lungs' | 'legs' | 'crop' | 'ey
 /** Organs that take pulse. The gut's share is decided by which weapons are switched on. */
 export type PulseOrgan = 'lungs' | 'scab' | 'gut' | 'legs' | 'crop';
 export type Trade = 'butcher' | 'suturer' | 'stoker' | 'drover' | 'hand';
-export type WeaponId = 'bone_volley' | 'bile_lobe' | 'marrow_lance' | 'quill_burst' | 'rot_spit' | 'tick_pod';
+export type WeaponId =
+  | 'bone_volley' | 'bile_lobe' | 'marrow_lance' | 'quill_burst' | 'rot_spit' | 'tick_pod'
+  | 'scald_jet' | 'spine_flurry' | 'mortar_lump' | 'brood_spit' | 'mire_belch'
+  | 'spore_glob' | 'needle_spray' | 'tendon_snap' | 'crown_volley' | 'blight_lance';
 
 export interface RoomDef { id: OrganId; x: number; y: number; w: number; h: number; hp: number }
-export interface CrewDef { name: string; trade: Trade }
+export interface CrewDef { name: string; trade: Trade; hp?: number }
+/** Per-beast rule modifiers applied by organ grafts. Unset fields use the global defaults. */
+export interface BeastMods {
+  woundDrainMult?: number;
+  staunchRateMult?: number;
+  tickSelfChance?: number;
+  rotChargeBonus?: number;
+  rotSpreadMult?: number;
+  rotBiteMult?: number;
+  scabRegrowMult?: number;
+  keepScabGrow?: boolean;
+  breathLossMult?: number;
+  rotStarvesAt?: number;
+  feedBloodBonus?: number;
+  feedFrenzyBonus?: number;
+  hungerDrain?: number;
+  cropHealMult?: number;
+  cropBloodDrain?: number;
+  aimCrewBonus?: number;
+  extraWoundChance?: number;
+  blindStray?: number;
+}
 export interface BeastDef {
   name: string;
   /** Cells across, for placing the body on screen. */
   cols: number;
   rows: number;
   blood: number;
+  /** Starting blood for this fight when carrying damage across a run. */
+  startBlood?: number;
   rooms: RoomDef[];
   crew: CrewDef[];
   weapons: WeaponId[];
@@ -25,6 +51,8 @@ export interface BeastDef {
   weaponsOn: boolean[];
   want: Record<Exclude<PulseOrgan, 'gut'>, number>;
   crewStart: OrganId[];
+  mods?: BeastMods;
+  grafts?: string[];
 }
 
 // --- Rules that are quoted on screen -------------------------------------------------------
@@ -124,6 +152,46 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     name: 'Tick Pod', pulse: 1, charge: 24, shots: 1, damage: 0, ticks: 2, pierce: true,
     blurb: 'Bursts inside and lets out 2 ticks.',
   },
+  scald_jet: {
+    name: 'Scald Jet', pulse: 2, charge: 14, shots: 2, damage: 1, rot: 0.85, wound: 0.35,
+    blurb: '2 shots, 1 damage each. Usually starts rot and can open a wound.',
+  },
+  spine_flurry: {
+    name: 'Spine Flurry', pulse: 3, charge: 11.5, shots: 4, damage: 1, wound: 0.25,
+    blurb: '4 shots, 1 damage each. Shreds heavy scab in one volley.',
+  },
+  mortar_lump: {
+    name: 'Mortar Lump', pulse: 1, charge: 16, shots: 1, damage: 2, wound: 0.25,
+    blurb: '1 heavy shot, 2 damage. Stopped by scab.',
+  },
+  brood_spit: {
+    name: 'Brood Spit', pulse: 1, charge: 13.5, shots: 1, damage: 0, ticks: 1, pierce: true,
+    blurb: 'Bursts inside and lets out 1 tick.',
+  },
+  mire_belch: {
+    name: 'Mire Belch', pulse: 2, charge: 16.5, shots: 2, damage: 1, rot: 0.85,
+    blurb: '2 shots, 1 damage each. Nearly always starts rot.',
+  },
+  spore_glob: {
+    name: 'Spore Glob', pulse: 1, charge: 18, shots: 1, damage: 0, rot: 1, pierce: true,
+    blurb: 'Slips past scab and always starts rot.',
+  },
+  needle_spray: {
+    name: 'Needle Spray', pulse: 2, charge: 8.5, shots: 3, damage: 1, wound: 0.35,
+    blurb: '3 fast shots, 1 damage each. Leaves wounds behind.',
+  },
+  tendon_snap: {
+    name: 'Tendon Snap', pulse: 1, charge: 11, shots: 1, damage: 1, pierce: true, wound: 0.75,
+    blurb: '1 fast shot through scab. Usually opens a wound.',
+  },
+  crown_volley: {
+    name: 'Crown Volley', pulse: 2, charge: 13, shots: 3, damage: 1, wound: 0.35,
+    blurb: '3 shots, 1 damage each. Tears scab and opens wounds.',
+  },
+  blight_lance: {
+    name: 'Blight Lance', pulse: 2, charge: 18, shots: 2, damage: 1, pierce: true, rot: 0.6,
+    blurb: '2 piercing shots, 1 damage each. Often starts rot.',
+  },
 };
 
 export const ORGANS: Record<OrganId, { name: string; does: string }> = {
@@ -199,3 +267,145 @@ export const FOE_BEAST: BeastDef = {
   want: { lungs: 1, scab: 4, legs: 2, crop: 0 },
   crewStart: ['gut', 'heart', 'legs'],
 };
+
+export const FOE_HARE: BeastDef = {
+  name: 'The Hare',
+  cols: 6,
+  rows: 3,
+  blood: 22,
+  rooms: [
+    { id: 'eye', x: 0, y: 0, w: 1, h: 1, hp: 2 },
+    { id: 'maw', x: 0, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'throat', x: 1, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'lungs', x: 2, y: 0, w: 2, h: 1, hp: 2 },
+    { id: 'heart', x: 2, y: 1, w: 2, h: 1, hp: 4 },
+    { id: 'legs', x: 2, y: 2, w: 2, h: 1, hp: 5 },
+    { id: 'scab', x: 4, y: 0, w: 2, h: 1, hp: 2 },
+    { id: 'gut', x: 4, y: 1, w: 2, h: 1, hp: 3 },
+  ],
+  crew: [
+    { name: 'a drover', trade: 'drover' },
+    { name: 'a drover', trade: 'drover' },
+    { name: 'a hand', trade: 'hand' },
+  ],
+  weapons: ['needle_spray', 'tendon_snap'],
+  weaponsOn: [true, true],
+  want: { lungs: 1, scab: 0, legs: 5, crop: 0 },
+  crewStart: ['legs', 'gut', 'heart'],
+};
+
+export const FOE_CAULK: BeastDef = {
+  name: 'The Caulk',
+  cols: 6,
+  rows: 3,
+  blood: 38,
+  rooms: [
+    { id: 'eye', x: 0, y: 0, w: 1, h: 1, hp: 2 },
+    { id: 'maw', x: 0, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'throat', x: 1, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'lungs', x: 2, y: 0, w: 2, h: 1, hp: 2 },
+    { id: 'heart', x: 2, y: 1, w: 2, h: 1, hp: 6 },
+    { id: 'gut', x: 2, y: 2, w: 2, h: 1, hp: 3 },
+    { id: 'scab', x: 4, y: 0, w: 2, h: 1, hp: 6 },
+    { id: 'legs', x: 4, y: 1, w: 2, h: 1, hp: 1 },
+  ],
+  crew: [
+    { name: 'a suturer', trade: 'suturer' },
+    { name: 'a hand', trade: 'hand' },
+    { name: 'a hand', trade: 'hand' },
+  ],
+  weapons: ['marrow_lance', 'mortar_lump'],
+  weaponsOn: [true, true],
+  want: { lungs: 1, scab: 6, legs: 1, crop: 0 },
+  crewStart: ['scab', 'heart', 'gut'],
+};
+
+export const FOE_HIVE_SOW: BeastDef = {
+  name: 'The Hive-Sow',
+  cols: 6,
+  rows: 3,
+  blood: 30,
+  rooms: [
+    { id: 'eye', x: 0, y: 0, w: 1, h: 1, hp: 2 },
+    { id: 'maw', x: 0, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'throat', x: 1, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'crop', x: 0, y: 2, w: 2, h: 1, hp: 2 },
+    { id: 'lungs', x: 2, y: 0, w: 2, h: 1, hp: 2 },
+    { id: 'heart', x: 2, y: 1, w: 2, h: 1, hp: 4 },
+    { id: 'gut', x: 2, y: 2, w: 2, h: 1, hp: 4 },
+    { id: 'scab', x: 4, y: 0, w: 2, h: 1, hp: 2 },
+    { id: 'legs', x: 4, y: 1, w: 2, h: 1, hp: 2 },
+  ],
+  crew: [
+    { name: 'a drover', trade: 'drover' },
+    { name: 'a hand', trade: 'hand' },
+    { name: 'a hand', trade: 'hand' },
+  ],
+  weapons: ['tick_pod', 'brood_spit', 'quill_burst'],
+  weaponsOn: [true, true, true],
+  want: { lungs: 1, scab: 2, legs: 1, crop: 1 },
+  crewStart: ['gut', 'heart', 'scab'],
+};
+
+export const FOE_SUMP: BeastDef = {
+  name: 'The Sump',
+  cols: 6,
+  rows: 3,
+  blood: 34,
+  rooms: [
+    { id: 'eye', x: 0, y: 0, w: 1, h: 1, hp: 2 },
+    { id: 'maw', x: 0, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'throat', x: 1, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'lungs', x: 2, y: 0, w: 2, h: 1, hp: 3 },
+    { id: 'gut', x: 2, y: 1, w: 2, h: 1, hp: 4 },
+    { id: 'heart', x: 2, y: 2, w: 2, h: 1, hp: 5 },
+    { id: 'scab', x: 4, y: 0, w: 2, h: 1, hp: 4 },
+    { id: 'legs', x: 4, y: 1, w: 2, h: 1, hp: 2 },
+  ],
+  crew: [
+    { name: 'a stoker', trade: 'stoker' },
+    { name: 'a hand', trade: 'hand' },
+    { name: 'a hand', trade: 'hand' },
+  ],
+  weapons: ['rot_spit', 'mire_belch', 'spore_glob'],
+  weaponsOn: [true, true, true],
+  want: { lungs: 1, scab: 2, legs: 2, crop: 0 },
+  crewStart: ['gut', 'heart', 'legs'],
+};
+
+export const FOE_SOVEREIGN: BeastDef = {
+  name: 'The Pale Sovereign',
+  cols: 6,
+  rows: 3,
+  blood: 50,
+  rooms: [
+    { id: 'eye', x: 0, y: 0, w: 1, h: 1, hp: 3 },
+    { id: 'maw', x: 0, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'throat', x: 1, y: 1, w: 1, h: 1, hp: 0 },
+    { id: 'crop', x: 0, y: 2, w: 2, h: 1, hp: 2 },
+    { id: 'lungs', x: 2, y: 0, w: 2, h: 1, hp: 3 },
+    { id: 'heart', x: 2, y: 1, w: 2, h: 1, hp: 6 },
+    { id: 'gut', x: 2, y: 2, w: 2, h: 1, hp: 6 },
+    { id: 'scab', x: 4, y: 0, w: 2, h: 1, hp: 6 },
+    { id: 'legs', x: 4, y: 1, w: 2, h: 1, hp: 2 },
+  ],
+  crew: [
+    { name: 'a butcher', trade: 'butcher' },
+    { name: 'a suturer', trade: 'suturer' },
+    { name: 'a stoker', trade: 'stoker' },
+    { name: 'a drover', trade: 'drover' },
+  ],
+  weapons: ['crown_volley', 'blight_lance', 'tick_pod'],
+  weaponsOn: [true, true, true],
+  want: { lungs: 1, scab: 4, legs: 2, crop: 1 },
+  crewStart: ['heart', 'scab', 'gut', 'legs'],
+};
+
+export const FOE_ROSTER: BeastDef[] = [
+  FOE_BEAST,
+  FOE_HARE,
+  FOE_CAULK,
+  FOE_HIVE_SOW,
+  FOE_SUMP,
+  FOE_SOVEREIGN,
+];

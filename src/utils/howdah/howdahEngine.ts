@@ -126,7 +126,8 @@ const getSlot = (room: Room, n: number, yAt: number): Point => {
 // --- Setting up ----------------------------------------------------------------------------
 function makeBeast(side: Side, def: BeastDef): Beast {
   const b: Beast = {
-    side, def, name: def.name, blood: def.blood, maxBlood: def.blood, breath: 100,
+    side, def, name: def.name,
+    blood: Math.max(1, Math.min(def.blood, def.startBlood ?? def.blood)), maxBlood: def.blood, breath: 100,
     scab: 0, scabGrow: 0, frenzy: 0, pulseMax: 0, pulseUsed: 0, want: { ...def.want },
     rooms: def.rooms.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, pulse: 0, mend: 0, rot: 0, wound: 0, rotBite: 0 })),
     crew: [], ticks: [],
@@ -134,8 +135,11 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     holdFire: false, thinkAt: 0, hasFed: false,
   };
   b.crew = def.crew.map((c, i) => {
-    const room = getRoom(b, def.crewStart[i]);
-    return { id: i, name: c.name, trade: c.trade, hp: CREW_HP, ...getSlot(room, i, 0.72), room: room.id, dest: room.id, path: [], task: 'idle', fated: false };
+    const room = getRoom(b, def.crewStart[i] ?? 'heart');
+    return {
+      id: i, name: c.name, trade: c.trade, hp: Math.max(1, Math.min(CREW_HP, c.hp ?? CREW_HP)),
+      ...getSlot(room, i, 0.72), room: room.id, dest: room.id, path: [], task: 'idle', fated: false,
+    };
   });
   sharePulse(b);
   b.scab = getMaxScab(b);
@@ -160,8 +164,12 @@ export const isCrewed = (b: Beast, id: OrganId): boolean =>
 export const getDodge = (b: Beast): number =>
   getRoom(b, 'legs').pulse * DODGE_PER_LEG + (getRoom(b, 'legs').pulse > 0 && isCrewed(b, 'legs') ? DODGE_CREW : 0);
 export const isBlind = (b: Beast): boolean => getRoom(b, 'eye').hp <= 0;
+export const getFeedBlood = (b: Beast): number => FEED_BLOOD + (b.def.mods?.feedBloodBonus ?? 0);
+export const getFeedFrenzy = (b: Beast): number => FEED_FRENZY + (b.def.mods?.feedFrenzyBonus ?? 0);
+export const getScabRegrow = (b: Beast): number => SCAB_REGROW * (b.def.mods?.scabRegrowMult ?? 1);
+export const getRotStarvesAt = (b: Beast): number => b.def.mods?.rotStarvesAt ?? BREATH_ROT_STARVES;
 export const getHitChance = (from: Beast, at: Beast): number =>
-  Math.max(0.1, Math.min(1, 1 - getDodge(at) + (isCrewed(from, 'eye') ? AIM_CREW : 0)));
+  Math.max(0.1, Math.min(1, 1 - getDodge(at) + (isCrewed(from, 'eye') ? AIM_CREW + (from.def.mods?.aimCrewBonus ?? 0) : 0)));
 export const getGutWant = (b: Beast): number => b.weapons.reduce((n, w) => n + (w.on ? WEAPONS[w.id].pulse : 0), 0);
 export const getWant = (b: Beast, id: PulseOrgan): number => (id === 'gut' ? getGutWant(b) : b.want[id]);
 export const getSparePulse = (b: Beast): number => b.pulseMax - b.pulseUsed;
@@ -286,27 +294,36 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
 }
 
 function stepBody(s: Fight, b: Beast, dt: number) {
+  const mods = b.def.mods;
   const lungs = getRoom(b, 'lungs');
   const haste = (id: OrganId) => (isCrewed(b, id) ? 1 + CREW_HASTE : 1);
-  b.breath = Math.max(0, Math.min(100, b.breath + dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -BREATH_LOSS)));
+  const breathLoss = BREATH_LOSS * (mods?.breathLossMult ?? 1);
+  b.breath = Math.max(0, Math.min(100, b.breath + dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -breathLoss)));
   b.frenzy = Math.max(0, b.frenzy - dt);
+  if (b.hasFed && b.frenzy <= 0 && mods?.hungerDrain) b.blood -= mods.hungerDrain * dt;
 
   const max = getMaxScab(b);
+  const regrow = getScabRegrow(b);
   if (b.scab > max) b.scab = max;
   if (b.scab < max) {
     b.scabGrow += dt * haste('scab');
-    if (b.scabGrow >= SCAB_REGROW) { b.scab++; b.scabGrow = 0; }
+    if (b.scabGrow >= regrow) { b.scab++; b.scabGrow = 0; }
   } else b.scabGrow = 0;
 
+  const woundDrain = WOUND_DRAIN * (mods?.woundDrainMult ?? 1);
+  const rotStarves = getRotStarvesAt(b);
+  const rotBite = ROT_BITE * (mods?.rotBiteMult ?? 1);
+  const rotSpread = ROT_SPREAD_CHANCE * (mods?.rotSpreadMult ?? 1);
+
   for (const r of b.rooms) {
-    if (r.wound > 0) b.blood -= WOUND_DRAIN * dt;
+    if (r.wound > 0) b.blood -= woundDrain * dt;
     if (r.rot <= 0) continue;
-    r.rot = Math.max(0, Math.min(100, r.rot + dt * (b.breath < BREATH_ROT_STARVES ? -ROT_STARVE : ROT_GROWTH)));
+    r.rot = Math.max(0, Math.min(100, r.rot + dt * (b.breath < rotStarves ? -ROT_STARVE : ROT_GROWTH)));
     if (r.rot >= 50 && r.hp > 0) {
       r.rotBite += dt;
-      if (r.rotBite >= ROT_BITE) { r.rotBite = 0; hurtOrgan(s, b, r, 1); }
+      if (r.rotBite >= rotBite) { r.rotBite = 0; hurtOrgan(s, b, r, 1); }
     }
-    if (r.rot >= ROT_SPREAD_AT && rand(s) < ROT_SPREAD_CHANCE * dt) {
+    if (r.rot >= ROT_SPREAD_AT && rand(s) < rotSpread * dt) {
       const clean = neighbours(b, r).filter((n) => n.rot <= 0);
       if (clean.length) {
         const to = pick(s, clean);
@@ -356,12 +373,16 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
     } else if (c.task === 'burn') {
       r.rot = Math.max(0, r.rot - BURN_RATE * twice('stoker') * dt);
     } else if (c.task === 'staunch') {
-      r.wound = Math.max(0, r.wound - STAUNCH_RATE * twice('suturer') * dt);
+      r.wound = Math.max(0, r.wound - STAUNCH_RATE * (b.def.mods?.staunchRateMult ?? 1) * twice('suturer') * dt);
     } else if (c.task === 'mend') {
       r.mend += (dt / MEND_TIME) * twice('suturer');
       if (r.mend >= 1) { r.mend = 0; r.hp++; if (b.side === 'you') s.cues.push('mended'); }
     }
-    if (r.id === 'crop' && r.pulse > 0 && !c.path.length) c.hp = Math.min(CREW_HP, c.hp + CROP_HEAL * dt);
+    if (r.id === 'crop' && r.pulse > 0 && !c.path.length) {
+      const hurt = c.hp < CREW_HP;
+      c.hp = Math.min(CREW_HP, c.hp + CROP_HEAL * (b.def.mods?.cropHealMult ?? 1) * dt);
+      if (hurt && b.def.mods?.cropBloodDrain) b.blood -= b.def.mods.cropBloodDrain * dt;
+    }
     if (r.rot > 0 && c.trade !== 'stoker') c.hp -= ROT_HURT * dt;
     if (b.breath < BREATH_CHOKE) c.hp -= CHOKE_HURT * dt;
   }
@@ -370,13 +391,14 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
 }
 
 function swallow(s: Fight, b: Beast, c: Crew) {
+  const gain = getFeedBlood(b);
   b.crew = b.crew.filter((k) => k !== c);
-  b.blood = Math.min(b.maxBlood, b.blood + FEED_BLOOD);
-  b.frenzy = FEED_FRENZY;
+  b.blood = Math.min(b.maxBlood, b.blood + gain);
+  b.frenzy = getFeedFrenzy(b);
   b.hasFed = true;
   if (b.side === 'you') s.stats.crewLost++;
   s.cues.push('feed');
-  show(s, 'feed', b.side, 'maw', `+${FEED_BLOOD}`);
+  show(s, 'feed', b.side, 'maw', `+${gain}`);
   say(s, b.side === 'you' ? `${b.name} swallows ${c.name}. Its blood is up.` : `${b.name} swallows one of its own. Its blood is up.`, 'bad');
 }
 
@@ -398,7 +420,11 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
 }
 
 function stepWeapons(s: Fight, b: Beast, dt: number) {
-  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * (isCrewed(b, 'gut') ? 1 + CREW_HASTE : 1);
+  const mods = b.def.mods;
+  const rotBoost = mods?.rotChargeBonus && b.rooms.some((r) => r.rot > 0) ? 1 + mods.rotChargeBonus : 1;
+  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * (isCrewed(b, 'gut') ? 1 + CREW_HASTE : 1) * rotBoost;
+  const strayChance = mods?.blindStray ?? BLIND_STRAY;
+  const aimVal = AIM_CREW + (mods?.aimCrewBonus ?? 0);
   for (const w of b.weapons) {
     const def = WEAPONS[w.id];
     if (w.queued > 0) {
@@ -406,10 +432,18 @@ function stepWeapons(s: Fight, b: Beast, dt: number) {
       if (w.gap <= 0 && w.target) {
         w.queued--;
         w.gap = SHOT_GAP;
-        const at = isBlind(b) && rand(s) < BLIND_STRAY ? pick(s, (b.side === 'you' ? s.foe : s.you).rooms).id : w.target;
-        s.shots.push({ id: s.nextId++, from: b.side, weapon: w.id, target: at, t: 0, aim: isCrewed(b, 'eye') ? AIM_CREW : 0 });
+        const at = isBlind(b) && rand(s) < strayChance ? pick(s, (b.side === 'you' ? s.foe : s.you).rooms).id : w.target;
+        s.shots.push({ id: s.nextId++, from: b.side, weapon: w.id, target: at, t: 0, aim: isCrewed(b, 'eye') ? aimVal : 0 });
         s.cues.push('shoot');
         if (b.side === 'you') s.stats.loosed++;
+        if (def.ticks && mods?.tickSelfChance && rand(s) < mods.tickSelfChance) {
+          const gut = getRoom(b, 'gut');
+          const n = b.ticks.filter((t) => t.room === 'gut').length;
+          b.ticks.push({ id: s.nextId++, hp: TICK_HP, room: 'gut', chew: 0, ...getSlot(gut, n, 0.42) });
+          s.cues.push('ticks');
+          show(s, 'ticks', b.side, 'gut', 'hatched!');
+          say(s, `A tick hatches inside ${ownWord(b)} gut!`, toneFor(b.side));
+        }
       }
       continue;
     }
@@ -423,6 +457,7 @@ function stepWeapons(s: Fight, b: Beast, dt: number) {
 }
 
 function landShot(s: Fight, shot: Shot) {
+  const from = s[shot.from];
   const at = shot.from === 'you' ? s.foe : s.you;
   const def = WEAPONS[shot.weapon];
   const r = getRoom(at, shot.target);
@@ -430,7 +465,7 @@ function landShot(s: Fight, shot: Shot) {
   if (rand(s) >= chance) { s.cues.push('miss'); show(s, 'miss', at.side, r.id, 'missed'); return; }
   if (at.scab > 0 && !def.pierce) {
     at.scab--;
-    at.scabGrow = 0;
+    if (!at.def.mods?.keepScabGrow) at.scabGrow = 0;
     s.cues.push('scab');
     show(s, 'scab', at.side, r.id, 'scab');
     return;
@@ -447,7 +482,10 @@ function landShot(s: Fight, shot: Shot) {
     r.rot = ROT_START;
     say(s, at.side === 'you' ? `Rot takes hold in your ${ORGANS[r.id].name.toLowerCase()}.` : `Rot takes hold in its ${ORGANS[r.id].name.toLowerCase()}.`, toneFor(at.side));
   }
-  if (def.wound && rand(s) < def.wound) {
+  const woundChance = def.damage > 0 && from.def.mods?.extraWoundChance
+    ? Math.min(1, (def.wound ?? 0) + from.def.mods.extraWoundChance)
+    : (def.wound ?? 0);
+  if (woundChance > 0 && rand(s) < woundChance) {
     r.wound = 100;
     say(s, at.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} is bleeding.` : `Its ${ORGANS[r.id].name.toLowerCase()} is bleeding.`, toneFor(at.side));
   }

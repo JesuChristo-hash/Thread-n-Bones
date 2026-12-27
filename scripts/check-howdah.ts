@@ -3,13 +3,15 @@
  *   npx tsx scripts/check-howdah.ts [fights] [skill]
  * With a skill named, only that bot plays, so the four can run side by side.
  */
-import { FEED_BLOOD, WEAPONS, YOUR_BEAST, FOE_BEAST, SCAB_REGROW } from '../src/utils/howdah/howdahDefs';
+import { FEED_BLOOD, FOE_BEAST, FOE_ROSTER, SCAB_REGROW, WEAPONS, YOUR_BEAST } from '../src/utils/howdah/howdahDefs';
 import type { OrganId } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getFeedRefusal, getMaxScab, getRoom,
+  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getFeedRefusal, getHitChance, getMaxScab, getRoom,
   getSparePulse, isBlind, isCharged, orderCrew, stepFight, toggleWeapon,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
+import { GRAFT_LIST, applyGraft, cloneBeastDef } from '../src/utils/howdah/howdahGrafts';
+import { ROAD_EVENTS } from '../src/utils/howdah/howdahEvents';
 
 // For trying numbers out: TUNE='{"blood":36,"want":{"scab":4}}' changes the foe for this run only
 if (process.env.TUNE) {
@@ -26,8 +28,8 @@ const run = (s: Fight, secs: number) => { for (let i = 0; i < secs * 20 && !s.ou
 const calm = (seed = 1) => { const s = createFight(seed); s.foe.weapons.forEach((w) => { w.on = false; }); return s; };
 
 console.log('Rules');
-for (const def of [YOUR_BEAST, FOE_BEAST]) {
-  const b = createFight(1)[def === YOUR_BEAST ? 'you' : 'foe'];
+for (const def of [YOUR_BEAST, ...FOE_ROSTER]) {
+  const b = def === YOUR_BEAST ? createFight(1).you : createFight(1, YOUR_BEAST, def).foe;
   const seen = new Set<OrganId>(['heart']);
   for (let grew = true; grew;) {
     grew = false;
@@ -87,6 +89,89 @@ for (const def of [YOUR_BEAST, FOE_BEAST]) {
 {
   const s = calm(); s.foe.scab = 0; run(s, SCAB_REGROW / 2); const mid = s.foe.scab; run(s, SCAB_REGROW * 2);
   ok('scab regrows, not at once', mid === 0 && s.foe.scab === getMaxScab(s.foe) && s.foe.scab > 0);
+}
+for (const g of GRAFT_LIST) {
+  const def = applyGraft(YOUR_BEAST, g.id);
+  const b = createFight(1, def, FOE_BEAST).you;
+  ok(`graft ${g.id}: valid pulse and weapons`, b.pulseUsed <= b.pulseMax && b.weapons.every((w) => w.on === w.fed));
+}
+{
+  const a = calm(); getRoom(a.you, 'crop').wound = 100; run(a, 10);
+  const b = createFight(1, applyGraft(YOUR_BEAST, 'twin_heart')); b.foe.weapons.forEach((w) => { w.on = false; });
+  getRoom(b.you, 'crop').wound = 100; run(b, 10);
+  ok('twin_heart: wounds drain faster', b.you.blood < a.you.blood - 1);
+}
+{
+  const a = calm(); aimWeapon(a.you, 0, 'scab'); a.you.holdFire = true; run(a, 5);
+  const b = createFight(1, applyGraft(YOUR_BEAST, 'rotting_furnace')); b.foe.weapons.forEach((w) => { w.on = false; });
+  getRoom(b.you, 'throat').rot = 45; aimWeapon(b.you, 0, 'scab'); b.you.holdFire = true; run(b, 5);
+  ok('rotting_furnace: rot speeds up weapon charge', b.you.weapons[0].charge > a.you.weapons[0].charge + 1);
+}
+{
+  const s = createFight(1, applyGraft(YOUR_BEAST, 'tallow_gland'));
+  s.foe.weapons.forEach((w) => { w.on = false; });
+  changePulse(s.you, 'legs', -1); changePulse(s.you, 'legs', -1);
+  changePulse(s.you, 'scab', 1); changePulse(s.you, 'scab', 1);
+  s.you.scab = 1; s.you.scabGrow = 2;
+  s.shots.push({ id: 999, from: 'foe', weapon: 'quill_burst', target: 'heart', t: 0.99, aim: 1 });
+  run(s, 0.1);
+  ok('tallow_gland: scab hit keeps regrowth progress', s.you.scab === 0 && s.you.scabGrow >= 2);
+}
+{
+  const s = createFight(1, applyGraft(YOUR_BEAST, 'black_maw')); s.foe.weapons.forEach((w) => { w.on = false; });
+  s.you.blood = 10; feedCrew(s.you, 3); run(s, 6);
+  const afterFeed = s.you.blood;
+  run(s, 30);
+  ok('black_maw: bigger feed then hunger drain', afterFeed > 10 + FEED_BLOOD + 5 && s.you.blood < afterFeed - 1);
+}
+{
+  const s = createFight(1, applyGraft(YOUR_BEAST, 'blood_crop')); s.foe.weapons.forEach((w) => { w.on = false; });
+  changePulse(s.you, 'legs', -1); changePulse(s.you, 'crop', 1);
+  s.you.crew[0].hp = 20; orderCrew(s.you, 0, 'crop'); run(s, 5);
+  ok('blood_crop: fast heal drains beast blood', s.you.crew[0].hp > 70 && s.you.blood < s.you.maxBlood - 0.5);
+}
+{
+  const base = createFight(1); run(base, 0.2);
+  const needle = createFight(1, applyGraft(YOUR_BEAST, 'needle_eye')); run(needle, 0.2);
+  ok('needle_eye: higher crewed aim and fragile eye', getRoom(needle.you, 'eye').maxHp === 1 && getHitChance(needle.you, needle.foe) > getHitChance(base.you, base.foe) + 0.05);
+}
+{
+  let hatched = false;
+  for (let seed = 1; seed <= 12 && !hatched; seed++) {
+    const s = createFight(seed, applyGraft(YOUR_BEAST, 'brood_sac'));
+    s.foe.weapons.forEach((w) => { w.on = false; });
+    toggleWeapon(s.you, 0); toggleWeapon(s.you, 2);
+    aimWeapon(s.you, 2, 'gut');
+    run(s, 30);
+    if (s.you.ticks.length > 0 || s.log.some((l) => l.text.includes('hatches'))) hatched = true;
+  }
+  ok('brood_sac: firing tick pod can hatch inside your gut', hatched);
+}
+for (const ev of ROAD_EVENTS) {
+  let allOk = true;
+  for (const ch of ev.choices) {
+    const base = cloneBeastDef(YOUR_BEAST);
+    base.startBlood = 26;
+    base.crew.forEach((c) => { c.hp = 70; });
+    if (ch.disabled?.(base)) continue;
+    const { beast } = ch.apply(base, () => 0.42);
+    const f = createFight(1, beast, FOE_BEAST);
+    if (f.you.blood < 1 || f.you.blood > f.you.maxBlood || f.you.crew.length < 1 || beast.crew.length !== beast.crewStart.length) allOk = false;
+  }
+  ok(`event ${ev.id}: all choices produce valid state`, allOk);
+}
+for (const foeDef of FOE_ROSTER) {
+  let ends = true;
+  for (let seed = 1; seed <= 2; seed++) {
+    const s = createFight(seed, YOUR_BEAST, foeDef);
+    s.you.weapons.forEach((_, i) => aimWeapon(s.you, i, 'gut'));
+    for (let n = 0; !s.outcome && s.time < 900; n++) {
+      stepFight(s);
+      if (n % 60 === 1) commandCrew(s.you);
+    }
+    if (!s.outcome) ends = false;
+  }
+  ok(`roster ${foeDef.name}: fights terminate cleanly`, ends);
 }
 
 // --- Bots -----------------------------------------------------------------------------------
