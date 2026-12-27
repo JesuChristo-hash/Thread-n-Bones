@@ -294,8 +294,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
             btnText: "Flee the Chapel",
             onAction: () => {
               setModalAlert(null);
-              setIsEventBusy(false);
-              returnToMap(nextDeck);
+              returnToMap(nextDeck, undefined, () => {
+                setIsEventBusy(false);
+              });
             }
           });
         }, 420);
@@ -328,8 +329,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
             btnText: "Leave the Chapel",
             onAction: () => {
               setModalAlert(null);
-              setIsEventBusy(false);
-              returnToMap(nextDeck);
+              returnToMap(nextDeck, undefined, () => {
+                setIsEventBusy(false);
+              });
             }
           });
         }, 750);
@@ -367,8 +369,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Depart Altar",
         onAction: () => {
           setModalAlert(null);
-          setIsEventBusy(false);
-          returnToMap();
+          returnToMap(undefined, undefined, () => {
+            setIsEventBusy(false);
+          });
         }
       });
       return;
@@ -435,12 +438,13 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Leave Altar",
         onAction: () => {
           setModalAlert(null);
-          setAltarHostId(null);
-          setAltarSacrificeId(null);
-          setAltarAnimPhase('idle');
-          setAltarStageCards(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setAltarHostId(null);
+            setAltarSacrificeId(null);
+            setAltarAnimPhase('idle');
+            setAltarStageCards(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 2350);
@@ -538,9 +542,10 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: 'Leave Table',
         onAction: () => {
           setModalAlert(null);
-          setAnvilSelectedId(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setAnvilSelectedId(null);
+            setIsEventBusy(false);
+          });
         },
       });
     }, 900);
@@ -647,8 +652,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: 'Leave the Pen',
         onAction: () => {
           setModalAlert(null);
-          setIsEventBusy(false);
-          returnToMap();
+          returnToMap(undefined, undefined, () => {
+            setIsEventBusy(false);
+          });
         },
       });
       return;
@@ -670,8 +676,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
           btnText: 'Leave the Pen',
           onAction: () => {
             setModalAlert(null);
-            setIsEventBusy(false);
-            returnToMap();
+            returnToMap(undefined, undefined, () => {
+              setIsEventBusy(false);
+            });
           },
         });
       } else {
@@ -890,8 +897,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       btnText: 'Leave the Pen',
       onAction: () => {
         setModalAlert(null);
-        setIsEventBusy(false);
-        returnToMap(nextDeck);
+        returnToMap(nextDeck, undefined, () => {
+          setIsEventBusy(false);
+        });
       },
     });
   };
@@ -913,8 +921,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       btnText: 'Leave the Pen',
       onAction: () => {
         setModalAlert(null);
-        setIsEventBusy(false);
-        returnToMap(nextDeck);
+        returnToMap(nextDeck, undefined, () => {
+          setIsEventBusy(false);
+        });
       },
     });
   };
@@ -962,10 +971,11 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Proceed",
         onAction: () => {
           setModalAlert(null);
-          setCarvingPickedTribe(null);
-          setCarvingSummonedCard(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setCarvingPickedTribe(null);
+            setCarvingSummonedCard(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 3200);
@@ -1017,10 +1027,11 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Proceed",
         onAction: () => {
           setModalAlert(null);
-          setCostBargainPickedType(null);
-          setCostBargainRevealedCard(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setCostBargainPickedType(null);
+            setCostBargainRevealedCard(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 1900);
@@ -1077,11 +1088,12 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Accept Favor",
         onAction: () => {
           setModalAlert(null);
-          setBoneLordSelectedIdx(null);
-          setBoneLordAnimPhase('idle');
-          setBoneLordStageData(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setBoneLordSelectedIdx(null);
+            setBoneLordAnimPhase('idle');
+            setBoneLordStageData(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 2200);
@@ -1144,9 +1156,10 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       btnText: "Venture Onwards",
       onAction: () => {
         setModalAlert(null);
-        setIsEventBusy(false);
-        setMycoOfferedCard(null);
-        returnToMap(nextDeck);
+        returnToMap(nextDeck, undefined, () => {
+          setIsEventBusy(false);
+          setMycoOfferedCard(null);
+        });
       }
     });
   };
@@ -1197,11 +1210,12 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "Leave Weaver",
         onAction: () => {
           setModalAlert(null);
-          setMycoSelectedIndices([]);
-          setMycoAnimPhase('idle');
-          setMycoStageCards(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setMycoSelectedIndices([]);
+            setMycoAnimPhase('idle');
+            setMycoStageCards(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 3450);
@@ -1276,11 +1290,12 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         btnText: "VENTURE ONWARD",
         onAction: () => {
           setModalAlert(null);
-          setGoobertSelectedIdx(null);
-          setGoobertStampedCard(null);
-          setGoobertOriginalSnapshot(null);
-          setIsEventBusy(false);
-          returnToMap(nextDeck);
+          returnToMap(nextDeck, undefined, () => {
+            setGoobertSelectedIdx(null);
+            setGoobertStampedCard(null);
+            setGoobertOriginalSnapshot(null);
+            setIsEventBusy(false);
+          });
         }
       });
     }, 3150);

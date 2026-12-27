@@ -445,8 +445,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     await sleep(420);
     setIsHeavyRecoil(false);
     await sleep(2800);
-    setIsLossSequenceActive(false);
-    handleLossMatch();
+    handleLossMatch(); // takes the overlay down itself, out of sight
   };
 
   // --- Complete Combat Execution with Visual Pacing (beats are named at the top of the file) ---

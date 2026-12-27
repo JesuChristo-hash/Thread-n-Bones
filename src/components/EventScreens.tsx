@@ -2170,8 +2170,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     <div className="flex justify-end">
                       <button
                         onClick={() => {
-                          setAnvilSelectedId(null);
-                          returnToMap();
+                          returnToMap(undefined, undefined, () => setAnvilSelectedId(null));
                         }}
                         disabled={isEventBusy}
                         className="px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-[2px] bg-[#16100d] hover:bg-[#221814] border border-[#4a3628] text-[11px] sm:text-[11.5px] font-mono uppercase tracking-[0.2em] text-[#b8a085] hover:text-[#f0dec2] cursor-pointer transition"
@@ -4540,14 +4539,13 @@ export default function EventScreens({ ctx }: { ctx: {
                   ) : isPassedScreen ? (
                     <button
                       onClick={() => {
-                        setIsEventBusy(false);
                         let updatedDeck = masterDeckRef.current && masterDeckRef.current.length > 0 ? [...masterDeckRef.current] : [...masterDeck];
                         if (cavePassed && caveSelectedRewardIdx !== null) {
                           updatedDeck = [...updatedDeck, cloneCard(caveRewardCards[caveSelectedRewardIdx])];
                           setMasterDeck(updatedDeck);
                           masterDeckRef.current = updatedDeck;
                         }
-                        returnToMap(updatedDeck);
+                        returnToMap(updatedDeck, undefined, () => setIsEventBusy(false));
                       }}
                       disabled={caveSelectedRewardIdx === null}
                       className="px-9 py-2.5 rounded-[2px] bg-gradient-to-b from-[#33220f] to-[#1a1007] hover:from-[#472f15] hover:to-[#241609] active:translate-y-[1px] border border-[#d4af37]/90 hover:border-[#fef08a] text-[#f8e4b8] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.88)] transition-all select-none"
@@ -4561,8 +4559,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       </span>
                       <button
                         onClick={() => {
-                          setIsEventBusy(false);
-                          returnToMap();
+                          returnToMap(undefined, undefined, () => setIsEventBusy(false));
                         }}
                         className="px-8 py-2 rounded-[2px] bg-gradient-to-b from-[#2e1210] to-[#170908] hover:from-[#421a17] hover:to-[#240d0c] active:translate-y-[1px] border border-red-700/85 hover:border-red-400 text-red-100 hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all select-none"
                       >
@@ -5501,8 +5498,7 @@ export default function EventScreens({ ctx }: { ctx: {
                             triggerSfx('needle_stitch');
                             addLog(`Poppet stitched: ${hVal} + ${bVal}`);
                             scheduleEventTimer(() => {
-                              setEffigyStitchingAnim(false);
-                              returnToMap(undefined, newTotem);
+                              returnToMap(undefined, newTotem, () => setEffigyStitchingAnim(false));
                             }, 950);
                           }}
                           className="px-7 py-2.5 rounded-[2px] bg-gradient-to-b from-[#331610] to-[#1a0b08] hover:from-[#471d14] hover:to-[#240f0b] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] text-[#f5e3be] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.9)] transition-all select-none"

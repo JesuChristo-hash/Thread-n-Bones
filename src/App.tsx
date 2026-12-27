@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react';
 
 import MapScreen from './components/MapScreen';
-import { TalismanEye, BattleTransitionOverlay, SmokeTransitionOverlay } from './components/TransitionOverlays';
+import { TalismanEye, BattleTransitionOverlay, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
@@ -46,6 +46,7 @@ import { useEventHandlers } from './hooks/useEventHandlers';
 import { useCombatEngine } from './hooks/useCombatEngine';
 import { useDuelInteraction } from './hooks/useDuelInteraction';
 import { useRunProgression } from './hooks/useRunProgression';
+import { useScreenTransition } from './hooks/useScreenTransition';
 import { ActMapData, BOSS_DISPLAY_META, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
 import type { ActBossType } from './data/mapGenerator';
 import {
@@ -328,13 +329,32 @@ export default function App() {
       return undefined;
     }
   });
-  const [screen, setScreenRaw] = useState<ScreenState>(() => {
-    try {
-      return new URLSearchParams(window.location.search).has('tiles') ? 'SCRABBLE' : 'SPLASH';
-    } catch {
-      return 'SPLASH';
-    }
+  const {
+    screen,
+    setScreen,
+    prevScreenRef,
+    previousScreen,
+    setPreviousScreen,
+    menuFadingOut,
+    cover: screenCover,
+    onCoverShut,
+    onCoverGone,
+  } = useScreenTransition({
+    initialScreen: () => {
+      try {
+        return new URLSearchParams(window.location.search).has('tiles') ? 'SCRABBLE' : 'SPLASH';
+      } catch {
+        return 'SPLASH';
+      }
+    },
+    onCoverStart: (kind) => {
+      try {
+        triggerSfx(kind === 'doors' ? 'stone_move' : 'whoosh');
+      } catch {}
+    },
   });
+  /** What the smoke is doing, for the hand that waits to be dealt and the music that waits to change */
+  const smokePhase = screenCover?.kind === 'smoke' ? screenCover.phase : 'IDLE';
   const [portraitHoldGlow, setPortraitHoldGlow] = useState(0);
   const portraitHoldStartRef = useRef(null as number | null);
   const portraitHoldRafRef = useRef(null as number | null);
@@ -355,11 +375,6 @@ export default function App() {
     phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER';
   } | null>(null);
   const postBossTimersRef = useRef<number[]>([]);
-  const [mazeTransition, setMazeTransition] = useState<{
-    direction: 'ENTER' | 'EXIT';
-    phase: 'CLOSE' | 'OPEN';
-  } | null>(null);
-  const mazeTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [dungeonSession, setDungeonSession] = useState<{
     mode: 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX';
     bossKey?: ActBossType;
@@ -382,7 +397,6 @@ export default function App() {
   useEffect(() => { selectedLineageRef.current = selectedLineage; }, [selectedLineage]);
   const [showAudioSettings, setShowAudioSettings] = useState<boolean>(false);
   const chiptuneAudio = ChiptuneAudio;
-  const [previousScreen, setPreviousScreen] = useState<ScreenState>('DUEL');
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
   // --- Cryptographic Discord Gate State ---
   const [showDiscordPrompt, setShowDiscordPrompt] = useState(false);
@@ -448,16 +462,10 @@ export default function App() {
     }
   };
 
-  // Atmospheric Occult Black Smoke Transition State
   const screenStageRef = useRef<HTMLDivElement>(null);
-  const prevScreenRef = useRef<ScreenState>('SPLASH');
-  const [smokePhase, setSmokePhase] = useState<'IDLE' | 'IN' | 'OUT'>('IDLE');
   const [battleWipePhase, setBattleWipePhase] = useState<'IDLE' | 'IN' | 'OUT'>('IDLE');
-  const [menuFadingOut, setMenuFadingOut] = useState<boolean>(false);
-  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const battleWipeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastBattleWipeAtRef = useRef<number>(0);
-  const menuFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerBattleWipe = useCallback(() => {
     const now = Date.now();
@@ -474,33 +482,6 @@ export default function App() {
       }, 380);
     }, 300);
   }, []);
-
-  const isMenuScreen = (s: ScreenState) =>
-    s === 'VIEW_DECK' || s === 'DEV_MENU' || s === 'EVENT_HOARDER_SEARCH';
-
-  const triggerMazeTransition = useCallback(
-    (direction: 'ENTER' | 'EXIT', targetScreen: ScreenState, onSwap?: () => void) => {
-      if (mazeTransitionTimerRef.current) clearTimeout(mazeTransitionTimerRef.current);
-      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-      setSmokePhase('IDLE');
-      setMazeTransition({ direction, phase: 'CLOSE' });
-      try {
-        triggerSfx('stone_move');
-      } catch {}
-
-      mazeTransitionTimerRef.current = setTimeout(() => {
-        onSwap?.();
-        prevScreenRef.current = targetScreen;
-        setScreenRaw(targetScreen);
-        setMazeTransition({ direction, phase: 'OPEN' });
-
-        mazeTransitionTimerRef.current = setTimeout(() => {
-          setMazeTransition(null);
-        }, 420);
-      }, 360);
-    },
-    []
-  );
 
   const enterMegastructure = useCallback((initialDepth?: number) => {
     megaExitingRef.current = false;
@@ -571,16 +552,18 @@ export default function App() {
       bossKey,
       act: targetAct,
     });
-    setSmokePhase('IDLE');
     postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
     postBossTimersRef.current = [];
-    setPostBossReveal({
-      bossKey,
-      mapSnapshot: snapshot,
-      phase: 'WIPE',
+    setScreen('FIRST_PERSON_TEST', {
+      via: 'smoke',
+      onSwap: () => setPostBossReveal({ bossKey, mapSnapshot: snapshot, phase: 'WIPE' }),
     });
-    prevScreenRef.current = 'FIRST_PERSON_TEST';
-    setScreenRaw('FIRST_PERSON_TEST');
+  }, []);
+
+  // The felled boss's map opens under the smoke ('WIPE'); its scene plays once the smoke begins to lift
+  const revealWaiting = postBossReveal?.phase === 'WIPE' && screenCover?.phase !== 'IN';
+  useEffect(() => {
+    if (!revealWaiting) return;
     postBossTimersRef.current = [
       window.setTimeout(() => {
         setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
@@ -595,66 +578,7 @@ export default function App() {
         setPostBossReveal(null);
       }, 5300),
     ];
-  }, []);
-
-  const setScreen = useCallback((next: ScreenState | ((prev: ScreenState) => ScreenState)) => {
-    const current = prevScreenRef.current;
-    const nextVal = typeof next === 'function' ? next(current) : next;
-    if (nextVal === current) return;
-
-    // Save previous screen only when leaving active gameplay
-    if (!isMenuScreen(current)) {
-      setPreviousScreen(current);
-    }
-
-    // Closing a menu back to gameplay: fade out before unmounting
-    if (isMenuScreen(current) && !isMenuScreen(nextVal)) {
-      setMenuFadingOut(true);
-      if (menuFadeTimerRef.current) clearTimeout(menuFadeTimerRef.current);
-      menuFadeTimerRef.current = setTimeout(() => {
-        setMenuFadingOut(false);
-        prevScreenRef.current = nextVal;
-        setScreenRaw(nextVal);
-      }, 200);
-      return;
-    }
-
-    const isConsecutiveDuel = current === 'DUEL' && nextVal === 'DUEL';
-    const isSplash = nextVal === 'SPLASH';
-    const isMenuTransition = isMenuScreen(current) || isMenuScreen(nextVal);
-
-    // Suppress heavy transition for fast menus or splash screen
-    if (!isConsecutiveDuel && !isSplash && !isMenuTransition) {
-      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-
-      // Phase 1 (320ms): Volumetric smoke crossfade inward
-      setSmokePhase('IN');
-      triggerSfx('whoosh');
-
-      transitionTimerRef.current = setTimeout(() => {
-        // Phase 2: Mount new screen behind peak smoke veil
-        prevScreenRef.current = nextVal;
-        setScreenRaw(nextVal);
-
-        // Phase 3 (80ms): Brief settle before dissipating
-        transitionTimerRef.current = setTimeout(() => {
-          setSmokePhase('OUT');
-
-          // Phase 4 (380ms): Smoke lifts and clears
-          transitionTimerRef.current = setTimeout(() => {
-            setSmokePhase('IDLE');
-          }, 380);
-        }, 80);
-      }, 320);
-    } else {
-      if (isConsecutiveDuel) {
-        triggerBattleWipe();
-      }
-      setSmokePhase('IDLE');
-      prevScreenRef.current = nextVal;
-      setScreenRaw(nextVal);
-    }
-  }, [triggerBattleWipe]);
+  }, [revealWaiting]);
 
   // --- Campaign / Run State ---
   const [hasCompletedTutorial, setHasCompletedTutorial] = useState<boolean>(() => {
@@ -1936,8 +1860,7 @@ export default function App() {
 
     triggerSfx('play');
     addLog(`${getCardDisplayName(cacheConsolationCard.name)} safely stowed into your deck.`);
-    setCacheConsolationCard(null);
-    returnToMap(updatedMasterDeck);
+    returnToMap(updatedMasterDeck, undefined, () => setCacheConsolationCard(null));
   };
 
   useEffect(() => {
@@ -2604,8 +2527,7 @@ export default function App() {
     const seedToReplay = typeof replaySeed === 'string' ? normalizeSeed(replaySeed) : '';
     clearRunSave(); // a finished run is never resumable
     setRunSeedInput(seedToReplay);
-    setScreen(seedToReplay ? 'DECK_SELECT' : 'SPLASH');
-    resetRunState();
+    setScreen(seedToReplay ? 'DECK_SELECT' : 'SPLASH', { onSwap: resetRunState });
   };
 
   // Severing from the title: forget the saved run and everything it left in memory
@@ -2616,10 +2538,14 @@ export default function App() {
 
   // Leaving before a run has begun (deck choice, draft, tutorial): no game over, nothing recorded
   const leaveWithoutRun = () => {
-    setIsTutorialDuel(false);
-    setDialogueQueue([]);
-    resetRunState();
-    setScreen('SPLASH');
+    setShowPauseMenu(false);
+    setScreen('SPLASH', {
+      onSwap: () => {
+        setIsTutorialDuel(false);
+        setDialogueQueue([]);
+        resetRunState();
+      },
+    });
   };
 
   const resetRunState = () => {
@@ -2890,7 +2816,7 @@ export default function App() {
 
   // New Game +: everything won so far is carried into Act I of a new seed
   const handleContinueRitual = () => {
-    setBossState({
+    startNewGamePlus(() => setBossState({
       type: null,
       phase: 1,
       phase1CardsPlayed: 0,
@@ -2900,8 +2826,7 @@ export default function App() {
       bgTransitionDuration: 0,
       isRitualComplete: false,
       ritualEndedVoluntarily: false,
-    });
-    startNewGamePlus();
+    }));
   };
 
   // Resuming into the boss reward: the same cards and rerolls as before, or a fresh deal if none had been dealt
@@ -2923,13 +2848,14 @@ export default function App() {
       ChiptuneAudio.playVictory?.(1.4);
     }
     clearRunSave();
-    setBossState(prev => ({
-      ...prev,
-      isRitualComplete: false,
-      ritualEndedVoluntarily: true,
-      ritualSurrendered: false,
-    }));
-    setScreen('GAME_OVER');
+    setScreen('GAME_OVER', {
+      onSwap: () => setBossState(prev => ({
+        ...prev,
+        isRitualComplete: false,
+        ritualEndedVoluntarily: true,
+        ritualSurrendered: false,
+      })),
+    });
   };
 
   const TUTORIAL_WIN_TIPS = [
@@ -2963,7 +2889,7 @@ export default function App() {
       setEnemyBoard([null, null, null, null]);
       setEnemyQueue([null, null, null, null]);
       setHand([]);
-      setScreen('SPLASH');
+      setScreen('SPLASH', { via: 'cut' }); // mid-tear: the glitch is the transition
     }, 550);
     setTimeout(() => {
       setIsTutorialGlitching(false);
@@ -2996,7 +2922,7 @@ export default function App() {
         setEnemyBoard([null, null, null, null]);
         setEnemyQueue([null, null, null, null]);
         setHand([]);
-        setScreen('SPLASH');
+        setScreen('SPLASH', { via: 'cut' });
       }, 550);
 
       // Settle distortion after landing on title screen
@@ -3209,19 +3135,25 @@ export default function App() {
 
   const handleLossMatch = () => {
     if (isTutorialDuel) {
+      setIsLossSequenceActive(false);
       setTutorialOutro({ won: false, tip: pickTutorialTip(TUTORIAL_LOSS_TIPS) });
       return;
     }
     isForcedDevBossRef.current = false;
     clearRunSave();
     setModalAlert(null);
-    setBossState(prev => ({
-      ...prev,
-      isRitualComplete: false,
-      ritualEndedVoluntarily: false,
-      ritualSurrendered: false,
-    }));
-    setScreen('GAME_OVER');
+    // The defeat overlay stays over the table until the smoke has it covered
+    setScreen('GAME_OVER', {
+      onSwap: () => {
+        setIsLossSequenceActive(false);
+        setBossState(prev => ({
+          ...prev,
+          isRitualComplete: false,
+          ritualEndedVoluntarily: false,
+          ritualSurrendered: false,
+        }));
+      },
+    });
   };
 
   const { executeCombatPhase } = useCombatEngine({
@@ -3644,11 +3576,9 @@ export default function App() {
     setSacrificedUnkillableCardIds,
     setScale,
     setScreen,
-    setScreenRaw,
     setSelectedHandIndex,
     setSelectedLineage,
     setShowContinueModal,
-    setSmokePhase,
     setStage,
     setStartingBones,
     setTotalOverkillDamage,
@@ -3714,12 +3644,13 @@ export default function App() {
       else if (node.type === 'dungeon') {
         const seedKey = `${runSeedRef.current || 'run'}:act${updatedMap.act}:${node.id}`;
         const targetAct = updatedMap.act;
-        triggerMazeTransition('ENTER', 'FIRST_PERSON_TEST', () => {
-          setDungeonSession({
+        setScreen('FIRST_PERSON_TEST', {
+          via: 'doors',
+          onSwap: () => setDungeonSession({
             mode: 'NODE_MAZE',
             seedKey,
             act: targetAct,
-          });
+          }),
         });
       }
     }
@@ -3972,8 +3903,7 @@ export default function App() {
     setCurrentStageName(nextMap.actTitle);
     triggerSfx('draw');
     addLog(`[DEV] Jumped to Act ${targetAct}: ${nextMap.actTitle}.`);
-    setActCutscene(targetAct);
-    setScreen('EVENT_CROSSROADS');
+    setScreen('EVENT_CROSSROADS', { via: 'smoke', onSwap: () => setActCutscene(targetAct) });
   };
 
   const handleDevNewHand = () => {
@@ -4084,8 +4014,15 @@ export default function App() {
       portraitHoldRafRef.current = window.requestAnimationFrame(step);
     };
 
+    // First child of both roots, so it keeps running while one replaces the other
+    const coverLayer = (
+      <ScreenCoverLayer cover={screenCover} onShut={onCoverShut} onGone={onCoverGone} />
+    );
+
     if (screen === 'SCRABBLE') {
       return (
+        <>
+        {coverLayer}
         <div
           id="scrabble-viewport"
           className="fixed inset-0 z-[10000] overflow-hidden bg-stone-950 overscroll-none"
@@ -4094,6 +4031,7 @@ export default function App() {
             fallback={
               <div className="h-full w-full flex items-center justify-center bg-stone-950 text-amber-200 font-mono text-xs tracking-widest uppercase">
                 Loading Bone &amp; Tile...
+                <ScreenLoading />
               </div>
             }
           >
@@ -4101,16 +4039,18 @@ export default function App() {
               initialRoomCode={initialScrabbleRoom}
               onExit={() => {
                 setInitialScrabbleRoom(undefined);
-                prevScreenRef.current = 'SCRABBLE';
                 setScreen('SPLASH');
               }}
             />
           </React.Suspense>
         </div>
+        </>
       );
     }
 
     return (
+      <>
+      {coverLayer}
       <div
         id="game-viewport"
         style={{
@@ -4147,7 +4087,8 @@ export default function App() {
           position: 'relative',
           backgroundColor: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 'transparent' : '#140e0a',
           zIndex: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 60 : undefined,
-          visibility: (actCutscene !== null || (screen === 'FIRST_PERSON_TEST' && !showViewDeck)) ? 'hidden' : 'visible',
+          // Not hidden behind an act cutscene: showing the map again as it fades froze the fade for most of a second
+          visibility: (screen === 'FIRST_PERSON_TEST' && !showViewDeck) ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -4255,10 +4196,6 @@ export default function App() {
       }
         `}</style>
 
-        {/* Volumetric Occult Smoke Cloud & Consecutive Battle Transition Overlays */}
-        <SmokeTransitionOverlay phase={smokePhase} />
-        <BattleTransitionOverlay phase={battleWipePhase} />
-
         {/* Active Stage Screen Container */}
         <div
           ref={screenStageRef}
@@ -4277,7 +4214,7 @@ export default function App() {
             SPLASH SCREEN
            ========================================================================= */}
         {screen === 'SPLASH' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <SplashScreen
             discordGif={discordGif}
             severRun={severRun}
@@ -4314,7 +4251,7 @@ export default function App() {
           STARTER DECK SELECTION SCREEN
          ========================================================================= */}
       {screen === 'DECK_SELECT' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <DeckSelectScreen
             normalizeSeed={normalizeSeed}
             generateRandomSeed={generateRandomSeed}
@@ -4338,7 +4275,7 @@ export default function App() {
           GENERIC GAME OVER SCREEN
          ========================================================================= */}
       {screen === 'GAME_OVER' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <GameOverScreen
             RITUAL_VOW_MAP={RITUAL_VOW_MAP}
             activeVows={activeVows}
@@ -4368,7 +4305,7 @@ export default function App() {
           DRAFT SCREEN (PELT TRADING)
          ========================================================================= */}
       {((['DRAFT', 'EVENT_CROSSROADS', 'EVENT_ITEMS', 'EVENT_CAMPFIRE', 'EVENT_ALTAR', 'EVENT_ANVIL', 'EVENT_FLOCK', 'EVENT_TOTEM_CARVING', 'EVENT_COST_BARGAIN', 'EVENT_BONE_LORD', 'EVENT_MYCOLOGIST', 'EVENT_GOOBERT', 'EVENT_CAVE_TRIAL', 'EVENT_BUILD_TOTEM', 'EVENT_CARD_CHOICE', 'EVENT_HOARDER_SEARCH'].includes(screen) ) || showViewDeck) && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <EventScreens
             ctx={{
               BASE,
@@ -4552,7 +4489,7 @@ export default function App() {
           DEV TOOLS SCREEN MODAL (FULL ORIGINAL FEATURES RESTORED)
          ========================================================================= */}
       {screen === 'DEV_MENU' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <DevMenuScreen
             addLog={addLog}
             archive={archive}
@@ -4631,31 +4568,31 @@ export default function App() {
       )}
 
       {screen === 'CREATURE_ARENA' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
       {screen === 'BONE_STUD' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <BoneStudScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
       {screen === 'OCCULT_RTS' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <OccultRtsScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
       {screen === 'CAVERNS_OF_TOB' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <CavernsOfTobScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
       {screen === 'NACHT_COOP' && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<ScreenLoading />}>
           <NachtCoopLobby
             onExit={() => setScreen('SPLASH')}
             onLaunch={(cfg) => {
@@ -4845,7 +4782,6 @@ export default function App() {
         liteMode,
         lossQuote,
         masterDeck,
-        mazeTransition,
         phase,
         playerBoard,
         postBossReveal,
@@ -4858,6 +4794,10 @@ export default function App() {
         totalOverkillDamage,
       }}
     />
+
+      <div className="fixed inset-0 z-[95] pointer-events-none">
+        <BattleTransitionOverlay phase={battleWipePhase} />
+      </div>
 
       {screen === 'FIRST_PERSON_TEST' && (
         <div className="fixed inset-0 z-[50] bg-[#040305] overflow-hidden flex items-center justify-center">
@@ -4895,7 +4835,7 @@ export default function App() {
                 )}
               </div>
             )}
-            <React.Suspense fallback={null}>
+            <React.Suspense fallback={<ScreenLoading />}>
           <FirstPersonTestScreen
             mode={dungeonSession?.mode || 'SANDBOX'}
             bossKey={dungeonSession?.bossKey}
@@ -4972,12 +4912,10 @@ export default function App() {
                 setCurrentStageName(nextMap.actTitle);
                 triggerSfx('draw');
                 addLog(`Unrolled parchment for ${nextMap.actSubtitle}: ${nextMap.actTitle}.`);
-                setActCutscene(activeSession.pendingNextAct);
-                setScreen('EVENT_CROSSROADS');
+                const nextAct = activeSession.pendingNextAct;
+                setScreen('EVENT_CROSSROADS', { onSwap: () => setActCutscene(nextAct) });
               } else if (activeSession?.mode === 'NODE_MAZE') {
-                triggerMazeTransition('EXIT', 'EVENT_CROSSROADS', () => {
-                  preDuelMapRef.current = null;
-                });
+                setScreen('EVENT_CROSSROADS', { via: 'doors', onSwap: () => { preDuelMapRef.current = null; } });
               } else if (
                 isMegaCampaign &&
                 actMapRef.current &&
@@ -4998,13 +4936,11 @@ export default function App() {
                 setCurrentStageName(nextMap.actTitle);
                 triggerSfx('draw');
                 addLog(`Ascended from subterranean substructure -> Act ${nextAct}: ${nextMap.actTitle}.`);
-                setActCutscene(nextAct);
-                setScreen('EVENT_CROSSROADS');
+                setScreen('EVENT_CROSSROADS', { onSwap: () => setActCutscene(nextAct) });
               } else if (isMegaCampaign && actMapRef.current && outcome === 'RETURN') {
                 setScreen('EVENT_CROSSROADS');
               } else if (activeSession?.initialNacht || activeSession?.nachtCoop?.mode === 'COOP') {
-                setDungeonSession(null);
-                setScreen('SPLASH');
+                setScreen('SPLASH', { onSwap: () => setDungeonSession(null) });
               } else if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
                 setScreen(showDevTools ? 'DEV_MENU' : 'SPLASH');
               } else {
@@ -5080,5 +5016,6 @@ export default function App() {
       />
 
     </div>
+      </>
   );
 }

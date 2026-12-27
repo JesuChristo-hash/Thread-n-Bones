@@ -367,7 +367,6 @@ export interface ViewportPreFpsOverlaysCtx {
   liteMode: boolean;
   lossQuote: string;
   masterDeck: CardDef[];
-  mazeTransition: { direction: 'ENTER' | 'EXIT'; phase: 'CLOSE' | 'OPEN'; } | null;
   phase: GamePhase;
   playerBoard: (CardDef | null)[];
   postBossReveal: { bossKey: 'The Weaver' | 'Zealot' | 'The Begotten' | 'BoneLord'; mapSnapshot: ActMapData; phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER'; } | null;
@@ -399,7 +398,6 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
     liteMode,
     lossQuote,
     masterDeck,
-    mazeTransition,
     phase,
     playerBoard,
     postBossReveal,
@@ -596,33 +594,6 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
             onSelectNode={() => {}}
           />
           </div>
-        </div>
-      )}
-
-      {mazeTransition && (
-        <div className="fixed inset-0 z-[94] pointer-events-none overflow-hidden">
-          <div
-            key={`maze-top-${mazeTransition.phase}`}
-            className={`absolute inset-x-0 top-0 h-1/2 bg-[#060507] border-b border-[#5c4938]/75 shadow-[0_14px_40px_rgba(0,0,0,0.98)] ${
-              mazeTransition.phase === 'CLOSE' ? 'animate-maze-top-close' : 'animate-maze-top-open'
-            }`}
-          />
-          <div
-            key={`maze-bot-${mazeTransition.phase}`}
-            className={`absolute inset-x-0 bottom-0 h-1/2 bg-[#060507] border-t border-[#5c4938]/75 shadow-[0_-14px_40px_rgba(0,0,0,0.98)] ${
-              mazeTransition.phase === 'CLOSE' ? 'animate-maze-bot-close' : 'animate-maze-bot-open'
-            }`}
-          />
-          <div
-            key={`maze-veil-${mazeTransition.phase}`}
-            className={`absolute inset-0 ${
-              mazeTransition.phase === 'CLOSE' ? 'animate-maze-veil-in' : 'animate-maze-veil-out'
-            }`}
-            style={{
-              background:
-                'radial-gradient(circle at 50% 50%, rgba(18,12,8,0.42) 0%, rgba(4,3,5,0.96) 74%)',
-            }}
-          />
         </div>
       )}
     </>
@@ -1006,13 +977,14 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                     clearRunSave();
                     setShowPauseMenu(false);
                     triggerSfx('defeat');
-                    setBossState(prev => ({
-                      ...prev,
-                      isRitualComplete: false,
-                      ritualEndedVoluntarily: false,
-                      ritualSurrendered: true,
-                    }));
-                    setScreen('GAME_OVER');
+                    setScreen('GAME_OVER', {
+                      onSwap: () => setBossState(prev => ({
+                        ...prev,
+                        isRitualComplete: false,
+                        ritualEndedVoluntarily: false,
+                        ritualSurrendered: true,
+                      })),
+                    });
                   }}
                   label="End Ritual"
                   block

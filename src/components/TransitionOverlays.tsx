@@ -1,4 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { COVER_MS, type CoverPhase, type ScreenCover } from '../hooks/useScreenTransition';
+import { holdTransition } from '../utils/transitionGate';
 
 const IRIS_FIBERS = Array.from({ length: 24 }, (_, i) => {
   const ang = (i / 24) * Math.PI * 2;
@@ -423,7 +425,7 @@ export const BattleTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }>
 
   return (
     <div
-      className={`fixed inset-0 z-[95] overflow-hidden flex items-center justify-center ${
+      className={`absolute inset-0 overflow-hidden flex items-center justify-center ${
         isClosing ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
     >
@@ -477,13 +479,20 @@ export const BattleTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }>
   );
 };
 
-export const SmokeTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }> = ({ phase }) => {
+interface CoverOverlayProps {
+  phase: CoverPhase;
+  /** The cover is painted shut: the screen behind may change */
+  onShut: () => void;
+  onGone: () => void;
+}
+
+const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const spritesRef = useRef<HTMLCanvasElement[] | null>(null);
+  /** How much of the stage the smoke hides, 0 to 1, so a cover called back mid-lift does not start from nothing */
+  const densityRef = useRef(0);
 
   useEffect(() => {
-    if (phase === 'IDLE') return;
-
     if (!spritesRef.current) {
       spritesRef.current = createSmokeSprites();
     }
@@ -495,12 +504,13 @@ export const SmokeTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }> 
 
     const sprites = spritesRef.current;
     let animId: number;
-    const startTime = performance.now();
-    const duration = phase === 'IN' ? 320 : 380;
+    const duration = phase === 'IN' ? COVER_MS.smoke.close : COVER_MS.smoke.open;
+    const startTime = performance.now() - (phase === 'IN' ? densityRef.current * duration : 0);
 
     const render = (now: number) => {
       const elapsed = now - startTime;
-      const rawProgress = Math.min(1, elapsed / duration);
+      const rawProgress = Math.max(0, Math.min(1, elapsed / duration));
+      densityRef.current = phase === 'IN' ? rawProgress : 1 - rawProgress;
 
       ctx.clearRect(0, 0, 1280, 720);
 
@@ -558,23 +568,81 @@ export const SmokeTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }> 
 
       if (rawProgress < 1) {
         animId = requestAnimationFrame(render);
+      } else {
+        // One frame later, once this last one is on the glass
+        animId = requestAnimationFrame(phase === 'IN' ? onShut : onGone);
       }
     };
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [phase]);
-
-  if (phase === 'IDLE') return null;
+  }, [phase, onShut, onGone]);
 
   return (
     <canvas
       ref={canvasRef}
       width={1280}
       height={720}
-      className={`absolute inset-0 ${phase === 'IN' ? 'pointer-events-auto' : 'pointer-events-none'} select-none overflow-hidden`}
-      style={{ zIndex: 999 }}
+      className="absolute inset-0 w-full h-full select-none pointer-events-none"
     />
   );
 };
 
+/** The dungeon's two slabs of stone, meeting across the middle */
+const StoneDoorsOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) => {
+  const closing = phase === 'IN';
+  return (
+    <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      <div
+        key={`maze-top-${phase}`}
+        onAnimationEnd={closing ? onShut : onGone}
+        className={`absolute inset-x-0 top-0 h-1/2 bg-[#060507] border-b border-[#5c4938]/75 shadow-[0_14px_40px_rgba(0,0,0,0.98)] ${
+          closing ? 'animate-maze-top-close' : 'animate-maze-top-open'
+        }`}
+      />
+      <div
+        key={`maze-bot-${phase}`}
+        className={`absolute inset-x-0 bottom-0 h-1/2 bg-[#060507] border-t border-[#5c4938]/75 shadow-[0_-14px_40px_rgba(0,0,0,0.98)] ${
+          closing ? 'animate-maze-bot-close' : 'animate-maze-bot-open'
+        }`}
+      />
+      <div
+        key={`maze-veil-${phase}`}
+        className={`absolute inset-0 ${closing ? 'animate-maze-veil-in' : 'animate-maze-veil-out'}`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 50%, rgba(18,12,8,0.42) 0%, rgba(4,3,5,0.96) 74%)',
+        }}
+      />
+    </div>
+  );
+};
+
+/**
+ * Whatever hides a screen change, above every other layer and outside the scaled stage, which is hidden
+ * during act cutscenes and first-person areas. It takes every click while it closes and while it is shut.
+ */
+export const ScreenCoverLayer: React.FC<{
+  cover: ScreenCover | null;
+  onShut: () => void;
+  onGone: () => void;
+}> = ({ cover, onShut, onGone }) => {
+  if (!cover) return null;
+  const Overlay = cover.kind === 'doors' ? StoneDoorsOverlay : SmokeOverlay;
+  return (
+    <div
+      data-screen-cover={`${cover.kind}-${cover.phase}`}
+      className={`fixed inset-0 z-[20000] overflow-hidden ${
+        cover.phase === 'IN' ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+    >
+      <Overlay phase={cover.phase} onShut={onShut} onGone={onGone} />
+    </div>
+  );
+};
+
+/** Suspense fallback for a lazily loaded screen: keeps the cover shut until it arrives */
+export const ScreenLoading: React.FC = () => {
+  useLayoutEffect(() => holdTransition(), []);
+  return null;
+};

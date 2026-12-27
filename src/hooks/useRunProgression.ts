@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import type { SetScreen } from './useScreenTransition';
 import type { BossAftermath, RunSaveData } from '../App';
 import type { FlockOptionId } from '../App';
 import { sanitizeBloodPacts, type BloodPactId } from '../data/bloodPacts';
@@ -84,6 +85,7 @@ export interface RunProgressionCtx {
   postBossTimersRef: React.MutableRefObject<number[]>;
   preDuelMapRef: React.MutableRefObject<ActMapData | null>;
   prevScreenRef: React.MutableRefObject<ScreenState>;
+  setScreen: SetScreen;
   runLiveRef: React.MutableRefObject<boolean>;
   bossAftermathRef: React.MutableRefObject<BossAftermath | null>;
   postBossShrinesRef: React.MutableRefObject<string[]>;
@@ -168,11 +170,9 @@ export interface RunProgressionCtx {
   setRunStats: React.Dispatch<React.SetStateAction<RunStats>>;
   setSacrificedUnkillableCardIds: React.Dispatch<React.SetStateAction<string[]>>;
   setScale: React.Dispatch<React.SetStateAction<number>>;
-  setScreenRaw: React.Dispatch<React.SetStateAction<ScreenState>>;
   setSelectedHandIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setSelectedLineage: React.Dispatch<React.SetStateAction<string | null>>;
   setShowContinueModal: React.Dispatch<React.SetStateAction<boolean>>;
-  setSmokePhase: React.Dispatch<React.SetStateAction<'IDLE' | 'IN' | 'OUT'>>;
   setStage: React.Dispatch<React.SetStateAction<number>>;
   setStartingBones: React.Dispatch<React.SetStateAction<number>>;
   setTotalOverkillDamage: React.Dispatch<React.SetStateAction<number>>;
@@ -356,11 +356,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setSacrificedUnkillableCardIds,
     setScale,
     setScreen,
-    setScreenRaw,
     setSelectedHandIndex,
     setSelectedLineage,
     setShowContinueModal,
-    setSmokePhase,
     setStage,
     setStartingBones,
     setTotalOverkillDamage,
@@ -1599,15 +1597,14 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     preDuelMapRef.current = null;
     actMapRef.current = firstActMap;
     setCurrentStageName(firstActMap.actTitle);
-    setActCutscene(1);
-    setScreen('EVENT_CROSSROADS');
+    setScreen('EVENT_CROSSROADS', { onSwap: () => setActCutscene(1) });
   };
 
   // --- New Game + ---
   // The Ossifex is beaten and the pilgrim walks on: back to Act I of a fresh seed with a new
   // boss order. Deck, relics, effigy, blood, bones, bargains, vows and run stats all carry over;
   // finalBossesDefeated alone raises the win target and pins enemy difficulty at its peak.
-  const startNewGamePlus = () => {
+  const startNewGamePlus = (onLeave?: () => void) => {
     const lap = runStatsRef.current.finalBossesDefeated;
     bossAftermathRef.current = null;
     const nextSeed = deriveNextRunSeed(runSeedRef.current || runSeed, lap);
@@ -1638,12 +1635,17 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         ? "Your wounds no longer close. You will begin every duel already Bleeding Out."
         : "Your wounds no longer close on their own. Lose Blood in a duel and you will Bleed Out."
     );
-    setActCutscene(1);
-    setScreen('EVENT_CROSSROADS');
+    setScreen('EVENT_CROSSROADS', {
+      onSwap: () => {
+        onLeave?.();
+        setActCutscene(1);
+      },
+    });
   };
 
   // --- Return to Branching Parchment Map ---
-  const returnToMap = (deckOverride?: CardDef[], totemOverride?: Totem | null) => {
+  // `onLeave` tidies the event being left, and runs once the smoke hides it
+  const returnToMap = (deckOverride?: CardDef[], totemOverride?: Totem | null, onLeave?: () => void) => {
     runLiveRef.current = true;
     bossAftermathRef.current = null;
     preDuelMapRef.current = null;
@@ -1671,12 +1673,12 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       setActMap(fresh);
       actMapRef.current = fresh;
       setCurrentStageName(fresh.actTitle);
-      setScreen('EVENT_CROSSROADS');
+      setScreen('EVENT_CROSSROADS', { onSwap: onLeave });
       return;
     }
 
     if (currMap.completedBoss && currMap.act >= 4) {
-      startNewGamePlus();
+      startNewGamePlus(onLeave);
       return;
     }
 
@@ -1687,30 +1689,14 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         const portalBoss = currMap.bossType;
         postBossShrinesRef.current = [];
         openPostBossRoom(currMap);
-        setSmokePhase('IDLE');
         postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
         postBossTimersRef.current = [];
-        setPostBossReveal({
-          bossKey: portalBoss,
-          mapSnapshot: currMap,
-          phase: 'WIPE',
+        setScreen('FIRST_PERSON_TEST', {
+          onSwap: () => {
+            onLeave?.();
+            setPostBossReveal({ bossKey: portalBoss, mapSnapshot: currMap, phase: 'WIPE' });
+          },
         });
-        prevScreenRef.current = 'FIRST_PERSON_TEST';
-        setScreenRaw('FIRST_PERSON_TEST');
-        postBossTimersRef.current = [
-          window.setTimeout(() => {
-            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
-          }, 520),
-          window.setTimeout(() => {
-            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
-          }, 2100),
-          window.setTimeout(() => {
-            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
-          }, 4420),
-          window.setTimeout(() => {
-            setPostBossReveal(null);
-          }, 5300),
-        ];
         return;
       }
       setActMap(nextMap);
@@ -1718,8 +1704,12 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       setCurrentStageName(nextMap.actTitle);
       triggerSfx('draw');
       addLog(`Unrolled parchment for ${nextMap.actSubtitle}: ${nextMap.actTitle}.`);
-      setActCutscene(nextAct);
-      setScreen('EVENT_CROSSROADS');
+      setScreen('EVENT_CROSSROADS', {
+        onSwap: () => {
+          onLeave?.();
+          setActCutscene(nextAct);
+        },
+      });
       return;
     }
 
@@ -1729,7 +1719,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       actMapRef.current = safeMap;
       setCurrentStageName(safeMap.actTitle);
     }
-    setScreen('EVENT_CROSSROADS');
+    setScreen('EVENT_CROSSROADS', { onSwap: onLeave });
   };
 
   return {

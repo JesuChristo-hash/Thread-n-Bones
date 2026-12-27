@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { holdTransition } from '../utils/transitionGate';
 import { createPortal } from 'react-dom';
 import ActWeather from './ActWeather';
 
@@ -727,6 +728,11 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
     };
   }, [backSrc, midSrc, frontSrc, moonSrc, isMobile]);
 
+  // The smoke stays down until the plates are painted, and the title does not start behind it
+  useLayoutEffect(() => {
+    if (!imagesReady) return holdTransition();
+  }, [imagesReady]);
+
   const finish = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
@@ -735,6 +741,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
   }, []);
 
   useEffect(() => {
+    if (!imagesReady) return;
     timers.current.push(window.setTimeout(() => setRevealStage(1), 160));
     timers.current.push(window.setTimeout(() => setRevealStage(2), 520));
     timers.current.push(window.setTimeout(() => setRevealStage(3), 900));
@@ -754,7 +761,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
       timers.current = [];
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [finish]);
+  }, [finish, imagesReady]);
 
   const stage = useMemo(
     () => computeStageRect(viewport.w, viewport.h, copy.focalX),

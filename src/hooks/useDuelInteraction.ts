@@ -266,8 +266,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       setIsHeavyRecoil(false);
     }, 420);
     window.setTimeout(() => {
-      setIsLossSequenceActive(false);
-      handleLossMatch();
+      handleLossMatch(); // takes the overlay down itself, out of sight
     }, 3220);
   };
 

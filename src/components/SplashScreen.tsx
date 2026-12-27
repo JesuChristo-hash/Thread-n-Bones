@@ -34,6 +34,9 @@ export interface SplashScreenProps {
   onResumeMegastructure?: () => void;
 }
 
+/** Set once the title menu has been reached; lasts as long as the page */
+let introSeen = false;
+
 export default function SplashScreen({
   discordGif,
   severRun,
@@ -63,8 +66,13 @@ export default function SplashScreen({
   isMegastructureLocked = false,
   onResumeMegastructure
 }: SplashScreenProps) {
-  const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
-  const [pentagramReady, setPentagramReady] = React.useState(false);
+  // The rite of arrival is seen once; coming back from a run or another mode leads straight to the menu
+  const [isReturning] = React.useState(introSeen);
+  const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>(isReturning ? 'menu' : 'pentagram');
+  const [pentagramReady, setPentagramReady] = React.useState(isReturning);
+  React.useEffect(() => {
+    if (introPhase === 'menu') introSeen = true;
+  }, [introPhase]);
   const [ampHoldGlow, setAmpHoldGlow] = React.useState(0);
   const ampHoldStartRef = React.useRef<number | null>(null);
   const ampHoldRafRef = React.useRef<number | null>(null);
@@ -383,7 +391,11 @@ export default function SplashScreen({
           {/* Centered Glowing Stylized Pentagram (+ Gilded Eclipse Halo Ring when 100% Ascended) */}
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
-            style={pentagramReady ? { animation: 'splashPentagramGlowIn 0.95s ease-out forwards' } : { opacity: 0 }}
+            style={
+              isReturning
+                ? { filter: 'drop-shadow(0 0 14px rgba(185,28,28,0.4))' }
+                : pentagramReady ? { animation: 'splashPentagramGlowIn 0.95s ease-out forwards' } : { opacity: 0 }
+            }
           >
             {isAscended && (
               <svg
@@ -450,7 +462,7 @@ export default function SplashScreen({
     }`}
     style={
       introPhase !== 'pentagram'
-        ? { animation: 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 72%)' }
+        ? { animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 72%)' }
         : undefined
     }
   >
@@ -759,7 +771,7 @@ export default function SplashScreen({
 {introPhase === 'menu' && (
             <div
               className="flex flex-col items-center justify-center w-full"
-              style={{ animation: 'splashMenuRise 0.55s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.3) 45%, transparent 72%)' }}
+              style={{ animation: isReturning ? undefined : 'splashMenuRise 0.55s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.3) 45%, transparent 72%)' }}
             >
             {/* Ritual Action Button */}
             <button
