@@ -1,0 +1,145 @@
+/**
+ * Howdah: rule checks, then bots of three skills to judge the difficulty.
+ *   npx tsx scripts/check-howdah.ts [fights] [skill]
+ * With a skill named, only that bot plays, so the four can run side by side.
+ */
+import { FEED_BLOOD, WEAPONS, YOUR_BEAST, FOE_BEAST, SCAB_REGROW } from '../src/utils/howdah/howdahDefs';
+import type { OrganId } from '../src/utils/howdah/howdahDefs';
+import {
+  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getFeedRefusal, getMaxScab, getRoom,
+  getSparePulse, isBlind, isCharged, orderCrew, stepFight, toggleWeapon,
+} from '../src/utils/howdah/howdahEngine';
+import type { Fight } from '../src/utils/howdah/howdahEngine';
+
+// For trying numbers out: TUNE='{"blood":36,"want":{"scab":4}}' changes the foe for this run only
+if (process.env.TUNE) {
+  const { hp, yourBlood, ...rest } = JSON.parse(process.env.TUNE) as { hp?: Partial<Record<OrganId, number>>; want?: object; yourBlood?: number };
+  YOUR_BEAST.blood = yourBlood ?? YOUR_BEAST.blood;
+  Object.assign(FOE_BEAST, rest, { want: { ...FOE_BEAST.want, ...rest.want } });
+  for (const r of FOE_BEAST.rooms) r.hp = hp?.[r.id] ?? r.hp;
+}
+
+let bad = 0;
+const ok = (what: string, pass: boolean) => { if (!pass) { bad++; console.log(`  FAIL ${what}`); } else console.log(`  ok   ${what}`); };
+const run = (s: Fight, secs: number) => { for (let i = 0; i < secs * 20 && !s.outcome; i++) stepFight(s); };
+/** A foe that never does anything, so one rule can be watched alone. */
+const calm = (seed = 1) => { const s = createFight(seed); s.foe.weapons.forEach((w) => { w.on = false; }); return s; };
+
+console.log('Rules');
+for (const def of [YOUR_BEAST, FOE_BEAST]) {
+  const b = createFight(1)[def === YOUR_BEAST ? 'you' : 'foe'];
+  const seen = new Set<OrganId>(['heart']);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const r of b.rooms) if (!seen.has(r.id) && b.rooms.some((o) => seen.has(o.id) && getDoor(o, r))) { seen.add(r.id); grew = true; }
+  }
+  ok(`${def.name}: every room can be walked to`, seen.size === def.rooms.length);
+  ok(`${def.name}: starts within its pulse`, b.pulseUsed <= b.pulseMax && b.weapons.every((w) => w.on === w.fed));
+}
+{
+  const a = createFight(77), b = createFight(77);
+  a.you.weapons.forEach((_, i) => aimWeapon(a.you, i, 'gut')); b.you.weapons.forEach((_, i) => aimWeapon(b.you, i, 'gut'));
+  run(a, 60); run(b, 60);
+  ok('the same seed and orders give the same fight', JSON.stringify(a) === JSON.stringify(b));
+}
+{
+  const s = calm(); run(s, 1);
+  while (!changePulse(s.you, 'legs', 1));
+  ok('pulse never goes over what the heart makes', getSparePulse(s.you) >= 0 && s.you.pulseUsed <= s.you.pulseMax);
+  getRoom(s.you, 'heart').hp = 1; s.you.crew.forEach((c) => orderCrew(s.you, c.id, 'throat')); run(s, 0.2);
+  ok('a failing heart feeds the lungs first and the legs last', getRoom(s.you, 'lungs').pulse === 1 && getRoom(s.you, 'legs').pulse === 0);
+  run(s, 5); const before = getRoom(s.you, 'legs').pulse;
+  getRoom(s.you, 'heart').hp = 4; run(s, 0.2);
+  ok('pulse comes back by itself when the heart is mended', getRoom(s.you, 'legs').pulse > before);
+}
+{
+  const s = calm(); s.you.weapons.forEach((w) => { w.on = false; }); changePulse(s.you, 'lungs', -1); run(s, 70);
+  ok('without lungs the crew choke to death, and that loses the fight', s.outcome === 'lost');
+}
+{
+  const s = calm(); getRoom(s.you, 'throat').rot = 45; s.you.breath = 30; changePulse(s.you, 'lungs', -1); run(s, 6);
+  ok('rot starves when breath is low', getRoom(s.you, 'throat').rot === 0);
+}
+{
+  const s = calm(); getRoom(s.you, 'lungs').rot = 45; run(s, 34);
+  ok('rot left alone ruins the organ and spreads', getRoom(s.you, 'lungs').hp === 0 && s.you.rooms.filter((r) => r.rot > 0).length > 1);
+}
+{
+  const s = calm(); getRoom(s.you, 'crop').wound = 100; run(s, 10);
+  ok('an open wound costs blood', s.you.blood < 38.5);
+  orderCrew(s.you, 1, 'crop'); run(s, 12);
+  ok('someone sent to it closes it', getRoom(s.you, 'crop').wound === 0);
+}
+{
+  const s = calm(); run(s, 1); s.you.blood = 10; feedCrew(s.you, 3); run(s, 6);
+  ok('feeding gives blood and a frenzy, and takes the crew', s.you.crew.length === 3 && Math.abs(s.you.blood - 10 - FEED_BLOOD) < 0.01 && s.you.frenzy > 0);
+  feedCrew(s.you, 0); orderCrew(s.you, 0, 'gut'); run(s, 8);
+  ok('another order calls a feeding off', s.you.crew.length === 3);
+  s.you.crew = s.you.crew.slice(0, 1);
+  ok('the last one cannot be fed', getFeedRefusal(s.you, s.you.crew[0].id) !== '');
+}
+{
+  const s = calm(); s.you.holdFire = true; aimWeapon(s.you, 0, 'scab'); aimWeapon(s.you, 1, 'scab'); run(s, 20);
+  ok('held weapons charge and wait', s.stats.loosed === 0 && isCharged(s.you.weapons[0]) && isCharged(s.you.weapons[1]));
+  s.you.holdFire = false; run(s, 2);
+  ok('letting go looses them all', s.stats.loosed === WEAPONS.bone_volley.shots + WEAPONS.bile_lobe.shots);
+}
+{
+  const s = calm(); s.foe.scab = 0; run(s, SCAB_REGROW / 2); const mid = s.foe.scab; run(s, SCAB_REGROW * 2);
+  ok('scab regrows, not at once', mid === 0 && s.foe.scab === getMaxScab(s.foe) && s.foe.scab > 0);
+}
+
+// --- Bots -----------------------------------------------------------------------------------
+const ORGANS_THERE = FOE_BEAST.rooms.filter((r) => r.hp > 0).map((r) => r.id);
+type Skill = 'asleep' | 'newcomer' | 'careless' | 'expert';
+function play(seed: number, skill: Skill) {
+  const s = createFight(seed);
+  const you = s.you;
+  const hash = (n: number) => { let h = Math.imul(seed * 7919 + n, 2654435761); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+  if (skill === 'asleep') you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
+  let n = 0;
+  while (!s.outcome && s.time < 900) {
+    stepFight(s); n++;
+    const every = skill === 'expert' ? 12 : skill === 'careless' ? 60 : 160;
+    if (skill === 'asleep' || n % every !== 1) continue;
+    commandCrew(you);
+    if (skill === 'newcomer') {
+      you.weapons.forEach((w, i) => { if (!w.target || hash(n + i) < 0.1) aimWeapon(you, i, ORGANS_THERE[Math.floor(hash(n * 3 + i) * ORGANS_THERE.length)]); });
+      continue;
+    }
+    const aim: OrganId = getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
+    you.weapons.forEach((_, i) => aimWeapon(you, i, aim));
+    if (skill === 'careless') continue;
+    // The expert trades leg pulse for the lance, looses together, and starves rot that has got away
+    if (!you.weapons[2].on && you.crew.length) { while (getSparePulse(you) < 2 && you.want.legs > 0) changePulse(you, 'legs', -1); toggleWeapon(you, 2); }
+    if (getSparePulse(you) > 0) changePulse(you, you.crew.some((c) => c.hp < 60) ? 'crop' : 'legs', 1);
+    you.holdFire = s.foe.scab > 0 && !(isCharged(you.weapons[0]) && (isCharged(you.weapons[1]) || !you.weapons[1].fed));
+    if (you.blood < 7 && you.crew.length > 2 && !you.crew.some((c) => c.fated)) feedCrew(you, you.crew.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
+    if (isBlind(you) && you.crew.length) orderCrew(you, you.crew[0].id, 'eye');
+  }
+  return s;
+}
+const fights = Number(process.argv[2] ?? 400);
+console.log(`\nBots, ${fights} fights each`);
+const rate: Partial<Record<Skill, number>> = {};
+const only = process.argv[3] as Skill | undefined;
+for (const skill of (['asleep', 'newcomer', 'careless', 'expert'] as Skill[]).filter((k) => !only || k === only)) {
+  let won = 0, secs = 0, blood = 0, lost = 0, stuck = 0;
+  for (let i = 1; i <= fights; i++) {
+    const s = play(i, skill);
+    if (!s.outcome) stuck++;
+    if (s.outcome === 'won') { won++; blood += s.you.blood; lost += s.stats.crewLost; }
+    secs += s.time;
+  }
+  rate[skill] = won / fights;
+  console.log(`  ${skill.padEnd(9)} won ${(100 * won / fights).toFixed(0).padStart(3)}%  ${(secs / fights).toFixed(0)}s a fight  winners end on ${(blood / Math.max(1, won)).toFixed(1)} blood, ${(lost / Math.max(1, won)).toFixed(1)} crew lost${stuck ? `  STUCK ${stuck}` : ''}`);
+  ok(`${skill}: every fight ends`, stuck === 0);
+}
+/** Where each player should land: the share of fights won, from and to. */
+const AIM: Record<Skill, [number, number]> = { asleep: [0, 0.16], newcomer: [0.03, 0.3], careless: [0.35, 0.65], expert: [0.78, 0.96] };
+if (fights >= 200) for (const [skill, r] of Object.entries(rate)) {
+  const [from, to] = AIM[skill as Skill];
+  ok(`${skill}: wins between ${from * 100}% and ${to * 100}%`, r >= from && r <= to);
+}
+console.log(bad ? `\n${bad} failed` : '\nAll good');
+process.exit(bad ? 1 : 0);

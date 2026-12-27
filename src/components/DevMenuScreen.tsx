@@ -1365,6 +1365,16 @@ export default function DevMenuScreen({
                   >
                     Bone &amp; Tile
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addLog('[DEV] Launching Howdah (beast fight prototype).');
+                      setScreen('HOWDAH');
+                    }}
+                    className="px-3 py-1.5 bg-[#1f0f0c] hover:bg-[#351a14] border border-[#b3261e]/75 hover:border-[#ff8d7d] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#ffb199] transition-colors cursor-pointer"
+                  >
+                    Howdah
+                  </button>
                   {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
                     <button
                       key={bKey}

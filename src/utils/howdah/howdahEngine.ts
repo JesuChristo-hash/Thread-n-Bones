@@ -1,0 +1,539 @@
+/**
+ * Howdah: the rules of one fight. Both beasts run on the same code, so whatever hurts one hurts
+ * the other. No DOM, no Math.random: every roll comes from the seed, and the same seed with the
+ * same orders gives the same fight. `stepFight` changes the state in place.
+ */
+import {
+  AIM_CREW, BLIND_STRAY, BREATH_CHOKE, BREATH_GAIN, BREATH_LOSS, BREATH_ROT_STARVES, BURN_RATE,
+  CHOKE_HURT, CREW_HASTE, CREW_HP, CREW_HURT, CREW_SPEED, CROP_HEAL, DODGE_CREW, DODGE_PER_LEG,
+  DROVER_SPEED, FEED_BLOOD, FEED_FRENZY, FOE_BEAST, FRENZY_RATE, HEART_CREW_PULSE, MEND_TIME, ORGANS,
+  PULSE_PER_HEART, PULSE_PER_SCAB, ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE,
+  ROT_START, ROT_STARVE, SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, STAUNCH_RATE, TICK_CHEW, TICK_HP,
+  TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
+} from './howdahDefs';
+import type { BeastDef, OrganId, PulseOrgan, Side, Trade, WeaponId } from './howdahDefs';
+
+export const FIXED_DT = 0.05;
+
+export interface Point { x: number; y: number }
+export interface Room {
+  id: OrganId; x: number; y: number; w: number; h: number;
+  hp: number; maxHp: number;
+  /** Pulse it gets now (0 for organs that take none). */
+  pulse: number;
+  mend: number;
+  /** 0 to 100 each. */
+  rot: number;
+  wound: number;
+  rotBite: number;
+}
+export type CrewTask = 'walk' | 'fight' | 'burn' | 'staunch' | 'mend' | 'crew' | 'heal' | 'idle' | 'fated';
+export interface Crew {
+  id: number; name: string; trade: Trade; hp: number;
+  x: number; y: number; room: OrganId; dest: OrganId;
+  path: Array<Point & { room: OrganId }>;
+  task: CrewTask;
+  /** Walking to the maw to be eaten. Any other order calls it off. */
+  fated: boolean;
+}
+export interface Tick { id: number; hp: number; x: number; y: number; room: OrganId; chew: number }
+export interface Weapon { id: WeaponId; on: boolean; fed: boolean; charge: number; target: OrganId | null; queued: number; gap: number }
+export interface Beast {
+  side: Side; def: BeastDef; name: string;
+  blood: number; maxBlood: number; breath: number;
+  scab: number; scabGrow: number; frenzy: number;
+  pulseMax: number; pulseUsed: number;
+  want: Record<Exclude<PulseOrgan, 'gut'>, number>;
+  rooms: Room[]; crew: Crew[]; ticks: Tick[]; weapons: Weapon[];
+  holdFire: boolean;
+  /** Next moment its own mind gives orders (the foe, and bots). */
+  thinkAt: number;
+  hasFed: boolean;
+}
+export interface Shot { id: number; from: Side; weapon: WeaponId; target: OrganId; t: number; aim: number }
+export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead';
+export interface Fx { id: number; kind: FxKind; side: Side; room: OrganId; t: number; text: string }
+export interface LogLine { id: number; at: number; text: string; tone: 'good' | 'bad' | 'plain' }
+export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended';
+export interface Fight {
+  rng: number; time: number; nextId: number;
+  you: Beast; foe: Beast;
+  shots: Shot[]; fx: Fx[]; log: LogLine[];
+  /** Sounds asked for since the screen last emptied the list. */
+  cues: SoundCue[];
+  outcome: null | 'won' | 'lost';
+  ending: string;
+  stats: { loosed: number; landed: number; taken: number; crewLost: number };
+}
+
+// --- Small helpers -------------------------------------------------------------------------
+const rand = (s: Fight): number => {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pick = <T,>(s: Fight, list: T[]): T => list[Math.floor(rand(s) * list.length)];
+export const otherSide = (side: Side): Side => (side === 'you' ? 'foe' : 'you');
+export const getRoom = (b: Beast, id: OrganId): Room => {
+  const room = b.rooms.find((r) => r.id === id);
+  if (!room) throw new Error(`${b.name} has no ${id}`);
+  return room;
+};
+const findRoom = (b: Beast, id: OrganId): Room | undefined => b.rooms.find((r) => r.id === id);
+
+const say = (s: Fight, text: string, tone: LogLine['tone'] = 'plain') => {
+  s.log.push({ id: s.nextId++, at: s.time, text, tone });
+  if (s.log.length > 40) s.log.shift();
+};
+const show = (s: Fight, kind: FxKind, side: Side, room: OrganId, text = '') => {
+  s.fx.push({ id: s.nextId++, kind, side, room, t: 0, text });
+};
+/** Good news for one side is bad news for the other. */
+const toneFor = (side: Side): LogLine['tone'] => (side === 'you' ? 'bad' : 'good');
+
+/** The gap in the wall between two rooms, or null when they do not touch. */
+export function getDoor(a: Room, b: Room): Point | null {
+  const x0 = Math.max(a.x, b.x), x1 = Math.min(a.x + a.w, b.x + b.w);
+  const y0 = Math.max(a.y, b.y), y1 = Math.min(a.y + a.h, b.y + b.h);
+  if (x0 === x1 && y1 > y0) return { x: x0, y: (y0 + y1) / 2 };
+  if (y0 === y1 && x1 > x0) return { x: (x0 + x1) / 2, y: y0 };
+  return null;
+}
+const neighbours = (b: Beast, room: Room): Room[] => b.rooms.filter((r) => r !== room && getDoor(room, r));
+
+function findRoute(b: Beast, from: OrganId, to: OrganId): OrganId[] {
+  const prev = new Map<OrganId, OrganId | null>([[from, null]]);
+  const queue: OrganId[] = [from];
+  while (queue.length) {
+    const at = queue.shift()!;
+    if (at === to) break;
+    for (const n of neighbours(b, getRoom(b, at))) {
+      if (!prev.has(n.id)) { prev.set(n.id, at); queue.push(n.id); }
+    }
+  }
+  const route: OrganId[] = [];
+  for (let at: OrganId | null | undefined = to; at; at = prev.get(at)) route.unshift(at);
+  return route;
+}
+
+/** Where the n-th body stands in a room, so nobody stands on anybody. */
+const getSlot = (room: Room, n: number, yAt: number): Point => {
+  const places = room.w === 2 ? 5 : 3;
+  return { x: room.x + ((n % places) + 0.5) * (room.w / places), y: room.y + yAt };
+};
+
+// --- Setting up ----------------------------------------------------------------------------
+function makeBeast(side: Side, def: BeastDef): Beast {
+  const b: Beast = {
+    side, def, name: def.name, blood: def.blood, maxBlood: def.blood, breath: 100,
+    scab: 0, scabGrow: 0, frenzy: 0, pulseMax: 0, pulseUsed: 0, want: { ...def.want },
+    rooms: def.rooms.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, pulse: 0, mend: 0, rot: 0, wound: 0, rotBite: 0 })),
+    crew: [], ticks: [],
+    weapons: def.weapons.map((id, i) => ({ id, on: def.weaponsOn[i], fed: false, charge: 0, target: null, queued: 0, gap: 0 })),
+    holdFire: false, thinkAt: 0, hasFed: false,
+  };
+  b.crew = def.crew.map((c, i) => {
+    const room = getRoom(b, def.crewStart[i]);
+    return { id: i, name: c.name, trade: c.trade, hp: CREW_HP, ...getSlot(room, i, 0.72), room: room.id, dest: room.id, path: [], task: 'idle', fated: false };
+  });
+  sharePulse(b);
+  b.scab = getMaxScab(b);
+  return b;
+}
+
+export function createFight(seed: number, you: BeastDef = YOUR_BEAST, foe: BeastDef = FOE_BEAST): Fight {
+  const s: Fight = {
+    rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', foe),
+    shots: [], fx: [], log: [], cues: [], outcome: null, ending: '',
+    stats: { loosed: 0, landed: 0, taken: 0, crewLost: 0 },
+  };
+  say(s, `${s.foe.name} turns its head. It has your scent.`);
+  return s;
+}
+
+// --- Readers the screen uses ---------------------------------------------------------------
+export const getMaxScab = (b: Beast): number => Math.floor(getRoom(b, 'scab').pulse / PULSE_PER_SCAB);
+/** Someone fit to work the organ: standing in it, unharried. */
+export const isCrewed = (b: Beast, id: OrganId): boolean =>
+  getRoom(b, id).hp > 0 && b.crew.some((c) => c.room === id && c.task === 'crew');
+export const getDodge = (b: Beast): number =>
+  getRoom(b, 'legs').pulse * DODGE_PER_LEG + (getRoom(b, 'legs').pulse > 0 && isCrewed(b, 'legs') ? DODGE_CREW : 0);
+export const isBlind = (b: Beast): boolean => getRoom(b, 'eye').hp <= 0;
+export const getHitChance = (from: Beast, at: Beast): number =>
+  Math.max(0.1, Math.min(1, 1 - getDodge(at) + (isCrewed(from, 'eye') ? AIM_CREW : 0)));
+export const getGutWant = (b: Beast): number => b.weapons.reduce((n, w) => n + (w.on ? WEAPONS[w.id].pulse : 0), 0);
+export const getWant = (b: Beast, id: PulseOrgan): number => (id === 'gut' ? getGutWant(b) : b.want[id]);
+export const getSparePulse = (b: Beast): number => b.pulseMax - b.pulseUsed;
+export const isCharged = (w: Weapon): boolean => w.charge >= WEAPONS[w.id].charge;
+
+/** Pulse goes to the organs in this order, so a failing heart starves the crop and legs first. */
+export const PULSE_ORDER: PulseOrgan[] = ['lungs', 'gut', 'scab', 'legs', 'crop'];
+
+function sharePulse(b: Beast) {
+  b.pulseMax = getRoom(b, 'heart').hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
+  let left = b.pulseMax;
+  for (const id of PULSE_ORDER) {
+    const room = findRoom(b, id);
+    if (!room) continue;
+    room.pulse = Math.max(0, Math.min(getWant(b, id), room.hp, left));
+    left -= room.pulse;
+  }
+  b.pulseUsed = b.pulseMax - left;
+  let gut = getRoom(b, 'gut').pulse;
+  for (const w of b.weapons) {
+    const cost = WEAPONS[w.id].pulse;
+    w.fed = w.on && cost <= gut;
+    if (w.fed) gut -= cost;
+  }
+}
+
+// --- Orders --------------------------------------------------------------------------------
+export function orderCrew(b: Beast, crewId: number, to: OrganId) {
+  const c = b.crew.find((k) => k.id === crewId);
+  const room = findRoom(b, to);
+  if (!c || !room) return;
+  c.fated = false;
+  c.dest = to;
+  const taken = b.crew.filter((k) => k !== c && k.dest === to);
+  // The first place nobody else has claimed
+  let slot = getSlot(room, 0, 0.72);
+  for (let i = 0; i < 5; i++) {
+    slot = getSlot(room, i, 0.72);
+    const at = slot;
+    if (!taken.some((k) => { const end = k.path[k.path.length - 1] ?? k; return Math.abs(end.x - at.x) < 0.15; })) break;
+  }
+  const route = findRoute(b, c.room, to);
+  c.path = [];
+  for (let i = 1; i < route.length; i++) {
+    const door = getDoor(getRoom(b, route[i - 1]), getRoom(b, route[i]))!;
+    c.path.push({ ...door, room: route[i] });
+  }
+  c.path.push({ ...slot, room: to });
+}
+
+/** Why the pulse cannot go up, or '' when it can. */
+export function getPulseRefusal(b: Beast, id: PulseOrgan): string {
+  const room = findRoom(b, id);
+  if (!room) return 'No such organ';
+  if (id === 'gut') return b.weapons.every((w) => w.on) ? 'Every weapon is already on' : '';
+  if (b.want[id] >= room.maxHp) return `${ORGANS[id].name} takes no more pulse`;
+  if (b.want[id] >= room.hp) return `${ORGANS[id].name} is too hurt to take more`;
+  if (getSparePulse(b) < 1) return 'No pulse to spare';
+  return '';
+}
+export function changePulse(b: Beast, id: Exclude<PulseOrgan, 'gut'>, by: 1 | -1): string {
+  if (by > 0) {
+    const no = getPulseRefusal(b, id);
+    if (no) return no;
+  }
+  b.want[id] = Math.max(0, b.want[id] + by);
+  sharePulse(b);
+  return '';
+}
+export function getWeaponRefusal(b: Beast, slot: number): string {
+  const w = b.weapons[slot];
+  if (w.on) return '';
+  const cost = WEAPONS[w.id].pulse;
+  if (getSparePulse(b) < cost) return `${WEAPONS[w.id].name} needs ${cost} pulse to spare`;
+  if (getRoom(b, 'gut').hp < getGutWant(b) + cost) return 'The gut is too hurt to feed it';
+  return '';
+}
+export function toggleWeapon(b: Beast, slot: number): string {
+  const no = getWeaponRefusal(b, slot);
+  if (no) return no;
+  b.weapons[slot].on = !b.weapons[slot].on;
+  sharePulse(b);
+  return '';
+}
+export const aimWeapon = (b: Beast, slot: number, target: OrganId | null) => { b.weapons[slot].target = target; };
+
+/** Why this one cannot be fed to the beast, or ''. */
+export function getFeedRefusal(b: Beast, crewId: number): string {
+  if (!b.crew.some((c) => c.id === crewId)) return 'Nobody to feed';
+  if (b.crew.length < 2) return 'Somebody has to drive';
+  return '';
+}
+export function feedCrew(b: Beast, crewId: number): string {
+  const no = getFeedRefusal(b, crewId);
+  if (no) return no;
+  orderCrew(b, crewId, 'maw');
+  b.crew.find((c) => c.id === crewId)!.fated = true;
+  return '';
+}
+
+// --- One step of the world -----------------------------------------------------------------
+export function stepFight(s: Fight, dt: number = FIXED_DT) {
+  for (const f of s.fx) f.t += dt;
+  s.fx = s.fx.filter((f) => f.t < 1.4);
+  if (s.outcome) return;
+  s.time += dt;
+  if (s.time >= s.foe.thinkAt) thinkFor(s, s.foe);
+  for (const b of [s.you, s.foe]) {
+    sharePulse(b);
+    stepBody(s, b, dt);
+    stepCrew(s, b, dt);
+    stepTicks(s, b, dt);
+    stepWeapons(s, b, dt);
+  }
+  for (const shot of s.shots) shot.t += dt / SHOT_FLIGHT;
+  const landed = s.shots.filter((k) => k.t >= 1);
+  s.shots = s.shots.filter((k) => k.t < 1);
+  for (const shot of landed) landShot(s, shot);
+  clearDead(s, s.you);
+  clearDead(s, s.foe);
+  judge(s);
+}
+
+function stepBody(s: Fight, b: Beast, dt: number) {
+  const lungs = getRoom(b, 'lungs');
+  const haste = (id: OrganId) => (isCrewed(b, id) ? 1 + CREW_HASTE : 1);
+  b.breath = Math.max(0, Math.min(100, b.breath + dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -BREATH_LOSS)));
+  b.frenzy = Math.max(0, b.frenzy - dt);
+
+  const max = getMaxScab(b);
+  if (b.scab > max) b.scab = max;
+  if (b.scab < max) {
+    b.scabGrow += dt * haste('scab');
+    if (b.scabGrow >= SCAB_REGROW) { b.scab++; b.scabGrow = 0; }
+  } else b.scabGrow = 0;
+
+  for (const r of b.rooms) {
+    if (r.wound > 0) b.blood -= WOUND_DRAIN * dt;
+    if (r.rot <= 0) continue;
+    r.rot = Math.max(0, Math.min(100, r.rot + dt * (b.breath < BREATH_ROT_STARVES ? -ROT_STARVE : ROT_GROWTH)));
+    if (r.rot >= 50 && r.hp > 0) {
+      r.rotBite += dt;
+      if (r.rotBite >= ROT_BITE) { r.rotBite = 0; hurtOrgan(s, b, r, 1); }
+    }
+    if (r.rot >= ROT_SPREAD_AT && rand(s) < ROT_SPREAD_CHANCE * dt) {
+      const clean = neighbours(b, r).filter((n) => n.rot <= 0);
+      if (clean.length) {
+        const to = pick(s, clean);
+        to.rot = 25;
+        say(s, `Rot spreads to ${ownWord(b)} ${ORGANS[to.id].name.toLowerCase()}.`, toneFor(b.side));
+      }
+    }
+  }
+}
+
+const ownWord = (b: Beast): string => (b.side === 'you' ? 'your' : 'its');
+
+function hurtOrgan(s: Fight, b: Beast, r: Room, by: number) {
+  if (r.hp <= 0) return;
+  r.hp = Math.max(0, r.hp - by);
+  r.mend = 0;
+  if (r.hp === 0) say(s, b.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} fails!` : `${b.name}'s ${ORGANS[r.id].name.toLowerCase()} fails.`, toneFor(b.side));
+}
+
+/** What someone standing in a room turns to first. */
+function chooseTask(b: Beast, c: Crew): CrewTask {
+  if (c.path.length) return c.fated ? 'fated' : 'walk';
+  const r = getRoom(b, c.room);
+  if (b.ticks.some((t) => t.room === r.id)) return 'fight';
+  if (r.rot > 0) return 'burn';
+  if (r.wound > 0) return 'staunch';
+  if (r.hp < r.maxHp) return 'mend';
+  if (r.id === 'crop' && r.pulse > 0 && c.hp < CREW_HP) return 'heal';
+  return r.maxHp > 0 && r.id !== 'crop' ? 'crew' : 'idle';
+}
+
+function stepCrew(s: Fight, b: Beast, dt: number) {
+  for (const c of b.crew) {
+    let walk = CREW_SPEED * (c.trade === 'drover' ? DROVER_SPEED : 1) * dt;
+    while (walk > 0 && c.path.length) {
+      const next = c.path[0];
+      const d = Math.hypot(next.x - c.x, next.y - c.y);
+      if (d <= walk) { c.x = next.x; c.y = next.y; c.room = next.room; c.path.shift(); walk -= d; }
+      else { c.x += ((next.x - c.x) / d) * walk; c.y += ((next.y - c.y) / d) * walk; walk = 0; }
+    }
+    c.task = chooseTask(b, c);
+    const r = getRoom(b, c.room);
+    const twice = (trade: Trade) => (c.trade === trade ? TRADE_BONUS : 1);
+    if (c.task === 'fight') {
+      const foe = b.ticks.find((t) => t.room === r.id);
+      if (foe) foe.hp -= CREW_HURT * twice('butcher') * dt;
+    } else if (c.task === 'burn') {
+      r.rot = Math.max(0, r.rot - BURN_RATE * twice('stoker') * dt);
+    } else if (c.task === 'staunch') {
+      r.wound = Math.max(0, r.wound - STAUNCH_RATE * twice('suturer') * dt);
+    } else if (c.task === 'mend') {
+      r.mend += (dt / MEND_TIME) * twice('suturer');
+      if (r.mend >= 1) { r.mend = 0; r.hp++; if (b.side === 'you') s.cues.push('mended'); }
+    }
+    if (r.id === 'crop' && r.pulse > 0 && !c.path.length) c.hp = Math.min(CREW_HP, c.hp + CROP_HEAL * dt);
+    if (r.rot > 0 && c.trade !== 'stoker') c.hp -= ROT_HURT * dt;
+    if (b.breath < BREATH_CHOKE) c.hp -= CHOKE_HURT * dt;
+  }
+  const meal = b.crew.find((c) => c.fated && !c.path.length && c.room === 'maw');
+  if (meal) swallow(s, b, meal);
+}
+
+function swallow(s: Fight, b: Beast, c: Crew) {
+  b.crew = b.crew.filter((k) => k !== c);
+  b.blood = Math.min(b.maxBlood, b.blood + FEED_BLOOD);
+  b.frenzy = FEED_FRENZY;
+  b.hasFed = true;
+  if (b.side === 'you') s.stats.crewLost++;
+  s.cues.push('feed');
+  show(s, 'feed', b.side, 'maw', `+${FEED_BLOOD}`);
+  say(s, b.side === 'you' ? `${b.name} swallows ${c.name}. Its blood is up.` : `${b.name} swallows one of its own. Its blood is up.`, 'bad');
+}
+
+function stepTicks(s: Fight, b: Beast, dt: number) {
+  for (const t of b.ticks) {
+    const victim = b.crew.find((c) => c.room === t.room && !c.path.length);
+    if (victim) { victim.hp -= TICK_HURT * dt; continue; }
+    const r = getRoom(b, t.room);
+    t.chew += dt;
+    if (t.chew < TICK_CHEW) continue;
+    t.chew = 0;
+    if (r.hp > 0) { hurtOrgan(s, b, r, 1); continue; }
+    // Nothing left to eat here
+    const to = pick(s, neighbours(b, r));
+    const n = b.ticks.filter((k) => k !== t && k.room === to.id).length;
+    t.room = to.id;
+    Object.assign(t, getSlot(to, n, 0.42));
+  }
+}
+
+function stepWeapons(s: Fight, b: Beast, dt: number) {
+  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * (isCrewed(b, 'gut') ? 1 + CREW_HASTE : 1);
+  for (const w of b.weapons) {
+    const def = WEAPONS[w.id];
+    if (w.queued > 0) {
+      w.gap -= dt;
+      if (w.gap <= 0 && w.target) {
+        w.queued--;
+        w.gap = SHOT_GAP;
+        const at = isBlind(b) && rand(s) < BLIND_STRAY ? pick(s, (b.side === 'you' ? s.foe : s.you).rooms).id : w.target;
+        s.shots.push({ id: s.nextId++, from: b.side, weapon: w.id, target: at, t: 0, aim: isCrewed(b, 'eye') ? AIM_CREW : 0 });
+        s.cues.push('shoot');
+        if (b.side === 'you') s.stats.loosed++;
+      }
+      continue;
+    }
+    if (!w.fed) { w.charge = Math.max(0, w.charge - dt * 2); continue; }
+    w.charge = Math.min(def.charge, w.charge + dt * rate);
+    if (!isCharged(w) || !w.target || b.holdFire) continue;
+    w.charge = 0;
+    w.queued = def.shots;
+    w.gap = 0;
+  }
+}
+
+function landShot(s: Fight, shot: Shot) {
+  const at = shot.from === 'you' ? s.foe : s.you;
+  const def = WEAPONS[shot.weapon];
+  const r = getRoom(at, shot.target);
+  const chance = Math.max(0.1, Math.min(1, 1 - getDodge(at) + shot.aim));
+  if (rand(s) >= chance) { s.cues.push('miss'); show(s, 'miss', at.side, r.id, 'missed'); return; }
+  if (at.scab > 0 && !def.pierce) {
+    at.scab--;
+    at.scabGrow = 0;
+    s.cues.push('scab');
+    show(s, 'scab', at.side, r.id, 'scab');
+    return;
+  }
+  if (shot.from === 'you') s.stats.landed++; else s.stats.taken++;
+  if (def.damage > 0) {
+    at.blood -= def.damage;
+    hurtOrgan(s, at, r, def.damage);
+    for (const c of at.crew) if (c.room === r.id) c.hp -= def.damage * 8;
+    s.cues.push(def.damage > 1 ? 'heavy' : 'hit');
+    show(s, def.damage > 1 ? 'heavy' : 'hit', at.side, r.id, `-${def.damage}`);
+  }
+  if (def.rot && rand(s) < def.rot && r.rot < ROT_START) {
+    r.rot = ROT_START;
+    say(s, at.side === 'you' ? `Rot takes hold in your ${ORGANS[r.id].name.toLowerCase()}.` : `Rot takes hold in its ${ORGANS[r.id].name.toLowerCase()}.`, toneFor(at.side));
+  }
+  if (def.wound && rand(s) < def.wound) {
+    r.wound = 100;
+    say(s, at.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} is bleeding.` : `Its ${ORGANS[r.id].name.toLowerCase()} is bleeding.`, toneFor(at.side));
+  }
+  if (def.ticks) {
+    for (let i = 0; i < def.ticks; i++) {
+      const n = at.ticks.filter((t) => t.room === r.id).length;
+      at.ticks.push({ id: s.nextId++, hp: TICK_HP, room: r.id, chew: 0, ...getSlot(r, n, 0.42) });
+    }
+    s.cues.push('ticks');
+    show(s, 'ticks', at.side, r.id, 'ticks!');
+    say(s, `Ticks burst out in ${ownWord(at)} ${ORGANS[r.id].name.toLowerCase()}!`, toneFor(at.side));
+  }
+}
+
+function clearDead(s: Fight, b: Beast) {
+  b.ticks = b.ticks.filter((t) => t.hp > 0);
+  for (const c of b.crew) {
+    if (c.hp > 0) continue;
+    if (b.side === 'you') { s.stats.crewLost++; say(s, `${c.name} is dead.`, 'bad'); } else say(s, `One of ${b.name}'s crew is dead.`, 'good');
+    s.cues.push('dead');
+    show(s, 'dead', b.side, c.room, '');
+  }
+  b.crew = b.crew.filter((c) => c.hp > 0);
+}
+
+function judge(s: Fight) {
+  const { you, foe } = s;
+  // When both fall together the pilgrim's beast falls too: a dead beast carries nobody home
+  if (you.blood <= 0) { s.outcome = 'lost'; s.ending = `${you.name} folds at the knees and does not get up.`; }
+  else if (!you.crew.length) { s.outcome = 'lost'; s.ending = `Nobody is left to drive ${you.name}. It wanders off into the ash.`; }
+  else if (foe.blood <= 0) { s.outcome = 'won'; s.ending = `${foe.name} goes down in its own shadow.`; }
+  else if (!foe.crew.length) { s.outcome = 'won'; s.ending = `${foe.name} has no one left to drive it. It lies down and waits.`; }
+  if (you.blood < 0) you.blood = 0;
+  if (foe.blood < 0) foe.blood = 0;
+}
+
+// --- A mind for a beast: the foe always, and the bots that test the balance ------------------
+/** Sends hands where they are needed, and the rest to work the organs that matter. */
+export function commandCrew(b: Beast) {
+  const free = b.crew.filter((c) => !c.fated);
+  const hurt = findRoom(b, 'crop');
+  for (const c of [...free]) {
+    if (!hurt || c.hp > (c.dest === 'crop' ? 80 : 30)) continue;
+    if (c.dest !== 'crop') orderCrew(b, c.id, 'crop');
+    free.splice(free.indexOf(c), 1);
+  }
+  const need = (r: Room): number => {
+    const here = b.ticks.filter((t) => t.room === r.id).length;
+    if (here) return 100 + here;
+    if (r.rot > 0) return 80 + r.rot / 10;
+    if (r.wound > 0) return 70;
+    if (r.hp < r.maxHp) return (r.id === 'heart' || r.id === 'lungs' ? 60 : r.id === 'gut' || r.id === 'scab' ? 50 : 40) - r.hp;
+    return 0;
+  };
+  const jobs = b.rooms.map((r) => ({ id: r.id, need: need(r), room: r })).filter((j) => j.need > 0).sort((p, q) => q.need - p.need);
+  const send = (id: OrganId, suits?: (c: Crew) => boolean) => {
+    if (!free.length) return;
+    const room = getRoom(b, id);
+    const cost = (c: Crew) => Math.hypot(c.x - room.x - room.w / 2, c.y - room.y - 0.5) - (suits?.(c) ? 4 : 0) - (c.dest === id ? 1.5 : 0);
+    const c = free.reduce((best, k) => (cost(k) < cost(best) ? k : best));
+    free.splice(free.indexOf(c), 1);
+    if (c.dest !== id) orderCrew(b, c.id, id);
+  };
+  for (const j of jobs) {
+    if (j.need >= 100) { send(j.id, (c) => c.trade === 'butcher'); send(j.id); }
+    else if (j.need >= 80) send(j.id, (c) => c.trade === 'stoker');
+    else send(j.id, (c) => c.trade === 'suturer');
+  }
+  for (const id of ['heart', 'gut', 'legs', 'eye'] as OrganId[]) send(id);
+}
+
+const FOE_AIMS: OrganId[] = ['heart', 'gut', 'gut', 'scab', 'scab', 'lungs', 'legs', 'crop', 'eye', 'throat'];
+
+function thinkFor(s: Fight, b: Beast) {
+  b.thinkAt = s.time + 1.2;
+  commandCrew(b);
+  const prey = b.side === 'you' ? s.foe : s.you;
+  for (const w of b.weapons) {
+    if (w.queued > 0) continue;
+    if (!w.target || rand(s) < 0.15) {
+      const aims = FOE_AIMS.filter((id) => findRoom(prey, id));
+      w.target = pick(s, aims);
+    }
+  }
+  if (!b.hasFed && b.blood < b.maxBlood * 0.3 && b.crew.length > 1) {
+    const last = b.crew.reduce((p, c) => (c.hp < p.hp ? c : p));
+    if (!b.crew.some((c) => c.fated)) feedCrew(b, last.id);
+  }
+}

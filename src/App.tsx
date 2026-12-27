@@ -35,6 +35,7 @@ const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaS
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
 const OccultRtsScreen = React.lazy(() => import('./components/OccultRtsScreen'));
+const HowdahScreen = React.lazy(() => import('./components/HowdahScreen'));
 const CavernsOfTobScreen = React.lazy(() => {
   void loadTobTitleArt();
   return import('./components/CavernsOfTobScreen');
@@ -347,7 +348,8 @@ export default function App() {
   } = useScreenTransition({
     initialScreen: () => {
       try {
-        return new URLSearchParams(window.location.search).has('tiles') ? 'SCRABBLE' : 'SPLASH';
+        const query = new URLSearchParams(window.location.search);
+        return query.has('tiles') ? 'SCRABBLE' : query.has('howdah') ? 'HOWDAH' : 'SPLASH';
       } catch {
         return 'SPLASH';
       }
@@ -1631,7 +1633,7 @@ export default function App() {
 
   useEffect(() => {
     if (!runLiveRef.current) return;
-    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || (screen === 'DUEL' && !bossAftermathRef.current) || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
+    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'HOWDAH' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || (screen === 'DUEL' && !bossAftermathRef.current) || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
       return;
     }
     if (masterDeck && masterDeck.length > 0) {
@@ -2341,7 +2343,7 @@ export default function App() {
       if (ChiptuneAudio.currentTrack !== 'nacht-bunker') {
         ChiptuneAudio.playNachtBunker?.(0.6);
       }
-    } else if (screen === 'OCCULT_RTS') {
+    } else if (screen === 'OCCULT_RTS' || screen === 'HOWDAH') {
       if (ChiptuneAudio.currentTrack !== 'battle') {
         ChiptuneAudio.playBattle?.(1.0);
       }
@@ -4054,7 +4056,7 @@ export default function App() {
         <style>{`* { scrollbar-width: none !important; -ms-overflow-style: none !important; } *::-webkit-scrollbar { display: none !important; }`}</style>
         {/* Secret 5-Tap Trigger. Not on Caverns of Tob: this unscaled top-centre strip sits over the
             HUD's Limbs button whenever the game is drawn near 1:1 and swallows clicks on its top half. */}
-        {screen !== 'CAVERNS_OF_TOB' && (
+        {screen !== 'CAVERNS_OF_TOB' && screen !== 'HOWDAH' && (
           <div
             onClick={handleSecretDevTap}
             className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
@@ -4568,6 +4570,12 @@ export default function App() {
       {screen === 'OCCULT_RTS' && (
         <React.Suspense fallback={<ScreenLoading />}>
           <OccultRtsScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'HOWDAH' && (
+        <React.Suspense fallback={<ScreenLoading />}>
+          <HowdahScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
