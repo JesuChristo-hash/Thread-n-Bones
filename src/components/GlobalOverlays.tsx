@@ -15,6 +15,7 @@ import { writeMegastructureLock } from '../utils/megastructureLock';
 import { type PersistentArchive } from '../data/archive';
 import AchievementToast, { type AchievementToastPayload } from './AchievementToast';
 import { ArchiveModal } from './ArchiveModal';
+import { MenuFade } from './MenuFade';
 
 export interface StageOverlaysCtx {
   activeTotem: Totem;
@@ -68,7 +69,7 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
   return (
     <>
       {/* Loaded Die Deck Choice Modal */}
-      {dieModal && (
+      <MenuFade>{dieModal && (
         <div className="fixed inset-0 bg-black/85 z-[120] flex items-center justify-center p-4 backdrop-blur-xs font-mono select-none">
           <div className="max-w-xs w-full bg-[#120c09] border border-[#5a3822] p-5 text-center shadow-2xl rounded-sm">
             <div className="text-4xl mb-2">🎲 {dieModal.roll}</div>
@@ -155,12 +156,12 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
             </div>
           </div>
         </div>
-      )}
+      )}</MenuFade>
 
       {/* =========================================================================
           SIGIL / CREST INSPECTION RELIQUARY MODAL
          ========================================================================= */}
-      {sigilDetailModal && (
+      <MenuFade>{sigilDetailModal && (
         <SigilInspectionModal
           name={getSigilDisplayName(sigilDetailModal.name)}
           desc={sigilDetailModal.desc}
@@ -168,12 +169,12 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
           fallbackSymbol={SIGIL_MAPPING[sigilDetailModal.name] || '✦'}
           onClose={() => setSigilDetailModal(null)}
         />
-      )}
+      )}</MenuFade>
 
       {/* =========================================================================
           GLOBAL MODAL ALERT
          ========================================================================= */}
-      {modalAlert && (
+      <MenuFade>{modalAlert && (
         <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[3px] pointer-events-auto select-none animate-fade-up">
           <div
             className={`relative w-[92%] max-w-md rounded-[3px] border px-6 py-6 sm:px-7 sm:py-7 flex flex-col items-center text-center font-mono overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,228,185,0.14),inset_0_0_32px_rgba(0,0,0,0.72)] ${
@@ -265,7 +266,7 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
             </button>
           </div>
         </div>
-      )}
+      )}</MenuFade>
 
         {/* Global Glitch / VHS Screen-Tear Overlay */}
         {isTutorialGlitching && (
@@ -711,7 +712,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
 
   return (
     <>
-      {archiveModalTab && (
+      <MenuFade data-archive-modal="true">{archiveModalTab && (
         <ArchiveModal
           initialTab={archiveModalTab}
           archive={archive}
@@ -719,9 +720,9 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
           isMainMenu={['TITLE', 'MENU', 'SPLASH', 'START'].includes(screen)}
           onClose={() => setArchiveModalTab(null)}
         />
-      )}
+      )}</MenuFade>
 
-      {showPauseMenu && (
+      <MenuFade>{showPauseMenu && (
         <div
           onClick={() => {
             setShowPauseMenu(false);
@@ -996,7 +997,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
           </RitualReliquaryShell>
           </div>
         </div>
-      )}
+      )}</MenuFade>
 
 
         {/* Mobile Orientation Blocker (Secret 4s Hold Bone & Tile Entry) */}

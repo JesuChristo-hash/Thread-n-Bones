@@ -24,6 +24,7 @@ import { generateActMap, getBossForAct } from '../data/mapGenerator';
 import { createSeededRng, RITUAL_VOWS } from '../utils/seededRng';
 import { LINEAGE_GIFTS } from '../data/lineages';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
+import { MenuFade } from './MenuFade';
 
 export default function EventScreens({ ctx }: { ctx: {
   draftPlayerDeck: any[];
@@ -5891,7 +5892,7 @@ export default function EventScreens({ ctx }: { ctx: {
       {/* =========================================================================
           VIEW DECK SCREEN MODAL (WIDESCREEN NON-SCROLLING TWO-COLUMN SPLIT)
          ========================================================================= */}
-      {(showViewDeck || screen === 'VIEW_DECK') && (() => {
+      <MenuFade>{(showViewDeck || screen === 'VIEW_DECK') && (() => {
         const activeDetailCard = selectedDeckCardDetail || masterDeck[0] || null;
 
         return (
@@ -6245,7 +6246,7 @@ export default function EventScreens({ ctx }: { ctx: {
             </RitualReliquaryShell>
           </div>
         );
-      })()}
+      })()}</MenuFade>
       {/* 1-Second Hold-to-Drag Charge Pill */}
       {eventHold && !eventDrag && createPortal(
         <div

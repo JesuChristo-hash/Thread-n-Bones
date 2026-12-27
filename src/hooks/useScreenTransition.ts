@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import type { SoundEffectType } from '../audio/ChiptuneAudio';
 import type { ScreenState } from '../data/gameData';
 import { waitUntilDrawn } from '../utils/transitionGate';
 
@@ -17,6 +18,7 @@ export const isBrowserKey = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.al
 
 /** smoke: events and everything else. curtains: a duel. bossCurtains: a boss. doors: the dungeon. */
 export type CoverKind = 'smoke' | 'curtains' | 'bossCurtains' | 'doors';
+export type CoverMoment = 'close' | 'meet' | 'lift';
 export type CoverPhase = 'IN' | 'OUT';
 export interface ScreenCover {
   kind: CoverKind;
@@ -43,6 +45,15 @@ export const COVER_MS: Record<CoverKind, { close: number; settle: number; open: 
   bossCurtains: { close: 560, settle: 420, open: 900 },
   doors: { close: 340, settle: 20, open: 420 },
 };
+
+/** Each is as long as the movement it belongs to in COVER_MS; change the two together */
+export const COVER_SOUNDS: Record<CoverKind, Partial<Record<CoverMoment, SoundEffectType>>> = {
+  smoke: { close: 'whoosh' },
+  curtains: { close: 'curtain_draw', lift: 'curtain_part' },
+  bossCurtains: { close: 'velvet_draw', meet: 'velvet_slam', lift: 'velvet_part' },
+  doors: { close: 'door_grind', meet: 'door_slam', lift: 'door_open' },
+};
+
 const MENU_FADE_MS = 200;
 /** The overlay reports when it is painted shut or gone. If it cannot (hidden tab), go on after this much longer */
 const OVERLAY_GRACE_MS = 500;
@@ -52,12 +63,11 @@ const isMenuScreen = (s: ScreenState) =>
 
 interface Options {
   initialScreen: () => ScreenState;
-  onCoverStart: (kind: CoverKind) => void;
-  /** The cover has just met in the middle; the screen behind has not changed yet */
-  onCoverMeet: (kind: CoverKind) => void;
+  /** The cover starts to close, meets in the middle, or starts to lift */
+  onCoverSound: (kind: CoverKind, moment: CoverMoment) => void;
 }
 
-export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }: Options) => {
+export const useScreenTransition = ({ initialScreen, onCoverSound }: Options) => {
   const [screen, setMountedScreen] = useState<ScreenState>(initialScreen);
   /** The screen now mounted. Handlers that outlive a render read this, never `screen`. */
   const prevScreenRef: MutableRefObject<ScreenState> = useRef<ScreenState>(screen);
@@ -72,10 +82,8 @@ export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }
   const swapQueueRef = useRef<Array<() => void>>([]);
   const timerRef = useRef<number | null>(null);
   const [swapCount, setSwapCount] = useState(0);
-  const onCoverStartRef = useRef(onCoverStart);
-  onCoverStartRef.current = onCoverStart;
-  const onCoverMeetRef = useRef(onCoverMeet);
-  onCoverMeetRef.current = onCoverMeet;
+  const onCoverSoundRef = useRef(onCoverSound);
+  onCoverSoundRef.current = onCoverSound;
 
   const setPreviousScreen = useCallback((s: ScreenState) => {
     previousScreenRef.current = s;
@@ -114,7 +122,7 @@ export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }
     if (coverRef.current?.phase !== 'IN' || shutRef.current) return;
     clearTimer();
     shutRef.current = true;
-    onCoverMeetRef.current(coverRef.current.kind);
+    onCoverSoundRef.current(coverRef.current.kind, 'meet');
     mountScreen(targetRef.current ?? prevScreenRef.current);
   }, [clearTimer, mountScreen]);
 
@@ -132,6 +140,7 @@ export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }
     return waitUntilDrawn(COVER_MS[shut.kind].settle, () => {
       shutRef.current = false;
       setCover({ kind: shut.kind, phase: 'OUT' });
+      onCoverSoundRef.current(shut.kind, 'lift');
       clearTimer();
       timerRef.current = window.setTimeout(onCoverGone, COVER_MS[shut.kind].open + OVERLAY_GRACE_MS);
     });
@@ -187,7 +196,7 @@ export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }
     }
 
     setCover({ kind, phase: 'IN' });
-    onCoverStartRef.current(kind);
+    onCoverSoundRef.current(kind, 'close');
     timerRef.current = window.setTimeout(onCoverShut, COVER_MS[kind].close + OVERLAY_GRACE_MS);
   }, [clearTimer, mountScreen, onCoverShut, setCover, setPreviousScreen]);
 

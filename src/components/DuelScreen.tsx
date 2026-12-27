@@ -18,6 +18,7 @@ import { Flame, X, Layers, Menu } from 'lucide-react';
 import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
+import { MenuFade } from './MenuFade';
 
 export interface DuelScreenCtx {
   activeAttacker: { isPlayer: boolean; lane: number; targetLane: number; isAirborne: boolean; isDirect: boolean; direction: 'left' | 'right' | 'straight'; } | null;
@@ -422,7 +423,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               triggerSfx={triggerSfx}
             />
           )}
-          {bossIntroBanner && (
+          <MenuFade>{bossIntroBanner && (
             <div
               onClick={() => {
                 if (bossIntroTimerRef.current) {
@@ -572,7 +573,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 </div>
               </div>
             </div>
-          )}
+          )}</MenuFade>
 
           {/* Item Activation VFX Overlay (effect-specific GPU-composited feedback for all 8 relics) */}
           <ItemVfxOverlay vfx={activeItemVfx} />
@@ -592,7 +593,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           )}
 
           {/* Cinematic Boss Phase-Shift Banner (Phase II / Phase III) */}
-          {isPhaseTransition && isBossMatch && (() => {
+          <MenuFade>{isPhaseTransition && isBossMatch && (() => {
             const isBL = bossState.type === 'BoneLord';
             const phaseRoman = bossPhase === 3 ? 'III' : 'II';
             const phaseTitle = isBL
@@ -635,9 +636,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 </div>
               </div>
             );
-          })()}
+          })()}</MenuFade>
           {/* Zealot Phase 2 Diegetic Turn-Skip Banner */}
-          {zealotParalyzedBanner && (
+          <MenuFade>{zealotParalyzedBanner && (
             <div
               onClick={() => {
                 setZealotParalyzedBanner(false);
@@ -660,7 +661,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 </div>
               </div>
             </div>
-          )}
+          )}</MenuFade>
 
           {tutorialOutro && (
             <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 pointer-events-auto select-none animate-menu-fade-in">
@@ -681,7 +682,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             </div>
           )}
           {/* Dialogue Popup Overlay (Modal backdrop shields table from input during speech) */}
-          {bossState.activeDialogue && (
+          <MenuFade>{bossState.activeDialogue && (
         <div
           className={`fixed inset-0 z-50 ${
             isTutorialDuel
@@ -784,7 +785,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               </div>
             </div>
           </div>
-        )}
+        )}</MenuFade>
 
           {/* Post-Ossifex Triumph Overlay */}
           {bossState.isRitualComplete && (

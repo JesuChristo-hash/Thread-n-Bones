@@ -4486,6 +4486,14 @@ export type SoundEffectType =
   | 'stamp_press'
   | 'stone_move'
   | 'pawn_land'
+  | 'curtain_draw'
+  | 'curtain_part'
+  | 'velvet_draw'
+  | 'velvet_slam'
+  | 'velvet_part'
+  | 'door_grind'
+  | 'door_slam'
+  | 'door_open'
   | 'sheep_baa'
   | 'cauldron_devour'
   | 'overkill'
@@ -4974,6 +4982,72 @@ export const playSound = (type: SoundEffectType) => {
       crispNoise(0.1, 'lowpass', 520 * jitter, 160 * jitter, 0.9, 0.8, 0, true, 0.001);
       crispNoise(0.02, 'bandpass', 1650 * jitter, 980 * jitter, 3.6, 0.55, 0.001, false, 0.001);
       crispNoise(0.12, 'bandpass', 2300 * jitter, 1500 * jitter, 1.1, 0.1, 0.035, false, 0.02);
+    } else if (type === 'curtain_draw' || type === 'curtain_part') {
+      // Duel drapes: a quick sweep of cloth, brass rings skipping along the rail, a soft pat as the hems meet
+      const drawing = type === 'curtain_draw';
+      const dur = drawing ? 0.32 : 0.38;
+      crispNoise(dur, 'bandpass', (drawing ? 520 : 1250) * jitter, (drawing ? 1500 : 480) * jitter, 0.8, 0.5, 0, false, dur * 0.4);
+      crispNoise(dur, 'lowpass', 260 * jitter, 420 * jitter, 0.7, 0.42, 0, true, dur * 0.3);
+      (drawing ? [0.05, 0.11, 0.16, 0.205, 0.24, 0.27] : [0.03, 0.06, 0.1, 0.15, 0.215, 0.3]).forEach((off, i) => {
+        const ring = (2350 + (i % 3) * 330) * jitter;
+        dryTone('sine', ring, ring * 0.985, 0.045, 0.075, off);
+        crispNoise(0.012, 'highpass', 3400 * jitter, 3000 * jitter, 0.8, 0.16, off, false, 0.001);
+      });
+      if (drawing) {
+        crispNoise(0.09, 'lowpass', 460 * jitter, 150 * jitter, 0.8, 0.62, 0.3, true, 0.004);
+        dryTone('sine', 150 * jitter, 100 * jitter, 0.08, 0.34, 0.3);
+      }
+    } else if (type === 'velvet_draw') {
+      // Boss drapes: a great weight of velvet gathering speed, so the swell peaks just as it slams
+      ChiptuneAudio.duckMusic?.(0.6, 0.56);
+      crispNoise(0.58, 'lowpass', 130 * jitter, 520 * jitter, 0.8, 0.6, 0, true, 0.26);
+      crispNoise(0.36, 'lowpass', 220 * jitter, 660 * jitter, 0.8, 1.1, 0.28, true, 0.16);
+      crispNoise(0.36, 'bandpass', 320 * jitter, 980 * jitter, 0.9, 0.55, 0.3, false, 0.16);
+      dryTone('triangle', 98 * jitter, 168 * jitter, 0.56, 0.16, 0, 420);
+      [0.12, 0.25, 0.35, 0.43, 0.49, 0.53].forEach((off, i) => {
+        const ring = (1180 + (i % 2) * 210) * jitter;
+        dryTone('sine', ring, ring * 0.97, 0.06, 0.07 + i * 0.012, off);
+      });
+    } else if (type === 'velvet_slam') {
+      // The drapes meet: one deep blow, the rail shuddering above it and the hall answering
+      ChiptuneAudio.duckMusic?.(0.3, 0.6);
+      dryTone('sine', 172 * jitter, 64 * jitter, 0.36, 1.0, 0);
+      dryTone('triangle', 240 * jitter, 88 * jitter, 0.1, 0.5, 0, 700);
+      crispNoise(0.26, 'lowpass', 520 * jitter, 110 * jitter, 0.9, 1.0, 0, true, 0.002);
+      crispNoise(0.05, 'bandpass', 940 * jitter, 420 * jitter, 1.4, 0.55, 0.002, false, 0.001);
+      [0.05, 0.085, 0.13, 0.19].forEach((off, i) => dryTone('sine', (1260 - i * 60) * jitter, 1120 * jitter, 0.07, 0.06 - i * 0.011, off));
+      crispNoise(0.62, 'lowpass', 300 * jitter, 110 * jitter, 0.7, 0.62, 0.07, true, 0.05);
+    } else if (type === 'velvet_part') {
+      // Slow and heavy, dragging along the boards
+      crispNoise(0.88, 'lowpass', 210 * jitter, 380 * jitter, 0.7, 0.62, 0, true, 0.3);
+      crispNoise(0.56, 'bandpass', 620 * jitter, 290 * jitter, 0.8, 0.2, 0.16, false, 0.25);
+      [0.16, 0.34, 0.5, 0.68].forEach((off, i) => dryTone('sine', (1150 + (i % 2) * 190) * jitter, 1080 * jitter, 0.055, 0.055, off));
+    } else if (type === 'door_grind' || type === 'door_open') {
+      // The dungeon's slabs dragged over grit; they have to be shouldered into motion when they open
+      const opening = type === 'door_open';
+      const dur = opening ? 0.42 : 0.33;
+      ChiptuneAudio.duckMusic?.(0.6, dur);
+      if (opening) {
+        crispNoise(0.05, 'bandpass', 420 * jitter, 210 * jitter, 2, 0.8, 0, true, 0.002);
+        dryTone('sine', 128 * jitter, 98 * jitter, 0.09, 0.5, 0);
+      }
+      const grains = Math.round(dur / 0.034);
+      for (let i = 0; i < grains; i++) {
+        const off = i * 0.034 + (i % 2) * 0.006;
+        const strength = opening ? 1 - (i / grains) * 0.6 : 0.6 + (i / grains) * 0.4;
+        crispNoise(0.044, 'bandpass', (270 + (i % 3) * 95) * jitter, (225 + (i % 2) * 60) * jitter, 2.6, 1.35 * strength, off, true, 0.006);
+        crispNoise(0.026, 'bandpass', (760 + (i % 4) * 210) * jitter, 620 * jitter, 3.4, 0.46 * strength, off + 0.009, false, 0.004);
+      }
+      crispNoise(dur, 'lowpass', 190 * jitter, 240 * jitter, 0.8, 0.5, 0, true, 0.05);
+    } else if (type === 'door_slam') {
+      // Stone meets stone, and the passage beyond takes a while to stop saying so
+      ChiptuneAudio.duckMusic?.(0.4, 0.45);
+      dryTone('sine', 142 * jitter, 78 * jitter, 0.24, 0.9, 0);
+      dryTone('triangle', 520 * jitter, 210 * jitter, 0.045, 0.42, 0, 1300);
+      crispNoise(0.15, 'lowpass', 640 * jitter, 150 * jitter, 0.9, 0.92, 0, true, 0.001);
+      crispNoise(0.028, 'bandpass', 1500 * jitter, 820 * jitter, 3.2, 0.62, 0, false, 0.001);
+      crispNoise(0.2, 'bandpass', 430 * jitter, 210 * jitter, 1.2, 0.26, 0.13, true, 0.01);
+      crispNoise(0.24, 'bandpass', 360 * jitter, 180 * jitter, 1.2, 0.13, 0.29, true, 0.012);
     } else if (type === 'bell') {
       // Heavy monolithic stone plinth scraping & slamming home (deeper, slower, weightier than stone_move)
       ChiptuneAudio.duckMusic?.(0.52, 0.38);

@@ -3,6 +3,8 @@ import { isCompendiumComplete } from '../data/archive';
 import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
 import { RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
+import { MenuFade } from './MenuFade';
+import { isBrowserKey } from '../hooks/useScreenTransition';
 
 export interface SplashScreenProps {
   discordGif: any;
@@ -157,6 +159,12 @@ export default function SplashScreen({
   const scrabbleHoldTriggeredRef = React.useRef(false);
   const scrabbleWasLongPressRef = React.useRef(false);
 
+  const closeDiscordPrompt = () => {
+    setShowDiscordPrompt(false);
+    setDiscordError(false);
+    setDiscordInput('');
+  };
+
   const triggerSecretScrabble = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setShowDiscordPrompt(false);
@@ -255,7 +263,9 @@ export default function SplashScreen({
     if (!showContinueModal) return;
     const handleModalKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Escape') {
+      const isSpace = e.code === 'Space' || e.key === ' ';
+      if (isSpace && resumeDialogRef.current?.querySelector(':focus-visible')) return; // it presses the marked choice
+      if (isSpace || e.key === 'Escape') {
         e.preventDefault();
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
@@ -266,6 +276,98 @@ export default function SplashScreen({
     window.addEventListener('keydown', handleModalKey);
     return () => window.removeEventListener('keydown', handleModalKey);
   }, [showContinueModal]);
+
+  /** The last thing used was the keyboard, so the title shows where it stands */
+  const usingKeysRef = React.useRef(false);
+  /** The title button the keyboard was last on */
+  const markRef = React.useRef<HTMLButtonElement | null>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  const resumeDialogRef = React.useRef<HTMLDivElement>(null);
+
+  const moveFocusTo = (el: HTMLElement | undefined) => {
+    if (!el || el === document.activeElement) return;
+    el.focus({ preventScroll: true });
+    ChiptuneAudio.playWoodTick?.(0.9);
+  };
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isBrowserKey(e) || ['Shift', 'CapsLock', 'NumLock'].includes(e.key)) return;
+      if (!showDiscordPrompt) usingKeysRef.current = true;
+      if (e.key === 'Escape') {
+        // Whatever this closes hands the keyboard back to the button it was opened from
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) markRef.current?.focus({ preventScroll: true });
+        });
+      }
+      if (e.defaultPrevented) return;
+      if (showDiscordPrompt) {
+        if (e.key === 'Escape') closeDiscordPrompt();
+        return;
+      }
+      if (document.querySelector('[data-archive-modal="true"][role="dialog"]:not([inert])')) return;
+
+      if (introPhase !== 'menu') {
+        if (e.key === 'Tab') return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (introPhase === 'title') setIntroPhase('menu');
+        else if (pentagramReady) setIntroPhase('title');
+        return;
+      }
+
+      const buttonsIn = (box: HTMLElement | null) =>
+        Array.from(box?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const active = document.activeElement as HTMLElement | null;
+
+      if (showContinueModal) {
+        const choices = buttonsIn(resumeDialogRef.current);
+        const at = choices.indexOf(active as HTMLButtonElement);
+        const back = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey);
+        if (!back && e.key !== 'ArrowDown' && e.key !== 'Tab') return;
+        e.preventDefault();
+        moveFocusTo(choices[(at + (back ? -1 : 1) + choices.length) % choices.length]);
+        return;
+      }
+
+      // "Begin a Ritual" above, everything else in one row below it
+      const [begin, ...row] = buttonsIn(menuRef.current);
+      const at = row.indexOf(active as HTMLButtonElement);
+      const isIdle = !active || active === document.body;
+      const mark = [begin, ...row].find((b) => b === markRef.current) ?? begin;
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        if (at < 0 && active !== begin) moveFocusTo(mark);
+        else if (e.key === 'ArrowUp') moveFocusTo(begin);
+        else if (e.key === 'ArrowDown') moveFocusTo(at < 0 ? row[0] : undefined);
+        else if (at >= 0) moveFocusTo(row[at + (e.key === 'ArrowLeft' ? -1 : 1)]);
+      } else if ((e.key === 'Enter' || e.key === ' ') && isIdle && !e.repeat && begin) {
+        e.preventDefault();
+        begin.focus({ preventScroll: true });
+        begin.click();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  // Arriving by keyboard, or closing the resume dialog, leaves the keyboard somewhere
+  React.useEffect(() => {
+    if (introPhase !== 'menu' || !isRitualReady || showContinueModal || !usingKeysRef.current) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  }, [introPhase, isRitualReady, showContinueModal]);
+
+  // Enter resumes the run; a ring shows only for someone who came here by keyboard
+  React.useEffect(() => {
+    if (showContinueModal) resumeDialogRef.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, [showContinueModal]);
+
+  // Taking up the mouse again puts the keyboard's mark away
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!usingKeysRef.current || (!e.movementX && !e.movementY)) return;
+    usingKeysRef.current = false;
+    if (!showDiscordPrompt && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+  };
 
   return (
     <>
@@ -301,6 +403,7 @@ export default function SplashScreen({
         `}</style>
         <div 
           data-splash-ascended={isAscended ? 'true' : 'false'}
+          onPointerMove={onPointerMove}
           onClick={() => {
             if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
               setIntroPhase('menu');
@@ -655,7 +758,7 @@ export default function SplashScreen({
    />
 
    {/* Occult Passcode Challenge Modal */}
-   {showDiscordPrompt && (
+   <MenuFade>{showDiscordPrompt && (
      <div
        onClick={(e) => e.stopPropagation()}
        className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 select-none animate-menu-fade-in"
@@ -752,11 +855,7 @@ export default function SplashScreen({
               </button>
                <button
                  type="button"
-                 onClick={() => {
-                   setShowDiscordPrompt(false);
-                   setDiscordError(false);
-                   setDiscordInput('');
-                 }}
+                 onClick={closeDiscordPrompt}
                  className="px-4 py-2 bg-[#110b0a]/90 hover:bg-[#1c1210] border border-[#3a2620] hover:border-[#6e4c3b] text-[#8f7b6e] hover:text-[#d6c2a5] font-mono text-[11px] uppercase tracking-[0.2em] active:translate-y-[1px] transition-all cursor-pointer"
                >
                  終了
@@ -766,10 +865,14 @@ export default function SplashScreen({
          </div>
        </div>
      </div>
-   )}
+   )}</MenuFade>
 
 {introPhase === 'menu' && (
             <div
+              ref={menuRef}
+              onFocus={(e) => {
+                if (e.target instanceof HTMLButtonElement) markRef.current = e.target;
+              }}
               className="flex flex-col items-center justify-center w-full"
               style={{ animation: isReturning ? undefined : 'splashMenuRise 0.55s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.3) 45%, transparent 72%)' }}
             >
@@ -799,7 +902,7 @@ export default function SplashScreen({
               }}
               className={`group mt-3 sm:mt-5 bg-transparent border-0 p-1 focus:outline-none transition-all duration-300 flex flex-col items-center justify-center overflow-visible ${
                 isRitualReady
-                  ? 'cursor-pointer opacity-100 hover:scale-105 active:scale-95'
+                  ? 'cursor-pointer opacity-100 hover:scale-105 focus-visible:scale-105 focus-visible:brightness-125 active:scale-95'
                   : 'cursor-wait opacity-45 grayscale'
               }`}
             >
@@ -835,6 +938,13 @@ export default function SplashScreen({
          ▄█████████▀   ██████████   ████████▀  █▀    ▀█   █▀         ███    ███ █▀     ▄████▀   ████████▀    ███    █▀  █████▄▄██ 
                                                                      ███    ███                                             ▀     `}
     </pre>
+    <span
+                aria-hidden="true"
+                className={`pointer-events-none -mt-1 h-px w-0 transition-all duration-300 group-focus-visible:w-2/5 ${
+                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
+                }`}
+                style={{ boxShadow: isAscended ? '0 0 8px rgba(245,196,81,0.85)' : '0 0 8px rgba(239,68,68,0.8)' }}
+              />
     {!isRitualReady && (
                 <span className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-amber-400/80 animate-pulse">
                   [ Kindling Altar... {ritualReadyProgress}% ]
@@ -852,8 +962,8 @@ export default function SplashScreen({
               <span
                 className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
                   isAscended
-                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
-                    : 'text-red-500/70 group-hover:text-red-300'
+                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
+                    : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
                 }`}
                 style={{
                   textShadow: isAscended
@@ -865,7 +975,7 @@ export default function SplashScreen({
               </span>
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
                   isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
                 }`}
                 style={{
@@ -896,8 +1006,8 @@ export default function SplashScreen({
               <span
                 className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
                   isAscended
-                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
-                    : 'text-red-500/70 group-hover:text-red-300'
+                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
+                    : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
                 }`}
                 style={{
                   textShadow: isAscended
@@ -909,7 +1019,7 @@ export default function SplashScreen({
               </span>
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
                   isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
                 }`}
                 style={{
@@ -960,8 +1070,8 @@ export default function SplashScreen({
                       !arenaUnlocked
                         ? 'text-stone-500'
                         : isAscended
-                          ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
-                          : 'text-red-500/70 group-hover:text-red-300'
+                          ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
+                          : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
                     }`}
                     style={{
                       textShadow: !arenaUnlocked
@@ -976,7 +1086,7 @@ export default function SplashScreen({
                   {arenaUnlocked && (
                     <span
                       aria-hidden="true"
-                      className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                      className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
                         isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
                       }`}
                       style={{
@@ -999,8 +1109,10 @@ export default function SplashScreen({
   {/* =========================================================================
       CONTINUE / SEVER RUN RELIQUARY MODAL
      ========================================================================= */}
-  {showContinueModal && (
+  <MenuFade>{showContinueModal && (
     <div
+      ref={resumeDialogRef}
+      onPointerMove={onPointerMove}
       onClick={() => setShowContinueModal(false)}
       role="dialog"
       aria-modal="true"
@@ -1056,7 +1168,7 @@ export default function SplashScreen({
             <button
               type="button"
               onClick={handleContinueRun}
-              className="relative w-full py-2.5 px-5 bg-gradient-to-b from-[#341410] to-[#1a0908] hover:from-[#471b16] hover:to-[#240d0b] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] rounded-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(244,215,139,0.16)] font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] text-[#f5e3be] hover:text-white transition-all cursor-pointer"
+              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] relative w-full py-2.5 px-5 bg-gradient-to-b from-[#341410] to-[#1a0908] hover:from-[#471b16] hover:to-[#240d0b] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] rounded-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(244,215,139,0.16)] font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] text-[#f5e3be] hover:text-white transition-all cursor-pointer"
             >
               Resume Expedition
             </button>
@@ -1068,7 +1180,7 @@ export default function SplashScreen({
                 setShowContinueModal(false);
                 if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
               }}
-              className="relative w-full py-2.5 px-5 bg-gradient-to-b from-[#23090b] to-[#130506] hover:from-[#360d10] hover:to-[#1d0709] active:translate-y-[1px] border border-[#7f1d1d]/85 hover:border-red-500/90 rounded-[2px] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(248,113,113,0.1)] font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-[0.18em] text-red-300/95 hover:text-red-100 transition-all cursor-pointer"
+              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] relative w-full py-2.5 px-5 bg-gradient-to-b from-[#23090b] to-[#130506] hover:from-[#360d10] hover:to-[#1d0709] active:translate-y-[1px] border border-[#7f1d1d]/85 hover:border-red-500/90 rounded-[2px] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(248,113,113,0.1)] font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-[0.18em] text-red-300/95 hover:text-red-100 transition-all cursor-pointer"
             >
               <ShakyText text="Sever Thread (New Game)" />
             </button>
@@ -1076,7 +1188,7 @@ export default function SplashScreen({
             <button
               type="button"
               onClick={() => setShowContinueModal(false)}
-              className="mt-1 py-1.5 text-[10px] font-['Cinzel',_serif] font-bold text-[#a89275] hover:text-[#f2dfc0] uppercase tracking-[0.24em] transition-colors cursor-pointer"
+              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] mt-1 px-3 py-1.5 text-[10px] font-['Cinzel',_serif] font-bold text-[#a89275] hover:text-[#f2dfc0] uppercase tracking-[0.24em] transition-colors cursor-pointer"
             >
               ← Back to Title
             </button>
@@ -1084,7 +1196,7 @@ export default function SplashScreen({
         </div>
       </RitualReliquaryShell>
     </div>
-  )}
+  )}</MenuFade>
     </>
   );
 }

@@ -126,6 +126,7 @@ import {
 
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
+import { MenuFade } from './MenuFade';
 import {
   NACHT_COOP_COLORS,
   getNachtChannelName,
@@ -14013,7 +14014,7 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* Expanded Auxiliary Sensor / Cartography Modal */}
-      {mapExpanded && (
+      <MenuFade>{mapExpanded && (
         isMega ? (
           <div
             onClick={() => {
@@ -14123,7 +14124,7 @@ export default function FirstPersonTestScreen({
             </RitualReliquaryShell>
           </div>
         )
-      )}
+      )}</MenuFade>
 
       {/* Dead-Phosphor CRT Terminal Modal */}
       {activeTerminal && (() => {
@@ -15147,7 +15148,7 @@ export default function FirstPersonTestScreen({
       })()}
 
       {/* Bone Altar Shrine Modal */}
-      {activeShrine && (
+      <MenuFade>{activeShrine && (
         <div
           onClick={() => {
             setActiveShrine(null);
@@ -15229,10 +15230,10 @@ export default function FirstPersonTestScreen({
             </div>
           </RitualReliquaryShell>
         </div>
-      )}
+      )}</MenuFade>
 
       {/* Vessel Offering Modal */}
-      {offeringEntity && (
+      <MenuFade>{offeringEntity && (
         <div
           onClick={() => {
             setOfferingEntity(null);
@@ -15323,7 +15324,7 @@ export default function FirstPersonTestScreen({
             )}
           </RitualReliquaryShell>
         </div>
-      )}
+      )}</MenuFade>
 
       {/* Sector 09 Finale Epilogue Modal */}
       {isMega && showGvConfrontation && (() => {

@@ -5,6 +5,7 @@ import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng';
 import { STANDARD_LINEAGE_IDS, hasMasteredLineages } from '../data/achievements';
 import { LINEAGE_GIFTS } from '../data/lineages';
+import { MenuFade, useSettled } from './MenuFade';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -175,6 +176,7 @@ export default function DeckSelectScreen({
   const effectiveDeckClears = Math.max(clearedCount, finalBossDefeated ? 1 : 0);
   const unlockedVowCount = getUnlockedVowCount(effectiveDeckClears);
   const vowsUnlocked = unlockedVowCount > 0;
+  const vowsSettled = useSettled(showVowsModal && vowsUnlocked);
   const unlockedVowIdSet = new Set(RITUAL_VOWS.slice(0, unlockedVowCount).map((v: any) => v.id));
   const activeUnlockedVows = activeVows.filter((id: string) => unlockedVowIdSet.has(id));
 
@@ -384,7 +386,7 @@ export default function DeckSelectScreen({
 
   return (
     <div
-      data-vows-open={showVowsModal && vowsUnlocked ? 'true' : undefined}
+      data-vows-open={vowsSettled ? 'true' : undefined}
       className="absolute inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none bg-[#090304]"
       style={getScreenBgStyle('deck-selection.jpg')}
     >
@@ -871,7 +873,7 @@ export default function DeckSelectScreen({
       {/* =========================================================================
           RITUAL VOWS MODAL — COMPENDIUM-GRADE RELIQUARY SHELL (60 FPS SCROLL)
          ========================================================================= */}
-      {showVowsModal && vowsUnlocked && (
+      <MenuFade data-vows-modal="true">{showVowsModal && vowsUnlocked && (
         <div
           data-vows-modal="true"
           onClick={() => setShowVowsModal(false)}
@@ -1120,10 +1122,10 @@ export default function DeckSelectScreen({
             </div>
           </RitualReliquaryShell>
         </div>
-      )}
+      )}</MenuFade>
 
       {/* 8th Forbidden Lineage: Custom 3-Card Starter Picker Modal */}
-      {showForbiddenModal && lineagesMastered && (
+      <MenuFade>{showForbiddenModal && lineagesMastered && (
         <div
           data-forbidden-picker="true"
           onClick={() => setShowForbiddenModal(false)}
@@ -1292,7 +1294,7 @@ export default function DeckSelectScreen({
             </div>
           </RitualReliquaryShell>
         </div>
-      )}
+      )}</MenuFade>
     </div>
   );
 }

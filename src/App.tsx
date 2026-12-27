@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
+import { useLingering, useSettled } from './components/MenuFade';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
@@ -46,7 +47,7 @@ import { useEventHandlers } from './hooks/useEventHandlers';
 import { useCombatEngine } from './hooks/useCombatEngine';
 import { useDuelInteraction } from './hooks/useDuelInteraction';
 import { useRunProgression } from './hooks/useRunProgression';
-import { useScreenTransition } from './hooks/useScreenTransition';
+import { COVER_SOUNDS, useScreenTransition } from './hooks/useScreenTransition';
 import { ActMapData, BOSS_DISPLAY_META, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
 import type { ActBossType } from './data/mapGenerator';
 import {
@@ -347,14 +348,10 @@ export default function App() {
         return 'SPLASH';
       }
     },
-    onCoverStart: (kind) => {
+    onCoverSound: (kind, moment) => {
+      const sound = COVER_SOUNDS[kind][moment];
       try {
-        triggerSfx(kind === 'doors' ? 'stone_move' : 'whoosh');
-      } catch {}
-    },
-    onCoverMeet: (kind) => {
-      try {
-        if (kind === 'bossCurtains') triggerSfx('gut_punch');
+        if (sound) triggerSfx(sound);
       } catch {}
     },
   });
@@ -396,6 +393,7 @@ export default function App() {
   const isForcedDevBossRef = useRef<boolean>(false);
   const [devConfirmWipeArchive, setDevConfirmWipeArchive] = useState<boolean>(false);
   const [archiveModalTab, setArchiveModalTab] = useState<'COMPENDIUM' | 'LEDGER' | null>(null);
+  const archiveSettled = useSettled(archiveModalTab !== null);
   const recordedGameOverRef = useRef<boolean>(false);
   const [selectedLineage, setSelectedLineage] = useState<string | null>(null);
   const selectedLineageRef = useRef<string | null>(null);
@@ -2406,6 +2404,7 @@ export default function App() {
   }, [audioEnabled, screen, showContinueModal, archive]);
 
   const [showViewDeck, setShowViewDeck] = useState<boolean>(false);
+  const deckOnScreen = useLingering(showViewDeck);
 
   // Gently sweep music bus low-pass down (~900 Hz) while Pause or Deck overlay is open
   useEffect(() => {
@@ -4064,10 +4063,10 @@ export default function App() {
           flexShrink: 0,
           overflow: 'hidden',
           position: 'relative',
-          backgroundColor: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 'transparent' : '#140e0a',
-          zIndex: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 60 : undefined,
+          backgroundColor: (screen === 'FIRST_PERSON_TEST' && deckOnScreen) ? 'transparent' : '#140e0a',
+          zIndex: (screen === 'FIRST_PERSON_TEST' && deckOnScreen) ? 60 : undefined,
           // Not hidden behind an act cutscene: showing the map again as it fades froze the fade for most of a second
-          visibility: (screen === 'FIRST_PERSON_TEST' && !showViewDeck) ? 'hidden' : 'visible',
+          visibility: (screen === 'FIRST_PERSON_TEST' && !deckOnScreen) ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -4178,7 +4177,7 @@ export default function App() {
         {/* Active Stage Screen Container */}
         <div
           ref={screenStageRef}
-          data-archive-open={archiveModalTab ? 'true' : undefined}
+          data-archive-open={archiveSettled ? 'true' : undefined}
           style={{
             position: 'relative',
             width: '100%',
@@ -4283,7 +4282,7 @@ export default function App() {
       {/* =========================================================================
           DRAFT SCREEN (PELT TRADING)
          ========================================================================= */}
-      {((['DRAFT', 'EVENT_CROSSROADS', 'EVENT_ITEMS', 'EVENT_CAMPFIRE', 'EVENT_ALTAR', 'EVENT_ANVIL', 'EVENT_FLOCK', 'EVENT_TOTEM_CARVING', 'EVENT_COST_BARGAIN', 'EVENT_BONE_LORD', 'EVENT_MYCOLOGIST', 'EVENT_GOOBERT', 'EVENT_CAVE_TRIAL', 'EVENT_BUILD_TOTEM', 'EVENT_CARD_CHOICE', 'EVENT_HOARDER_SEARCH'].includes(screen) ) || showViewDeck) && (
+      {((['DRAFT', 'EVENT_CROSSROADS', 'EVENT_ITEMS', 'EVENT_CAMPFIRE', 'EVENT_ALTAR', 'EVENT_ANVIL', 'EVENT_FLOCK', 'EVENT_TOTEM_CARVING', 'EVENT_COST_BARGAIN', 'EVENT_BONE_LORD', 'EVENT_MYCOLOGIST', 'EVENT_GOOBERT', 'EVENT_CAVE_TRIAL', 'EVENT_BUILD_TOTEM', 'EVENT_CARD_CHOICE', 'EVENT_HOARDER_SEARCH'].includes(screen) ) || deckOnScreen) && (
         <React.Suspense fallback={<ScreenLoading />}>
           <EventScreens
             ctx={{
