@@ -195,15 +195,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 };
 
 export const ORGANS: Record<OrganId, { name: string; does: string }> = {
-  heart: { name: 'Heart', does: `Each unhurt part makes ${PULSE_PER_HEART} pulse. Crew here add ${HEART_CREW_PULSE} more.` },
-  scab: { name: 'Scab', does: `Every ${PULSE_PER_SCAB} pulse grows a layer that stops one shot. Crew here make it regrow faster.` },
-  gut: { name: 'Gut', does: 'Feeds the weapons. Crew here make them charge faster.' },
-  lungs: { name: 'Lungs', does: `Keeps breath up. Under ${BREATH_CHOKE}% the crew choke, but under ${BREATH_ROT_STARVES}% rot dies back.` },
-  legs: { name: 'Legs', does: `Each pulse adds ${Math.round(DODGE_PER_LEG * 100)}% dodge. Crew here add ${Math.round(DODGE_CREW * 100)}% more.` },
-  crop: { name: 'Crop', does: 'With pulse, it heals the crew standing in it.' },
-  eye: { name: 'Eye', does: `Crew here add ${Math.round(AIM_CREW * 100)}% to hit. A ruined eye makes most shots stray.` },
-  maw: { name: 'Maw', does: `Feed it one of your crew for ${FEED_BLOOD} blood and a frenzy.` },
-  throat: { name: 'Throat', does: 'Only a way through.' },
+  heart: { name: 'Heart', does: `Generates ${PULSE_PER_HEART} power per intact bar. Crew here add +${HEART_CREW_PULSE} power.` },
+  scab: { name: 'Carapace', does: `Every ${PULSE_PER_SCAB} power grows a bone shield layer that blocks 1 shot. Crew speed regrowth.` },
+  gut: { name: 'Weapons', does: 'Powers your weapons. Crew here speed up weapon charge.' },
+  lungs: { name: 'Lungs', does: `Keeps air up. Under ${BREATH_CHOKE}% crew choke; under ${BREATH_ROT_STARVES}% rot starves out.` },
+  legs: { name: 'Legs', does: `Each power adds ${Math.round(DODGE_PER_LEG * 100)}% dodge. Crew here add +${Math.round(DODGE_CREW * 100)}%.` },
+  crop: { name: 'Med-Sac', does: 'When powered, heals crew standing inside.' },
+  eye: { name: 'Eye', does: `Crew here add +${Math.round(AIM_CREW * 100)}% hit chance. Ruined eye makes shots stray.` },
+  maw: { name: 'Maw', does: `Sacrifice a crew member here for +${FEED_BLOOD} blood and a weapon frenzy.` },
+  throat: { name: 'Throat', does: 'Passageway between chambers.' },
 };
 
 export const TRADES: Record<Trade, { name: string; does: string; colour: string }> = {

@@ -36,7 +36,7 @@ export interface Crew {
   /** Walking to the maw to be eaten. Any other order calls it off. */
   fated: boolean;
 }
-export interface Tick { id: number; hp: number; x: number; y: number; room: OrganId; chew: number }
+export interface Tick { id: number; hp: number; x: number; y: number; room: OrganId; chew: number; path: Array<Point & { room: OrganId }>; lunge: number }
 export interface Weapon { id: WeaponId; on: boolean; fed: boolean; charge: number; target: OrganId | null; queued: number; gap: number }
 export interface Beast {
   side: Side; def: BeastDef; name: string;
@@ -55,9 +55,13 @@ export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dea
 export interface Fx { id: number; kind: FxKind; side: Side; room: OrganId; t: number; text: string }
 export interface LogLine { id: number; at: number; text: string; tone: 'good' | 'bad' | 'plain' }
 export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended';
+export type FightWeather = 'ash_clear' | 'cinder_squall' | 'spore_drift' | 'blood_eclipse';
+export type TinctureKind = 'salve' | 'bellows_oil' | 'ash_bile';
 export interface Fight {
   rng: number; time: number; nextId: number;
   you: Beast; foe: Beast;
+  weather: FightWeather;
+  bossPhase: number;
   shots: Shot[]; fx: Fx[]; log: LogLine[];
   /** Sounds asked for since the screen last emptied the list. */
   cues: SoundCue[];
@@ -146,9 +150,15 @@ function makeBeast(side: Side, def: BeastDef): Beast {
   return b;
 }
 
-export function createFight(seed: number, you: BeastDef = YOUR_BEAST, foe: BeastDef = FOE_BEAST): Fight {
+export function createFight(
+  seed: number,
+  you: BeastDef = YOUR_BEAST,
+  foe: BeastDef = FOE_BEAST,
+  weather: FightWeather = 'ash_clear',
+): Fight {
   const s: Fight = {
     rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', foe),
+    weather, bossPhase: 0,
     shots: [], fx: [], log: [], cues: [], outcome: null, ending: '',
     stats: { loosed: 0, landed: 0, taken: 0, crewLost: 0 },
   };
@@ -270,6 +280,38 @@ export function feedCrew(b: Beast, crewId: number): string {
   return '';
 }
 
+export function useTincture(s: Fight, kind: TinctureKind): string {
+  if (s.outcome) return 'The fight is already over';
+  if (kind === 'salve') {
+    s.you.blood = Math.min(s.you.maxBlood, s.you.blood + 6);
+    for (const c of s.you.crew) c.hp = Math.min(CREW_HP, c.hp + 25);
+    for (const r of s.you.rooms) r.wound = 0;
+    s.cues.push('mended');
+    show(s, 'feed', 'you', 'heart', '+6');
+    say(s, 'Tallow Salve seals your hull and steadies the crew.', 'good');
+    return '';
+  }
+  if (kind === 'bellows_oil') {
+    s.you.breath = 100;
+    s.you.frenzy = Math.max(s.you.frenzy, 5);
+    const maxScab = getMaxScab(s.you);
+    if (s.you.scab < maxScab) s.you.scab++;
+    s.cues.push('mended');
+    show(s, 'feed', 'you', 'lungs', 'AIR');
+    say(s, 'Bellows Oil floods the lungs and stokes the heart!', 'good');
+    return '';
+  }
+  s.foe.blood = Math.max(0, s.foe.blood - 2);
+  if (s.foe.scab > 0) { s.foe.scab--; s.foe.scabGrow = 0; }
+  const foeGut = getRoom(s.foe, 'gut');
+  if (foeGut.rot < ROT_START) foeGut.rot = ROT_START;
+  s.cues.push('heavy');
+  show(s, 'heavy', 'foe', 'gut', '-2');
+  say(s, 'Ash-Bile splashes across the foe’s gut!', 'good');
+  judge(s);
+  return '';
+}
+
 // --- One step of the world -----------------------------------------------------------------
 export function stepFight(s: Fight, dt: number = FIXED_DT) {
   for (const f of s.fx) f.t += dt;
@@ -288,6 +330,15 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
   const landed = s.shots.filter((k) => k.t >= 1);
   s.shots = s.shots.filter((k) => k.t < 1);
   for (const shot of landed) landShot(s, shot);
+  if (s.bossPhase === 0 && s.foe.name === 'The Pale Sovereign' && s.foe.blood > 0 && s.foe.blood <= s.foe.maxBlood * 0.5) {
+    s.bossPhase = 1;
+    s.foe.frenzy = Math.max(s.foe.frenzy, 8);
+    s.foe.scab = Math.max(s.foe.scab, getMaxScab(s.foe));
+    s.foe.scabGrow = 0;
+    s.cues.push('feed');
+    show(s, 'heavy', 'foe', 'heart', 'AWAKENS');
+    say(s, 'The Pale Sovereign sheds its shroud! Its scab hardens and its blood boils.', 'bad');
+  }
   clearDead(s, s.you);
   clearDead(s, s.foe);
   judge(s);
@@ -297,7 +348,8 @@ function stepBody(s: Fight, b: Beast, dt: number) {
   const mods = b.def.mods;
   const lungs = getRoom(b, 'lungs');
   const haste = (id: OrganId) => (isCrewed(b, id) ? 1 + CREW_HASTE : 1);
-  const breathLoss = BREATH_LOSS * (mods?.breathLossMult ?? 1);
+  const weatherBreath = s.weather === 'cinder_squall' ? 1.25 : 1;
+  const breathLoss = BREATH_LOSS * (mods?.breathLossMult ?? 1) * weatherBreath;
   b.breath = Math.max(0, Math.min(100, b.breath + dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -breathLoss)));
   b.frenzy = Math.max(0, b.frenzy - dt);
   if (b.hasFed && b.frenzy <= 0 && mods?.hungerDrain) b.blood -= mods.hungerDrain * dt;
@@ -310,15 +362,16 @@ function stepBody(s: Fight, b: Beast, dt: number) {
     if (b.scabGrow >= regrow) { b.scab++; b.scabGrow = 0; }
   } else b.scabGrow = 0;
 
-  const woundDrain = WOUND_DRAIN * (mods?.woundDrainMult ?? 1);
+  const woundDrain = WOUND_DRAIN * (mods?.woundDrainMult ?? 1) * (s.weather === 'blood_eclipse' ? 1.3 : 1);
   const rotStarves = getRotStarvesAt(b);
   const rotBite = ROT_BITE * (mods?.rotBiteMult ?? 1);
   const rotSpread = ROT_SPREAD_CHANCE * (mods?.rotSpreadMult ?? 1);
+  const rotGrow = ROT_GROWTH * (s.weather === 'spore_drift' ? 1.35 : 1);
 
   for (const r of b.rooms) {
     if (r.wound > 0) b.blood -= woundDrain * dt;
     if (r.rot <= 0) continue;
-    r.rot = Math.max(0, Math.min(100, r.rot + dt * (b.breath < rotStarves ? -ROT_STARVE : ROT_GROWTH)));
+    r.rot = Math.max(0, Math.min(100, r.rot + dt * (b.breath < rotStarves ? -ROT_STARVE : rotGrow)));
     if (r.rot >= 50 && r.hp > 0) {
       r.rotBite += dt;
       if (r.rotBite >= rotBite) { r.rotBite = 0; hurtOrgan(s, b, r, 1); }
@@ -371,7 +424,7 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
       const foe = b.ticks.find((t) => t.room === r.id);
       if (foe) foe.hp -= CREW_HURT * twice('butcher') * dt;
     } else if (c.task === 'burn') {
-      r.rot = Math.max(0, r.rot - BURN_RATE * twice('stoker') * dt);
+      r.rot = Math.max(0, r.rot - BURN_RATE * (s.weather === 'spore_drift' ? 0.85 : 1) * twice('stoker') * dt);
     } else if (c.task === 'staunch') {
       r.wound = Math.max(0, r.wound - STAUNCH_RATE * (b.def.mods?.staunchRateMult ?? 1) * twice('suturer') * dt);
     } else if (c.task === 'mend') {
@@ -404,25 +457,48 @@ function swallow(s: Fight, b: Beast, c: Crew) {
 
 function stepTicks(s: Fight, b: Beast, dt: number) {
   for (const t of b.ticks) {
+    if (b.breath < BREATH_CHOKE) t.hp -= CHOKE_HURT * 1.4 * dt;
+    if (t.lunge > 0) t.lunge = Math.max(0, t.lunge - dt * 4);
+    if (t.path.length) {
+      let walk = CREW_SPEED * 0.85 * dt;
+      while (walk > 0 && t.path.length) {
+        const next = t.path[0];
+        const d = Math.hypot(next.x - t.x, next.y - t.y);
+        if (d <= walk) { t.x = next.x; t.y = next.y; t.room = next.room; t.path.shift(); walk -= d; }
+        else { t.x += ((next.x - t.x) / d) * walk; t.y += ((next.y - t.y) / d) * walk; walk = 0; }
+      }
+      continue;
+    }
     const victim = b.crew.find((c) => c.room === t.room && !c.path.length);
-    if (victim) { victim.hp -= TICK_HURT * dt; continue; }
+    if (victim) {
+      victim.hp -= TICK_HURT * dt;
+      if (t.lunge <= 0) t.lunge = 1;
+      continue;
+    }
     const r = getRoom(b, t.room);
     t.chew += dt;
     if (t.chew < TICK_CHEW) continue;
     t.chew = 0;
-    if (r.hp > 0) { hurtOrgan(s, b, r, 1); continue; }
-    // Nothing left to eat here
+    if (r.hp > 0) {
+      t.lunge = 1;
+      hurtOrgan(s, b, r, 1);
+      show(s, 'hit', b.side, r.id, '-1');
+      continue;
+    }
+    // Nothing left to eat here — skitter through the doorway into an adjacent chamber
     const to = pick(s, neighbours(b, r));
+    const door = getDoor(r, to);
     const n = b.ticks.filter((k) => k !== t && k.room === to.id).length;
-    t.room = to.id;
-    Object.assign(t, getSlot(to, n, 0.42));
+    const slot = getSlot(to, n, 0.42);
+    t.path = door ? [{ ...door, room: to.id }, { ...slot, room: to.id }] : [{ ...slot, room: to.id }];
   }
 }
 
 function stepWeapons(s: Fight, b: Beast, dt: number) {
   const mods = b.def.mods;
   const rotBoost = mods?.rotChargeBonus && b.rooms.some((r) => r.rot > 0) ? 1 + mods.rotChargeBonus : 1;
-  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * (isCrewed(b, 'gut') ? 1 + CREW_HASTE : 1) * rotBoost;
+  const weatherCharge = s.weather === 'blood_eclipse' ? 1.15 : s.weather === 'cinder_squall' ? 1.1 : 1;
+  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * (isCrewed(b, 'gut') ? 1 + CREW_HASTE : 1) * rotBoost * weatherCharge;
   const strayChance = mods?.blindStray ?? BLIND_STRAY;
   const aimVal = AIM_CREW + (mods?.aimCrewBonus ?? 0);
   for (const w of b.weapons) {
@@ -439,7 +515,7 @@ function stepWeapons(s: Fight, b: Beast, dt: number) {
         if (def.ticks && mods?.tickSelfChance && rand(s) < mods.tickSelfChance) {
           const gut = getRoom(b, 'gut');
           const n = b.ticks.filter((t) => t.room === 'gut').length;
-          b.ticks.push({ id: s.nextId++, hp: TICK_HP, room: 'gut', chew: 0, ...getSlot(gut, n, 0.42) });
+          b.ticks.push({ id: s.nextId++, hp: TICK_HP, room: 'gut', chew: 0, path: [], lunge: 0, ...getSlot(gut, n, 0.42) });
           s.cues.push('ticks');
           show(s, 'ticks', b.side, 'gut', 'hatched!');
           say(s, `A tick hatches inside ${ownWord(b)} gut!`, toneFor(b.side));
@@ -492,7 +568,7 @@ function landShot(s: Fight, shot: Shot) {
   if (def.ticks) {
     for (let i = 0; i < def.ticks; i++) {
       const n = at.ticks.filter((t) => t.room === r.id).length;
-      at.ticks.push({ id: s.nextId++, hp: TICK_HP, room: r.id, chew: 0, ...getSlot(r, n, 0.42) });
+      at.ticks.push({ id: s.nextId++, hp: TICK_HP, room: r.id, chew: 0, path: [], lunge: 0, ...getSlot(r, n, 0.42) });
     }
     s.cues.push('ticks');
     show(s, 'ticks', at.side, r.id, 'ticks!');

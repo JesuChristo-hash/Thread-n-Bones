@@ -108,7 +108,7 @@ const Bar = ({
   value: number; max: number; colour: string; label: string; sub?: string;
   marks?: Array<{ pct: number; colour: string; title: string }>;
 }) => (
-  <div className="relative h-5 flex-1 bg-[#0a0605]/90 border border-[#7a5436] shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] overflow-hidden" role="meter" aria-label={label} aria-valuenow={Math.ceil(value)} aria-valuemax={max}>
+  <div className="relative h-5 w-full shrink-0 bg-[#0a0605]/90 border border-[#7a5436] shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] overflow-hidden" role="meter" aria-label={label} aria-valuenow={Math.ceil(value)} aria-valuemax={max}>
     <div className="absolute inset-0 origin-left" style={{ background: `linear-gradient(180deg, ${colour} 0%, rgba(0,0,0,0.44) 135%)`, transform: `scaleX(${Math.max(0, Math.min(1, value / max))})` }} />
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-white/20" />
     {marks?.map((m, i) => (
@@ -305,7 +305,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       }
       drawFight(g, f, {
         now: now / 1000,
-        still: still || ui.phase !== 'fight' || (ui.paused && !collapsing) || (Boolean(f.outcome) && ui.collapseDone),
+        still: still || ui.phase !== 'fight' || (Boolean(f.outcome) && ui.collapseDone),
         paused: ui.paused && ui.phase === 'fight' && !f.outcome,
         anim,
         selected: ui.selected,
@@ -574,10 +574,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     }
     if (aiming !== null) return <span className="text-[#ffe2a0]">Aiming <b>{WEAPONS[you.weapons[aiming].id].name}</b>: click a chamber on {foe.name}.</span>;
     if (chosen) return <span className="text-[#ffe2a0]">Moving <b>{chosen.name}</b>: click a chamber inside {you.name}.</span>;
-    if (paused) return <span className="text-[#ebc25b]">Paused — orders &amp; pulse switches active.</span>;
+    if (paused) return <span className="text-[#ebc25b]">Paused — orders &amp; power switches active.</span>;
     if (isBlind(you)) return <span className="text-[#ffb199]">Eye ruined: shots stray, foe blinded.</span>;
     if (you.breath < BREATH_CHOKE) return <span className="text-[#ffb199]">Crew choking — mend or power Lungs.</span>;
-    return 'Left-click organ stacks for +pulse, right-click for −pulse.';
+    return 'Left-click organ stacks for +power, right-click for −power.';
   })();
 
   const rooms = (side: Side, b: Beast) => b.rooms.map((r) => {
@@ -628,9 +628,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           <div className="w-[260px] flex flex-col gap-1 bg-[#120b09]/80 border border-[#6e4a30]/90 p-1.5 backdrop-blur-[1px]">
             <Bar value={you.blood} max={you.maxBlood} colour="#b82920" label={you.name} />
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.05em]">
-              {/* Scab Layer Pips */}
-              <div className="flex items-center gap-1" title={`Bone Scab: ${you.scab}/${youScabMax} layers`}>
-                <span className="text-[#b8a58c] uppercase">Scab</span>
+              {/* Carapace Shield Pips */}
+              <div className="flex items-center gap-1" title={`Carapace Shields: ${you.scab}/${youScabMax} layers`}>
+                <span className="text-[#b8a58c] uppercase">Armor</span>
                 <span className="flex gap-1">
                   {Array.from({ length: Math.max(1, youScabMax) }, (_, i) => (
                     <span
@@ -748,14 +748,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             max={foe.maxBlood}
             colour="#a6241d"
             label={`${stage + 1}/${FOE_ROSTER.length} · ${foe.name}`}
-            sub={foeScabMax > 0 ? `· ${foe.scab}/${foeScabMax} scab` : `· ${Math.round(getDodge(foe) * 100)}% dodge`}
+            sub={foeScabMax > 0 ? `· ${foe.scab}/${foeScabMax} armor` : `· ${Math.round(getDodge(foe) * 100)}% dodge`}
           />
         </div>
 
-        {/* BOTTOM-LEFT: FTL-Style Vertical Heart-Pulse Dock (left-click + / right-click -) */}
-        <div className="pointer-events-auto absolute bottom-2.5 left-2.5 flex items-end gap-1.5 bg-[#120b09]/85 border border-[#6e4a30] px-2 py-1.5 backdrop-blur-[1px]">
-          {/* Vertical Spare-Pulse Reactor Column */}
-          <div className="flex flex-col items-center pr-1.5 border-r border-[#4a3123]" title={`Heart Pulse: ${spare} spare of ${you.pulseMax}`}>
+        {/* BOTTOM PERIMETER DOCK: Flex-anchored so Pulse, Ordnance, and Log never overlap */}
+        <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-end justify-between gap-2">
+          {/* BOTTOM-LEFT: FTL-Style Vertical Heart-Pulse Dock (left-click + / right-click -) */}
+          <div className="pointer-events-auto shrink-0 flex items-end gap-1.5 bg-[#120b09]/85 border border-[#6e4a30] px-2 py-1.5 backdrop-blur-[1px]">
+          {/* Vertical Spare-Power Reactor Column */}
+          <div className="flex flex-col items-center pr-1.5 border-r border-[#4a3123]" title={`Heart Power: ${spare} spare of ${you.pulseMax}`}>
             <div className="flex flex-col-reverse gap-[2px] mb-1">
               {Array.from({ length: Math.max(1, you.pulseMax) }, (_, i) => (
                 <span
@@ -783,7 +785,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               <button
                 key={id}
                 type="button"
-                title={isGut ? 'Gut: powered automatically by active weapons' : `${ORGANS[id].name}: Left-click +pulse, Right-click −pulse`}
+                title={isGut ? 'Weapons: powered automatically by active weapons' : `${ORGANS[id].name}: Left-click +power, Right-click −power`}
                 onPointerEnter={() => setHover({ side: 'you', room: id })}
                 onPointerLeave={() => setHover(null)}
                 onClick={() => {
@@ -822,8 +824,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           })}
         </div>
 
-        {/* BOTTOM-CENTER: Side-by-Side Ordnance Cards + Hold Fire & Tinctures */}
-        <div className="pointer-events-auto absolute bottom-2.5 left-[246px] flex items-end gap-1.5">
+          {/* BOTTOM-CENTER: Side-by-Side Ordnance Cards + Hold Fire & Tinctures */}
+          <div className="pointer-events-auto shrink-0 flex items-end gap-1.5">
           <div className="flex items-end gap-1.5 bg-[#120b09]/85 border border-[#6e4a30] p-1.5 backdrop-blur-[1px]">
             {you.weapons.map((w, i) => {
               const def = WEAPONS[w.id];
@@ -835,7 +837,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               return (
                 <div
                   key={`${w.id}-${i}`}
-                  className={`relative w-[150px] h-[64px] flex border ${
+                  className={`relative w-[184px] h-[64px] flex border ${
                     aiming === i
                       ? 'border-[#fff2b8] bg-[#382219]/95'
                       : ready
@@ -860,19 +862,19 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     title={def.blurb}
                     className={`${BTN} border-0 flex-1 min-w-0 flex flex-col justify-between p-1.5 text-left ${w.fed ? '' : 'opacity-55'}`}
                   >
-                    <span className="flex items-center justify-between gap-1">
-                      <span className="flex items-center gap-1 min-w-0">
-                        <span className="px-1 text-[9px] font-black leading-[12px] text-[#151210] shrink-0" style={{ background: barCol }}>{slotKey}</span>
-                        <PixelImg cv={shotCv} w={Math.min(18, shotCv.width * 2)} h={Math.min(14, shotCv.height * 2)} />
-                        <b className="truncate text-[11px] text-[#faf2dc]">{def.name}</b>
-                      </span>
-                      <span className="text-[9.5px] text-[#b8a58c] shrink-0">{def.pulse}p</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="px-1 text-[9px] font-black leading-[12px] text-[#151210] shrink-0" style={{ background: barCol }}>{slotKey}</span>
+                      <b className="truncate text-[11.5px] text-[#faf2dc]">{def.name}</b>
                     </span>
 
                     <span className="flex items-center justify-between gap-1">
-                      <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
+                      <span className="flex items-center gap-1 min-w-0">
+                        <PixelImg cv={shotCv} w={Math.min(14, shotCv.width * 2)} h={Math.min(12, shotCv.height * 2)} />
+                        <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
+                        <span className="text-[9.5px] text-[#b8a58c] shrink-0">{def.pulse}p</span>
+                      </span>
                       <span className={`truncate text-[10px] ${ready ? 'text-[#fff2b8] font-bold' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
-                        {!w.on ? 'Off' : !w.fed ? 'No pulse' : !w.target ? 'Aim' : ORGANS[w.target].name}
+                        {!w.on ? 'Off' : !w.fed ? 'No power' : !w.target ? 'Aim' : ORGANS[w.target].name}
                       </span>
                     </span>
                   </button>
@@ -937,15 +939,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           </div>
         </div>
 
-        {/* BOTTOM-RIGHT: Compact Floating Hint & Combat Log */}
-        <div className="pointer-events-none absolute bottom-2.5 right-2.5 w-[310px] bg-[#120b09]/78 border border-[#5c3e2b]/85 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-[1px]">
-          <div className="truncate text-[#e6d7bd]">{hint}</div>
-          <div className="truncate mt-0.5 font-medium" aria-live="polite">
-            {s.log.slice(-1).map((l) => (
-              <span key={l.id} className={l.tone === 'good' ? 'text-[#9be894]' : l.tone === 'bad' ? 'text-[#ff9c8a]' : 'text-[#b8a58c]'}>
-                {l.text}
-              </span>
-            ))}
+          {/* BOTTOM-RIGHT: Compact Floating Hint & Combat Log */}
+          <div className="pointer-events-none flex-1 min-w-[200px] max-w-[310px] bg-[#120b09]/78 border border-[#5c3e2b]/85 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-[1px]">
+            <div className="truncate text-[#e6d7bd]">{hint}</div>
+            <div className="truncate mt-0.5 font-medium" aria-live="polite">
+              {s.log.slice(-1).map((l) => (
+                <span key={l.id} className={l.tone === 'good' ? 'text-[#9be894]' : l.tone === 'bad' ? 'text-[#ff9c8a]' : 'text-[#b8a58c]'}>
+                  {l.text}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { MINERAL, compileSprite } from './howdahPixel';
 
 export type OrganState = 'pow' | 'dim' | 'dead';
 export type ShotKind = 'bone' | 'heavy_bone' | 'pierce' | 'rot' | 'ticks' | 'scab_chip';
-export type UiIconKind = 'rot' | 'bleed' | 'ticks' | 'blind' | 'scab' | 'frenzy' | 'mend';
+export type UiIconKind = 'rot' | 'bleed' | 'ticks' | 'blind' | 'scab' | 'frenzy' | 'mend' | 'skull';
 
 type Matrix = readonly string[];
 type Legend = Readonly<Record<string, string>>;
@@ -1009,6 +1009,20 @@ const UI_ICON_SPECS: Record<UiIconKind, { rows: Matrix; legend: Legend }> = {
       '.........',
     ],
     legend: { k: MINERAL.ink, 1: MINERAL.cropDark, 2: MINERAL.cropMid, 3: MINERAL.cropBright },
+  },
+  skull: {
+    rows: [
+      '..kkkkk..',
+      '.k23332k.',
+      'k23k3k32k',
+      'k22k2k22k',
+      '.k12221k.',
+      '..k1k1k..',
+      '..kkkkk..',
+      '.........',
+      '.........',
+    ],
+    legend: { k: MINERAL.ink, 1: MINERAL.boneDark, 2: MINERAL.boneMid, 3: MINERAL.boneLight },
   },
 };
 

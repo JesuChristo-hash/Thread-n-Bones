@@ -1212,12 +1212,46 @@ function drawPixelPeople(g: CanvasRenderingContext2D, b: Beast, pic: Picture) {
   }
 
   for (const t of b.ticks) {
-    const x = Math.round(rx(b.side, t.x));
-    const y = Math.round(ry(t.y) + 2);
-    const frame: 0 | 1 = !pic.still && Math.floor(pic.now * 8 + t.id) % 2 === 1 ? 1 : 0;
+    const moving = t.path.length > 0;
+    const choking = b.breath < BREATH_CHOKE;
+    const victim = !moving ? b.crew.find((c) => c.room === t.room && !c.path.length) : undefined;
+    let ox = 0;
+    let oy = moving && !pic.still ? -Math.round(Math.abs(Math.sin(pic.now * 18 + t.id)) * 1.5) : 0;
+    if (t.lunge > 0) {
+      if (victim) {
+        const dx = rx(b.side, victim.x) - rx(b.side, t.x);
+        const dy = ry(victim.y) - ry(t.y);
+        const dist = Math.hypot(dx, dy) || 1;
+        ox += Math.round((dx / dist) * t.lunge * 3.5);
+        oy += Math.round((dy / dist) * t.lunge * 3.5);
+      } else {
+        oy -= Math.round(t.lunge * 3);
+      }
+    }
+    if (choking && !pic.still) {
+      ox += Math.floor(pic.now * 24 + t.id) % 2 === 0 ? -1 : 1;
+    }
+    const x = Math.round(rx(b.side, t.x)) + ox;
+    const y = Math.round(ry(t.y) + 2) + oy;
+    const rate = moving ? 14 : 8;
+    const frame: 0 | 1 = !pic.still && Math.floor(pic.now * rate + t.id) % 2 === 1 ? 1 : 0;
     const spr = getTickSprite(frame);
-    g.fillStyle = 'rgba(12,9,8,0.68)'; g.fillRect(x - 4, y + 4, 8, 2);
+    g.fillStyle = 'rgba(12,9,8,0.68)'; g.fillRect(x - 4, y + 4 - oy, 8, 2);
     g.drawImage(spr, x - 7, y - 7);
+    if (t.lunge > 0.45) {
+      const sx = victim ? Math.round((x + rx(b.side, victim.x)) * 0.5) : x;
+      const sy = victim ? Math.round((y + ry(victim.y)) * 0.5) : y - 5;
+      g.fillStyle = MINERAL.boneSpec;
+      g.fillRect(sx - 2, sy - 2, 1, 1);
+      g.fillRect(sx, sy, 2, 1);
+      g.fillRect(sx + 2, sy + 2, 1, 1);
+      g.fillStyle = MINERAL.bloodBright;
+      g.fillRect(sx + 1, sy - 1, 1, 2);
+    }
+    if (choking && !pic.still && Math.floor(pic.now * 10 + t.id) % 2 === 0) {
+      g.fillStyle = MINERAL.bloodBright;
+      g.fillRect(x - 1, y - 9, 2, 1);
+    }
     if (t.hp < TICK_HP) {
       g.fillStyle = MINERAL.ink; g.fillRect(x - 5, y + 6, 10, 2);
       g.fillStyle = MINERAL.tickBright; g.fillRect(x - 4, y + 6, Math.max(1, Math.round(8 * (t.hp / TICK_HP))), 1);
