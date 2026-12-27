@@ -113,6 +113,10 @@ export const FRENZY_RATE = 2;
 export const SHOT_FLIGHT = 1.15;
 export const SHOT_GAP = 0.28;
 
+/** Seconds a tick must chew to breach a closed sphincter door, and rot spread multiplier across one. */
+export const DOOR_CHEW_TIME = 6;
+export const DOOR_ROT_MULT = 0.25;
+
 export interface WeaponDef {
   name: string;
   pulse: number;

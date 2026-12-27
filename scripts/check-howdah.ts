@@ -3,11 +3,15 @@
  *   npx tsx scripts/check-howdah.ts [fights] [skill]
  * With a skill named, only that bot plays, so the four can run side by side.
  */
-import { FEED_BLOOD, FOE_BEAST, FOE_ROSTER, SCAB_REGROW, WEAPONS, YOUR_BEAST } from '../src/utils/howdah/howdahDefs';
+import {
+  BREATH_CHOKE, CHOKE_HURT, DOOR_CHEW_TIME, FEED_BLOOD, FOE_BEAST, FOE_SOVEREIGN, ROT_START, FOE_ROSTER,
+  SCAB_REGROW, TICK_CHEW, TICK_HP, WEAPONS, YOUR_BEAST,
+} from '../src/utils/howdah/howdahDefs';
 import type { OrganId } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getFeedRefusal, getHitChance, getMaxScab, getRoom,
-  getSparePulse, isBlind, isCharged, orderCrew, stepFight, toggleWeapon,
+  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getDoorChew, getFeedRefusal,
+  getHitChance, getMaxScab, getRoom, getSparePulse, isBlind, isCharged, isDoorClosed, orderCrew, stepFight,
+  toggleDoor, toggleWeapon, useTincture,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
 import { GRAFT_LIST, applyGraft, cloneBeastDef } from '../src/utils/howdah/howdahGrafts';
@@ -172,6 +176,142 @@ for (const foeDef of FOE_ROSTER) {
     if (!s.outcome) ends = false;
   }
   ok(`roster ${foeDef.name}: fights terminate cleanly`, ends);
+}
+// Weather modifiers
+{
+  const clear = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear');
+  const squall = createFight(1, YOUR_BEAST, FOE_BEAST, 'cinder_squall');
+  for (const s of [clear, squall]) {
+    s.foe.weapons.forEach((w) => { w.on = false; });
+    s.you.holdFire = true;
+    changePulse(s.you, 'lungs', -1);
+    run(s, 5);
+  }
+  ok('weather cinder_squall: faster breath loss and faster weapon charge', squall.you.breath < clear.you.breath - 1 && squall.you.weapons[0].charge > clear.you.weapons[0].charge + 0.3);
+}
+{
+  const clear = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear');
+  const spore = createFight(1, YOUR_BEAST, FOE_BEAST, 'spore_drift');
+  for (const s of [clear, spore]) {
+    s.foe.weapons.forEach((w) => { w.on = false; });
+    getRoom(s.you, 'throat').rot = 30;
+    run(s, 6);
+  }
+  ok('weather spore_drift: rot grows faster', getRoom(spore.you, 'throat').rot > getRoom(clear.you, 'throat').rot + 3);
+
+  const clearBurn = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear');
+  const sporeBurn = createFight(1, YOUR_BEAST, FOE_BEAST, 'spore_drift');
+  for (const s of [clearBurn, sporeBurn]) {
+    s.foe.weapons.forEach((w) => { w.on = false; });
+    getRoom(s.you, 'heart').rot = 80;
+    orderCrew(s.you, 1, 'heart');
+    run(s, 2);
+  }
+  ok('weather spore_drift: crew burn rot slower', getRoom(sporeBurn.you, 'heart').rot > getRoom(clearBurn.you, 'heart').rot + 2);
+}
+{
+  const clear = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear');
+  const eclipse = createFight(1, YOUR_BEAST, FOE_BEAST, 'blood_eclipse');
+  for (const s of [clear, eclipse]) {
+    s.foe.weapons.forEach((w) => { w.on = false; });
+    s.you.holdFire = true;
+    getRoom(s.you, 'crop').wound = 100;
+    run(s, 10);
+  }
+  ok('weather blood_eclipse: wounds drain faster and weapons charge faster', eclipse.you.blood < clear.you.blood - 0.4 && eclipse.you.weapons[0].charge > clear.you.weapons[0].charge + 0.5);
+}
+// Combat tinctures
+{
+  const s = calm();
+  s.you.blood = 20;
+  s.you.crew[0].hp = 50;
+  getRoom(s.you, 'crop').wound = 100;
+  const err = useTincture(s, 'salve');
+  ok('tincture salve: heals blood, crew HP, and closes wounds', err === '' && s.you.blood === 26 && s.you.crew[0].hp === 75 && s.you.rooms.every((r) => r.wound === 0));
+}
+{
+  const s = calm();
+  s.you.breath = 30;
+  s.you.scab = 0;
+  s.you.frenzy = 0;
+  const err = useTincture(s, 'bellows_oil');
+  ok('tincture bellows_oil: restores air, grants frenzy, adds scab layer', err === '' && s.you.breath === 100 && s.you.frenzy >= 5 && s.you.scab === 1);
+}
+{
+  const s = calm();
+  const blood0 = s.foe.blood;
+  const scab0 = s.foe.scab;
+  const err = useTincture(s, 'ash_bile');
+  ok('tincture ash_bile: damages foe, strips scab, rots foe gut', err === '' && s.foe.blood === blood0 - 2 && s.foe.scab === scab0 - 1 && getRoom(s.foe, 'gut').rot >= ROT_START);
+}
+// The Pale Sovereign Phase 2 trigger
+{
+  const s = createFight(1, YOUR_BEAST, FOE_SOVEREIGN, 'blood_eclipse');
+  s.you.weapons.forEach((w) => { w.on = false; });
+  s.foe.weapons.forEach((w) => { w.on = false; });
+  s.foe.blood = s.foe.maxBlood * 0.5 + 1;
+  s.foe.scab = 0;
+  run(s, 0.1);
+  const stayedPhase0 = s.bossPhase === 0;
+  s.foe.blood = s.foe.maxBlood * 0.5;
+  run(s, 0.1);
+  ok(
+    'The Pale Sovereign: triggers Phase 2 at <= 50% blood',
+    stayedPhase0 && s.bossPhase === 1 && s.foe.frenzy >= 7 && s.foe.scab === getMaxScab(s.foe) && s.log.some((l) => l.text.includes('sheds its shroud')),
+  );
+}
+// Parasite door-skittering and suffocation below BREATH_CHOKE
+{
+  const s = calm();
+  s.you.crew.forEach((c) => orderCrew(s.you, c.id, 'crop'));
+  run(s, 4);
+  getRoom(s.you, 'eye').hp = 0;
+  s.you.ticks.push({ id: 9001, hp: TICK_HP, room: 'eye', chew: TICK_CHEW - 0.1, path: [], lunge: 0, x: 7.5, y: 0.42 });
+  run(s, 4);
+  ok('ticks: skitter through open doorway after ruining a room', s.you.ticks.length === 1 && s.you.ticks[0].room === 'maw');
+}
+{
+  const s = calm();
+  s.you.crew.forEach((c) => orderCrew(s.you, c.id, 'crop'));
+  changePulse(s.you, 'lungs', -1);
+  s.you.breath = BREATH_CHOKE - 2;
+  s.you.ticks.push({ id: 9002, hp: TICK_HP, room: 'maw', chew: 0, path: [], lunge: 0, x: 7.5, y: 0.42 });
+  run(s, 4);
+  const midHp = s.you.ticks[0]?.hp ?? 0;
+  run(s, 10);
+  ok('ticks: take 1.4x choke damage and suffocate below BREATH_CHOKE', midHp < TICK_HP - CHOKE_HURT * 4 && s.you.ticks.length === 0);
+}
+// Tactical sphincter doors
+{
+  const s = calm();
+  s.you.crew.forEach((c) => orderCrew(s.you, c.id, 'crop'));
+  run(s, 4);
+  getRoom(s.you, 'eye').hp = 0;
+  toggleDoor(s.you, 'eye', 'maw');
+  s.you.ticks.push({ id: 9003, hp: TICK_HP, room: 'eye', chew: TICK_CHEW - 0.1, path: [], lunge: 0, x: 7.5, y: 0.42 });
+  run(s, 1 + DOOR_CHEW_TIME * 0.5);
+  const blocked = isDoorClosed(s.you, 'eye', 'maw') && getDoorChew(s.you, 'eye', 'maw') > 0 && s.you.ticks[0]?.room === 'eye';
+  run(s, DOOR_CHEW_TIME + 2);
+  const breached = !isDoorClosed(s.you, 'eye', 'maw') && s.you.ticks[0]?.room === 'maw';
+  ok('doors: sealed valve blocks ticks until chewed open', blocked && breached);
+}
+{
+  let openSpreads = 0;
+  let closedSpreads = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const o = calm(seed);
+    const c = calm(seed);
+    for (const s of [o, c]) {
+      s.you.crew.forEach((k) => orderCrew(s.you, k.id, 'crop'));
+      getRoom(s.you, 'maw').rot = 90;
+    }
+    toggleDoor(c.you, 'eye', 'maw');
+    run(o, 20);
+    run(c, 20);
+    if (getRoom(o.you, 'eye').rot > 0) openSpreads++;
+    if (getRoom(c.you, 'eye').rot > 0) closedSpreads++;
+  }
+  ok('doors: sealed valve slows rot spread across boundary', closedSpreads < openSpreads);
 }
 
 // --- Bots -----------------------------------------------------------------------------------

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
-import { BREATH_CHOKE, CREW_HP, FOE_ROSTER, ORGANS, TRADES, WEAPONS } from '../utils/howdah/howdahDefs';
+import { BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS, TRADES, WEAPONS } from '../utils/howdah/howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, WeaponId } from '../utils/howdah/howdahDefs';
 import {
-  FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getFeedBlood, getFeedRefusal, getHitChance,
-  getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getWant, getWeaponRefusal, isBlind,
-  isCharged, isCrewed, orderCrew, stepFight, toggleWeapon, useTincture,
+  FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
+  getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getWant, getWeaponRefusal,
+  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, setAllDoors, stepFight, toggleDoor, toggleWeapon,
+  useTincture,
 } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
 import { GRAFTS } from '../utils/howdah/howdahGrafts';
@@ -19,7 +20,7 @@ import {
   selectRouteNode, skipRunGraft,
 } from '../utils/howdah/howdahRun';
 import type { CampAction, RouteNode, RunState, TinctureId } from '../utils/howdah/howdahRun';
-import { CELL, FIELD_H, FIELD_W, drawFight, getRoomRect, paintBackdrop, paintBody } from './howdah/howdahDraw';
+import { CELL, FIELD_H, FIELD_W, LEFT, TOP, drawFight, getRoomRect, paintBackdrop, paintBody } from './howdah/howdahDraw';
 import type { Picture } from './howdah/howdahDraw';
 import { COLLAPSE_DURATION, HowdahAnim } from './howdah/howdahAnim';
 import { getCrewSprite, getOrganSprite, getShotSprite, getUiIcon, shotKindFor } from './howdah/howdahSprites';
@@ -194,6 +195,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [aiming, setAiming] = useState<number | null>(null);
   const [hover, setHover] = useState<Picture['hover']>(null);
+  const [hoverDoor, setHoverDoor] = useState<string | null>(null);
   const [feedAsk, setFeedAsk] = useState<number | null>(null);
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [notice, setNotice] = useState<{ text: string; until: number } | null>(null);
@@ -208,8 +210,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
   const s = fight.current;
   const { you, foe } = s;
-  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, stage: run.stage });
-  live.current = { phase, paused, collapseDone, selected, aiming, hover, stage: run.stage };
+  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, stage: run.stage });
+  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, stage: run.stage };
 
   const applyWeatherForRun = useCallback((r: RunState) => {
     const node = getActiveNode(r);
@@ -311,6 +313,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         selected: ui.selected,
         aiming: ui.aiming,
         hover: ui.hover,
+        hoverDoor: ui.hoverDoor,
         backdrop,
         bodies,
       });
@@ -353,7 +356,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     saveRunState(seeded);
     setSavedRun(seeded);
     setCollapseDone(false);
-    setSelected(null); setAiming(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
+    setSelected(null); setAiming(null); setHoverDoor(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
     setPhase('fight');
     playSound('bell');
     refresh();
@@ -539,6 +542,14 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       else if (slot >= 0 && slot < fight.current.you.weapons.length) { take(); pickWeapon(slot); }
       else if (who >= 0) { take(); pickCrew(who); }
       else if (key === 'f') { take(); flipHold(); }
+      else if (key === 'd') {
+        take();
+        const you = fight.current.you;
+        const anyClosed = getDoors(you).some((d) => isDoorClosed(you, d.a, d.b));
+        setAllDoors(you, !anyClosed);
+        playSound(anyClosed ? 'flip' : 'armor');
+        refresh();
+      }
       else if (key === 'escape') {
         take();
         if (live.current.aiming !== null || live.current.selected !== null) { setAiming(null); setSelected(null); setFeedAsk(null); }
@@ -547,7 +558,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [flipHold, openHarvest, pickCrew, pickWeapon, resumeSavedRun, savedRun, startFreshRun]);
+  }, [flipHold, openHarvest, pickCrew, pickWeapon, refresh, resumeSavedRun, savedRun, startFreshRun]);
 
   const chosen = you.crew.find((c) => c.id === selected);
   useEffect(() => { if (selected !== null && !chosen) setSelected(null); }, [selected, chosen]);
@@ -566,6 +577,18 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       return <span className="text-[#ebc25b] font-semibold">{s.outcome === 'won' ? `${foe.name} buckles into the ash…` : `${you.name} gives way…`}</span>;
     }
     if (notice && performance.now() < notice.until) return <span className="text-[#ffb199] font-semibold">{notice.text}</span>;
+    if (hoverDoor) {
+      const door = getDoors(you).find((d) => d.key === hoverDoor);
+      if (door) {
+        const closed = isDoorClosed(you, door.a, door.b);
+        return (
+          <>
+            <b className="text-[#ffe2a0]">{ORGANS[door.a].name}–{ORGANS[door.b].name} valve ({closed ? 'sealed' : 'open'})</b>
+            {' '}— {closed ? `delays ticks ${DOOR_CHEW_TIME}s, cuts rot spread ${Math.round((1 - DOOR_ROT_MULT) * 100)}%. Click or D to open.` : 'click to seal (D toggles all).'}
+          </>
+        );
+      }
+    }
     if (hover) {
       const b = hover.side === 'you' ? you : foe;
       const r = getRoom(b, hover.room);
@@ -604,6 +627,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const foeScabMax = getMaxScab(foe);
   const fedCount = you.weapons.filter((w) => w.fed).length;
   const readyCount = you.weapons.filter((w) => w.fed && isCharged(w)).length;
+  const compactWeapons = you.weapons.length >= 4;
   const totalTime = Math.floor(run.stats.time + s.time);
   const totalLanded = run.stats.landed + s.stats.landed;
   const totalLoosed = run.stats.loosed + s.stats.loosed;
@@ -618,6 +642,30 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       <div className="absolute inset-0" style={{ height: FIELD_H }}>
         <canvas ref={canvasRef} className="absolute inset-0" style={{ width: FIELD_W, height: FIELD_H }} />
         {rooms('you', you)}
+        {getDoors(you).map((d) => {
+          const closed = isDoorClosed(you, d.a, d.b);
+          const w = d.upright ? 18 : 34;
+          const h = d.upright ? 34 : 18;
+          const cx = LEFT.you + d.x * CELL;
+          const cy = TOP + d.y * CELL;
+          return (
+            <button
+              key={`door-${d.key}`}
+              type="button"
+              aria-label={`${ORGANS[d.a].name}–${ORGANS[d.b].name} valve (${closed ? 'sealed' : 'open'})`}
+              className={`${BTN} absolute z-[2] border-transparent bg-transparent`}
+              style={{ left: cx - w / 2, top: cy - h / 2, width: w, height: h }}
+              onPointerEnter={() => { setHover(null); setHoverDoor(d.key); }}
+              onPointerLeave={() => setHoverDoor((cur) => (cur === d.key ? null : cur))}
+              onClick={() => {
+                if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
+                const nowClosed = toggleDoor(you, d.a, d.b);
+                playSound(nowClosed ? 'armor' : 'flip');
+                refresh();
+              }}
+            />
+          );
+        })}
         {rooms('foe', foe)}
       </div>
 
@@ -837,7 +885,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               return (
                 <div
                   key={`${w.id}-${i}`}
-                  className={`relative w-[184px] h-[64px] flex border ${
+                  className={`relative ${compactWeapons ? 'w-[144px]' : 'w-[184px]'} h-[64px] flex border ${
                     aiming === i
                       ? 'border-[#fff2b8] bg-[#382219]/95'
                       : ready
@@ -846,7 +894,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   }`}
                 >
                   {/* Vertical Glass Charge Tube on Left Edge */}
-                  <div className="relative w-[8px] h-full bg-[#070403] border-r border-[#4a3326] overflow-hidden shrink-0">
+                  <div className={`relative ${compactWeapons ? 'w-[6px]' : 'w-[8px]'} h-full bg-[#070403] border-r border-[#4a3326] overflow-hidden shrink-0`}>
                     <div
                       className="absolute inset-x-0 bottom-0 origin-bottom"
                       style={{
@@ -860,20 +908,20 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     type="button"
                     onClick={() => pickWeapon(i)}
                     title={def.blurb}
-                    className={`${BTN} border-0 flex-1 min-w-0 flex flex-col justify-between p-1.5 text-left ${w.fed ? '' : 'opacity-55'}`}
+                    className={`${BTN} border-0 flex-1 min-w-0 flex flex-col justify-between ${compactWeapons ? 'p-1' : 'p-1.5'} text-left ${w.fed ? '' : 'opacity-55'}`}
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span className="px-1 text-[9px] font-black leading-[12px] text-[#151210] shrink-0" style={{ background: barCol }}>{slotKey}</span>
-                      <b className="truncate text-[11.5px] text-[#faf2dc]">{def.name}</b>
+                      <b className={`truncate ${compactWeapons ? 'text-[10.5px]' : 'text-[11.5px]'} text-[#faf2dc]`}>{def.name}</b>
                     </span>
 
                     <span className="flex items-center justify-between gap-1">
                       <span className="flex items-center gap-1 min-w-0">
                         <PixelImg cv={shotCv} w={Math.min(14, shotCv.width * 2)} h={Math.min(12, shotCv.height * 2)} />
-                        <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
+                        <span className={`${compactWeapons ? 'px-0.5 text-[8px]' : 'px-1 text-[8.5px]'} py-[1px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
                         <span className="text-[9.5px] text-[#b8a58c] shrink-0">{def.pulse}p</span>
                       </span>
-                      <span className={`truncate text-[10px] ${ready ? 'text-[#fff2b8] font-bold' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
+                      <span className={`truncate ${compactWeapons ? 'text-[9.5px]' : 'text-[10px]'} ${ready ? 'text-[#fff2b8] font-bold' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
                         {!w.on ? 'Off' : !w.fed ? 'No power' : !w.target ? 'Aim' : ORGANS[w.target].name}
                       </span>
                     </span>
@@ -888,7 +936,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                       if (!refuse(no) && !you.weapons[i].on && aiming === i) setAiming(null);
                       refresh();
                     }}
-                    className={`${BTN} w-[26px] border-0 border-l border-[#4f3425] text-[9.5px] font-bold uppercase bg-[#1a100c] hover:bg-[#332017] text-[#cdbfa6]`}
+                    className={`${BTN} ${compactWeapons ? 'w-[22px] text-[9px]' : 'w-[26px] text-[9.5px]'} border-0 border-l border-[#4f3425] font-bold uppercase bg-[#1a100c] hover:bg-[#332017] text-[#cdbfa6]`}
                   >
                     {w.on ? 'On' : 'Off'}
                   </button>
@@ -897,7 +945,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             })}
 
             {/* Hold Fire + Tinctures / Weather Stack */}
-            <div className="flex flex-col justify-between h-[64px] w-[112px] gap-1">
+            <div className={`flex flex-col justify-between h-[64px] ${compactWeapons ? 'w-[100px]' : 'w-[112px]'} gap-1`}>
               <button
                 type="button"
                 onClick={flipHold}
@@ -940,7 +988,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         </div>
 
           {/* BOTTOM-RIGHT: Compact Floating Hint & Combat Log */}
-          <div className="pointer-events-none flex-1 min-w-[200px] max-w-[310px] bg-[#120b09]/78 border border-[#5c3e2b]/85 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-[1px]">
+          <div className="pointer-events-none flex-1 min-w-[180px] max-w-[310px] bg-[#120b09]/78 border border-[#5c3e2b]/85 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-[1px]">
             <div className="truncate text-[#e6d7bd]">{hint}</div>
             <div className="truncate mt-0.5 font-medium" aria-live="polite">
               {s.log.slice(-1).map((l) => (
@@ -970,9 +1018,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 <h1 className={`${HEAD} text-[32px] text-[#fff2b8] mb-1`}>Howdah</h1>
                 <p className="text-[14.5px] leading-relaxed text-[#d8c9ae] mb-4">You live inside {you.name} and drive her across the ash. Six beasts stand between you and the far rim. Butcher each, stitch one of its organs into your hull, and endure what it costs.</p>
                 <ul className="text-[13.5px] leading-relaxed space-y-1.5 mb-4">
-                  <li><b className="text-[#ebc25b]">Shoot:</b> pick a weapon (Q, W, E), then click a chamber on {foe.name}. Radial rings on the target track charge.</li>
+                  <li><b className="text-[#ebc25b]">Shoot:</b> pick a weapon (Q–R), then click a chamber on {foe.name}. Radial rings on the target track charge.</li>
                   <li><b className="text-[#ebc25b]">Crew:</b> pick someone (1 to 5), then click a chamber inside {you.name}. They fight, burn, staunch, mend and work automatically.</li>
                   <li><b className="text-[#ebc25b]">Pulse:</b> left-click organ stacks at bottom-left to feed pulse, right-click to pull it back.</li>
+                  <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against ticks and rot.</li>
                   <li><b className="text-[#ebc25b]">Pause:</b> Space, at any time. All orders work while paused, and every chamber label reveals itself.</li>
                 </ul>
                 {savedRun && (

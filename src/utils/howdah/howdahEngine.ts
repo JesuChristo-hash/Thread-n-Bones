@@ -6,10 +6,10 @@
 import {
   AIM_CREW, BLIND_STRAY, BREATH_CHOKE, BREATH_GAIN, BREATH_LOSS, BREATH_ROT_STARVES, BURN_RATE,
   CHOKE_HURT, CREW_HASTE, CREW_HP, CREW_HURT, CREW_SPEED, CROP_HEAL, DODGE_CREW, DODGE_PER_LEG,
-  DROVER_SPEED, FEED_BLOOD, FEED_FRENZY, FOE_BEAST, FRENZY_RATE, HEART_CREW_PULSE, MEND_TIME, ORGANS,
-  PULSE_PER_HEART, PULSE_PER_SCAB, ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE,
-  ROT_START, ROT_STARVE, SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, STAUNCH_RATE, TICK_CHEW, TICK_HP,
-  TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
+  DOOR_CHEW_TIME, DOOR_ROT_MULT, DROVER_SPEED, FEED_BLOOD, FEED_FRENZY, FOE_BEAST, FRENZY_RATE,
+  HEART_CREW_PULSE, MEND_TIME, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB, ROT_BITE, ROT_GROWTH,
+  ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE, SCAB_REGROW, SHOT_FLIGHT,
+  SHOT_GAP, STAUNCH_RATE, TICK_CHEW, TICK_HP, TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
 } from './howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, Trade, WeaponId } from './howdahDefs';
 
@@ -45,6 +45,8 @@ export interface Beast {
   pulseMax: number; pulseUsed: number;
   want: Record<Exclude<PulseOrgan, 'gut'>, number>;
   rooms: Room[]; crew: Crew[]; ticks: Tick[]; weapons: Weapon[];
+  doorsClosed: Record<string, boolean>;
+  doorChew: Record<string, number>;
   holdFire: boolean;
   /** Next moment its own mind gives orders (the foe, and bots). */
   thinkAt: number;
@@ -104,6 +106,44 @@ export function getDoor(a: Room, b: Room): Point | null {
   if (y0 === y1 && x1 > x0) return { x: (x0 + x1) / 2, y: y0 };
   return null;
 }
+export interface DoorInfo { a: OrganId; b: OrganId; key: string; x: number; y: number; upright: boolean }
+export const getDoorKey = (a: OrganId, b: OrganId): string => (a < b ? `${a}:${b}` : `${b}:${a}`);
+export function getDoors(b: Beast): DoorInfo[] {
+  const out: DoorInfo[] = [];
+  for (let i = 0; i < b.rooms.length; i++) {
+    for (let j = i + 1; j < b.rooms.length; j++) {
+      const a = b.rooms[i], c = b.rooms[j];
+      const d = getDoor(a, c);
+      if (!d) continue;
+      out.push({ a: a.id, b: c.id, key: getDoorKey(a.id, c.id), x: d.x, y: d.y, upright: a.x + a.w === c.x || c.x + c.w === a.x });
+    }
+  }
+  return out;
+}
+export const isDoorClosed = (b: Beast, a: OrganId, c: OrganId): boolean => Boolean(b.doorsClosed[getDoorKey(a, c)]);
+export const getDoorChew = (b: Beast, a: OrganId, c: OrganId): number => b.doorChew[getDoorKey(a, c)] ?? 0;
+export function toggleDoor(b: Beast, a: OrganId, c: OrganId): boolean {
+  const ra = findRoom(b, a), rc = findRoom(b, c);
+  if (!ra || !rc || !getDoor(ra, rc)) return false;
+  const key = getDoorKey(a, c);
+  if (b.doorsClosed[key]) {
+    delete b.doorsClosed[key];
+    delete b.doorChew[key];
+    return false;
+  }
+  b.doorsClosed[key] = true;
+  delete b.doorChew[key];
+  return true;
+}
+export function setAllDoors(b: Beast, closed: boolean): void {
+  if (!closed) {
+    b.doorsClosed = {};
+    b.doorChew = {};
+    return;
+  }
+  for (const d of getDoors(b)) b.doorsClosed[d.key] = true;
+}
+
 const neighbours = (b: Beast, room: Room): Room[] => b.rooms.filter((r) => r !== room && getDoor(room, r));
 
 function findRoute(b: Beast, from: OrganId, to: OrganId): OrganId[] {
@@ -136,6 +176,7 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     rooms: def.rooms.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, pulse: 0, mend: 0, rot: 0, wound: 0, rotBite: 0 })),
     crew: [], ticks: [],
     weapons: def.weapons.map((id, i) => ({ id, on: def.weaponsOn[i], fed: false, charge: 0, target: null, queued: 0, gap: 0 })),
+    doorsClosed: {}, doorChew: {},
     holdFire: false, thinkAt: 0, hasFed: false,
   };
   b.crew = def.crew.map((c, i) => {
@@ -380,6 +421,7 @@ function stepBody(s: Fight, b: Beast, dt: number) {
       const clean = neighbours(b, r).filter((n) => n.rot <= 0);
       if (clean.length) {
         const to = pick(s, clean);
+        if (isDoorClosed(b, r.id, to.id) && rand(s) >= DOOR_ROT_MULT) continue;
         to.rot = 25;
         say(s, `Rot spreads to ${ownWord(b)} ${ORGANS[to.id].name.toLowerCase()}.`, toneFor(b.side));
       }
@@ -464,8 +506,33 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
       while (walk > 0 && t.path.length) {
         const next = t.path[0];
         const d = Math.hypot(next.x - t.x, next.y - t.y);
-        if (d <= walk) { t.x = next.x; t.y = next.y; t.room = next.room; t.path.shift(); walk -= d; }
-        else { t.x += ((next.x - t.x) / d) * walk; t.y += ((next.y - t.y) / d) * walk; walk = 0; }
+        if (d <= walk) {
+          if (next.room !== t.room && isDoorClosed(b, t.room, next.room)) {
+            t.x = next.x;
+            t.y = next.y;
+            const victim = b.crew.find((c) => c.room === t.room && !c.path.length);
+            if (victim) {
+              victim.hp -= TICK_HURT * dt;
+              if (t.lunge <= 0) t.lunge = 1;
+            } else {
+              const key = getDoorKey(t.room, next.room);
+              b.doorChew[key] = (b.doorChew[key] ?? 0) + dt;
+              if (t.lunge <= 0) t.lunge = 0.85;
+              if (b.doorChew[key] >= DOOR_CHEW_TIME) {
+                delete b.doorsClosed[key];
+                delete b.doorChew[key];
+                s.cues.push('hit');
+                show(s, 'hit', b.side, next.room, 'BREACH');
+                say(s, `Ticks breach the seal into ${ownWord(b)} ${ORGANS[next.room].name.toLowerCase()}!`, toneFor(b.side));
+                t.room = next.room;
+                t.path.shift();
+              }
+            }
+            walk = 0;
+            break;
+          }
+          t.x = next.x; t.y = next.y; t.room = next.room; t.path.shift(); walk -= d;
+        } else { t.x += ((next.x - t.x) / d) * walk; t.y += ((next.y - t.y) / d) * walk; walk = 0; }
       }
       continue;
     }
@@ -485,8 +552,10 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
       show(s, 'hit', b.side, r.id, '-1');
       continue;
     }
-    // Nothing left to eat here — skitter through the doorway into an adjacent chamber
-    const to = pick(s, neighbours(b, r));
+    // Nothing left to eat here — skitter through an open doorway, or chew a sealed one if trapped
+    const adj = neighbours(b, r);
+    const openAdj = adj.filter((n) => !isDoorClosed(b, r.id, n.id));
+    const to = pick(s, openAdj.length ? openAdj : adj);
     const door = getDoor(r, to);
     const n = b.ticks.filter((k) => k !== t && k.room === to.id).length;
     const slot = getSlot(to, n, 0.42);

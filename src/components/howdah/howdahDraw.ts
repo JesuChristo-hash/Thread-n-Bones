@@ -4,10 +4,11 @@
  * unmistakable suffocation telemetry, and rim-anchored target/shot readouts.
  * Pure renderer: reads Fight state and never mutates simulation or RNG.
  */
-import { BREATH_CHOKE, CREW_HP, ORGANS, ROT_SPREAD_AT, TICK_HP, TRADES, WEAPONS } from '../../utils/howdah/howdahDefs';
+import { BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, ORGANS, ROT_SPREAD_AT, TICK_HP, TRADES, WEAPONS } from '../../utils/howdah/howdahDefs';
 import type { OrganId, Side, WeaponId } from '../../utils/howdah/howdahDefs';
 import {
-  getDoor, getFeedFrenzy, getHitChance, getMaxScab, getRoom, getRotStarvesAt, getScabRegrow, isBlind, isCharged, isCrewed,
+  getDoor, getDoorChew, getDoors, getFeedFrenzy, getHitChance, getMaxScab, getRoom, getRotStarvesAt,
+  getScabRegrow, isBlind, isCharged, isCrewed, isDoorClosed,
 } from '../../utils/howdah/howdahEngine';
 import type { Beast, Fight, Room } from '../../utils/howdah/howdahEngine';
 import {
@@ -25,7 +26,7 @@ import { HowdahAnim } from './howdahAnim';
 export const FIELD_W = PX_W * PX_SCALE; // 1280
 export const FIELD_H = PX_H * PX_SCALE; // 426
 export const CELL = PX_CELL * PX_SCALE; // 70
-export { getRoomRect };
+export { LEFT, TOP, getRoomRect };
 
 const weaponTone = (id: WeaponId): { fill: string; glow: string; dark: string; tag: string } => {
   const def = WEAPONS[id];
@@ -807,6 +808,7 @@ export interface Picture {
   selected: number | null;
   aiming: number | null;
   hover: { side: Side; room: OrganId } | null;
+  hoverDoor?: string | null;
   backdrop: HTMLCanvasElement;
   bodies: Record<Side, HTMLCanvasElement>;
   anim?: HowdahAnim;
@@ -958,7 +960,9 @@ function drawPixelRoom(g: CanvasRenderingContext2D, b: Beast, r: Room, pic: Pict
   const hasTicks = !dark && b.ticks.some((t) => t.room === r.id);
 
   const bgSpec = ORGAN_BG[r.id];
-  g.fillStyle = dark ? MINERAL.void : ruined ? '#1a0707' : powered ? bgSpec.pow : bgSpec.dim;
+  const dmgSeed = r.x * 53 + r.y * 97 + r.id.charCodeAt(0);
+  const dmgFrac = r.maxHp > 0 ? 1 - r.hp / r.maxHp : 0;
+  g.fillStyle = dark ? MINERAL.void : ruined ? '#160606' : powered ? bgSpec.pow : bgSpec.dim;
   g.fillRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2);
 
   if (!dark) {
@@ -999,9 +1003,88 @@ function drawPixelRoom(g: CanvasRenderingContext2D, b: Beast, r: Room, pic: Pict
     g.drawImage(spr, k.x + Math.floor((k.w - spr.width) / 2), k.y + 5);
 
     if (damaged) {
-      g.fillStyle = 'rgba(173,43,36,0.16)';
+      g.fillStyle = `rgba(173,43,36,${(0.12 + dmgFrac * 0.14).toFixed(2)})`;
       g.fillRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2);
+
+      // Deterministic pixel wall cracks (1 crack lightly hurt, 2 cracks heavily hurt)
+      const cracks = dmgFrac >= 0.5 ? 2 : 1;
+      for (let ci = 0; ci < cracks; ci++) {
+        const fromLeft = (ci === 0) ? hash2(dmgSeed, 1, 13) < 0.5 : hash2(dmgSeed, 2, 13) >= 0.5;
+        let cx = fromLeft ? k.x + 2 : k.x + k.w - 3;
+        let cy = k.y + 6 + Math.floor(hash2(dmgSeed, ci, 19) * 10);
+        const len = 5 + Math.floor(dmgFrac * 5);
+        for (let si = 0; si < len; si++) {
+          g.fillStyle = MINERAL.ink;
+          g.fillRect(cx, cy, 1, 1);
+          g.fillStyle = si % 2 === 0 ? MINERAL.bloodDark : MINERAL.boneDark;
+          g.fillRect(cx, cy + 1, 1, 1);
+          cx += fromLeft ? 1 : -1;
+          cy += hash2(dmgSeed + ci, si, 29) > 0.45 ? 1 : 0;
+          if (cy >= k.y + k.h - 4 || cx <= k.x + 1 || cx >= k.x + k.w - 2) break;
+        }
+      }
+
+      // Subtle dark seepage along floor seam + slow ooze drip when heavily hurt
+      g.fillStyle = MINERAL.bloodDeep;
+      for (let sx = k.x + 3; sx < k.x + k.w - 4; sx += 3) {
+        if (hash2(sx, dmgSeed, 37) > 0.55 - dmgFrac * 0.25) {
+          g.fillRect(sx, k.y + k.h - 2, 2, 1);
+        }
+      }
+      if (!pic.still && dmgFrac >= 0.5) {
+        const dripX = k.x + 4 + Math.floor(hash2(dmgSeed, 5, 41) * Math.max(4, k.w - 8));
+        const dripY = k.y + 10 + Math.floor((pic.now * 10 + dmgSeed) % Math.max(6, k.h - 14));
+        g.fillStyle = MINERAL.ink;
+        g.fillRect(dripX, dripY, 1, 2);
+        g.fillStyle = MINERAL.bloodMid;
+        g.fillRect(dripX, dripY, 1, 1);
+      }
     }
+
+    if (ruined) {
+      // Charred corner blocks framing dead chamber
+      g.fillStyle = 'rgba(12,9,8,0.55)';
+      g.fillRect(k.x + 1, k.y + 1, 5, 4);
+      g.fillRect(k.x + k.w - 6, k.y + 1, 5, 4);
+      g.fillRect(k.x + 1, k.y + k.h - 5, 6, 4);
+      g.fillRect(k.x + k.w - 7, k.y + k.h - 5, 6, 4);
+
+      // Fractured cross-cracks across dead chamber walls
+      const steps = Math.min(k.w - 8, 18);
+      for (let i = 0; i < steps; i++) {
+        const rx0 = k.x + 4 + i;
+        const ry0 = k.y + 7 + Math.round((i / steps) * (k.h - 15)) + (i % 3 === 1 ? 1 : 0);
+        const rx1 = k.x + k.w - 5 - i;
+        const ry1 = k.y + 8 + Math.round((i / steps) * (k.h - 16)) - (i % 3 === 2 ? 1 : 0);
+        g.fillStyle = MINERAL.ink;
+        g.fillRect(rx0, ry0, 1, 1);
+        g.fillRect(rx1, ry1, 1, 1);
+        if (i % 2 === 0) {
+          g.fillStyle = MINERAL.bloodMid;
+          g.fillRect(rx0, ry0 - 1, 1, 1);
+          g.fillRect(rx1, ry1 + 1, 1, 1);
+        }
+      }
+
+      // Uneven floor seepage puddle
+      g.fillStyle = MINERAL.bloodDeep;
+      for (let sx = k.x + 2; sx < k.x + k.w - 2; sx++) {
+        const ph = hash2(sx, dmgSeed, 53) > 0.45 ? 3 : 2;
+        g.fillRect(sx, k.y + k.h - 1 - ph, 1, ph);
+      }
+
+      // Rising dark-crimson & ash smoke motes
+      if (!pic.still) {
+        for (let i = 0; i < 2; i++) {
+          const cyc = (pic.now * 0.9 + i * 0.5 + (dmgSeed % 7) * 0.13) % 1;
+          const mx = k.x + 6 + Math.floor(hash2(dmgSeed, i, 61) * Math.max(4, k.w - 12)) + Math.round(Math.sin(pic.now * 3 + i) * 1.5);
+          const my = k.y + k.h - 5 - Math.floor(cyc * (k.h - 10));
+          g.fillStyle = i === 0 ? MINERAL.bloodBright : MINERAL.umberLight;
+          g.fillRect(mx, my, 1, 1);
+        }
+      }
+    }
+
     if (r.id === 'maw' && b.crew.some((c) => c.fated)) {
       const p = pic.still ? 0.3 : 0.16 + 0.16 * Math.sin(pic.now * 7);
       g.fillStyle = `rgba(227,73,59,${p})`;
@@ -1032,7 +1115,7 @@ function drawPixelRoom(g: CanvasRenderingContext2D, b: Beast, r: Room, pic: Pict
   if (!dark && r.rot > 0) {
     const frac = r.rot / 100;
     const spreadHot = r.rot >= ROT_SPREAD_AT;
-    const seed = r.x * 53 + r.y * 97 + r.id.charCodeAt(0);
+    const seed = dmgSeed;
     g.fillStyle = `rgba(140,196,45,${0.14 + frac * 0.2})`;
     g.fillRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2);
 
@@ -1051,6 +1134,30 @@ function drawPixelRoom(g: CanvasRenderingContext2D, b: Beast, r: Room, pic: Pict
         }
       }
     }
+
+    // Pulsing organic pixel rot tendrils creeping inward along walls & corners
+    const pulse = pic.still ? 0.5 : 0.5 + 0.5 * Math.sin(pic.now * 4 + seed);
+    const tendrilLen = Math.round(3 + frac * 8 + pulse * 2);
+    for (let ti = 0; ti < 4; ti++) {
+      const fromTop = ti < 2;
+      const fromLeft = ti % 2 === 0;
+      let tx = fromLeft ? k.x + 2 : k.x + k.w - 3;
+      let ty = fromTop ? k.y + 2 : k.y + k.h - 3;
+      for (let si = 0; si < tendrilLen; si++) {
+        g.fillStyle = MINERAL.ink;
+        g.fillRect(tx, ty + (fromTop ? 1 : -1), 1, 1);
+        const isTip = si === tendrilLen - 1;
+        g.fillStyle = isTip && (spreadHot || pulse > 0.6)
+          ? MINERAL.rotBright
+          : si % 2 === 0 ? MINERAL.rotMid : MINERAL.rotDark;
+        g.fillRect(tx, ty, 1, 1);
+        const stepX = hash2(seed + ti, si, 71) > 0.35;
+        if (stepX) tx += fromLeft ? 1 : -1;
+        if (!stepX || hash2(seed + ti, si, 79) > 0.55) ty += fromTop ? 1 : -1;
+        if (tx <= k.x + 1 || tx >= k.x + k.w - 2 || ty <= k.y + 1 || ty >= k.y + k.h - 2) break;
+      }
+    }
+
     for (let i = 0; i < 4; i++) {
       const mx = k.x + 4 + Math.floor(hash2(i, 1, seed) * (k.w - 8));
       const rise = pic.still ? 6 : Math.floor((pic.now * 10 + i * 7) % (k.h - 8));
@@ -1137,19 +1244,71 @@ function drawPixelRoom(g: CanvasRenderingContext2D, b: Beast, r: Room, pic: Pict
 
 function drawPixelDoors(g: CanvasRenderingContext2D, b: Beast, pic: Picture, dark: boolean) {
   const beat = pic.still ? 0.6 : Math.pow(Math.max(0, Math.sin(pic.now * 4.2)), 2);
-  b.rooms.forEach((a, i) => b.rooms.slice(i + 1).forEach((c) => {
-    const d = getDoor(a, c);
-    if (!d) return;
-    const upright = a.x + a.w === c.x || c.x + c.w === a.x;
-    const dx = Math.round(rx(b.side, d.x));
-    const dy = Math.round(ry(d.y));
+  for (const d of getDoors(b)) {
+    const a = getRoom(b, d.a);
+    const c = getRoom(b, d.b);
+    const closed = isDoorClosed(b, d.a, d.b);
+    const chew = closed ? getDoorChew(b, d.a, d.b) : 0;
+    const chewFrac = Math.min(1, chew / DOOR_CHEW_TIME);
+    const hovered = b.side === 'you' && pic.hoverDoor === d.key;
+    const jit = chew > 0 && !pic.still && Math.floor(pic.now * 16) % 2 === 0 ? 1 : 0;
+    const dx = Math.round(rx(b.side, d.x)) + (d.upright ? jit : 0);
+    const dy = Math.round(ry(d.y)) + (d.upright ? 0 : jit);
     const liveArtery = !dark && ((a.pulse > 0 || a.id === 'heart') && (c.pulse > 0 || c.id === 'heart')) && a.hp > 0 && c.hp > 0;
 
+    if (closed) {
+      // Sealed crimson-bone sphincter clasp
+      const w = d.upright ? 6 : 14;
+      const h = d.upright ? 14 : 6;
+      const x0 = dx - Math.floor(w / 2);
+      const y0 = dy - Math.floor(h / 2);
+      if (hovered) {
+        g.fillStyle = MINERAL.goldSpec;
+        g.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
+      }
+      g.fillStyle = MINERAL.ink;
+      g.fillRect(x0, y0, w, h);
+      g.fillStyle = MINERAL.bloodMid;
+      g.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
+      // Bone-stitched center ridge
+      g.fillStyle = MINERAL.boneLight;
+      if (d.upright) {
+        g.fillRect(dx - 1, y0 + 2, 2, h - 4);
+      } else {
+        g.fillRect(x0 + 2, dy - 1, w - 4, 2);
+      }
+      // Lock studs at ends
+      g.fillStyle = MINERAL.bloodBright;
+      if (d.upright) {
+        g.fillRect(dx - 1, y0 + 1, 2, 1);
+        g.fillRect(dx - 1, y0 + h - 2, 2, 1);
+      } else {
+        g.fillRect(x0 + 1, dy - 1, 1, 2);
+        g.fillRect(x0 + w - 2, dy - 1, 1, 2);
+      }
+      // Breach progress seam when ticks chew on the sealed valve
+      if (chew > 0) {
+        g.fillStyle = MINERAL.tickBright;
+        if (d.upright) {
+          const bh = Math.max(1, Math.round((h - 2) * chewFrac));
+          g.fillRect(dx, y0 + 1, 1, bh);
+        } else {
+          const bw = Math.max(1, Math.round((w - 2) * chewFrac));
+          g.fillRect(x0 + 1, dy, bw, 1);
+        }
+      }
+      continue;
+    }
+
+    if (hovered) {
+      g.fillStyle = MINERAL.goldSpec;
+      g.fillRect(dx - (d.upright ? 3 : 8), dy - (d.upright ? 8 : 3), d.upright ? 6 : 16, d.upright ? 16 : 6);
+    }
     g.fillStyle = MINERAL.ink;
-    g.fillRect(dx - (upright ? 2 : 7), dy - (upright ? 7 : 2), upright ? 4 : 14, upright ? 14 : 4);
+    g.fillRect(dx - (d.upright ? 2 : 7), dy - (d.upright ? 7 : 2), d.upright ? 4 : 14, d.upright ? 14 : 4);
     g.fillStyle = liveArtery ? (beat > 0.55 ? MINERAL.goldSpec : MINERAL.goldBright) : MINERAL.boneDark;
-    g.fillRect(dx - (upright ? 1 : 5), dy - (upright ? 5 : 1), upright ? 2 : 10, upright ? 10 : 2);
-  }));
+    g.fillRect(dx - (d.upright ? 1 : 5), dy - (d.upright ? 5 : 1), d.upright ? 2 : 10, d.upright ? 10 : 2);
+  }
 }
 
 function drawPixelPeople(g: CanvasRenderingContext2D, b: Beast, pic: Picture) {
@@ -1171,6 +1330,17 @@ function drawPixelPeople(g: CanvasRenderingContext2D, b: Beast, pic: Picture) {
       g.fillRect(Math.round(rx(b.side, end.x)) - 1, Math.round(ry(end.y) + 2) - 1, 3, 3);
     }
 
+    const foe = c.task === 'fight' ? b.ticks.find((t) => t.room === c.room) : undefined;
+    let lungeX = 0;
+    let lungeY = 0;
+    if (foe && !pic.still && Math.floor(pic.now * 8 + c.id) % 2 === 1) {
+      const fx = rx(b.side, foe.x) - x;
+      const fy = ry(foe.y) + 2 - y;
+      const dist = Math.hypot(fx, fy) || 1;
+      lungeX = Math.round((fx / dist) * 2);
+      lungeY = Math.round((fy / dist) * 1.5);
+    }
+
     const busy = c.task === 'walk' || c.task === 'fated' || c.task === 'fight' || c.task === 'burn' || c.task === 'mend' || c.task === 'staunch';
     const frame: 0 | 1 = !pic.still && busy && Math.floor(pic.now * 6 + c.id) % 2 === 1 ? 1 : 0;
     const spr = getCrewSprite(c.trade, frame, b.side);
@@ -1181,27 +1351,79 @@ function drawPixelPeople(g: CanvasRenderingContext2D, b: Beast, pic: Picture) {
       g.strokeStyle = MINERAL.bloodBright; g.lineWidth = 1; g.strokeRect(x - 8.5, y - 10.5, 17, 19);
     }
 
+    if (c.task === 'heal') {
+      const shAlpha = pic.still ? 0.24 : 0.16 + 0.12 * Math.sin(pic.now * 5 + c.id);
+      g.fillStyle = `rgba(155,232,148,${shAlpha.toFixed(2)})`;
+      g.fillRect(x - 7, y + 3, 14, 3);
+    }
+
     g.fillStyle = 'rgba(12,9,8,0.72)'; g.fillRect(x - 5, y + 4, 10, 2);
-    g.drawImage(spr, x - 8, y - 11);
+    g.drawImage(spr, x - 8 + lungeX, y - 11 + lungeY);
 
     if (c.task === 'fight' && !pic.still) {
-      g.fillStyle = frame ? MINERAL.bloodFlare : MINERAL.bloodBright;
-      g.fillRect(x + 6, y - 8, 2, 2); g.fillRect(x - 8, y - 7, 2, 2);
+      const sx = foe ? Math.round((x + rx(b.side, foe.x)) * 0.5) : x + 6;
+      const sy = foe ? Math.round((y - 2 + ry(foe.y)) * 0.5) : y - 6;
+      const slash = Math.floor(pic.now * 10 + c.id) % 2 === 0;
+      g.fillStyle = MINERAL.ink;
+      g.fillRect(sx - 3, sy - 2, 7, 5);
+      if (slash) {
+        g.fillStyle = MINERAL.boneSpec;
+        g.fillRect(sx - 2, sy - 2, 1, 1); g.fillRect(sx - 1, sy - 1, 1, 1); g.fillRect(sx, sy, 2, 1);
+        g.fillStyle = MINERAL.bloodFlare;
+        g.fillRect(sx + 1, sy + 1, 1, 1); g.fillRect(sx + 2, sy + 2, 1, 1);
+      } else {
+        g.fillStyle = MINERAL.boneSpec;
+        g.fillRect(sx + 2, sy - 2, 1, 1); g.fillRect(sx + 1, sy - 1, 1, 1); g.fillRect(sx - 1, sy, 2, 1);
+        g.fillStyle = MINERAL.bloodBright;
+        g.fillRect(sx - 2, sy + 1, 1, 1); g.fillRect(sx - 3, sy + 2, 1, 1);
+      }
     } else if (c.task === 'burn') {
       const fOff = pic.still ? 0 : Math.floor(pic.now * 10 + c.id) % 2;
+      g.fillStyle = MINERAL.ink; g.fillRect(x + 4, y - 12 - fOff, 5, 6);
       g.fillStyle = MINERAL.emberBright; g.fillRect(x + 5, y - 11 - fOff, 3, 4);
       g.fillStyle = MINERAL.goldSpec; g.fillRect(x + 6, y - 10 - fOff, 1, 2);
-    } else if (c.task === 'mend' || c.task === 'staunch') {
-      g.fillStyle = c.task === 'mend' ? MINERAL.cropBright : MINERAL.goldSpec;
-      const sx = pic.still ? x + 5 : x + Math.round(Math.cos(pic.now * 6 + c.id) * 6);
-      const sy = pic.still ? y - 6 : y - 5 + Math.round(Math.sin(pic.now * 6 + c.id) * 4);
-      g.fillRect(sx, sy, 2, 2);
+      for (let ei = 0; ei < 2; ei++) {
+        const rise = pic.still ? 2 + ei * 3 : Math.floor((pic.now * 12 + c.id * 3 + ei * 4) % 8);
+        const ex = x + 4 + ei * 3 + (pic.still ? 0 : (Math.floor(pic.now * 6 + ei) % 2 === 0 ? 0 : 1));
+        g.fillStyle = (rise + ei) % 2 === 0 ? MINERAL.emberBright : MINERAL.rotBright;
+        g.fillRect(ex, y - 10 - rise, 1, 1);
+      }
+    } else if (c.task === 'staunch') {
+      const on = pic.still || Math.floor(pic.now * 7 + c.id) % 2 === 0;
+      const sx = x + 6;
+      const sy = y - 6;
+      g.fillStyle = MINERAL.ink; g.fillRect(sx - 2, sy - 2, 5, 5);
+      g.fillStyle = on ? MINERAL.boneSpec : MINERAL.bloodFlare;
+      g.fillRect(sx - 1, sy, 3, 1); g.fillRect(sx, sy - 1, 1, 3);
+      if (on) {
+        g.fillStyle = MINERAL.bloodFlare;
+        g.fillRect(sx - 2, sy - 2, 1, 1); g.fillRect(sx + 2, sy + 2, 1, 1);
+      }
+    } else if (c.task === 'mend') {
+      const phase = pic.still ? 0 : Math.floor(pic.now * 6 + c.id) % 3;
+      if (phase === 0) {
+        g.fillStyle = MINERAL.goldSpec;
+        g.fillRect(x + 5, y - 6, 1, 1); g.fillRect(x + 7, y - 5, 1, 1);
+        g.fillStyle = MINERAL.cropBright;
+        g.fillRect(x + 6, y - 7, 1, 1);
+      } else {
+        const lift = phase === 1 ? 2 : 0;
+        g.fillStyle = MINERAL.ink; g.fillRect(x + 4, y - 11 - lift, 4, 4);
+        g.fillStyle = phase === 1 ? MINERAL.boneLight : MINERAL.goldBright;
+        g.fillRect(x + 5, y - 10 - lift, 2, 2);
+      }
     } else if (c.task === 'heal') {
-      const lift = pic.still ? 2 : Math.floor((pic.now * 8 + c.id * 3) % 6);
-      g.fillStyle = MINERAL.cropBright;
-      g.fillRect(x + 5, y - 7 - lift, 3, 1); g.fillRect(x + 6, y - 8 - lift, 1, 3);
+      for (let hi = 0; hi < 2; hi++) {
+        const lift = pic.still ? 2 + hi * 4 : Math.floor((pic.now * 8 + c.id * 3 + hi * 5) % 10);
+        const hx = hi === 0 ? x + 5 : x - 7;
+        g.fillStyle = MINERAL.cropMid;
+        g.fillRect(hx + 1, y - 5 - lift, 1, 2);
+        g.fillStyle = MINERAL.cropBright;
+        g.fillRect(hx, y - 7 - lift, 3, 1); g.fillRect(hx + 1, y - 8 - lift, 1, 3);
+      }
     } else if (c.task === 'crew') {
-      g.fillStyle = MINERAL.goldBright;
+      const glint = !pic.still && Math.floor(pic.now * 4 + c.id) % 2 === 0;
+      g.fillStyle = glint ? MINERAL.goldSpec : MINERAL.goldBright;
       g.fillRect(x - 1, y - 12, 3, 1); g.fillRect(x, y - 13, 1, 1);
     }
 
@@ -1271,6 +1493,9 @@ function drawPixelScab(g: CanvasRenderingContext2D, b: Beast, baked: BakedBeast 
   const wh = wards.intact.height;
   const ww = wards.intact.width;
 
+  const ripple = anim.getScabRipple(b.side);
+  const rippleIdx = Math.min(max - 1, b.scab);
+
   for (let i = 0; i < max; i++) {
     const whole = i < b.scab;
     const growing = i === b.scab;
@@ -1314,6 +1539,33 @@ function drawPixelScab(g: CanvasRenderingContext2D, b: Beast, baked: BakedBeast 
       g.fillRect(Math.round(anchorX - f * 1), cy + half - 1, 2, 1);
     }
 
+    // Crisp carapace-ripple flash along absorbed/frontmost ward curve
+    if (ripple && !pic.still && i === rippleIdx) {
+      const arcXAt = (yVal: number) => {
+        const t = Math.max(0, Math.min(1, (yVal - topY) / Math.max(1, wh)));
+        return Math.round(anchorX - f * 4 + f * Math.sin(t * Math.PI) * 11);
+      };
+      if (ripple.t > 0.65) {
+        g.fillStyle = MINERAL.boneSpec;
+        for (let wy = topY + 6; wy < topY + wh - 6; wy += 4) {
+          g.fillRect(arcXAt(wy), wy, 2, 2);
+        }
+      }
+      const centerY = Math.max(topY + 8, Math.min(topY + wh - 8, Math.round(ripple.y)));
+      const spread = (1 - ripple.t) * (wh * 0.52);
+      for (const dir of [-1, 1]) {
+        const cy = Math.round(centerY + dir * spread);
+        if (cy < topY + 2 || cy > topY + wh - 2) continue;
+        const cx = arcXAt(cy);
+        g.fillStyle = MINERAL.ink;
+        g.fillRect(cx - 2, cy - 2, 6, 4);
+        g.fillStyle = MINERAL.goldSpec;
+        g.fillRect(cx - 1, cy - 1, 4, 2);
+        g.fillStyle = MINERAL.boneSpec;
+        g.fillRect(cx, cy - 1, 2, 1);
+      }
+    }
+
     // Crest diamond pip
     g.fillStyle = whole ? MINERAL.goldSpec : 'rgba(227,213,181,0.22)';
     g.fillRect(Math.round(anchorX - f * 5) - 1, topY - 4, 3, 3);
@@ -1334,6 +1586,8 @@ function drawPixelShots(g: CanvasRenderingContext2D, s: Fight) {
     const p = place(k.t);
     const q = place(Math.max(0, k.t - 0.09));
     const tone = weaponTone(k.weapon);
+    const def = WEAPONS[k.weapon];
+    const wobble = Boolean(def.rot || def.ticks);
     const ang = Math.atan2(p.y - q.y, p.x - q.x);
 
     if (k.t < 0.12) {
@@ -1343,10 +1597,25 @@ function drawPixelShots(g: CanvasRenderingContext2D, s: Fight) {
       g.fillRect(Math.round(a.x - 1), Math.round(a.y - r), 2, r * 2);
     }
 
-    for (let ti = 1; ti <= 3; ti++) {
-      const tp = place(Math.max(0, k.t - ti * 0.03));
-      g.fillStyle = ti === 1 ? tone.glow : tone.fill;
-      g.fillRect(Math.round(tp.x), Math.round(tp.y), 2, 2);
+    // 6-step tapered comet trail with ink backing under leading segments
+    for (let ti = 6; ti >= 1; ti--) {
+      const tt = k.t - ti * 0.022;
+      if (tt <= 0) continue;
+      const tp = place(tt);
+      const tx = Math.round(tp.x);
+      const ty = Math.round(tp.y) + (wobble && ti % 2 === 0 ? 1 : 0);
+      if (ti <= 2) {
+        g.fillStyle = MINERAL.ink;
+        g.fillRect(tx - 1, ty - 1, 4, 4);
+        g.fillStyle = tone.glow;
+        g.fillRect(tx, ty, 2, 2);
+      } else if (ti <= 4) {
+        g.fillStyle = tone.fill;
+        g.fillRect(tx, ty, ti === 3 ? 2 : 1, ti === 3 ? 2 : 1);
+      } else {
+        g.fillStyle = tone.dark;
+        g.fillRect(tx, ty, 1, 1);
+      }
     }
 
     // Rim-anchored contracting corner ticks along the target chamber perimeter (zero center clutter)
@@ -1548,7 +1817,8 @@ function drawTargetsAndAimHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Pict
       const ready = w.fed && isCharged(w);
       const frac = Math.max(0, Math.min(1, w.charge / def.charge));
       const tone = weaponTone(w.id);
-      const bx = k.x + k.w - 14 - i * 24;
+      const step = slots.length > 2 && k.w < 100 ? 16 : 24;
+      const bx = k.x + k.w - 14 - i * step;
       const by = k.y + k.h - 14;
 
       g.fillStyle = MINERAL.ink; g.beginPath(); g.arc(bx, by, 11.5, 0, Math.PI * 2); g.fill();
@@ -1564,7 +1834,7 @@ function drawTargetsAndAimHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Pict
       g.fillStyle = ready ? MINERAL.ink : MINERAL.boneSpec;
       g.font = '800 10.5px system-ui, sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('QWE'[slot], bx, by + 0.5);
+      g.fillText('QWER'[slot] ?? String(slot + 1), bx, by + 0.5);
     });
   }
 
@@ -1670,10 +1940,12 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
     );
     const breathBob = !pic.still && getRoom(b, 'lungs').pulse > 0 ? Math.round(Math.sin(pic.now * 2.1 + (b.side === 'foe' ? 1.5 : 0)) * 0.8) : 0;
     const hitDx = !pic.still && struck > 0 ? Math.round((b.side === 'you' ? -1 : 1) * struck) : 0;
+    const recoilDx = !pic.still ? Math.round((b.side === 'you' ? -1 : 1) * anim.getRecoil(b.side) * 3.5) : 0;
+    const totalDx = hitDx + recoilDx;
     const falling = anim.collapse.side === b.side ? anim.collapse.progress : 0;
     const fallDrop = Math.round(falling * falling * 26);
 
-    if (hitDx !== 0 || breathBob !== 0 || fallDrop !== 0) pg.translate(hitDx, breathBob + fallDrop);
+    if (totalDx !== 0 || breathBob !== 0 || fallDrop !== 0) pg.translate(totalDx, breathBob + fallDrop);
     if (falling > 0.01 && baked) {
       const pivX = (baked.bounds.minX + baked.bounds.maxX) * 0.5;
       const pivY = PX_GROUND;
@@ -1710,6 +1982,33 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
       pg.drawImage(baked.cutawayRim, 0, 0);
       drawPixelLegs(pg, b, baked, pic, false);
       drawHingedJaw(pg, b, baked, s, pic);
+      const mf = anim.getMuzzleFlash(b.side);
+      if (mf && !pic.still) {
+        const f = b.side === 'you' ? 1 : -1;
+        const tone = weaponTone(mf.weapon);
+        const mx = Math.round(baked.sockets.jawPivot.x + f * 12);
+        const my = Math.round(baked.sockets.jawPivot.y - 2);
+        const reach = Math.max(3, Math.round(mf.t * 11));
+        const spread = Math.max(2, Math.round(mf.t * 5));
+        pg.fillStyle = MINERAL.ink;
+        pg.beginPath();
+        pg.moveTo(mx - f, my - spread - 1);
+        pg.lineTo(mx + f * (reach + 1), my);
+        pg.lineTo(mx - f, my + spread + 1);
+        pg.closePath();
+        pg.fill();
+        pg.fillStyle = tone.fill;
+        pg.beginPath();
+        pg.moveTo(mx, my - spread);
+        pg.lineTo(mx + f * reach, my);
+        pg.lineTo(mx, my + spread);
+        pg.closePath();
+        pg.fill();
+        pg.fillStyle = tone.glow;
+        pg.fillRect(f > 0 ? mx : mx - Math.max(2, Math.round(reach * 0.5)), my - 1, Math.max(2, Math.round(reach * 0.5)), 2);
+        pg.fillStyle = MINERAL.boneSpec;
+        pg.fillRect(mx, my - 1, 2, 2);
+      }
       drawEmitters(pg, b, baked, pic);
     }
 

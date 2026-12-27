@@ -5,7 +5,8 @@
  */
 import { getRoom } from '../../utils/howdah/howdahEngine';
 import type { Fight } from '../../utils/howdah/howdahEngine';
-import type { Side } from '../../utils/howdah/howdahDefs';
+import { WEAPONS } from '../../utils/howdah/howdahDefs';
+import type { Side, WeaponId } from '../../utils/howdah/howdahDefs';
 import { MINERAL, PX_W, hash2 } from './howdahPixel';
 import { PX_GROUND, pxMid } from './howdahRigs';
 
@@ -57,10 +58,14 @@ export class HowdahAnim {
 
   private lastNow = -1;
   private seenFxIds = new Set<number>();
+  private seenShotIds = new Set<number>();
   private labelOffsets = new Map<number, { dx: number; dy: number }>();
   private roomLanes = new Map<string, LaneEntry>();
   private hitFlash: Record<Side, number> = { you: 0, foe: 0 };
   private scabShake: Record<Side, number> = { you: 0, foe: 0 };
+  private recoil: Record<Side, number> = { you: 0, foe: 0 };
+  private muzzleFlash: Record<Side, { t: number; weapon: WeaponId } | null> = { you: null, foe: null };
+  private scabRipple: Record<Side, { t: number; y: number } | null> = { you: null, foe: null };
 
   reset(s?: Fight) {
     this.hitstop = 0;
@@ -69,12 +74,17 @@ export class HowdahAnim {
     this.particles = [];
     this.lastNow = -1;
     this.seenFxIds.clear();
+    this.seenShotIds.clear();
     this.labelOffsets.clear();
     this.roomLanes.clear();
     this.hitFlash = { you: 0, foe: 0 };
     this.scabShake = { you: 0, foe: 0 };
+    this.recoil = { you: 0, foe: 0 };
+    this.muzzleFlash = { you: null, foe: null };
+    this.scabRipple = { you: null, foe: null };
     if (s) {
       for (const f of s.fx) this.seenFxIds.add(f.id);
+      for (const sh of s.shots) this.seenShotIds.add(sh.id);
     }
   }
 
@@ -96,6 +106,18 @@ export class HowdahAnim {
 
   getScabShake(side: Side): number {
     return this.scabShake[side];
+  }
+
+  getRecoil(side: Side): number {
+    return this.recoil[side];
+  }
+
+  getMuzzleFlash(side: Side): { t: number; weapon: WeaponId } | null {
+    return this.muzzleFlash[side];
+  }
+
+  getScabRipple(side: Side): { t: number; y: number } | null {
+    return this.scabRipple[side];
   }
 
   getLabelOffset(fxId: number): { dx: number; dy: number } {
@@ -185,12 +207,48 @@ export class HowdahAnim {
           this.triggerShake(0.68);
         } else if (f.kind === 'scab') {
           this.scabShake[f.side] = 1;
+          this.scabRipple[f.side] = { t: 1, y: m.y };
           this.triggerShake(0.24);
         } else if (f.kind === 'hit') {
           this.triggerShake(0.22);
         }
       } else if (f.kind === 'feed') {
         this.triggerShake(0.85);
+      }
+    }
+
+    // Track newly fired shots for beast recoil, muzzle flash, and directional maw sparks
+    for (const sh of s.shots) {
+      if (this.seenShotIds.has(sh.id)) continue;
+      this.seenShotIds.add(sh.id);
+      if (still) continue;
+      this.recoil[sh.from] = 1;
+      this.muzzleFlash[sh.from] = { t: 1, weapon: sh.weapon };
+      const f = sh.from === 'you' ? 1 : -1;
+      const mawMid = pxMid(sh.from, getRoom(s[sh.from], 'maw'));
+      const def = WEAPONS[sh.weapon];
+      const sparkCol = def.ticks
+        ? MINERAL.tickBright
+        : def.rot
+          ? MINERAL.rotBright
+          : def.pierce
+            ? MINERAL.bloodFlare
+            : MINERAL.goldSpec;
+      for (let i = 0; i < 4; i++) {
+        const ang = (hash2(sh.id, i, 53) - 0.5) * 0.9;
+        const spd = 34 + hash2(sh.id, i, 59) * 32;
+        this.particles.push({
+          x: mawMid.x + f * 12,
+          y: mawMid.y,
+          vx: Math.cos(ang) * spd * f,
+          vy: Math.sin(ang) * spd - 8,
+          gravity: 54,
+          age: 0,
+          life: 0.22 + hash2(sh.id, i, 61) * 0.12,
+          color: i === 0 ? MINERAL.boneSpec : sparkCol,
+          size: i === 0 ? 2 : 1,
+          kind: 'pixel',
+        });
       }
     }
 
@@ -202,6 +260,12 @@ export class HowdahAnim {
           this.seenFxIds.delete(id);
           this.labelOffsets.delete(id);
         }
+      }
+    }
+    if (this.seenShotIds.size > 96) {
+      const liveShots = new Set(s.shots.map((sh) => sh.id));
+      for (const id of this.seenShotIds) {
+        if (!liveShots.has(id)) this.seenShotIds.delete(id);
       }
     }
 
@@ -219,6 +283,20 @@ export class HowdahAnim {
     this.hitFlash.foe = Math.max(0, this.hitFlash.foe - dt);
     this.scabShake.you = Math.max(0, this.scabShake.you - dt * 6);
     this.scabShake.foe = Math.max(0, this.scabShake.foe - dt * 6);
+    this.recoil.you = Math.max(0, this.recoil.you - dt * 6.5);
+    this.recoil.foe = Math.max(0, this.recoil.foe - dt * 6.5);
+    for (const side of ['you', 'foe'] as const) {
+      const mf = this.muzzleFlash[side];
+      if (mf) {
+        mf.t -= dt * 7.5;
+        if (mf.t <= 0) this.muzzleFlash[side] = null;
+      }
+      const sr = this.scabRipple[side];
+      if (sr) {
+        sr.t -= dt * 3.8;
+        if (sr.t <= 0) this.scabRipple[side] = null;
+      }
+    }
 
     // Advance death/victory collapse sequence once Fight concludes
     if (s.outcome) {
