@@ -84,7 +84,6 @@ export interface RunProgressionCtx {
   phase: GamePhase;
   postBossTimersRef: React.MutableRefObject<number[]>;
   preDuelMapRef: React.MutableRefObject<ActMapData | null>;
-  prevScreenRef: React.MutableRefObject<ScreenState>;
   setScreen: SetScreen;
   runLiveRef: React.MutableRefObject<boolean>;
   bossAftermathRef: React.MutableRefObject<BossAftermath | null>;
@@ -266,7 +265,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     phase,
     postBossTimersRef,
     preDuelMapRef,
-    prevScreenRef,
     recoverStrandedMap,
     resetArterialShunt,
     resetRunModifiers,
@@ -373,7 +371,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     startingBonesRef,
     totalOverkillDamage,
     totemPieces,
-    triggerBattleWipe,
     triggerBossIntroBanner,
     triggerSfx,
   } = ctx;
@@ -629,19 +626,14 @@ export function useRunProgression(ctx: RunProgressionCtx) {
   }, [enterMegastructure, megaLockDepth]);
 
   // --- Duel Initialization ---
-  const startNextDuel = async (
+  const startNextDuel = (
     forcedBoss?: boolean | 'Zealot' | 'The Begotten' | 'BoneLord' | 'The Weaver' | 'Goobert' | 'Woodcarver',
     deckOverride?: CardDef[],
     totemOverride?: Totem | null,
     progressOverride?: { duelsCompleted?: number; bossesDefeated?: number; forceEnemyTotem?: boolean; isDevSandboxBoss?: boolean }
   ) => {
-    // When advancing directly from an active duel, close curtains before swapping the board
     isForcedDevBossRef.current = Boolean(progressOverride?.isDevSandboxBoss);
     bossAftermathRef.current = null;
-    if (prevScreenRef.current === 'DUEL') {
-      triggerBattleWipe();
-      await new Promise(res => setTimeout(res, 320));
-    }
 
     const effectiveDuelsCompleted = progressOverride?.duelsCompleted ?? duelsCompleted;
     const effectiveBossesDefeated = progressOverride?.bossesDefeated ?? runStats.bossesDefeated;
@@ -731,7 +723,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
 
     setDeck(shuffledDeck);
 
-    // Consecutive-battle curtain wipe already triggered prior to board reset
 
     // Full 36-duel campaign cadence: Bosses at 6, 14, 24, and 36
     const duelNum = (effectiveDuelsCompleted % 36) + 1;
@@ -1298,7 +1289,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setTurnNumber(1);
     resetArterialShunt();
     openBleed(1, true); // New Game ++ begins every duel with the wound open
-    setScreen('DUEL');
+    setScreen('DUEL', { via: isBoss ? 'bossCurtains' : 'curtains' });
   };
 
   // --- Starting Lineages & Draft ---
@@ -1371,7 +1362,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setDialogueQueue(tutorialScript.slice(1));
 
     setPhase('PLAY');
-    setScreen('DUEL');
+    setScreen('DUEL', { via: 'curtains' });
   };
 
   // Restrict pre-run draft to foundational creatures; sweeps and combo engines are earned later

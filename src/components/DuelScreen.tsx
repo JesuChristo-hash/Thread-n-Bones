@@ -31,7 +31,8 @@ export interface DuelScreenCtx {
   battleWonAction: (() => void) | null;
   evolutionReveal: { pairs: EvolutionPair[]; onDone: () => void } | null;
   triggerSfx: (type: any) => void;
-  smokePhase: 'IDLE' | 'IN' | 'OUT';
+  /** Something still hides the table, so nothing worth seeing should start yet */
+  isScreenCovered: boolean;
   lineageGift: string | null;
   battleWonIsBoss: boolean;
   blood: number;
@@ -233,7 +234,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     totalOverkillDamage,
     tribeStrikeVfx,
     triggerSfx,
-    smokePhase,
+    isScreenCovered,
     turnNumber,
     tutorialOutro,
     zealotParalyzedBanner,
@@ -2207,7 +2208,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                        : 'group-hover/handcard:z-30 group-hover/handcard:-translate-y-2 group-hover/handcard:scale-[1.04]'
                                  }`}
                                >
-                          <HandFlight card={card} fanAngle={fanAngle} held={Boolean(bossIntroBanner) || smokePhase === 'IN'} onLeavePile={() => triggerSfx('draw')}>
+                          <HandFlight card={card} fanAngle={fanAngle} held={Boolean(bossIntroBanner) || isScreenCovered} onLeavePile={() => triggerSfx('draw')}>
                             {renderCard(card, {
                               isSelected,
                               isClickable: phase === 'PLAY',

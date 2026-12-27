@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react';
 
 import MapScreen from './components/MapScreen';
-import { TalismanEye, BattleTransitionOverlay, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
+import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
@@ -352,9 +352,14 @@ export default function App() {
         triggerSfx(kind === 'doors' ? 'stone_move' : 'whoosh');
       } catch {}
     },
+    onCoverMeet: (kind) => {
+      try {
+        if (kind === 'bossCurtains') triggerSfx('gut_punch');
+      } catch {}
+    },
   });
-  /** What the smoke is doing, for the hand that waits to be dealt and the music that waits to change */
-  const smokePhase = screenCover?.kind === 'smoke' ? screenCover.phase : 'IDLE';
+  /** For the hand that waits to be dealt and the music that waits to change */
+  const isScreenCovered = screenCover?.phase === 'IN';
   const [portraitHoldGlow, setPortraitHoldGlow] = useState(0);
   const portraitHoldStartRef = useRef(null as number | null);
   const portraitHoldRafRef = useRef(null as number | null);
@@ -463,26 +468,6 @@ export default function App() {
   };
 
   const screenStageRef = useRef<HTMLDivElement>(null);
-  const [battleWipePhase, setBattleWipePhase] = useState<'IDLE' | 'IN' | 'OUT'>('IDLE');
-  const battleWipeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastBattleWipeAtRef = useRef<number>(0);
-
-  const triggerBattleWipe = useCallback(() => {
-    const now = Date.now();
-    if (now - lastBattleWipeAtRef.current < 900) return;
-    lastBattleWipeAtRef.current = now;
-
-    if (battleWipeTimerRef.current) clearTimeout(battleWipeTimerRef.current);
-    setBattleWipePhase('IN');
-    triggerSfx('whoosh');
-    battleWipeTimerRef.current = setTimeout(() => {
-      setBattleWipePhase('OUT');
-      battleWipeTimerRef.current = setTimeout(() => {
-        setBattleWipePhase('IDLE');
-      }, 380);
-    }, 300);
-  }, []);
-
   const enterMegastructure = useCallback((initialDepth?: number) => {
     megaExitingRef.current = false;
     bossAftermathRef.current = null;
@@ -2294,7 +2279,7 @@ export default function App() {
       screen === 'VIEW_DECK' ||
       screen === 'DEV_MENU' ||
       screen === 'EVENT_HOARDER_SEARCH' ||
-      (smokePhase === 'IN' && screen !== 'GAME_OVER')
+      (isScreenCovered && screen !== 'GAME_OVER')
     ) {
       return;
     }
@@ -2383,7 +2368,7 @@ export default function App() {
         ChiptuneAudio.playCabin();
       }
     }
-  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
+  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
 
   // Every duel deals its opening hand afresh; the Seeker's search is only a pause within one
   useEffect(() => {
@@ -3593,7 +3578,6 @@ export default function App() {
     startingBonesRef,
     totalOverkillDamage,
     totemPieces,
-    triggerBattleWipe,
     triggerBossIntroBanner,
     triggerSfx,
   });
@@ -3842,7 +3826,6 @@ export default function App() {
       devDeckOverride = seeded;
     }
 
-    setScreen('DUEL');
     addLog(`[DEV] Overriding sequence -> ${type.toUpperCase()}`);
     if (type === 'combat') {
       startNextDuel(false, devDeckOverride);
@@ -4016,7 +3999,7 @@ export default function App() {
 
     // First child of both roots, so it keeps running while one replaces the other
     const coverLayer = (
-      <ScreenCoverLayer cover={screenCover} onShut={onCoverShut} onGone={onCoverGone} />
+      <ScreenCoverLayer cover={screenCover} onShut={onCoverShut} onGone={onCoverGone} lite={liteMode} />
     );
 
     if (screen === 'SCRABBLE') {
@@ -4616,7 +4599,7 @@ export default function App() {
         <DuelScreen
           ctx={{
             activeAttacker,
-            smokePhase,
+            isScreenCovered,
             activeDefendingLane,
             activeItemVfx,
             activeTotem,
@@ -4794,10 +4777,6 @@ export default function App() {
         totalOverkillDamage,
       }}
     />
-
-      <div className="fixed inset-0 z-[95] pointer-events-none">
-        <BattleTransitionOverlay phase={battleWipePhase} />
-      </div>
 
       {screen === 'FIRST_PERSON_TEST' && (
         <div className="fixed inset-0 z-[50] bg-[#040305] overflow-hidden flex items-center justify-center">

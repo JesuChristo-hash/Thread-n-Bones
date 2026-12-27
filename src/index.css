@@ -2334,3 +2334,100 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 .animate-maze-veil-out {
   animation: maze-veil-out 380ms ease-out forwards;
 }
+
+/* --- Duel curtains (CurtainsOverlay). --curtain-ms comes from COVER_MS in useScreenTransition.ts --- */
+@keyframes curtain-cloth-close { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes curtain-cloth-open  { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes curtain-left-close  { from { transform: translate3d(-53vw, 0, 0); } to { transform: none; } }
+@keyframes curtain-left-open   { from { transform: none; } to { transform: translate3d(-53vw, 0, 0); } }
+@keyframes curtain-right-close { from { transform: translate3d(53vw, 0, 0); } to { transform: none; } }
+@keyframes curtain-right-open  { from { transform: none; } to { transform: translate3d(53vw, 0, 0); } }
+@keyframes curtain-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes curtain-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes curtain-slam {
+  0%, 100% { transform: none; }
+  12% { transform: translate3d(0, 9px, 0) scale(1.006); }
+  34% { transform: translate3d(0, -5px, 0); }
+  58% { transform: translate3d(0, 3px, 0); }
+  80% { transform: translate3d(0, -1px, 0); }
+}
+@keyframes curtain-flash {
+  0% { opacity: 0; transform: scaleX(0.2); }
+  14% { opacity: 0.9; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.9); }
+}
+@keyframes curtain-seal-smoulder { from { opacity: 0.72; } to { opacity: 1; } }
+.curtains { --curtain-ease: cubic-bezier(0.3, 0, 0.18, 1); --cloth: #6d1414; --cloth-deep: #1d0506; }
+.curtains-open { --curtain-ease: cubic-bezier(0.5, 0, 0.3, 1); }
+/* Bosses: black velvet that gathers speed and slams, then parts slowly */
+.curtains-boss { --cloth: #35090d; --cloth-deep: #080203; }
+.curtains-boss.curtains-close { --curtain-ease: cubic-bezier(0.48, 0.12, 0.86, 0.58); }
+.curtains-boss.curtains-open { --curtain-ease: cubic-bezier(0.62, 0, 0.24, 1); }
+.curtain-dim { background: rgba(0, 0, 0, 0.6); }
+.curtain-cloth, .curtain-edge, .curtain-dim {
+  animation-duration: var(--curtain-ms);
+  animation-timing-function: var(--curtain-ease);
+  animation-fill-mode: both;
+}
+/* Overscan top and bottom, so the slam never shows an edge */
+.curtain-cloth {
+  position: absolute;
+  top: -20px;
+  bottom: -20px;
+  width: calc(53vw + 1px);
+  will-change: transform;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.12) 26%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.6) 100%),
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.62) 0px, rgba(0,0,0,0.12) 17px, rgba(255,176,140,0.13) 31px, rgba(0,0,0,0.05) 43px, rgba(0,0,0,0.62) 74px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.34) 0px, rgba(0,0,0,0) 58px, rgba(0,0,0,0.34) 127px),
+    linear-gradient(var(--drape), var(--cloth-deep) 0%, var(--cloth) 78%, var(--cloth) 100%);
+}
+.curtain-cloth-left  { --drape: 90deg;  right: 50%; transform-origin: left center; }
+.curtain-cloth-right { --drape: 270deg; left: 50%;  transform-origin: right center; }
+.curtain-edge { position: absolute; top: -20px; bottom: -20px; width: 0; will-change: transform; }
+.curtain-edge-left  { right: 50%; }
+.curtain-edge-right { left: 50%; }
+.curtain-braid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  background:
+    repeating-linear-gradient(180deg, rgba(40,18,4,0.75) 0px, rgba(40,18,4,0) 3px, rgba(255,232,170,0.35) 6px, rgba(40,18,4,0.75) 10px),
+    linear-gradient(90deg, #5a3512, #c99a48 45%, #6b4217);
+  box-shadow: 0 0 26px 8px rgba(0, 0, 0, 0.55);
+}
+.curtains-boss .curtain-braid { width: 15px; }
+.curtain-edge-left .curtain-braid  { right: 0; }
+.curtain-edge-right .curtain-braid { left: 0; }
+.curtain-seal { position: absolute; top: 50%; overflow: hidden; }
+.curtain-edge-left .curtain-seal  { right: 0; }
+.curtain-edge-right .curtain-seal { left: 0; }
+.curtains-close .curtain-cloth { animation-name: curtain-cloth-close; }
+.curtains-open  .curtain-cloth { animation-name: curtain-cloth-open; }
+.curtains-close .curtain-edge-left  { animation-name: curtain-left-close; }
+.curtains-open  .curtain-edge-left  { animation-name: curtain-left-open; }
+.curtains-close .curtain-edge-right { animation-name: curtain-right-close; }
+.curtains-open  .curtain-edge-right { animation-name: curtain-right-open; }
+.curtains-close .curtain-dim { animation-name: curtain-fade-in; }
+.curtains-open  .curtain-dim { animation-name: curtain-fade-out; }
+.curtains-boss.curtains-close:not(.curtains-lite) .curtain-stage { animation: curtain-slam 380ms ease-out var(--curtain-ms) both; }
+.curtains-boss.curtains-close:not(.curtains-lite) .curtain-boss-seal img { animation: curtain-seal-smoulder 520ms ease-in-out var(--curtain-ms) infinite alternate both; }
+.curtain-flash {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 170px);
+  width: 340px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,120,70,0.28) 38%, rgba(255,214,160,0.75) 50%, rgba(255,120,70,0.28) 62%, transparent);
+}
+.curtains-close .curtain-flash { animation: curtain-flash 420ms ease-out var(--curtain-ms) both; }
+.curtains-lite .curtain-braid { box-shadow: none; }
+/* Reduced motion: the cloth fades in where it hangs */
+@media (prefers-reduced-motion: reduce) {
+  .curtains-close .curtain-cloth, .curtains-close .curtain-edge { animation-name: curtain-fade-in !important; }
+  .curtains-open .curtain-cloth, .curtains-open .curtain-edge { animation-name: curtain-fade-out !important; }
+  .curtains .curtain-stage, .curtains .curtain-boss-seal img { animation: none !important; }
+  .curtain-flash { display: none; }
+}

@@ -4,7 +4,7 @@ import { waitUntilDrawn } from '../utils/transitionGate';
 
 /**
  * The one door between screens. Every screen change goes through `setScreen`, which
- *   1. draws a cover over everything (smoke, or the dungeon's stone doors),
+ *   1. draws a cover over everything (see CoverKind for which journey wears which),
  *   2. swaps the screen only once that cover has really been painted shut,
  *   3. keeps it shut until the new screen is drawn (see utils/transitionGate.ts), then lifts it.
  * While the cover is closing or shut the player can neither click nor type.
@@ -12,7 +12,8 @@ import { waitUntilDrawn } from '../utils/transitionGate';
  * Anything that would visibly undo the screen being left (clearing an altar, wiping a run, starting an act
  * cutscene) belongs in `onSwap`, which runs out of sight at step 2. Never do it beside the setScreen call.
  */
-export type CoverKind = 'smoke' | 'doors';
+/** smoke: events and everything else. curtains: a duel. bossCurtains: a boss. doors: the dungeon. */
+export type CoverKind = 'smoke' | 'curtains' | 'bossCurtains' | 'doors';
 export type CoverPhase = 'IN' | 'OUT';
 export interface ScreenCover {
   kind: CoverKind;
@@ -34,6 +35,9 @@ export type SetScreen = (
 /** close/open are the overlays' own durations; settle is the least time spent fully shut */
 export const COVER_MS: Record<CoverKind, { close: number; settle: number; open: number }> = {
   smoke: { close: 320, settle: 80, open: 380 },
+  curtains: { close: 320, settle: 80, open: 380 },
+  // The slam rings out before they part
+  bossCurtains: { close: 560, settle: 420, open: 900 },
   doors: { close: 340, settle: 20, open: 420 },
 };
 const MENU_FADE_MS = 200;
@@ -46,9 +50,11 @@ const isMenuScreen = (s: ScreenState) =>
 interface Options {
   initialScreen: () => ScreenState;
   onCoverStart: (kind: CoverKind) => void;
+  /** The cover has just met in the middle; the screen behind has not changed yet */
+  onCoverMeet: (kind: CoverKind) => void;
 }
 
-export const useScreenTransition = ({ initialScreen, onCoverStart }: Options) => {
+export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }: Options) => {
   const [screen, setMountedScreen] = useState<ScreenState>(initialScreen);
   /** The screen now mounted. Handlers that outlive a render read this, never `screen`. */
   const prevScreenRef: MutableRefObject<ScreenState> = useRef<ScreenState>(screen);
@@ -65,6 +71,8 @@ export const useScreenTransition = ({ initialScreen, onCoverStart }: Options) =>
   const [swapCount, setSwapCount] = useState(0);
   const onCoverStartRef = useRef(onCoverStart);
   onCoverStartRef.current = onCoverStart;
+  const onCoverMeetRef = useRef(onCoverMeet);
+  onCoverMeetRef.current = onCoverMeet;
 
   const setPreviousScreen = useCallback((s: ScreenState) => {
     previousScreenRef.current = s;
@@ -103,6 +111,7 @@ export const useScreenTransition = ({ initialScreen, onCoverStart }: Options) =>
     if (coverRef.current?.phase !== 'IN' || shutRef.current) return;
     clearTimer();
     shutRef.current = true;
+    onCoverMeetRef.current(coverRef.current.kind);
     mountScreen(targetRef.current ?? prevScreenRef.current);
   }, [clearTimer, mountScreen]);
 

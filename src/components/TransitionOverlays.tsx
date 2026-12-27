@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { COVER_MS, type CoverPhase, type ScreenCover } from '../hooks/useScreenTransition';
+import { COVER_MS, type CoverKind, type CoverPhase, type ScreenCover } from '../hooks/useScreenTransition';
 import { holdTransition } from '../utils/transitionGate';
 
 const IRIS_FIBERS = Array.from({ length: 24 }, (_, i) => {
@@ -397,93 +397,12 @@ const createSmokeSprites = () => {
   });
 };
 
-export const BattleTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }> = ({ phase }) => {
-  const [curtainsClosed, setCurtainsClosed] = useState(false);
-
-  useEffect(() => {
-    if (phase === 'IN') {
-      setCurtainsClosed(false);
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          setCurtainsClosed(true);
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    }
-    if (phase === 'OUT' || phase === 'IDLE') {
-      setCurtainsClosed(false);
-    }
-  }, [phase]);
-
-  if (phase === 'IDLE') return null;
-
-  const isClosing = phase === 'IN';
-
-  return (
-    <div
-      className={`absolute inset-0 overflow-hidden flex items-center justify-center ${
-        isClosing ? 'pointer-events-auto' : 'pointer-events-none'
-      }`}
-    >
-      {/* Backdrop dim as curtains draw shut */}
-      <div
-        className="absolute inset-0 bg-black/55 transition-opacity"
-        style={{
-          transitionDuration: isClosing ? '260ms' : '340ms',
-          opacity: curtainsClosed ? 1 : 0,
-        }}
-      />
-      {/* Left Crimson/Obsidian Curtain */}
-      <div
-        className="absolute inset-y-0 left-0 w-1/2 border-r-2 border-amber-500/50 shadow-[14px_0_40px_rgba(0,0,0,0.98)] transition-transform"
-        style={{
-          background:
-            'repeating-linear-gradient(90deg, rgba(0,0,0,0.28) 0px, rgba(0,0,0,0.28) 14px, transparent 14px, transparent 34px), linear-gradient(90deg, #070504 0%, #170808 65%, #2a0b0b 100%)',
-          transitionDuration: isClosing ? '280ms' : '360ms',
-          transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          transform: curtainsClosed ? 'translateX(0%)' : 'translateX(-104%)',
-        }}
-      />
-      {/* Right Crimson/Obsidian Curtain */}
-      <div
-        className="absolute inset-y-0 right-0 w-1/2 border-l-2 border-amber-500/50 shadow-[-14px_0_40px_rgba(0,0,0,0.98)] transition-transform"
-        style={{
-          background:
-            'repeating-linear-gradient(-90deg, rgba(0,0,0,0.28) 0px, rgba(0,0,0,0.28) 14px, transparent 14px, transparent 34px), linear-gradient(270deg, #070504 0%, #170808 65%, #2a0b0b 100%)',
-          transitionDuration: isClosing ? '280ms' : '360ms',
-          transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          transform: curtainsClosed ? 'translateX(0%)' : 'translateX(104%)',
-        }}
-      />
-      {/* Center Occult Seal Flash (peaks once curtains meet) */}
-      <div
-        className="relative z-10 flex flex-col items-center justify-center transition-all"
-        style={{
-          transitionDuration: curtainsClosed ? '180ms' : '240ms',
-          transitionDelay: curtainsClosed ? '140ms' : '0ms',
-          opacity: curtainsClosed ? 1 : 0,
-          transform: curtainsClosed ? 'scale(1)' : 'scale(0.82)',
-        }}
-      >
-        <div className="w-16 h-16 rotate-45 border-2 border-amber-400/80 bg-[#120806]/95 shadow-[0_0_32px_rgba(220,38,38,0.8)] flex items-center justify-center">
-          <span className="-rotate-45 font-['Cinzel',_serif] font-black text-amber-300 text-lg tracking-widest">
-            ⚔
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 interface CoverOverlayProps {
   phase: CoverPhase;
   /** The cover is painted shut: the screen behind may change */
   onShut: () => void;
   onGone: () => void;
+  lite: boolean;
 }
 
 const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) => {
@@ -588,6 +507,90 @@ const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) =>
   );
 };
 
+const DUEL_SEAL_PX = 190;
+const BOSS_SEAL_PX = 460;
+
+/** The crossed blades of an ordinary duel, struck in brass */
+const DuelSeal: React.FC = () => (
+  <svg viewBox="0 0 190 190" width={DUEL_SEAL_PX} height={DUEL_SEAL_PX} aria-hidden="true">
+    <circle cx="95" cy="95" r="80" fill="#120706" stroke="#2a1108" strokeWidth="10" />
+    <circle cx="95" cy="95" r="80" fill="none" stroke="#b98a3e" strokeWidth="4" />
+    <circle cx="95" cy="95" r="70" fill="none" stroke="#6f4a1e" strokeWidth="1.5" />
+    <circle cx="95" cy="95" r="75" fill="none" stroke="#e2be7d" strokeWidth="2" strokeDasharray="1.5 10.28" />
+    {[45, -45].map((turn) => (
+      <g key={turn} transform={`rotate(${turn} 95 95)`}>
+        <path d="M95 30 L101 44 V116 H89 V44 Z" fill="#cbb68f" />
+        <path d="M95 30 L101 44 V116 H95 Z" fill="#8d7750" />
+        <path d="M76 116 H114 L111 123 H79 Z" fill="#d9a94e" />
+        <rect x="91.5" y="123" width="7" height="22" fill="#7a1a16" />
+        <circle cx="95" cy="149" r="5.5" fill="#d9a94e" />
+      </g>
+    ))}
+  </svg>
+);
+
+/** The title's pentagram, lit from behind, for those who wait at the end of an act */
+const BossSeal: React.FC = () => (
+  <div className="curtain-boss-seal relative" style={{ width: BOSS_SEAL_PX, height: BOSS_SEAL_PX }}>
+    <svg viewBox="0 0 460 460" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <circle cx="230" cy="230" r="212" fill="#080304" stroke="#1c0808" strokeWidth="18" />
+      <circle cx="230" cy="230" r="212" fill="none" stroke="#8f2420" strokeWidth="5" />
+      <circle cx="230" cy="230" r="198" fill="none" stroke="#c49a5c" strokeWidth="1.5" />
+      <circle cx="230" cy="230" r="205" fill="none" stroke="#e2be7d" strokeWidth="3" strokeDasharray="2 24.83" />
+    </svg>
+    <img
+      src={`${import.meta.env.BASE_URL}assets/text/pentagram.png`}
+      alt=""
+      draggable={false}
+      className="absolute inset-[7%] w-[86%] h-[86%] object-contain"
+    />
+  </div>
+);
+
+/**
+ * Two drapes that gather against the walls as they part. Half the seal is stitched to each, so it is whole only
+ * while they are shut. Everything is timed in CSS from the moment they start, so the slam lands on time even if
+ * the screen behind is busy loading.
+ */
+const CurtainsOverlay: React.FC<CoverOverlayProps & { boss?: boolean }> = ({ phase, onShut, onGone, lite, boss = false }) => {
+  const closing = phase === 'IN';
+  const times = boss ? COVER_MS.bossCurtains : COVER_MS.curtains;
+  const sealPx = boss ? BOSS_SEAL_PX : DUEL_SEAL_PX;
+  const move = closing ? 'close' : 'open';
+  return (
+    <div
+      className={`curtains ${boss ? 'curtains-boss' : ''} curtains-${move} ${lite ? 'curtains-lite' : ''} absolute inset-0 overflow-hidden pointer-events-none`}
+      style={{ ['--curtain-ms' as string]: `${closing ? times.close : times.open}ms` }}
+    >
+      <div className="curtain-dim absolute inset-0" />
+      <div className="curtain-stage absolute inset-0">
+        {(['left', 'right'] as const).map((side) => (
+          <React.Fragment key={side}>
+            <div className={`curtain-cloth curtain-cloth-${side}`} />
+            <div
+              className={`curtain-edge curtain-edge-${side}`}
+              onAnimationEnd={
+                side === 'left'
+                  ? (e) => { if (e.target === e.currentTarget) (closing ? onShut : onGone)(); }
+                  : undefined
+              }
+            >
+              <div className="curtain-braid" />
+              <div className="curtain-seal" style={{ width: sealPx / 2, height: sealPx, marginTop: -sealPx / 2 }}>
+                <div className="absolute top-0" style={side === 'left' ? { left: 0 } : { right: 0 }}>
+                  {boss ? <BossSeal /> : <DuelSeal />}
+                </div>
+              </div>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+      {boss && !lite && <div className="curtain-flash" />}
+    </div>
+  );
+};
+const BossCurtainsOverlay: React.FC<CoverOverlayProps> = (props) => <CurtainsOverlay {...props} boss />;
+
 /** The dungeon's two slabs of stone, meeting across the middle */
 const StoneDoorsOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) => {
   const closing = phase === 'IN';
@@ -618,6 +621,13 @@ const StoneDoorsOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone 
   );
 };
 
+const COVER_OVERLAYS: Record<CoverKind, React.FC<CoverOverlayProps>> = {
+  smoke: SmokeOverlay,
+  curtains: CurtainsOverlay,
+  bossCurtains: BossCurtainsOverlay,
+  doors: StoneDoorsOverlay,
+};
+
 /**
  * Whatever hides a screen change, above every other layer and outside the scaled stage, which is hidden
  * during act cutscenes and first-person areas. It takes every click while it closes and while it is shut.
@@ -626,9 +636,10 @@ export const ScreenCoverLayer: React.FC<{
   cover: ScreenCover | null;
   onShut: () => void;
   onGone: () => void;
-}> = ({ cover, onShut, onGone }) => {
+  lite: boolean;
+}> = ({ cover, onShut, onGone, lite }) => {
   if (!cover) return null;
-  const Overlay = cover.kind === 'doors' ? StoneDoorsOverlay : SmokeOverlay;
+  const Overlay = COVER_OVERLAYS[cover.kind];
   return (
     <div
       data-screen-cover={`${cover.kind}-${cover.phase}`}
@@ -636,7 +647,7 @@ export const ScreenCoverLayer: React.FC<{
         cover.phase === 'IN' ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
     >
-      <Overlay phase={cover.phase} onShut={onShut} onGone={onGone} />
+      <Overlay phase={cover.phase} onShut={onShut} onGone={onGone} lite={lite} />
     </div>
   );
 };
