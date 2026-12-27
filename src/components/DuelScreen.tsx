@@ -282,8 +282,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           {/* Battle Arena Weather Layer (z-[5]: above arena backdrop, strictly behind cards & HUD) */}
           {renderActWeather('pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none', 'duel')}
 
-          {/* Sparse Slow-Rising Ambient Fire Embers (skipped in Act 4 Lite Mode where ActWeather renders rising embers) */}
-          {(!liteMode || (actMap?.act ?? displayStage) < 4) && (
+          {/* Sparse Slow-Rising Ambient Fire Embers */}
+          {!liteMode && (
             <div className="absolute inset-0 pointer-events-none overflow-hidden z-0" style={{ contain: 'strict' }}>
               {[
                 { left: '12%', bottom: '6%', delay: '0s', duration: '7s', size: 10 },
@@ -843,7 +843,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           )}
 
           {isBossMatch && (
-            <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.12)_0%,transparent_75%)] animate-pulse" />
+            <div className="lite-still absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.12)_0%,transparent_75%)] animate-pulse" />
           )}
 
 
@@ -1535,7 +1535,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                               }}
                             >
                               {/* Pulsing Crimson Atmospheric Aura */}
-                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.18)_0%,transparent_75%)] animate-pulse pointer-events-none" />
+                              <div className="lite-still absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.18)_0%,transparent_75%)] animate-pulse pointer-events-none" />
                               {tribeStrikeVfx
                                 .filter(v => v.targetIsPlayer === false && v.isMassiveTarget)
                                 .map(v => (

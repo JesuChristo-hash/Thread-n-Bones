@@ -429,7 +429,7 @@ export default function SplashScreen({
           />
           {/* Eerie Candle/Ritual Backlight Glow (transforms into radiant Gilded Eclipse Aura at 100%) */}
           <div
-            className={`absolute ${isAscended ? 'w-[760px] h-[520px]' : 'w-[640px] h-[420px]'} rounded-full pointer-events-none z-10 animate-candle-breath`}
+            className={`absolute ${isAscended ? 'w-[760px] h-[520px]' : 'w-[640px] h-[420px]'} rounded-full pointer-events-none z-10 lite-still animate-candle-breath`}
             style={{
               background: isAscended
                 ? 'radial-gradient(circle, rgba(245, 185, 66, 0.34) 0%, rgba(185, 42, 24, 0.2) 42%, transparent 72%)'
@@ -444,7 +444,7 @@ export default function SplashScreen({
             style={{ contain: 'strict' }}
           >
             <div
-              className="absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
+              className="lite-still absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
               style={{
                 background: isAscended
                   ? 'radial-gradient(ellipse at 32% 82%, rgba(217,145,42,0.28) 0%, rgba(135,34,18,0.14) 45%, transparent 74%)'
@@ -454,7 +454,7 @@ export default function SplashScreen({
               }}
             />
             <div
-              className="absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
+              className="lite-still absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
               style={{
                 background: isAscended
                   ? 'radial-gradient(ellipse at 70% 85%, rgba(245,196,81,0.22) 0%, rgba(120,45,18,0.11) 48%, transparent 74%)'
@@ -476,7 +476,7 @@ export default function SplashScreen({
               return (
                 <span
                   key={`splash-ember-${i}`}
-                  className="absolute -bottom-3 rounded-full"
+                  className="lite-hide absolute -bottom-3 rounded-full"
                   style={{
                     left: `${leftPct}%`,
                     width: `${sizePx * 2.2}px`,
@@ -493,7 +493,7 @@ export default function SplashScreen({
 
           {/* Centered Glowing Stylized Pentagram (+ Gilded Eclipse Halo Ring when 100% Ascended) */}
           <div
-            className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+            className="lite-plain absolute inset-0 flex items-center justify-center pointer-events-none z-10"
             style={
               isReturning
                 ? { filter: 'drop-shadow(0 0 14px rgba(185,28,28,0.4))' }
@@ -518,7 +518,7 @@ export default function SplashScreen({
               </svg>
             )}
             <div
-              className="w-[560px] h-[560px] splash-pentagram-spin"
+              className="w-[560px] h-[560px] lite-still splash-pentagram-spin"
               style={{ willChange: 'transform' }}
             >
               <img
@@ -556,7 +556,7 @@ export default function SplashScreen({
   
   {/* Direct, Frame-less High-Fidelity ASCII Title Display */}
   <div
-    className={`flex flex-col items-center justify-center w-full px-2 overflow-visible transition-transform duration-700 ease-out ${
+    className={`lite-plain flex flex-col items-center justify-center w-full px-2 overflow-visible transition-transform duration-700 ease-out ${
       introPhase === 'pentagram'
         ? 'opacity-0 pointer-events-none'
         : introPhase === 'title'
@@ -603,7 +603,7 @@ export default function SplashScreen({
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`    ███        ▄█    █▄       ▄████████    ▄████████    ▄████████ ████████▄  
 ▀█████████▄   ███    ███     ███    ███   ███    ███   ███    ███ ███   ▀███ 
@@ -661,7 +661,7 @@ export default function SplashScreen({
             transition: 'filter 220ms ease-out, transform 220ms ease-out',
           })
     }}
-    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
+    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
   >
 {`    ▄▄▄▄     
    ██  ██    
@@ -705,7 +705,7 @@ export default function SplashScreen({
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`  ▀█████████▄   ▄██████▄  ███▄▄▄▄      ▄████████    ▄████████ 
     ███    ███ ███    ███ ███▀▀▀██▄   ███    ███   ███    ███ 
@@ -926,7 +926,7 @@ export default function SplashScreen({
                     ? 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(245,178,52,0.38))'
                     : 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(239,68,68,0.35))'
                 }} 
-                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[8.5px] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
+                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal lite-still animate-occult-pulse text-[8.5px] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
               >
 {`          ▀█████████▄   ▄████████    ▄██████▄   ▄█  ███▄▄▄▄           ▄████████  ▄█     ███     ███    █▄     ▄████████  ▄█       
            ███    ███  ███    ███   ███    ███ ███  ███▀▀▀██▄        ███    ███ ███ ▀█████████▄ ███    ███   ███    ███ ███       

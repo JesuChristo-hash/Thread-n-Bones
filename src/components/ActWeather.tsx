@@ -248,6 +248,8 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
   const hasFire = weatherAct === 4;
   const fireSmokeLayers = lite ? FIRE_SMOKE.slice(0, 1) : FIRE_SMOKE;
   const emberList = lite ? EMBERS.slice(0, 16) : EMBERS;
+  // Behind an event's few panels falling rain is cheap; behind a table or a map full of shadows it costs half the frames
+  const still = lite && (keyPrefix === 'duel' || keyPrefix === 'map');
 
   return (
     <div
@@ -267,7 +269,7 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
         !bossAct1 &&
         (lite ? renderStaticLayer(GROUND_HAZE, 'haze', 0.8) : renderLayer(GROUND_HAZE, 'haze'))}
 
-      {rainDrops && (
+      {rainDrops && !still && (
         <div
           className="absolute inset-0"
           style={{ ['--rain-dx' as any]: rainWind.dx, ['--rain-rot' as any]: rainWind.rot } as React.CSSProperties}
@@ -347,7 +349,7 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
               renderLayer(l, 'smoke-' + n)
             )
           )}
-          {emberList.map((e) => (
+          {!still && emberList.map((e) => (
             <span
               key={keyPrefix + '-ember-' + e.i}
               className={'wx wx-particle wx-ember absolute -bottom-3 rounded-full' + (e.i >= 20 ? ' wx-desk' : '')}

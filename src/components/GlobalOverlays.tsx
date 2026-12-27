@@ -808,7 +808,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                         Lite Mode
                       </div>
                       <div className="text-[11px] font-mono text-[#9d8b74] leading-tight mt-0.5">
-                        {liteMode ? 'Reduced FX & 320×180 dungeon' : 'Full storm & ember FX'}
+                        {liteMode ? 'Still backdrops & 320×180 dungeon' : 'Full storm & ember FX'}
                       </div>
                     </div>
                     <button

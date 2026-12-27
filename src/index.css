@@ -1425,6 +1425,27 @@
   .wx-particle, .wx-flash { display: none !important; }
 }
 
+/* =========================================================================
+   LITE MODE (html[data-lite], set in App.tsx)
+   One small thing drifting across the screen makes a weak machine redraw every shadow and glow beneath it, every
+   frame. So a backdrop stands still, and what does move is small, local and says something (blood, flame, a pulse).
+     lite-still  a loop that stops      lite-hide  scenery that only exists to drift      lite-plain  a filter shed
+   ========================================================================= */
+html[data-lite] .lite-still { animation: none !important; will-change: auto !important; }
+html[data-lite] .lite-hide { display: none !important; }
+html[data-lite] .lite-plain { filter: none !important; }
+/* Every sheet that blurs what is behind it is dark enough to do without */
+html[data-lite] [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* The pile still glows to say "draw", at its brightest, without breathing */
+html[data-lite] .animate-deck-glow {
+  animation: none;
+  filter: drop-shadow(0 0 1.5px rgba(254, 232, 168, 1)) drop-shadow(0 0 9px rgba(245, 188, 86, 0.85));
+}
+html[data-lite] .animate-deck-blood-glow {
+  animation: none;
+  filter: drop-shadow(0 0 1.8px rgba(254, 202, 202, 1)) drop-shadow(0 0 10px rgba(220, 38, 38, 0.9));
+}
+
 /* GPU-composited Runnel & Telemetry Animations */
 @keyframes bloodWaveScroll {
   0% { transform: translate3d(0, 0, 0); }

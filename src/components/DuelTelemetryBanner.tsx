@@ -136,7 +136,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
 
       {/* Hanging Crimson Cloth Body (mild top-anchored sway + wavy cloth layer + crisp foreground) */}
       <div
-        className="relative z-10 w-full -mt-1.5"
+        className="lite-still relative z-10 w-full -mt-1.5"
         style={{
           transformOrigin: 'top center',
           animation: swayAnimation,
@@ -148,7 +148,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
         <div className="relative w-full mx-auto px-2.5 pt-4 pb-7 flex flex-col items-center">
           {/* Wavy Displaced Cloth Backdrop */}
           <div
-            className={`pointer-events-none absolute inset-0 overflow-hidden shadow-[inset_0_8px_18px_rgba(0,0,0,0.62)] transition-colors duration-300 ${
+            className={`lite-plain pointer-events-none absolute inset-0 overflow-hidden shadow-[inset_0_8px_18px_rgba(0,0,0,0.62)] transition-colors duration-300 ${
               isTurnOneDanger ? 'ring-1 ring-inset ring-red-500/70' : ''
             }`}
             style={{
@@ -172,7 +172,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             />
             {/* Seamless Downward Wind Sheen */}
             <div
-              className="pointer-events-none absolute inset-0"
+              className="lite-still pointer-events-none absolute inset-0"
               style={{
                 opacity: rippleOpacity,
                 backgroundImage:
@@ -184,7 +184,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
 
             {/* Detailed Frayed Thread Strands along Bottom Edge */}
             <div
-              className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${stage}`}
+              className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 lite-still banner-hem banner-hem-s${stage}`}
               style={{
                 backgroundImage: isAct4Burned
                   ? 'repeating-linear-gradient(90deg, rgba(20,8,6,0.95) 0px, rgba(20,8,6,0.95) 1px, transparent 1px, transparent 3px, rgba(120,40,18,0.6) 3px, rgba(120,40,18,0.6) 4px, transparent 4px, transparent 7px)'
@@ -222,7 +222,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                 ].map((cinder, i) => (
                   <span
                     key={i}
-                    className="absolute bottom-0 rounded-full bg-orange-500/75 shadow-[0_0_5px_rgba(251,146,60,0.6)]"
+                    className="lite-hide absolute bottom-0 rounded-full bg-orange-500/75 shadow-[0_0_5px_rgba(251,146,60,0.6)]"
                     style={{
                       left: cinder.left,
                       width: cinder.size,

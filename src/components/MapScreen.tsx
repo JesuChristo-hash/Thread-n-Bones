@@ -758,7 +758,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
       {/* Breathing Lantern / Candlelight Pool (static in Act 4 where ActWeather drives live firelight) */}
       <div
-        className="pointer-events-none absolute -top-24 -left-20 w-[62vw] h-[62vw] max-w-[780px] max-h-[780px] rounded-full will-change-transform z-[1]"
+        className="lite-still pointer-events-none absolute -top-24 -left-20 w-[62vw] h-[62vw] max-w-[780px] max-h-[780px] rounded-full will-change-transform z-[1]"
         style={{
           background: `radial-gradient(circle, ${ambientPalette.candle} 0%, transparent 66%)`,
           animation: mapData.act >= 4 ? undefined : 'mapCandleBreathe 7.5s ease-in-out infinite',
@@ -767,7 +767,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
       {/* Low Incense / Table Mist Wisps (static in Act 4 where ActWeather drives live smoke) */}
       <div
-        className="pointer-events-none absolute -bottom-28 -right-24 w-[65vw] h-[42vh] rounded-full will-change-transform z-[1]"
+        className="lite-still pointer-events-none absolute -bottom-28 -right-24 w-[65vw] h-[42vh] rounded-full will-change-transform z-[1]"
         style={{
           background: `radial-gradient(ellipse at center, ${ambientPalette.wisp} 0%, transparent 70%)`,
           animation: mapData.act >= 4 ? undefined : 'mapWispDrift 16s ease-in-out infinite',
@@ -776,7 +776,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
       {/* Slow-Drifting Dust Motes (skipped in Act 4 where ActWeather embers fill the air) */}
       {mapData.act < 4 && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden z-[2]">
+        <div className="lite-hide pointer-events-none absolute inset-0 overflow-hidden z-[2]">
           {dustMotes.map(m => (
             <span
               key={m.id}
@@ -2107,7 +2107,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 ].map((cinder, i) => (
                   <span
                     key={i}
-                    className="absolute bottom-0 rounded-full"
+                    className="lite-hide absolute bottom-0 rounded-full"
                     style={{
                       left: cinder.left,
                       width: cinder.size,
@@ -2152,7 +2152,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             {renderOrnateRod()}
 
             <div
-              className="relative z-10 flex-1 flex flex-col -mt-1.5 min-h-0 will-change-transform"
+              className="lite-still relative z-10 flex-1 flex flex-col -mt-1.5 min-h-0 will-change-transform"
               style={{
                 transformOrigin: 'top center',
                 animation: mapSwayAnim,
@@ -2161,7 +2161,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             <div className={`relative flex-1 flex flex-col justify-center px-5 pt-3.5 lg:px-6 lg:pt-4 min-h-0 ${isAct4Burned ? 'pb-9 lg:pb-10' : 'pb-5 lg:pb-6'}`}>
               {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
-                className="pointer-events-none absolute inset-0 shadow-[inset_0_12px_26px_rgba(0,0,0,0.72)] overflow-hidden"
+                className="lite-plain pointer-events-none absolute inset-0 shadow-[inset_0_12px_26px_rgba(0,0,0,0.72)] overflow-hidden"
                 style={{
                   transform: 'translateZ(0)',
                   isolation: 'isolate',
@@ -2183,7 +2183,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 {/* Detailed Frayed Thread Strands (Acts 1-3; burned away in Act 4) */}
                 {!isAct4Burned && (
                   <div
-                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
+                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 lite-still banner-hem banner-hem-s${mapStage}`}
                     style={{
                       backgroundImage: frayThreadsBg,
                       maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
@@ -2201,7 +2201,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   style={{ clipPath: frayedClip }}
                 >
                   <div
-                    className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
+                    className="lite-still pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
                     style={{
                       opacity: mapRippleOpacity,
                       backgroundImage:
@@ -2460,7 +2460,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             {renderOrnateRod()}
 
             <div
-              className="relative z-10 -mt-1.5 will-change-transform"
+              className="lite-still relative z-10 -mt-1.5 will-change-transform"
               style={{
                 transformOrigin: 'top center',
                 animation: mapSwayAnim.replace(' infinite', ' -4.7s infinite'),
@@ -2470,7 +2470,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             <div className={`relative px-5 ${isAct4Burned ? 'pt-2.5 pb-7' : 'pt-3 pb-6'}`}>
               {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
-                className="pointer-events-none absolute inset-0 shadow-[inset_0_10px_22px_rgba(0,0,0,0.72)] overflow-hidden"
+                className="lite-plain pointer-events-none absolute inset-0 shadow-[inset_0_10px_22px_rgba(0,0,0,0.72)] overflow-hidden"
                 style={{
                   transform: 'translateZ(0)',
                   isolation: 'isolate',
@@ -2490,7 +2490,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
                 {!isAct4Burned && (
                   <div
-                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
+                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 lite-still banner-hem banner-hem-s${mapStage}`}
                     style={{
                       backgroundImage: frayThreadsBg,
                       maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
@@ -2508,7 +2508,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   style={{ clipPath: frayedClip }}
                 >
                   <div
-                    className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
+                    className="lite-still pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
                     style={{
                       opacity: mapRippleOpacity,
                       backgroundImage:

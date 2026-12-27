@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, type JSX } from 'react';
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
@@ -822,6 +822,10 @@ export default function App() {
     } catch {}
     return true;
   });
+  // The stylesheet's Lite Mode rules hang on this
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-lite', liteMode);
+  }, [liteMode]);
   const toggleLiteMode = () => {
     setLiteMode((prev) => {
       const next = !prev;

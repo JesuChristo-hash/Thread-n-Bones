@@ -405,7 +405,11 @@ interface CoverOverlayProps {
   lite: boolean;
 }
 
-const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) => {
+/** Smoke has no edges to lose, so Lite Mode paints it this much smaller and lets it stretch */
+const LITE_SMOKE_SCALE = 0.25;
+
+const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone, lite }) => {
+  const scale = lite ? LITE_SMOKE_SCALE : 1;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const spritesRef = useRef<HTMLCanvasElement[] | null>(null);
   /** How much of the stage the smoke hides, 0 to 1, so a cover called back mid-lift does not start from nothing */
@@ -431,6 +435,7 @@ const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) =>
       const rawProgress = Math.max(0, Math.min(1, elapsed / duration));
       densityRef.current = phase === 'IN' ? rawProgress : 1 - rawProgress;
 
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, 1280, 720);
 
       if (phase === 'IN') {
@@ -495,13 +500,13 @@ const SmokeOverlay: React.FC<CoverOverlayProps> = ({ phase, onShut, onGone }) =>
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [phase, onShut, onGone]);
+  }, [phase, onShut, onGone, scale]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={1280}
-      height={720}
+      width={1280 * scale}
+      height={720 * scale}
       className="absolute inset-0 w-full h-full select-none pointer-events-none"
     />
   );
