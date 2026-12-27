@@ -1446,6 +1446,68 @@ html[data-lite] .animate-deck-blood-glow {
   filter: drop-shadow(0 0 1.8px rgba(254, 202, 202, 1)) drop-shadow(0 0 10px rgba(220, 38, 38, 0.9));
 }
 
+/* =========================================================================
+   CAVERNS OF TOB TITLE (components/tob/TobTitleScreen.tsx). Places are stage pixels on the painting.
+   ========================================================================= */
+.tob-title-row {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px 9px 0;
+  text-align: left; text-transform: uppercase; font-weight: 700; font-size: 17px; letter-spacing: 0.14em;
+  color: #b4cdd3; cursor: pointer; outline: none;
+}
+/* The chosen row's light fades in and out behind it; nothing moves but the marker */
+.tob-title-row::before {
+  content: ''; position: absolute; inset: 0 0 0 -16px; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+  background: linear-gradient(90deg, rgba(253, 224, 71, 0.2), rgba(94, 234, 212, 0.1) 45%, transparent);
+  border-left: 3px solid #fde047;
+}
+.tob-title-row > * { position: relative; }
+.tob-title-row[data-chosen] { color: #fff7d1; }
+.tob-title-row[data-chosen]::before { opacity: 1; }
+.tob-title-mark {
+  flex: none; width: 8px; height: 8px; background: #fde047; transform: rotate(45deg) scale(0.35); opacity: 0.35;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.tob-title-row[data-chosen] .tob-title-mark { transform: rotate(45deg) scale(1); opacity: 1; }
+.tob-title-sub { padding: 6px 12px 8px 20px; font-size: 13px; color: #b4cdd3; }
+.tob-title-sub[data-chosen] { color: #fff7d1; }
+
+@keyframes tob-title-in { from { opacity: 0; transform: translateY(8px); } }
+.tob-title-in { animation: tob-title-in 320ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+
+.tob-title-lamp, .tob-title-eye { position: absolute; border-radius: 50%; }
+.tob-title-lamp {
+  left: 730px; top: 508px; width: 180px; height: 136px;
+  background: radial-gradient(closest-side, rgba(255, 190, 92, 0.5), rgba(255, 160, 60, 0.18) 45%, transparent);
+  animation: tob-title-lamp 3.7s ease-in-out infinite;
+}
+@keyframes tob-title-lamp {
+  0%, 100% { opacity: 0.75; } 13% { opacity: 1; } 21% { opacity: 0.62; } 30% { opacity: 0.95; } 58% { opacity: 0.8; } 71% { opacity: 1; } 78% { opacity: 0.7; }
+}
+.tob-title-eye {
+  left: 373px; top: 135px; width: 110px; height: 110px;
+  background: radial-gradient(closest-side, rgba(255, 186, 84, 0.75), rgba(255, 150, 50, 0.2) 45%, transparent);
+  animation: tob-title-eye 7s ease-in-out infinite;
+}
+@keyframes tob-title-eye { 0%, 100% { opacity: 0.25; } 45% { opacity: 1; } 62% { opacity: 0.85; } }
+.tob-title-mist {
+  position: absolute; left: 480px; top: 470px; width: 720px; height: 210px;
+  background: radial-gradient(closest-side, rgba(140, 214, 205, 0.2), transparent);
+  animation: tob-title-mist 26s ease-in-out infinite alternate;
+}
+@keyframes tob-title-mist { from { transform: translateX(-70px); } to { transform: translateX(80px); } }
+.tob-title-spore {
+  position: absolute; border-radius: 50%; background: #b7ffe9; opacity: 0;
+  animation: tob-title-spore linear infinite;
+}
+@keyframes tob-title-spore {
+  0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 0.85; } 45% { transform: translate(14px, -70px); }
+  78% { opacity: 0.6; } 100% { opacity: 0; transform: translate(-6px, -170px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tob-title-in, .tob-title-lamp, .tob-title-eye, .tob-title-mist { animation: none; }
+  .tob-title-spore { display: none; }
+}
+
 /* GPU-composited Runnel & Telemetry Animations */
 @keyframes bloodWaveScroll {
   0% { transform: translate3d(0, 0, 0); }

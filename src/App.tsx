@@ -7,6 +7,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, type 
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
+import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
@@ -34,7 +35,10 @@ const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaS
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
 const OccultRtsScreen = React.lazy(() => import('./components/OccultRtsScreen'));
-const CavernsOfTobScreen = React.lazy(() => import('./components/CavernsOfTobScreen'));
+const CavernsOfTobScreen = React.lazy(() => {
+  void loadTobTitleArt();
+  return import('./components/CavernsOfTobScreen');
+});
 const ScrabbleScreen = React.lazy(() => import('./components/ScrabbleScreen'));
 import type { NachtCoopConfig } from './utils/nachtCoop';
 import GameOverScreen from './components/GameOverScreen';

@@ -599,10 +599,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [cloudBusy, setCloudBusy] = useState<boolean>(false);
   const cloudEnabled = isCloudSyncAvailable();
 
-  // Auto-pull newer cloud save on Title Screen when a handle is stored
+  // Auto-pull newer cloud save on Title Screen when a handle is stored. Never by what is being typed: half a handle
+  // may be somebody else's whole one, and a newer save found under it would replace the one kept here.
   useEffect(() => {
     if (phase !== 'TITLE' || !cloudEnabled) return;
-    const handle = cloudHandle.trim();
+    const handle = getStoredCloudHandle().trim();
     if (handle.length < 2) return;
     let cancelled = false;
     void (async () => {
@@ -617,7 +618,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     return () => {
       cancelled = true;
     };
-  }, [phase, cloudEnabled, cloudHandle]);
+  }, [phase, cloudEnabled]);
 
   // Keep latest run state in a ref so exit/close listeners never re-bind per turn
   const cloudExitRef = useRef({ phase, game, cloudHandle });

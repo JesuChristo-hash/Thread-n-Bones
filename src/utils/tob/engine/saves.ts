@@ -71,6 +71,8 @@ export interface TobSaveMeta {
   turn: number;
   depth: number;
   savedAt: number;
+  /** Who to draw beside Continue. Saves from before this have none until they are next written. */
+  look?: Pick<TobActor, 'id' | 'name' | 'genotype' | 'calling' | 'caste'>;
 }
 
 export function buildBaseTilesForZone(
@@ -97,6 +99,10 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
     turn: state.turn,
     depth: state.depth,
     savedAt: now,
+    look: {
+      id: state.player.id, name: state.player.name, genotype: state.player.genotype,
+      calling: state.player.calling, caste: state.player.caste,
+    },
   };
 
   const compressedCache: Record<string, CompressedZoneRecord> = {};

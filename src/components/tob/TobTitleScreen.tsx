@@ -1,9 +1,17 @@
 /**
- * Caverns of Tob: the title menu: continue, new pilgrim, cloud save, audio.
+ * Caverns of Tob: the title menu: continue, new pilgrim, cloud save, sound, exit.
+ *
+ * The menu keeps to a column on the left so the painting is seen: the machine, the chasm, the pilgrim with the lamp.
+ * One row is chosen at a time, whether by mouse, arrows or Tab, and the line at the foot says what it does.
  */
 import type React from 'react';
-import { LogOut, Volume2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { playSound } from '../../audio/ChiptuneAudio';
 import type { TobSaveMeta } from '../../utils/tobEngine';
+import { getTobTime } from '../../utils/tob/tobTime';
+import { isTobTitleArtReady, loadTobTitleArt, TOB_TITLE_ART } from '../../utils/tob/tobTitleArt';
+import { holdTransition } from '../../utils/transitionGate';
+import { ActorPortrait } from './tobScreenShared';
 
 interface TobTitleScreenProps {
   saveMeta: TobSaveMeta | null;
@@ -24,207 +32,383 @@ interface TobTitleScreenProps {
   onExit: () => void;
 }
 
+/** The title, drawn a block at a time: █ is a lit face, ▒ its shaded side */
+const TITLE_BLOCKS = [
+  '   █████████    █████████   █████   █████ ██████████ ███████████   ██████   █████  █████████           ███████    ███████████       ███████████    ███████    ███████████ ',
+  '  ███▒▒▒▒▒███  ███▒▒▒▒▒███ ▒▒███   ▒▒███ ▒▒███▒▒▒▒▒█▒▒███▒▒▒▒▒███ ▒▒██████ ▒▒███  ███▒▒▒▒▒███        ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒▒█      ▒█▒▒▒███▒▒▒█  ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒███',
+  ' ███     ▒▒▒  ▒███    ▒███  ▒███    ▒███  ▒███  █ ▒  ▒███    ▒███  ▒███▒███ ▒███ ▒███    ▒▒▒        ███     ▒▒███ ▒███   █ ▒       ▒   ▒███  ▒  ███     ▒▒███ ▒███    ▒███',
+  '▒███          ▒███████████  ▒███    ▒███  ▒██████    ▒██████████   ▒███▒▒███▒███ ▒▒█████████       ▒███      ▒███ ▒███████             ▒███    ▒███      ▒███ ▒██████████ ',
+  '▒███          ▒███▒▒▒▒▒███  ▒▒███   ███   ▒███▒▒█    ▒███▒▒▒▒▒███  ▒███ ▒▒██████  ▒▒▒▒▒▒▒▒███      ▒███      ▒███ ▒███▒▒▒█             ▒███    ▒███      ▒███ ▒███▒▒▒▒▒███',
+  '▒▒███     ███ ▒███    ▒███   ▒▒▒█████▒    ▒███ ▒   █ ▒███    ▒███  ▒███  ▒▒█████  ███    ▒███      ▒▒███     ███  ▒███  ▒              ▒███    ▒▒███     ███  ▒███    ▒███',
+  ' ▒▒█████████  █████   █████    ▒▒███      ██████████ █████   █████ █████  ▒▒█████▒▒█████████        ▒▒▒███████▒   █████                █████    ▒▒▒███████▒   ███████████ ',
+  '  ▒▒▒▒▒▒▒▒▒  ▒▒▒▒▒   ▒▒▒▒▒      ▒▒▒      ▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒   ▒▒▒▒▒ ▒▒▒▒▒    ▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒    ▒▒▒▒▒                ▒▒▒▒▒       ▒▒▒▒▒▒▒    ▒▒▒▒▒▒▒▒▒▒▒  ',
+];
+const CELL_W = 6;
+const CELL_H = 11;
+const TITLE_W = TITLE_BLOCKS[0].length * CELL_W;
+const TITLE_H = TITLE_BLOCKS.length * CELL_H;
+
+/** One path for every run of `glyph`. With `litTop`, only a thin edge along the blocks that have none above. */
+function traceBlocks(glyph: string, litTop = false): string {
+  let path = '';
+  TITLE_BLOCKS.forEach((row, y) => {
+    const has = (x: number) => row[x] === glyph && !(litTop && TITLE_BLOCKS[y - 1]?.[x] === glyph);
+    for (let x = 0; x < row.length; x++) {
+      if (!has(x)) continue;
+      const from = x;
+      while (has(x + 1)) x++;
+      path += `M${from * CELL_W} ${y * CELL_H}h${(x + 1 - from) * CELL_W}v${litTop ? 2 : CELL_H}H${from * CELL_W}z`;
+    }
+  });
+  return path;
+}
+const TITLE_FACE = traceBlocks('█');
+const TITLE_SIDE = traceBlocks('▒');
+const TITLE_EDGE = traceBlocks('█', true);
+
+/** Motes rising out of the chasm: left and top in stage pixels, size, seconds to rise, seconds already risen */
+const SPORES = [
+  [612, 560, 3, 15, 2], [648, 470, 2, 19, 9], [676, 620, 3, 17, 13], [702, 520, 2, 22, 4], [724, 400, 3, 16, 8],
+  [741, 585, 2, 18, 1], [768, 480, 3, 21, 15], [690, 350, 2, 20, 6], [596, 660, 2, 23, 17], [1006, 560, 3, 19, 11],
+  [1064, 470, 2, 24, 3], [566, 600, 3, 18, 7],
+];
+
+type RowId = 'continue' | 'new' | 'cloud' | 'handle' | 'pull' | 'sound' | 'music' | 'sfx' | 'exit';
+/** How long the menu takes to go dark before the next screen opens */
+const LEAVE_MS = 170;
+
+/** "just now", "3 hours ago", "12 days ago" */
+function describeAgo(then: number, now: number): string {
+  const min = Math.floor((now - then) / 60000);
+  if (min < 1) return 'just now';
+  const [n, unit] = min < 60 ? [min, 'minute'] : min < 1440 ? [Math.floor(min / 60), 'hour'] : [Math.floor(min / 1440), 'day'];
+  return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+}
+
+const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="px-1.5 py-px border border-[#2f6370] bg-[#08151a] text-[#d7eef2]">{children}</span>
+);
+
 export function TobTitleScreen({
   saveMeta, continueSavedRun, cloudEnabled, cloudHandle, setCloudHandle, cloudBusy, handleCloudPull, cloudStatus,
   setPhase, setShowTitleAudio, bgmVol, sfxVol, showTitleAudio, updateBgmVol, updateSfxVol, onExit,
 }: TobTitleScreenProps) {
-  const titleAscii = "   █████████    █████████   █████   █████ ██████████ ███████████   ██████   █████  █████████           ███████    ███████████       ███████████    ███████    ███████████ \n  ███▒▒▒▒▒███  ███▒▒▒▒▒███ ▒▒███   ▒▒███ ▒▒███▒▒▒▒▒█▒▒███▒▒▒▒▒███ ▒▒██████ ▒▒███  ███▒▒▒▒▒███        ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒▒█      ▒█▒▒▒███▒▒▒█  ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒███\n ███     ▒▒▒  ▒███    ▒███  ▒███    ▒███  ▒███  █ ▒  ▒███    ▒███  ▒███▒███ ▒███ ▒███    ▒▒▒        ███     ▒▒███ ▒███   █ ▒       ▒   ▒███  ▒  ███     ▒▒███ ▒███    ▒███\n▒███          ▒███████████  ▒███    ▒███  ▒██████    ▒██████████   ▒███▒▒███▒███ ▒▒█████████       ▒███      ▒███ ▒███████             ▒███    ▒███      ▒███ ▒██████████ \n▒███          ▒███▒▒▒▒▒███  ▒▒███   ███   ▒███▒▒█    ▒███▒▒▒▒▒███  ▒███ ▒▒██████  ▒▒▒▒▒▒▒▒███      ▒███      ▒███ ▒███▒▒▒█             ▒███    ▒███      ▒███ ▒███▒▒▒▒▒███\n▒▒███     ███ ▒███    ▒███   ▒▒▒█████▒    ▒███ ▒   █ ▒███    ▒███  ▒███  ▒▒█████  ███    ▒███      ▒▒███     ███  ▒███  ▒              ▒███    ▒▒███     ███  ▒███    ▒███\n ▒▒█████████  █████   █████    ▒▒███      ██████████ █████   █████ █████  ▒▒█████▒▒█████████        ▒▒▒███████▒   █████                █████    ▒▒▒███████▒   ███████████ \n  ▒▒▒▒▒▒▒▒▒  ▒▒▒▒▒   ▒▒▒▒▒      ▒▒▒      ▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒   ▒▒▒▒▒ ▒▒▒▒▒    ▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒    ▒▒▒▒▒                ▒▒▒▒▒       ▒▒▒▒▒▒▒    ▒▒▒▒▒▒▒▒▒▒▒  ";
-  const DOT = '\u00b7';
-  const DASH = '\u2014';
-  const DIAMOND = '\u25c8';
-  return (
-    <div
-      className="w-full h-full bg-[#050c0f] bg-cover bg-center text-[#e4f1f3] font-mono flex flex-col items-center justify-center gap-6 px-6 pb-8 select-none overflow-hidden relative"
-      style={{ backgroundImage: "url('./assets/backgrounds/tob_bg.jpeg')" }}
+  const [artReady, setArtReady] = useState(isTobTitleArtReady);
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const [selected, setSelected] = useState<RowId>(saveMeta ? 'continue' : 'new');
+  const [leaving, setLeaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const leavingRef = useRef(false);
+  const rowsRef = useRef<Partial<Record<RowId, HTMLElement | null>>>({});
+
+  // The cover stays down until the painting can be shown with the menu
+  useLayoutEffect(() => {
+    if (artReady) return;
+    let gone = false;
+    const release = holdTransition();
+    void loadTobTitleArt().then(() => { if (!gone) setArtReady(true); });
+    return () => {
+      gone = true;
+      release();
+    };
+  }, [artReady]);
+
+  const rows: RowId[] = [
+    ...(saveMeta ? ['continue' as const] : []),
+    'new',
+    ...(cloudEnabled ? ['cloud' as const, ...(cloudOpen ? ['handle' as const, 'pull' as const] : [])] : []),
+    'sound',
+    ...(showTitleAudio ? ['music' as const, 'sfx' as const] : []),
+    'exit',
+  ];
+  const chosen = rows.includes(selected) ? selected : rows[0];
+  useEffect(() => {
+    if (chosen !== 'continue') setLoadFailed(false);
+  }, [chosen]);
+
+  /** Goes dark, then runs `next`, which opens another screen */
+  const leave = (next: () => void) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    try { playSound('stone_move'); } catch {}
+    window.setTimeout(next, LEAVE_MS);
+  };
+
+  const activate = (id: RowId) => {
+    if (leavingRef.current) return;
+    setSelected(id);
+    if (id === 'continue') {
+      setLoadFailed(false);
+      leave(async () => {
+        await continueSavedRun();
+        // Only seen if the save could not be read: otherwise the run is open and this menu is gone
+        leavingRef.current = false;
+        setLeaving(false);
+        setLoadFailed(true);
+      });
+    } else if (id === 'new') {
+      leave(() => setPhase('CHARGEN'));
+    } else if (id === 'exit') {
+      leavingRef.current = true;
+      onExit();
+    } else if (id === 'cloud') {
+      try { playSound('bone'); } catch {}
+      setCloudOpen((v) => !v);
+    } else if (id === 'sound') {
+      try { playSound('bone'); } catch {}
+      setShowTitleAudio((v) => !v);
+    } else if (id === 'pull') {
+      if (!cloudBusy) void handleCloudPull();
+    } else if (id === 'handle') {
+      choose('pull');
+    }
+  };
+
+  const choose = (id: RowId) => {
+    setSelected(id);
+    rowsRef.current[id]?.focus({ preventScroll: true });
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || leavingRef.current) return;
+    const el = e.target as HTMLElement | null;
+    const typing = el instanceof HTMLInputElement && el.type === 'text';
+    const step = e.key === 'ArrowDown' || (!typing && (e.key === 's' || e.key === 'j')) ? 1
+      : e.key === 'ArrowUp' || (!typing && (e.key === 'w' || e.key === 'k')) ? -1 : 0;
+    if (step) {
+      e.preventDefault();
+      choose(rows[(rows.indexOf(chosen) + step + rows.length) % rows.length]);
+    } else if (e.key === 'Enter' || (e.key === ' ' && !typing)) {
+      e.preventDefault();
+      if (!e.repeat) activate(chosen);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (chosen === 'handle' || chosen === 'pull' || (chosen === 'cloud' && cloudOpen)) {
+        setCloudOpen(false);
+        choose('cloud');
+      } else if (chosen === 'music' || chosen === 'sfx' || (chosen === 'sound' && showTitleAudio)) {
+        setShowTitleAudio(false);
+        choose('sound');
+      } else {
+        choose('exit');
+      }
+    }
+  };
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => onKeyRef.current(e);
+    // Space presses a focused button as it is let go, after the menu has already answered it
+    const up = (e: KeyboardEvent) => {
+      if (e.key === ' ' && e.target instanceof HTMLButtonElement) e.preventDefault();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+
+  const hints: Record<RowId, string> = {
+    continue: 'Take up the road where you left it.',
+    new: saveMeta
+      ? `Make someone new. ${saveMeta.name} is lost once they set out.`
+      : 'Choose a body, a calling and a town to start from.',
+    cloud: 'Carry a run between machines under a name of your choosing.',
+    handle: 'The name your run is kept under.',
+    pull: 'Fetches the run kept under this name and plays it in place of the one saved here.',
+    sound: 'Music and effects.',
+    music: 'Left and right to change.',
+    sfx: 'Left and right to change.',
+    exit: 'Leave the caverns.',
+  };
+
+  /** What every row shares: where it is in the list, and how it is chosen */
+  const rowProps = (id: RowId) => ({
+    ref: (el: HTMLElement | null) => { rowsRef.current[id] = el; },
+    onMouseMove: () => { if (selected !== id) setSelected(id); },
+    onFocus: () => setSelected(id),
+    'data-chosen': chosen === id || undefined,
+  });
+
+  const menuRow = (id: RowId, label: string, note?: React.ReactNode, open?: boolean) => (
+    <button type="button" {...rowProps(id)} onClick={() => activate(id)} aria-expanded={open} className="tob-title-row">
+      <span className="tob-title-mark" aria-hidden="true" />
+      <span className="flex-1">{label}</span>
+      {note && <span className="text-[12px] font-normal tracking-normal normal-case text-[#9ec2cb] truncate max-w-[150px]">{note}</span>}
+    </button>
+  );
+
+  const slider = (id: 'music' | 'sfx', label: string, value: number, update: (v: number) => void) => (
+    <label
+      onMouseMove={() => { if (selected !== id) setSelected(id); }}
+      data-chosen={chosen === id || undefined}
+      className="tob-title-sub flex items-center gap-3"
     >
-      {/* Atmospheric radial vignette so cavern art stays visible */}
+      <span className="w-14">{label}</span>
+      <span className="relative flex-1 h-2 bg-[#0c2026] border border-[#2f6370]">
+        <span className="absolute inset-y-0 left-0 bg-[#fde047]" style={{ width: `${Math.round(value * 100)}%` }} />
+        <input
+          ref={(el) => { rowsRef.current[id] = el; }}
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={value}
+          onFocus={() => setSelected(id)}
+          onChange={(e) => update(Number(e.target.value))}
+          className="absolute -inset-y-2 inset-x-0 w-full opacity-0 cursor-pointer"
+        />
+      </span>
+      <span className="w-10 text-right text-[#fde68a]">{Math.round(value * 100)}%</span>
+    </label>
+  );
+
+  const saveTime = saveMeta ? getTobTime(saveMeta.turn) : null;
+
+  return (
+    <div className="w-full h-full bg-[#050c0f] text-[#e4f1f3] font-mono select-none overflow-hidden relative">
+      <img
+        src={TOB_TITLE_ART}
+        alt=""
+        draggable={false}
+        decoding="sync"
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${artReady ? 'opacity-100' : 'opacity-0'}`}
+      />
+
+      {/* What lives in the painting: the machine's eye, the lamp, mist in the chasm, spores rising out of it */}
+      <div className={`absolute inset-0 pointer-events-none ${artReady ? '' : 'invisible'}`} aria-hidden="true">
+        <div className="tob-title-mist lite-still" />
+        <div className="tob-title-eye" />
+        <div className="tob-title-lamp" />
+        {SPORES.map(([left, top, size, rise, risen]) => (
+          <span
+            key={`${left}-${top}`}
+            className="tob-title-spore lite-hide"
+            style={{ left, top, width: size, height: size, animationDuration: `${rise}s`, animationDelay: `-${risen}s` }}
+          />
+        ))}
+      </div>
+
+      {/* Shade only where there is text to read */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse at center, rgba(4,10,12,0.28) 0%, rgba(4,10,12,0.78) 72%, rgba(2,6,8,0.94) 100%)',
+            'linear-gradient(90deg, rgba(3,8,10,0.94) 0%, rgba(3,8,10,0.84) 24%, rgba(3,8,10,0.34) 40%, transparent 54%), linear-gradient(180deg, rgba(3,8,10,0.82) 0%, rgba(3,8,10,0.5) 20%, transparent 34%), linear-gradient(0deg, rgba(3,8,10,0.85) 0%, transparent 13%)',
         }}
       />
-      <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#03080a]/90 to-transparent pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#03080a]/90 to-transparent pointer-events-none" />
 
-      {/* ASCII Banner */}
-      <div className="relative z-10 flex flex-col items-center gap-3">
-        <pre
-          className="font-mono whitespace-pre leading-[1.06] text-[#fde047] text-center"
-          style={{
-            fontSize: 'clamp(4.6px, 0.78vw, 10.2px)',
-            textShadow: '0 2px 0 #422006, 0 0 22px rgba(253, 224, 71, 0.28)',
-          }}
+      <div className="absolute left-[56px] top-[46px] tob-title-in">
+        <svg
+          role="img"
+          aria-label="Caverns of Tob"
+          width={TITLE_W}
+          height={TITLE_H + 5}
+          viewBox={`0 0 ${TITLE_W} ${TITLE_H + 5}`}
+          shapeRendering="crispEdges"
         >
-          {titleAscii}
-        </pre>
-        <div className="flex items-center gap-3 w-[320px] opacity-60">
-          <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#5eead4]/70 to-[#5eead4]" />
-          <span className="text-[10px] text-[#fde047]">{DIAMOND}</span>
-          <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#5eead4]/70 to-[#5eead4]" />
-        </div>
+          <defs>
+            <linearGradient id="tob-title-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={TITLE_H}>
+              <stop offset="0" stopColor="#fdeb8b" />
+              <stop offset="0.5" stopColor="#f2c23c" />
+              <stop offset="1" stopColor="#b9741c" />
+            </linearGradient>
+          </defs>
+          <path d={TITLE_FACE + TITLE_SIDE} fill="#020506" transform="translate(0 5)" />
+          <path d={TITLE_SIDE} fill="#4d2d10" />
+          <path d={TITLE_FACE} fill="url(#tob-title-gold)" />
+          <path d={TITLE_EDGE} fill="#fffbe0" />
+        </svg>
       </div>
 
-      {/* Sleek Terminal Command Frame */}
-      <div className="relative z-10 w-[372px] max-w-[92vw] bg-[#050e12]/76 backdrop-blur-[4px] border border-[#2a5660]/80 shadow-[0_20px_60px_rgba(0,0,0,0.85)] p-1.5">
-        {/* Inner hairline border + corner ticks */}
-        <div className="relative border border-[#193842]/90 px-4 py-3.5 flex flex-col gap-1.5">
-          <span className="pointer-events-none absolute -top-px -left-px w-2.5 h-2.5 border-t-2 border-l-2 border-[#5eead4]/80" />
-          <span className="pointer-events-none absolute -top-px -right-px w-2.5 h-2.5 border-t-2 border-r-2 border-[#5eead4]/80" />
-          <span className="pointer-events-none absolute -bottom-px -left-px w-2.5 h-2.5 border-b-2 border-l-2 border-[#5eead4]/80" />
-          <span className="pointer-events-none absolute -bottom-px -right-px w-2.5 h-2.5 border-b-2 border-r-2 border-[#5eead4]/80" />
+      <nav className="absolute left-[56px] top-[190px] w-[356px] flex flex-col" aria-label="Main menu">
+        {saveMeta && saveTime && (
+          <button
+            type="button"
+            {...rowProps('continue')}
+            onClick={() => activate('continue')}
+            className="tob-title-row tob-title-in !items-start !py-3 mb-2"
+            style={{ animationDelay: '90ms' }}
+          >
+            <span className="tob-title-mark mt-[7px]" aria-hidden="true" />
+            <span className="flex-1 min-w-0">
+              <span className="block">Continue</span>
+              <span className="block mt-2 text-[14px] font-normal tracking-normal normal-case text-[#fde68a] truncate">
+                {saveMeta.name}, level {saveMeta.level}
+              </span>
+              <span className="block mt-0.5 text-[13px] font-normal tracking-normal normal-case text-[#b9d6dc] truncate">
+                {saveMeta.zoneName}
+              </span>
+              <span className="block mt-0.5 text-[12px] font-normal tracking-normal normal-case text-[#86a9b2] truncate">
+                Day {saveTime.day}, {saveTime.hhmm}. Saved {describeAgo(saveMeta.savedAt, Date.now())}
+              </span>
+            </span>
+            {saveMeta.look && <ActorPortrait actor={saveMeta.look} size={84} />}
+          </button>
+        )}
 
-          {saveMeta && (
-            <button
-              type="button"
-              onClick={continueSavedRun}
-              className="group w-full px-3 py-2.5 bg-[#0a231c]/70 hover:bg-[#10362a]/90 border-l-2 border-l-[#4ade80] border-y border-r border-[#1f4d3b]/80 hover:border-[#4ade80]/70 text-left cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.18em] text-[#bbf7d0]">
-                <span className="flex items-center gap-2">
-                  <span className="text-[#4ade80] opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform">
-                    &gt;
-                  </span>
-                  Continue
-                </span>
-                <span className="text-[11px] font-normal tracking-wider text-[#fde047]">
-                  LVL {saveMeta.level} {DOT} T:{saveMeta.turn}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#86efac]/85 mt-1 pl-4 truncate">
-                {saveMeta.name} {DASH} {saveMeta.zoneName}
-              </div>
-            </button>
-          )}
+        <div className="tob-title-in" style={{ animationDelay: '150ms' }}>
+          {menuRow('new', 'New Pilgrim')}
+        </div>
 
-          {cloudEnabled && (
-            <div className="w-full px-3 py-2 bg-[#07151b]/80 border border-[#1e434d] space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad] font-bold">
-                <span>Cloud Save Sync</span>
-                <span className="text-[#5eead4]/80 font-normal">Supabase</span>
-              </div>
-              <div className="flex gap-1.5">
+        {cloudEnabled && (
+          <div className="tob-title-in" style={{ animationDelay: '200ms' }}>
+            {menuRow('cloud', 'Cloud Save', cloudHandle.trim() || 'Not set up', cloudOpen)}
+            {cloudOpen && (
+              <div className="tob-title-sub flex gap-2">
                 <input
+                  {...rowProps('handle')}
                   type="text"
                   value={cloudHandle}
                   onChange={(e) => setCloudHandle(e.target.value)}
-                  placeholder="sync handle..."
-                  className="flex-1 px-2 py-1 text-xs bg-[#040c0f] border border-[#214852] text-[#d7eef2] focus:outline-none focus:border-[#5eead4]"
+                  placeholder="your save name"
+                  aria-label="Cloud save name"
+                  className="flex-1 min-w-0 px-2 py-1.5 bg-[#040c0f] border border-[#2f6370] text-[#e4f1f3] placeholder:text-[#64868f] focus:outline-none data-[chosen]:border-[#fde047]"
                 />
                 <button
+                  {...rowProps('pull')}
                   type="button"
                   disabled={cloudBusy}
-                  onClick={handleCloudPull}
-                  className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider bg-[#0b2620] hover:bg-[#113b31] border border-[#245949] text-[#86efac] disabled:opacity-50 cursor-pointer"
+                  onClick={() => activate('pull')}
+                  className="px-3 py-1.5 bg-[#0b2620] border border-[#2f6370] text-[#bbf7d0] focus:outline-none data-[chosen]:border-[#fde047] data-[chosen]:bg-[#113b31] disabled:opacity-50 cursor-pointer"
                 >
-                  Pull Cloud Save
+                  {cloudBusy ? 'Fetching' : 'Fetch run'}
                 </button>
               </div>
-              {cloudStatus && (
-                <div className="text-[11px] text-[#9ec2cb] truncate">{cloudStatus}</div>
-              )}
-            </div>
-          )}
+            )}
+            {cloudStatus && <div className="tob-title-sub !pt-0 text-[#9ec2cb]" role="status">{cloudStatus}</div>}
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setPhase('CHARGEN')}
-            className="group w-full px-3 py-2.5 bg-[#08171d]/55 hover:bg-[#102b35]/90 border border-transparent hover:border-[#38bdf8]/60 text-left cursor-pointer transition-all flex items-center justify-between"
-          >
-            <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#e0f2fe]">
-              <span className="text-[#38bdf8] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
-                &gt;
-              </span>
-              New Pilgrim
-            </span>
-            <span className="text-[10px] uppercase tracking-widest text-[#648a94] group-hover:text-[#7dd3fc]">
-              Enter
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowTitleAudio((v) => !v)}
-            className="group w-full px-3 py-2.5 bg-[#08171d]/55 hover:bg-[#102b35]/90 border border-transparent hover:border-[#5eead4]/50 text-left cursor-pointer transition-all flex items-center justify-between"
-          >
-            <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#cfe4e8]">
-              <span className="text-[#5eead4] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
-                &gt;
-              </span>
-              Audio
-            </span>
-            <span className="flex items-center gap-1.5 text-[10px] tracking-wider text-[#7fa4ad]">
-              <Volume2 className="w-3 h-3 text-[#5eead4]" />
-              {Math.round(bgmVol * 100)}% / {Math.round(sfxVol * 100)}%
-            </span>
-          </button>
-
-          {showTitleAudio && (
-            <div className="mx-1 my-1 px-3 py-2.5 bg-[#040b0e]/90 border border-[#1d3f49] space-y-2.5">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-[#9ec2cb]">
-                  <span className="uppercase tracking-widest">Music</span>
-                  <span className="text-[#5eead4]">{Math.round(bgmVol * 100)}%</span>
-                </div>
-                <div className="relative h-2 bg-[#0c2026] border border-[#1f444f]">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-[#5eead4]"
-                    style={{ width: `${Math.round(bgmVol * 100)}%` }}
-                  />
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={bgmVol}
-                    onChange={(e) => updateBgmVol(Number(e.target.value))}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-[#9ec2cb]">
-                  <span className="uppercase tracking-widest">SFX</span>
-                  <span className="text-[#fde047]">{Math.round(sfxVol * 100)}%</span>
-                </div>
-                <div className="relative h-2 bg-[#0c2026] border border-[#1f444f]">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-[#fde047]"
-                    style={{ width: `${Math.round(sfxVol * 100)}%` }}
-                  />
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={sfxVol}
-                    onChange={(e) => updateSfxVol(Number(e.target.value))}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="h-px bg-[#193842]/80 my-1" />
-
-          <button
-            type="button"
-            onClick={onExit}
-            className="group w-full px-3 py-2 bg-transparent hover:bg-[#241217]/80 border border-transparent hover:border-[#6b3c46]/80 text-left cursor-pointer transition-all flex items-center justify-between"
-          >
-            <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#cfa8b0] group-hover:text-[#f8d7dc]">
-              <span className="text-[#f87171] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
-                &gt;
-              </span>
-              Exit
-            </span>
-            <LogOut className="w-3 h-3 text-[#7d525c] group-hover:text-[#f87171]" />
-          </button>
+        <div className="tob-title-in" style={{ animationDelay: '250ms' }}>
+          {menuRow('sound', 'Sound', `${Math.round(bgmVol * 100)}% / ${Math.round(sfxVol * 100)}%`, showTitleAudio)}
+          {showTitleAudio && slider('music', 'Music', bgmVol, updateBgmVol)}
+          {showTitleAudio && slider('sfx', 'Effects', sfxVol, updateSfxVol)}
         </div>
+
+        <div className="tob-title-in" style={{ animationDelay: '300ms' }}>
+          {menuRow('exit', 'Exit')}
+        </div>
+      </nav>
+
+      <div className="absolute inset-x-[56px] bottom-[22px] flex items-center justify-between text-[13px] text-[#cfe4e8]">
+        <span role="status" className={loadFailed ? 'text-[#fca5a5]' : ''}>
+          {loadFailed ? 'That save could not be read. It has been left as it was.' : hints[chosen]}
+        </span>
+        <span className="flex items-center gap-2 text-[12px] text-[#9ec2cb]">
+          <Key>&uarr;</Key><Key>&darr;</Key> choose
+          <span className="ml-3"><Key>Enter</Key></span> select
+          <span className="ml-3"><Key>Esc</Key></span> back
+        </span>
       </div>
 
+      <div
+        className={`absolute inset-0 bg-[#050c0f] transition-opacity ease-in ${leaving ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        style={{ transitionDuration: `${LEAVE_MS}ms` }}
+      />
     </div>
   );
 }
