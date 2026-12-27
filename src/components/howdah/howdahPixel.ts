@@ -5,7 +5,7 @@
  */
 
 export const PX_W = 640;
-export const PX_H = 213;
+export const PX_H = 360;
 export const PX_SCALE = 2;
 export const PX_CELL = 35;
 

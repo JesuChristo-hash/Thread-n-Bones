@@ -1,20 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
-import { BREATH_CHOKE, CREW_HP, FOE_ROSTER, ORGANS, TRADES, WEAPONS, YOUR_BEAST } from '../utils/howdah/howdahDefs';
+import { BREATH_CHOKE, CREW_HP, FOE_ROSTER, ORGANS, TRADES, WEAPONS } from '../utils/howdah/howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, WeaponId } from '../utils/howdah/howdahDefs';
 import {
   FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getFeedBlood, getFeedRefusal, getHitChance,
   getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getWant, getWeaponRefusal, isBlind,
-  isCharged, isCrewed, orderCrew, stepFight, toggleWeapon,
+  isCharged, isCrewed, orderCrew, stepFight, toggleWeapon, useTincture,
 } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
-import { GRAFTS, applyGraft, cloneBeastDef, pickGraftOffers } from '../utils/howdah/howdahGrafts';
-import type { GraftDef, GraftId } from '../utils/howdah/howdahGrafts';
+import { GRAFTS } from '../utils/howdah/howdahGrafts';
+import type { GraftId } from '../utils/howdah/howdahGrafts';
 import { pickRoadEvent } from '../utils/howdah/howdahEvents';
 import type { EventChoice, RoadEvent } from '../utils/howdah/howdahEvents';
+import {
+  WEATHER_PROFILES, applyCampAction, applyRunGraft, clearRunState, consumeTincture, createFreshRun, getActiveNode,
+  loadRunState, openRouteMap, recordEventChoice, recordFightVictory, resolveGraftOffers, saveRunState,
+  selectRouteNode, skipRunGraft,
+} from '../utils/howdah/howdahRun';
+import type { CampAction, RouteNode, RunState, TinctureId } from '../utils/howdah/howdahRun';
 import { CELL, FIELD_H, FIELD_W, drawFight, getRoomRect, paintBackdrop, paintBody } from './howdah/howdahDraw';
 import type { Picture } from './howdah/howdahDraw';
+import { COLLAPSE_DURATION, HowdahAnim } from './howdah/howdahAnim';
 import { getCrewSprite, getOrganSprite, getShotSprite, getUiIcon, shotKindFor } from './howdah/howdahSprites';
 import type { OrganState, UiIconKind } from './howdah/howdahSprites';
 
@@ -23,20 +30,11 @@ const CUE_SOUNDS: Record<SoundCue, SoundEffectType> = {
   feed: 'cauldron_devour', dead: 'sacrifice', mended: 'play',
 };
 const PULSE_ROWS: PulseOrgan[] = ['lungs', 'gut', 'scab', 'legs', 'crop'];
-const SLOT_KEYS = ['Q', 'W', 'E'];
+const SLOT_KEYS = ['Q', 'W', 'E', 'R'];
 const HEAD = "font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em]";
 const BTN = 'cursor-pointer border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ffe2a0]';
 
-type Phase = 'brief' | 'fight' | 'graft' | 'event' | 'event_result';
-
-interface RunStats {
-  time: number;
-  loosed: number;
-  landed: number;
-  taken: number;
-  crewLost: number;
-}
-const EMPTY_STATS: RunStats = { time: 0, loosed: 0, landed: 0, taken: 0, crewLost: 0 };
+type ScreenPhase = 'brief' | 'fight' | 'graft' | 'event' | 'event_result' | 'route' | 'camp';
 
 const SPRITE_URLS = new WeakMap<HTMLCanvasElement, string>();
 const spriteUrl = (cv: HTMLCanvasElement): string => {
@@ -63,16 +61,6 @@ const GRAFT_SPECIMENS: Record<GraftId, () => HTMLCanvasElement> = {
   needle_eye: () => getOrganSprite('eye', 'pow', 1),
 };
 
-const carryBeast = (b: Beast): BeastDef => {
-  const next = cloneBeastDef(b.def);
-  next.startBlood = Math.max(1, Math.min(b.maxBlood, Math.ceil(b.blood)));
-  next.crew = b.crew.map((c) => ({ name: c.name, trade: c.trade, hp: Math.max(1, Math.min(CREW_HP, Math.ceil(c.hp))) }));
-  next.crewStart = b.crew.map((c) => c.room);
-  next.weaponsOn = b.weapons.map((w) => w.on);
-  next.want = { ...b.want };
-  return next;
-};
-
 const weaponBarColour = (id: WeaponId, ready: boolean): string => {
   const def = WEAPONS[id];
   if (def.ticks) return ready ? '#ffade0' : '#cc3b90';
@@ -81,29 +69,25 @@ const weaponBarColour = (id: WeaponId, ready: boolean): string => {
   return ready ? '#fff4c7' : '#d6a458';
 };
 
-const weaponChips = (id: WeaponId): Array<{ text: string; cls: string }> => {
+const weaponTag = (id: WeaponId): { text: string; cls: string } => {
   const d = WEAPONS[id];
-  const out: Array<{ text: string; cls: string }> = [];
-  if (d.damage > 0) out.push({ text: d.shots > 1 ? `${d.shots}×${d.damage}` : `${d.damage} DMG`, cls: 'bg-[#2a1f18] border-[#6e543e] text-[#f2e2c2]' });
-  if (d.pierce) out.push({ text: 'PIERCE', cls: 'bg-[#3d1514] border-[#bd453a] text-[#ffbaa8]' });
-  if (d.rot) out.push({ text: d.rot >= 1 ? 'ROT' : `${Math.round(d.rot * 100)}% ROT`, cls: 'bg-[#22300d] border-[#78a629] text-[#d6ff66]' });
-  if (d.wound) out.push({ text: `${Math.round(d.wound * 100)}% BLEED`, cls: 'bg-[#3b1214] border-[#ad3232] text-[#ffa199]' });
-  if (d.ticks) out.push({ text: `${d.ticks} TICK${d.ticks > 1 ? 'S' : ''}`, cls: 'bg-[#3b122b] border-[#bd3b88] text-[#ffb5e2]' });
-  out.push({ text: `${d.charge}s`, cls: 'bg-[#1a1310] border-[#4a392e] text-[#b8a58c]' });
-  return out;
+  if (d.ticks) return { text: `${d.ticks} TICKS`, cls: 'bg-[#3b122b] border-[#bd3b88] text-[#ffb5e2]' };
+  if (d.rot) return { text: d.rot >= 1 ? 'ROT' : `${Math.round(d.rot * 100)}% ROT`, cls: 'bg-[#22300d] border-[#78a629] text-[#d6ff66]' };
+  if (d.pierce) return { text: `${d.damage} PIERCE`, cls: 'bg-[#3d1514] border-[#bd453a] text-[#ffbaa8]' };
+  return { text: d.shots > 1 ? `${d.shots}×${d.damage}` : `${d.damage} DMG`, cls: 'bg-[#2a1f18] border-[#6e543e] text-[#f2e2c2]' };
 };
 
-const taskBadge = (c: Crew): { text: string; cls: string } => {
+const taskDot = (c: Crew): string => {
   switch (c.task) {
-    case 'fight': return { text: 'FIGHT', cls: 'bg-[#4a1434] text-[#ff9cd6] border-[#cc3b90]' };
-    case 'burn': return { text: 'BURN', cls: 'bg-[#24360d] text-[#d6ff66] border-[#8cc42d]' };
-    case 'staunch': return { text: 'STAUNCH', cls: 'bg-[#471412] text-[#ff998c] border-[#cc3b2e]' };
-    case 'mend': return { text: 'MEND', cls: 'bg-[#162b19] text-[#9be894] border-[#4e9154]' };
-    case 'heal': return { text: 'HEAL', cls: 'bg-[#162b19] text-[#9be894] border-[#4e9154]' };
-    case 'fated': return { text: 'MAW', cls: 'bg-[#5c1210] text-[#ff8a7a] border-[#e3493b]' };
-    case 'walk': return { text: 'MOVE', cls: 'bg-[#2b2116] text-[#f2cf88] border-[#8c6b3a]' };
-    case 'crew': return { text: 'WORK', cls: 'bg-[#291e14] text-[#ebc25b] border-[#7a5d36]' };
-    default: return { text: 'IDLE', cls: 'bg-[#1b1412] text-[#968678] border-[#3d2e26]' };
+    case 'fight': return '#ff6ec7';
+    case 'burn': return '#a8e63d';
+    case 'staunch': return '#ff594d';
+    case 'mend':
+    case 'heal': return '#7ae072';
+    case 'fated': return '#ff3b30';
+    case 'walk': return '#f2cf88';
+    case 'crew': return '#ebc25b';
+    default: return '#6b5c50';
   }
 };
 
@@ -118,32 +102,58 @@ const PixelImg = ({ cv, w, h, alt = '', className = '' }: { cv: HTMLCanvasElemen
   />
 );
 
-const InstrumentDesk = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-  <div className={`relative bg-gradient-to-b from-[#211511] via-[#160e0b] to-[#0f0908] border border-[#6e4a30] shadow-[inset_0_1px_0_rgba(255,228,178,0.12),inset_0_-14px_26px_rgba(0,0,0,0.52)] px-2.5 py-1.5 ${className}`}>
-    <span className="pointer-events-none absolute top-[3px] left-[3px] w-2 h-2 border-t border-l border-[#d6a458]/80" />
-    <span className="pointer-events-none absolute top-[3px] right-[3px] w-2 h-2 border-t border-r border-[#d6a458]/80" />
-    <span className="pointer-events-none absolute bottom-[3px] left-[3px] w-2 h-2 border-b border-l border-[#d6a458]/80" />
-    <span className="pointer-events-none absolute bottom-[3px] right-[3px] w-2 h-2 border-b border-r border-[#d6a458]/80" />
-    {children}
-  </div>
-);
-
 const Bar = ({
   value, max, colour, label, sub, marks,
 }: {
   value: number; max: number; colour: string; label: string; sub?: string;
   marks?: Array<{ pct: number; colour: string; title: string }>;
 }) => (
-  <div className="relative h-6 flex-1 bg-[#0a0605] border border-[#6e4a30] shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] overflow-hidden" role="meter" aria-label={label} aria-valuenow={Math.ceil(value)} aria-valuemax={max}>
+  <div className="relative h-5 flex-1 bg-[#0a0605]/90 border border-[#7a5436] shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] overflow-hidden" role="meter" aria-label={label} aria-valuenow={Math.ceil(value)} aria-valuemax={max}>
     <div className="absolute inset-0 origin-left" style={{ background: `linear-gradient(180deg, ${colour} 0%, rgba(0,0,0,0.44) 135%)`, transform: `scaleX(${Math.max(0, Math.min(1, value / max))})` }} />
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-white/20" />
     {marks?.map((m, i) => (
-      <div key={i} title={m.title} className="absolute top-0 bottom-0 w-[2px] z-10 pointer-events-none" style={{ left: `${m.pct}%`, background: m.colour }} />
+      <div key={i} title={m.title} className="absolute bottom-0 z-10 pointer-events-none flex flex-col items-center -translate-x-1/2" style={{ left: `${m.pct}%` }}>
+        <span className="w-[2px] h-[3px]" style={{ background: m.colour }} />
+        <span className="w-0 h-0 border-l-[3px] border-r-[3px] border-b-[3px] border-l-transparent border-r-transparent" style={{ borderBottomColor: m.colour }} />
+      </div>
     ))}
-    <div className="absolute inset-0 flex items-center justify-between px-2 text-[12px] font-semibold text-white [text-shadow:0_1px_2px_#000]">
-      <span className="truncate">{label}{sub ? <span className="ml-1.5 text-[11px] font-normal text-[#f2dfc0]">{sub}</span> : null}</span>
+    <div className="absolute inset-0 flex items-center justify-between px-2 text-[11px] font-semibold text-white [text-shadow:0_1px_2px_#000]">
+      <span className="truncate">{label}{sub ? <span className="ml-1.5 text-[10.5px] font-normal text-[#f2dfc0]">{sub}</span> : null}</span>
       <span className="tabular-nums ml-2 shrink-0">{Math.ceil(value)}/{max}</span>
     </div>
+  </div>
+);
+
+const CrossingTrack = ({ route, activeNodeId }: { route: RouteNode[][]; activeNodeId: string }) => (
+  <div className="flex items-center gap-1 mb-4 pb-3 border-b border-[#4a3224]">
+    {route.map((col, idx) => {
+      const node = col[0];
+      if (!node) return null;
+      const isActive = col.some((n) => n.id === activeNodeId);
+      const isCleared = col.some((n) => n.cleared);
+      return (
+        <React.Fragment key={node.id}>
+          <div
+            title={`${idx + 1}. ${node.label} (${WEATHER_PROFILES[node.weather].label})`}
+            className={`flex items-center gap-1.5 px-2 py-1 border text-[10.5px] font-bold tracking-[0.04em] ${
+              isActive
+                ? 'bg-[#361d15] border-[#ebc25b] text-[#fff2b8]'
+                : isCleared
+                  ? 'bg-[#192416] border-[#4e9154] text-[#9be894]'
+                  : node.kind === 'boss'
+                    ? 'bg-[#211010] border-[#8c2f27] text-[#e69b8e]'
+                    : 'bg-[#120b09] border-[#452e22] text-[#9c8b7a]'
+            }`}
+          >
+            <span className="tabular-nums">{idx + 1}</span>
+            <span className="hidden sm:inline truncate max-w-[78px]">{node.label.replace(/^The /, '')}</span>
+          </div>
+          {idx < route.length - 1 && (
+            <span className={`h-[1px] flex-1 ${isCleared ? 'bg-[#4e9154]' : 'bg-[#452e22]'}`} />
+          )}
+        </React.Fragment>
+      );
+    })}
   </div>
 );
 
@@ -175,18 +185,12 @@ const BeastStrip = ({ b }: { b: BeastDef }) => {
 };
 
 export default function HowdahScreen({ onExit }: { onExit: () => void }) {
-  const fight = useRef<Fight>(null as unknown as Fight);
-  if (!fight.current) fight.current = createFight(Math.floor(Math.random() * 0xffffffff), cloneBeastDef(YOUR_BEAST), FOE_ROSTER[0]);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [stage, setStage] = useState(0);
-  const [phase, setPhase] = useState<Phase>('brief');
-  const [runBeast, setRunBeast] = useState<BeastDef>(() => cloneBeastDef(YOUR_BEAST));
-  const [runStats, setRunStats] = useState<RunStats>(EMPTY_STATS);
-  const [graftOffers, setGraftOffers] = useState<GraftDef[]>([]);
-  const [seenEvents, setSeenEvents] = useState<string[]>([]);
+  const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRunState());
+  const [run, setRun] = useState<RunState>(() => createFreshRun());
+  const [phase, setPhase] = useState<ScreenPhase>('brief');
   const [roadEvent, setRoadEvent] = useState<RoadEvent | null>(null);
-  const [eventOutcome, setEventOutcome] = useState('');
   const [paused, setPaused] = useState(false);
+  const [collapseDone, setCollapseDone] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [aiming, setAiming] = useState<number | null>(null);
   const [hover, setHover] = useState<Picture['hover']>(null);
@@ -196,10 +200,23 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const [, redraw] = useState(0);
   const refresh = useCallback(() => redraw((n) => n + 1), []);
 
+  const fight = useRef<Fight>(null as unknown as Fight);
+  if (!fight.current) fight.current = createFight(run.seed, run.beast, FOE_ROSTER[run.stage]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const animRef = useRef<HowdahAnim | null>(null);
+  if (!animRef.current) animRef.current = new HowdahAnim();
+
   const s = fight.current;
   const { you, foe } = s;
-  const live = useRef({ phase, paused, selected, aiming, hover });
-  live.current = { phase, paused, selected, aiming, hover };
+  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, stage: run.stage });
+  live.current = { phase, paused, collapseDone, selected, aiming, hover, stage: run.stage };
+
+  const applyWeatherForRun = useCallback((r: RunState) => {
+    const node = getActiveNode(r);
+    const kind = node?.weather ?? 'ash_clear';
+    const prof = WEATHER_PROFILES[kind];
+    animRef.current?.setWeather(kind, prof.intensity, prof.windX);
+  }, []);
 
   const refuse = useCallback((text: string) => {
     if (!text) return false;
@@ -228,8 +245,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     fit();
     const onResize = () => window.requestAnimationFrame(fit);
     window.addEventListener('resize', onResize);
-    let raf = 0, last = performance.now(), owed = 0, hudAt = 0, wasOver = false;
-    let hitstop = 0, shake = 0;
+    let raf = 0, last = performance.now(), owed = 0, hudAt = 0, wasOver = false, collapseSent = false, collapseTimer = 0;
+    const anim = animRef.current!;
 
     const frame = (now: number) => {
       raf = window.requestAnimationFrame(frame);
@@ -240,19 +257,20 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         bodies = { you: paintBody(f.you, currentScale), foe: paintBody(f.foe, currentScale) };
         paintedFight = f;
         wasOver = false;
-        hitstop = 0;
-        shake = 0;
+        collapseSent = false;
+        collapseTimer = 0;
+        anim.reset(f);
       }
-      if (ui.phase === 'fight' && !ui.paused) {
-        if (hitstop > 0) {
-          hitstop = Math.max(0, hitstop - dt);
+      if (ui.phase === 'fight' && !ui.paused && !f.outcome) {
+        if (anim.hitstop > 0) {
+          anim.hitstop = Math.max(0, anim.hitstop - dt);
         } else {
           owed += dt;
           while (owed >= FIXED_DT) {
             stepFight(f, FIXED_DT);
             owed -= FIXED_DT;
             if (!still && (f.cues.includes('heavy') || f.cues.includes('feed') || f.cues.includes('dead'))) {
-              hitstop = 0.045;
+              anim.requestHitstop(0.045);
               owed = 0;
               break;
             }
@@ -261,21 +279,35 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       }
       if (f.cues.length) {
         if (!still) {
-          if (f.cues.includes('feed') || f.cues.includes('dead')) shake = Math.max(shake, 1);
-          else if (f.cues.includes('heavy')) shake = Math.max(shake, 0.78);
-          else if (f.cues.includes('hit') || f.cues.includes('scab')) shake = Math.max(shake, 0.28);
+          if (f.cues.includes('feed') || f.cues.includes('dead')) anim.triggerShake(1);
+          else if (f.cues.includes('heavy')) anim.triggerShake(0.78);
+          else if (f.cues.includes('hit') || f.cues.includes('scab')) anim.triggerShake(0.28);
         }
         for (const cue of new Set(f.cues)) playSound(CUE_SOUNDS[cue]);
         f.cues = [];
       }
-      shake = Math.max(0, shake - dt * 4.2);
-      if (f.outcome && !wasOver) playSound(f.outcome === 'won' ? 'victory' : 'defeat');
-      wasOver = Boolean(f.outcome);
+      if (f.outcome && !wasOver) {
+        wasOver = true;
+        playSound(f.outcome === 'won' ? 'victory' : 'defeat');
+        if (!still) anim.triggerShake(0.95);
+        if (f.outcome === 'lost' || ui.stage >= FOE_ROSTER.length - 1) {
+          clearRunState();
+          setSavedRun(null);
+        }
+      }
+      const collapsing = ui.phase === 'fight' && Boolean(f.outcome) && !ui.collapseDone;
+      if (collapsing && !collapseSent) {
+        collapseTimer += dt;
+        if (still || anim.collapse.progress >= 1 || collapseTimer >= COLLAPSE_DURATION + 0.12) {
+          collapseSent = true;
+          setCollapseDone(true);
+        }
+      }
       drawFight(g, f, {
         now: now / 1000,
-        still: still || ui.paused || ui.phase !== 'fight',
-        paused: ui.paused && ui.phase === 'fight',
-        shake: still || ui.paused ? 0 : shake,
+        still: still || ui.phase !== 'fight' || (ui.paused && !collapsing) || (Boolean(f.outcome) && ui.collapseDone),
+        paused: ui.paused && ui.phase === 'fight' && !f.outcome,
+        anim,
         selected: ui.selected,
         aiming: ui.aiming,
         hover: ui.hover,
@@ -301,6 +333,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   }, []);
   const pickWeapon = useCallback((slot: number) => {
     const b = fight.current.you;
+    if (slot < 0 || slot >= b.weapons.length) return;
     if (!b.weapons[slot].on) {
       const no = toggleWeapon(b, slot);
       if (refuse(no)) return;
@@ -310,71 +343,132 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     refresh();
   }, [refresh, refuse]);
   const flipHold = useCallback(() => { fight.current.you.holdFire = !fight.current.you.holdFire; playSound('flip'); refresh(); }, [refresh]);
-  const begin = useCallback(() => { playSound('bell'); setPhase('fight'); setPaused(false); }, []);
 
-  const launchFight = useCallback((beast: BeastDef, nextStage: number) => {
-    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), beast, FOE_ROSTER[nextStage]);
-    setStage(nextStage);
+  const launchStage = useCallback((nextRun: RunState) => {
+    const seeded = { ...nextRun, phase: 'fight' as const };
+    const weather = getActiveNode(seeded)?.weather ?? 'ash_clear';
+    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), seeded.beast, FOE_ROSTER[seeded.stage], weather);
+    applyWeatherForRun(seeded);
+    setRun(seeded);
+    saveRunState(seeded);
+    setSavedRun(seeded);
+    setCollapseDone(false);
     setSelected(null); setAiming(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
     setPhase('fight');
     playSound('bell');
     refresh();
-  }, [refresh]);
+  }, [applyWeatherForRun, refresh]);
 
-  const restartRun = useCallback(() => {
-    const fresh = cloneBeastDef(YOUR_BEAST);
-    setRunBeast(fresh);
-    setRunStats(EMPTY_STATS);
-    setGraftOffers([]);
-    setSeenEvents([]);
+  const startFreshRun = useCallback(() => {
+    clearRunState();
     setRoadEvent(null);
-    setEventOutcome('');
-    launchFight(fresh, 0);
-  }, [launchFight]);
+    launchStage(createFreshRun());
+  }, [launchStage]);
+
+  const resumeSavedRun = useCallback(() => {
+    if (!savedRun) return;
+    applyWeatherForRun(savedRun);
+    setRun(savedRun);
+    if (savedRun.phase === 'graft') {
+      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
+      setPhase('graft');
+      playSound('play');
+      refresh();
+      return;
+    }
+    if (savedRun.phase === 'event') {
+      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
+      setRoadEvent(pickRoadEvent(savedRun.seenEvents, Math.random));
+      setPhase('event');
+      playSound('play');
+      refresh();
+      return;
+    }
+    if (savedRun.phase === 'event_result' || savedRun.phase === 'route' || savedRun.phase === 'camp') {
+      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
+      setPhase(savedRun.phase);
+      playSound('play');
+      refresh();
+      return;
+    }
+    launchStage(savedRun);
+  }, [applyWeatherForRun, launchStage, refresh, savedRun]);
 
   const openHarvest = useCallback(() => {
-    const f = fight.current;
-    const carried = carryBeast(f.you);
-    setRunBeast(carried);
-    setRunStats((prev) => ({
-      time: prev.time + f.time,
-      loosed: prev.loosed + f.stats.loosed,
-      landed: prev.landed + f.stats.landed,
-      taken: prev.taken + f.stats.taken,
-      crewLost: prev.crewLost + f.stats.crewLost,
-    }));
-    setGraftOffers(pickGraftOffers(f.foe.name, carried.grafts ?? [], Math.random, 3));
+    const next = recordFightVictory(run, fight.current, Math.random);
+    setRun(next);
+    saveRunState(next);
+    setSavedRun(next);
     setSelected(null); setAiming(null); setFeedAsk(null);
     playSound('play');
     setPhase('graft');
+  }, [run]);
+
+  const enterEvent = useCallback((nextRun: RunState) => {
+    const ev = pickRoadEvent(nextRun.seenEvents, Math.random);
+    setRun(nextRun);
+    saveRunState(nextRun);
+    setSavedRun(nextRun);
+    setRoadEvent(ev);
+    setPhase('event');
   }, []);
 
-  const enterEvent = useCallback((beast: BeastDef) => {
-    const ev = pickRoadEvent(seenEvents, Math.random);
-    setRunBeast(beast);
-    setSeenEvents((prev) => [...prev, ev.id]);
-    setRoadEvent(ev);
-    setEventOutcome('');
-    setPhase('event');
-  }, [seenEvents]);
-
   const chooseGraft = useCallback((id: GraftId) => {
-    const grafted = applyGraft(runBeast, id);
     playSound('play');
-    enterEvent(grafted);
-  }, [enterEvent, runBeast]);
+    enterEvent(applyRunGraft(run, id));
+  }, [enterEvent, run]);
 
   const chooseEvent = useCallback((choice: EventChoice) => {
-    const no = choice.disabled?.(runBeast) ?? '';
+    if (!roadEvent) return;
+    const no = choice.disabled?.(run.beast) ?? '';
     if (refuse(no)) return;
-    const res = choice.apply(runBeast, Math.random);
-    setRunBeast(res.beast);
-    setEventOutcome(res.outcome);
+    const res = choice.apply(run.beast, Math.random);
+    const next = recordEventChoice(run, roadEvent.id, roadEvent.title, res.beast, res.outcome);
+    setRun(next);
+    saveRunState(next);
+    setSavedRun(next);
     playSound('flip');
     setPhase('event_result');
-  }, [refuse, runBeast]);
+  }, [refuse, roadEvent, run]);
+
+  const proceedToRoute = useCallback(() => {
+    const next = openRouteMap(run);
+    const col = next.route[next.stage] ?? [];
+    if (col.length <= 1) {
+      launchStage(selectRouteNode(next, col[0]?.id ?? ''));
+      return;
+    }
+    setRun(next);
+    saveRunState(next);
+    setSavedRun(next);
+    playSound('flip');
+    setPhase('route');
+  }, [launchStage, run]);
+
+  const pickRouteBranch = useCallback((nodeId: string) => {
+    const chosen = selectRouteNode(run, nodeId);
+    if (chosen.phase === 'camp') {
+      setRun(chosen);
+      saveRunState(chosen);
+      setSavedRun(chosen);
+      playSound('play');
+      setPhase('camp');
+      return;
+    }
+    launchStage(chosen);
+  }, [launchStage, run]);
+
+  const pickCampAction = useCallback((action: CampAction) => {
+    const next = applyCampAction(run, action);
+    setRun(next);
+    saveRunState(next);
+    setSavedRun(next);
+    playSound('play');
+    setPhase('event_result');
+  }, [run]);
 
   const clickYours = (id: OrganId, at: { x: number; y: number }) => {
+    if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
     const r = getRoom(you, id);
     const hit = you.crew.find((c) => c.room === id && Math.hypot((c.x - r.x) * CELL - at.x, (c.y - r.y) * CELL - at.y) < 18);
     if (hit) { pickCrew(hit.id); return; }
@@ -383,6 +477,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     playSound('pawn_land'); setFeedAsk(null); refresh();
   };
   const clickTheirs = (id: OrganId) => {
+    if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
     if (aiming === null) { refuse('Pick a weapon first, then a part of the other beast'); return; }
     aimWeapon(you, aiming, id);
     playSound('flip'); setAiming(null); refresh();
@@ -393,8 +488,23 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     feedCrew(you, id); setFeedAsk(null); refresh();
   };
 
+  const triggerTincture = (id: TinctureId) => {
+    if (phase !== 'fight' || fight.current.outcome) return;
+    const no = useTincture(fight.current, id);
+    if (refuse(no)) return;
+    const next = { ...run, tinctures: consumeTincture(run.tinctures, id) };
+    setRun(next);
+    saveRunState(next);
+    setSavedRun(next);
+    refresh();
+  };
+
+  const stage = run.stage;
   const isFinalStage = stage >= FOE_ROSTER.length - 1;
-  const fightOver = phase === 'fight' && Boolean(s.outcome);
+  const fightOver = phase === 'fight' && Boolean(s.outcome) && collapseDone;
+  const graftOffers = resolveGraftOffers(run.graftOfferIds);
+  const activeNode = getActiveNode(run);
+  const activeWeather = WEATHER_PROFILES[activeNode?.weather ?? 'ash_clear'];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -404,20 +514,29 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       const key = e.key.toLowerCase();
       const take = () => { e.preventDefault(); e.stopPropagation(); };
       const onButton = document.activeElement instanceof HTMLButtonElement;
-      if (curPhase === 'graft' || curPhase === 'event' || curPhase === 'event_result') return;
-      if (curPhase === 'brief' || over) {
+      if (curPhase === 'graft' || curPhase === 'event' || curPhase === 'event_result' || curPhase === 'route' || curPhase === 'camp') return;
+      if (curPhase === 'fight' && over && !live.current.collapseDone) {
+        if ((key === 'enter' || key === ' ') && !e.repeat) { take(); setCollapseDone(true); }
+        return;
+      }
+      if (curPhase === 'brief' || (over && live.current.collapseDone)) {
         if ((key === 'enter' || key === ' ') && !onButton && !e.repeat) {
           take();
-          if (curPhase === 'brief') begin();
-          else if (fight.current.outcome === 'won' && stage < FOE_ROSTER.length - 1) openHarvest();
-          else restartRun();
+          if (curPhase === 'brief') {
+            if (savedRun) resumeSavedRun();
+            else startFreshRun();
+          } else if (fight.current.outcome === 'won' && live.current.stage < FOE_ROSTER.length - 1) {
+            openHarvest();
+          } else {
+            startFreshRun();
+          }
         }
         return;
       }
       if (key === 'enter' || e.repeat) return;
-      const slot = ['q', 'w', 'e'].indexOf(key), who = ['1', '2', '3', '4', '5'].indexOf(key);
+      const slot = ['q', 'w', 'e', 'r'].indexOf(key), who = ['1', '2', '3', '4', '5'].indexOf(key);
       if (key === ' ') { take(); (document.activeElement as HTMLElement | null)?.blur?.(); setPaused((p) => !p); }
-      else if (slot >= 0) { take(); pickWeapon(slot); }
+      else if (slot >= 0 && slot < fight.current.you.weapons.length) { take(); pickWeapon(slot); }
       else if (who >= 0) { take(); pickCrew(who); }
       else if (key === 'f') { take(); flipHold(); }
       else if (key === 'escape') {
@@ -428,7 +547,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [begin, flipHold, openHarvest, pickCrew, pickWeapon, restartRun, stage]);
+  }, [flipHold, openHarvest, pickCrew, pickWeapon, resumeSavedRun, savedRun, startFreshRun]);
 
   const chosen = you.crew.find((c) => c.id === selected);
   useEffect(() => { if (selected !== null && !chosen) setSelected(null); }, [selected, chosen]);
@@ -436,13 +555,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const alerts: Array<{ icon: UiIconKind; text: string; cls: string }> = [];
   const rotCount = you.rooms.filter((r) => r.rot > 0).length;
   const bleedCount = you.rooms.filter((r) => r.wound > 0).length;
-  if (you.ticks.length > 0) alerts.push({ icon: 'ticks', text: `×${you.ticks.length}`, cls: 'bg-[#4a1434] border-[#cc3b90] text-[#ffc2e8]' });
-  if (rotCount > 0) alerts.push({ icon: 'rot', text: `×${rotCount}`, cls: 'bg-[#24360d] border-[#8cc42d] text-[#dcff8a]' });
-  if (bleedCount > 0) alerts.push({ icon: 'bleed', text: `×${bleedCount}`, cls: 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' });
-  if (isBlind(you)) alerts.push({ icon: 'blind', text: 'BLIND', cls: 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' });
-  if (you.frenzy > 0) alerts.push({ icon: 'frenzy', text: `${Math.ceil(you.frenzy)}s`, cls: 'bg-[#5c1e12] border-[#ebc25b] text-[#ffe299]' });
+  if (you.ticks.length > 0) alerts.push({ icon: 'ticks', text: `×${you.ticks.length}`, cls: 'bg-[#4a1434]/90 border-[#cc3b90] text-[#ffc2e8]' });
+  if (rotCount > 0) alerts.push({ icon: 'rot', text: `×${rotCount}`, cls: 'bg-[#24360d]/90 border-[#8cc42d] text-[#dcff8a]' });
+  if (bleedCount > 0) alerts.push({ icon: 'bleed', text: `×${bleedCount}`, cls: 'bg-[#4a1210]/90 border-[#e3493b] text-[#ffaba0]' });
+  if (isBlind(you)) alerts.push({ icon: 'blind', text: 'BLIND', cls: 'bg-[#4a1210]/90 border-[#e3493b] text-[#ffaba0]' });
+  if (you.frenzy > 0) alerts.push({ icon: 'frenzy', text: `${Math.ceil(you.frenzy)}s`, cls: 'bg-[#5c1e12]/90 border-[#ebc25b] text-[#ffe299]' });
 
   const hint = (() => {
+    if (s.outcome && !collapseDone) {
+      return <span className="text-[#ebc25b] font-semibold">{s.outcome === 'won' ? `${foe.name} buckles into the ash…` : `${you.name} gives way…`}</span>;
+    }
     if (notice && performance.now() < notice.until) return <span className="text-[#ffb199] font-semibold">{notice.text}</span>;
     if (hover) {
       const b = hover.side === 'you' ? you : foe;
@@ -451,12 +573,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       return <><b className="text-[#ffe2a0]">{ORGANS[r.id].name}{r.maxHp > 0 && !hidden ? ` ${r.hp}/${r.maxHp}` : ''}</b> — {ORGANS[r.id].does}</>;
     }
     if (aiming !== null) return <span className="text-[#ffe2a0]">Aiming <b>{WEAPONS[you.weapons[aiming].id].name}</b>: click a chamber on {foe.name}.</span>;
-    if (chosen) return <span className="text-[#ffe2a0]">Moving <b>{chosen.name}</b>: click a chamber inside {you.name}. {TRADES[chosen.trade].does || 'General hand.'}</span>;
-    if (paused) return <span className="text-[#ebc25b]">Paused — crew, pulse, and targeting orders still work.</span>;
-    if (isBlind(you)) return <span className="text-[#ffb199]">Eye ruined: shots stray, enemy interiors and intent plaques are blinded.</span>;
-    if (you.breath < BREATH_CHOKE) return <span className="text-[#ffb199]">Crew choking — mend or power the lungs.</span>;
-    if (!you.weapons.some((w) => w.target)) return 'Pick a weapon (Q / W / E), then click a chamber on the foe.';
-    return 'Hover any chamber to inspect it. Enemy plaques above its brow count down incoming volleys.';
+    if (chosen) return <span className="text-[#ffe2a0]">Moving <b>{chosen.name}</b>: click a chamber inside {you.name}.</span>;
+    if (paused) return <span className="text-[#ebc25b]">Paused — orders &amp; pulse switches active.</span>;
+    if (isBlind(you)) return <span className="text-[#ffb199]">Eye ruined: shots stray, foe blinded.</span>;
+    if (you.breath < BREATH_CHOKE) return <span className="text-[#ffb199]">Crew choking — mend or power Lungs.</span>;
+    return 'Left-click organ stacks for +pulse, right-click for −pulse.';
   })();
 
   const rooms = (side: Side, b: Beast) => b.rooms.map((r) => {
@@ -476,69 +597,152 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     );
   });
 
-  const pulseNote = (id: PulseOrgan): string => {
-    const r = getRoom(you, id);
-    if (id === 'lungs') return r.pulse > 0 ? (you.breath < 100 ? 'Inhaling' : 'Breathing') : 'Held';
-    if (id === 'gut') return 'By weapons';
-    if (id === 'scab') { const n = getMaxScab(you); return `${n} layer${n === 1 ? '' : 's'}`; }
-    if (id === 'legs') return `${Math.round(getDodge(you) * 100)}% dodge`;
-    return r.pulse > 0 ? 'Healing' : 'Off';
-  };
-
   const spare = getSparePulse(you);
   const feedGain = getFeedBlood(you);
   const rotStarvePct = getRotStarvesAt(you);
-  const compactCrew = you.def.crew.length > 4;
+  const youScabMax = getMaxScab(you);
+  const foeScabMax = getMaxScab(foe);
   const fedCount = you.weapons.filter((w) => w.fed).length;
   const readyCount = you.weapons.filter((w) => w.fed && isCharged(w)).length;
-  const foeScabMax = getMaxScab(foe);
-  const totalTime = Math.floor(runStats.time + s.time);
-  const totalLanded = runStats.landed + s.stats.landed;
-  const totalLoosed = runStats.loosed + s.stats.loosed;
-  const totalTaken = runStats.taken + s.stats.taken;
-  const totalCrewLost = runStats.crewLost + s.stats.crewLost;
+  const totalTime = Math.floor(run.stats.time + s.time);
+  const totalLanded = run.stats.landed + s.stats.landed;
+  const totalLoosed = run.stats.loosed + s.stats.loosed;
+  const totalTaken = run.stats.taken + s.stats.taken;
+  const totalCrewLost = run.stats.crewLost + s.stats.crewLost;
   const fightSecs = Math.floor(s.time);
   const showModal = phase !== 'fight' || fightOver;
 
   return (
     <div className="absolute inset-0 bg-[#0c0908] text-[#eadfc8] select-none overflow-hidden" style={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}>
-      {/* Top status bar */}
-      <div className="absolute inset-x-0 top-0 h-[46px] flex items-center gap-2 px-3 bg-gradient-to-b from-[#241612] to-[#130b09] border-b border-[#6e4a30]">
-        <div className="flex items-center gap-1.5 w-[420px] shrink-0">
-          <Bar value={you.blood} max={you.maxBlood} colour="#b82920" label={you.name} />
-          <div className="w-[144px] shrink-0 flex">
-            <Bar
-              value={you.breath}
-              max={100}
-              colour={you.breath < BREATH_CHOKE ? '#b82920' : you.breath < rotStarvePct ? '#a85f24' : '#3a7c91'}
-              label="Breath"
-              marks={[
-                { pct: BREATH_CHOKE, colour: '#ff5244', title: `Crew choke below ${BREATH_CHOKE}%` },
-                { pct: rotStarvePct, colour: '#b8e848', title: `Rot starves below ${rotStarvePct}%` },
-              ]}
-            />
+      {/* Full-Bleed Native 2x Pixel Battlefield (1280x720) */}
+      <div className="absolute inset-0" style={{ height: FIELD_H }}>
+        <canvas ref={canvasRef} className="absolute inset-0" style={{ width: FIELD_W, height: FIELD_H }} />
+        {rooms('you', you)}
+        {rooms('foe', foe)}
+      </div>
+
+      {/* === PERIMETER FLOATING HUD (pointer-events-none wrapper) === */}
+      <div className="pointer-events-none absolute inset-0 z-10">
+        {/* TOP-LEFT: Hull Blood, Scab Pips, Dodge/Breath, and Slim Crew Strip */}
+        <div className="pointer-events-auto absolute top-2.5 left-2.5 flex flex-col gap-1.5">
+          <div className="w-[260px] flex flex-col gap-1 bg-[#120b09]/80 border border-[#6e4a30]/90 p-1.5 backdrop-blur-[1px]">
+            <Bar value={you.blood} max={you.maxBlood} colour="#b82920" label={you.name} />
+            <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.05em]">
+              {/* Scab Layer Pips */}
+              <div className="flex items-center gap-1" title={`Bone Scab: ${you.scab}/${youScabMax} layers`}>
+                <span className="text-[#b8a58c] uppercase">Scab</span>
+                <span className="flex gap-1">
+                  {Array.from({ length: Math.max(1, youScabMax) }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`w-2.5 h-2.5 rotate-45 border ${
+                        i >= youScabMax
+                          ? 'border-[#3a2820] bg-[#140c0a]'
+                          : i < you.scab
+                            ? 'border-[#fff2b8] bg-[#e3d5b5]'
+                            : 'border-[#8c6b3a] bg-[#2a1c14]'
+                      }`}
+                    />
+                  ))}
+                </span>
+              </div>
+              <span className="tabular-nums text-[#d8c9ae]">DODGE <b className="text-[#ffe2a0]">{Math.round(getDodge(you) * 100)}%</b></span>
+              <span className={`tabular-nums ${you.breath < BREATH_CHOKE ? 'text-[#ff7a6e]' : you.breath < rotStarvePct ? 'text-[#ebc25b]' : 'text-[#7dc4d9]'}`}>
+                AIR <b>{Math.ceil(you.breath)}%</b>
+              </span>
+            </div>
+          </div>
+
+          {/* Slim FTL-style Crew Strip */}
+          <div className="flex flex-col gap-1 w-[144px]">
+            {you.def.crew.map((def, id) => {
+              const c = you.crew.find((k) => k.id === id);
+              if (!c) {
+                return (
+                  <div key={id} className="h-[26px] flex items-center gap-1.5 px-1.5 bg-[#0f0908]/75 border border-[#3a261d] text-[10.5px] text-[#7a695c]">
+                    <PixelImg cv={getUiIcon('skull')} w={12} h={12} className="opacity-70" />
+                    <span className="truncate">{def.name}</span>
+                    <span className="ml-auto text-[9px] uppercase tracking-[0.08em] text-[#9e655b]">Lost</span>
+                  </div>
+                );
+              }
+              const on = selected === id;
+              const low = c.hp <= 40;
+              const hpPct = Math.max(0, Math.min(1, c.hp / CREW_HP));
+              const hpCol = c.hp > 50 ? '#9be894' : c.hp > 25 ? '#ebc25b' : '#e3493b';
+              return (
+                <div key={id} className="relative flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => pickCrew(id)}
+                    title={`${c.name} (${TRADES[c.trade].name}) in ${ORGANS[c.room].name}`}
+                    className={`${BTN} w-full h-[28px] flex items-center gap-1.5 px-1 text-left ${
+                      on
+                        ? 'bg-[#382219]/95 border-[#fff2b8]'
+                        : low
+                          ? 'bg-[#2a100e]/90 border-[#ad2b24]'
+                          : 'bg-[#120b09]/80 border-[#573a28] hover:border-[#ba8332]'
+                    }`}
+                  >
+                    <span className="relative w-[22px] h-[22px] shrink-0 flex items-center justify-center bg-[#0a0605] border border-[#4a3224]">
+                      <PixelImg cv={getCrewSprite(c.trade, 0, 'you')} w={16} h={18} />
+                      <span className="absolute -top-0.5 -left-0.5 px-[3px] text-[8px] font-black leading-[10px] text-[#151210]" style={{ background: TRADES[c.trade].colour }}>{id + 1}</span>
+                    </span>
+                    <span className="min-w-0 flex-1 leading-none">
+                      <span className="flex items-center justify-between gap-1 text-[11px]">
+                        <b className="truncate text-[#faf2dc]">{c.name}</b>
+                        <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: taskDot(c) }} />
+                      </span>
+                      <span className="block h-[3px] mt-1 bg-[#080504] overflow-hidden">
+                        <span className="block h-full origin-left" style={{ transform: `scaleX(${hpPct})`, background: hpCol }} />
+                      </span>
+                    </span>
+                  </button>
+                  {on && (
+                    <button
+                      type="button"
+                      onClick={() => askFeed(id)}
+                      className={`${BTN} absolute left-[148px] h-[26px] px-2 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-[0.05em] ${
+                        feedAsk === id ? 'bg-[#ad2b24] text-[#fff2b8] border-[#ff8a7a]' : 'bg-[#26100e]/95 text-[#ff9c8a] border-[#8f2d24] hover:text-[#fff2b8]'
+                      }`}
+                    >
+                      {feedAsk === id ? `Confirm +${feedGain}` : 'Feed Maw'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setPaused((p) => !p)}
-          disabled={phase !== 'fight' || Boolean(s.outcome)}
-          className={`${BTN} h-7 w-[124px] shrink-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.08em] ${paused ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#1a100d] border-[#6e4a30] text-[#eadfc8] hover:border-[#d6a458]'}`}
-        >
-          {paused ? 'Paused · Space' : 'Pause · Space'}
-        </button>
-
-        <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 overflow-hidden">
+        {/* TOP-CENTER: Pause, Leave & Crisis Pills */}
+        <div className="pointer-events-auto absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            disabled={phase !== 'fight' || Boolean(s.outcome)}
+            className={`${BTN} h-7 px-3 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.08em] ${paused ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#120b09]/85 border-[#6e4a30] text-[#eadfc8] hover:border-[#d6a458]'}`}
+          >
+            {paused ? 'Paused · Space' : 'Pause · Space'}
+          </button>
           {alerts.map((a, i) => (
-            <span key={i} className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-1.5 py-0.5 text-[11px] font-extrabold tracking-[0.05em] border ${a.cls}`}>
+            <span key={i} className={`inline-flex items-center gap-1 whitespace-nowrap px-1.5 h-7 text-[11px] font-extrabold tracking-[0.05em] border ${a.cls}`}>
               <PixelImg cv={getUiIcon(a.icon)} w={14} h={14} />
               {a.text}
             </span>
           ))}
+          <button
+            type="button"
+            onClick={() => (leaveAsk || phase === 'brief' || s.outcome ? onExit() : setLeaveAsk(true))}
+            onBlur={() => setLeaveAsk(false)}
+            className={`${BTN} h-7 px-2.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.08em] bg-[#120b09]/85 border-[#6e4a30] hover:border-[#d6a458]`}
+          >
+            {leaveAsk ? 'Really?' : 'Leave'}
+          </button>
         </div>
 
-        <div className="flex w-[330px] shrink-0">
+        {/* TOP-RIGHT: Floating Target Plaque (sits cleanly above canvas weapon countdowns at y=54) */}
+        <div className="pointer-events-auto absolute top-2.5 right-2.5 w-[310px] bg-[#120b09]/80 border border-[#6e4a30]/90 p-1.5 backdrop-blur-[1px]">
           <Bar
             value={foe.blood}
             max={foe.maxBlood}
@@ -548,234 +752,250 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           />
         </div>
 
-        <button type="button" onClick={() => (leaveAsk || phase === 'brief' || s.outcome ? onExit() : setLeaveAsk(true))} onBlur={() => setLeaveAsk(false)} className={`${BTN} h-7 w-[90px] shrink-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.08em] bg-[#1a100d] border-[#6e4a30] hover:border-[#d6a458]`}>
-          {leaveAsk ? 'Really?' : 'Leave'}
-        </button>
-      </div>
+        {/* BOTTOM-LEFT: FTL-Style Vertical Heart-Pulse Dock (left-click + / right-click -) */}
+        <div className="pointer-events-auto absolute bottom-2.5 left-2.5 flex items-end gap-1.5 bg-[#120b09]/85 border border-[#6e4a30] px-2 py-1.5 backdrop-blur-[1px]">
+          {/* Vertical Spare-Pulse Reactor Column */}
+          <div className="flex flex-col items-center pr-1.5 border-r border-[#4a3123]" title={`Heart Pulse: ${spare} spare of ${you.pulseMax}`}>
+            <div className="flex flex-col-reverse gap-[2px] mb-1">
+              {Array.from({ length: Math.max(1, you.pulseMax) }, (_, i) => (
+                <span
+                  key={i}
+                  className="w-[14px] h-[5px] border"
+                  style={{
+                    borderColor: i < spare ? '#fff2b8' : '#523828',
+                    background: i < spare ? '#ebc25b' : '#1a100c',
+                  }}
+                />
+              ))}
+            </div>
+            <span className="text-[10px] font-extrabold tabular-nums text-[#ebc25b] leading-none">{spare}</span>
+          </div>
 
-      {/* Native 2x Pixel Battlefield */}
-      <div className="absolute inset-x-0 top-[46px]" style={{ height: FIELD_H }}>
-        <canvas ref={canvasRef} className="absolute inset-0" style={{ width: FIELD_W, height: FIELD_H }} />
-        {rooms('you', you)}
-        {rooms('foe', foe)}
-      </div>
-
-      {/* Telemetry & Combat Log Ribbon */}
-      <div className="absolute inset-x-0 top-[472px] h-[30px] px-3.5 flex items-center justify-between gap-6 bg-gradient-to-r from-[#110a08] via-[#1c120e] to-[#110a08] border-y border-[#6e4a30] text-[12.5px]">
-        <div className="min-w-0 truncate">{hint}</div>
-        <div className="shrink-0 text-right font-medium" aria-live="polite">
-          {s.log.slice(-1).map((l) => <span key={l.id} className={l.tone === 'good' ? 'text-[#9be894]' : l.tone === 'bad' ? 'text-[#ff9c8a]' : 'text-[#cdbfa6]'}>{l.text}</span>)}
+          {/* 5 Vertical Organ Pip Stacks */}
+          {PULSE_ROWS.map((id) => {
+            const r = getRoom(you, id);
+            const want = getWant(you, id);
+            const hasTicks = you.ticks.some((t) => t.room === id);
+            const hasCrisis = r.rot > 0 || r.wound > 0 || r.hp === 0 || hasTicks;
+            const oState: OrganState = r.hp === 0 ? 'dead' : r.pulse > 0 ? 'pow' : 'dim';
+            const isGut = id === 'gut';
+            return (
+              <button
+                key={id}
+                type="button"
+                title={isGut ? 'Gut: powered automatically by active weapons' : `${ORGANS[id].name}: Left-click +pulse, Right-click −pulse`}
+                onPointerEnter={() => setHover({ side: 'you', room: id })}
+                onPointerLeave={() => setHover(null)}
+                onClick={() => {
+                  if (isGut) return;
+                  refuse(changePulse(you, id, 1));
+                  refresh();
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (isGut) return;
+                  changePulse(you, id, -1);
+                  refresh();
+                }}
+                className={`${BTN} flex flex-col items-center px-1 py-1 bg-transparent border-transparent hover:bg-[#261812]/80 hover:border-[#8c643b]`}
+              >
+                <span className="flex flex-col-reverse gap-[2px] mb-1.5 min-h-[34px] justify-start">
+                  {Array.from({ length: r.maxHp }, (_, i) => (
+                    <span
+                      key={i}
+                      className="w-[16px] h-[5px] border"
+                      style={{
+                        borderColor: i >= r.hp ? '#6e1c1a' : '#ba8332',
+                        background: i >= r.hp ? '#2a0b09' : i < r.pulse ? '#ebc25b' : i < want ? '#6e4a1f' : '#1b110e',
+                      }}
+                    />
+                  ))}
+                </span>
+                <span className={`w-[28px] h-[24px] flex items-center justify-center bg-[#0a0605] border ${hasCrisis ? 'border-[#e3493b]' : r.pulse > 0 ? 'border-[#ba8332]' : 'border-[#4a3224]'}`}>
+                  <PixelImg cv={getOrganSprite(id, oState, 0)} w={20} h={17} />
+                </span>
+                <span className={`mt-0.5 text-[9px] font-bold uppercase tracking-[0.06em] ${r.hp === 0 ? 'text-[#ff8a7a]' : 'text-[#cdbfa6]'}`}>
+                  {ORGANS[id].name}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </div>
 
-      {/* Brass-and-Timber Howdah Instrument Desk */}
-      <div className="absolute inset-x-0 bottom-0 top-[502px] p-1.5 grid grid-cols-[412px_336px_1fr] gap-1.5 bg-[#0c0908]">
-        {/* Crew Portrait Strip */}
-        <InstrumentDesk>
-          <div className="flex justify-between items-baseline mb-1 border-b border-[#4a3123] pb-1">
-            <span className={`${HEAD} text-[11.5px] text-[#ebc25b]`}>Crew</span>
-            {(you.def.grafts?.length ?? 0) > 0 && (
-              <span className="text-[11px] text-[#c7b396] truncate max-w-[300px]" title={you.def.grafts!.map((id) => GRAFTS[id as GraftId]?.name ?? id).join(', ')}>
-                {you.def.grafts!.length} graft{you.def.grafts!.length === 1 ? '' : 's'}: {you.def.grafts!.map((id) => GRAFTS[id as GraftId]?.name ?? id).join(', ')}
-              </span>
-            )}
-          </div>
-          <div className={compactCrew ? 'space-y-[3px]' : 'space-y-1'}>
-            {you.def.crew.map((def, id) => {
-              const c = you.crew.find((k) => k.id === id);
-              const rowH = compactCrew ? 'h-[31px]' : 'h-[38px]';
-              if (!c) return <div key={id} className={`${rowH} px-2 flex items-center text-[11.5px] text-[#736458] border border-transparent italic`}>{def.name} is gone</div>;
-              const on = selected === id;
-              const low = c.hp <= 40;
-              const badge = taskBadge(c);
-              const hpPct = Math.max(0, Math.min(1, c.hp / CREW_HP));
-              const hpCol = c.hp > 50 ? '#9be894' : c.hp > 25 ? '#ebc25b' : '#e3493b';
-              return (
-                <div key={id} className={`${rowH} flex border ${on ? 'border-[#fff2b8] bg-[#382219]' : low ? 'border-[#a82b24] bg-[#24100e]' : 'border-[#452e22] bg-[#120b09]/95 hover:border-[#ba8332]'}`}>
-                  <button type="button" onClick={() => pickCrew(id)} className={`${BTN} border-0 flex-1 min-w-0 flex items-center gap-2 px-1.5 text-left`}>
-                    {/* Framed Pixel Pilgrim Portrait + Keycap Corner Pip */}
-                    <span className={`relative shrink-0 flex items-center justify-center bg-[#0c0908] border border-[#5c3e2b] ${compactCrew ? 'w-7 h-[25px]' : 'w-8 h-[30px]'}`}>
-                      <PixelImg cv={getCrewSprite(c.trade, 0, 'you')} w={compactCrew ? 20 : 24} h={compactCrew ? 22 : 27} />
-                      <span className="absolute -top-0.5 -left-0.5 px-1 text-[9px] font-black leading-[11px] text-[#151210]" style={{ background: TRADES[c.trade].colour }}>{id + 1}</span>
-                    </span>
-
-                    {/* Vertical Blood Vial */}
-                    <span className={`relative w-[6px] ${compactCrew ? 'h-[23px]' : 'h-[28px]'} shrink-0 bg-[#090605] border border-[#4f3628] overflow-hidden`}>
-                      <span className="absolute inset-x-0 bottom-0" style={{ height: `${Math.round(hpPct * 100)}%`, background: hpCol }} />
-                    </span>
-
-                    <span className="min-w-0 flex-1 leading-tight">
-                      <span className="flex justify-between items-center gap-1.5 text-[12px]">
-                        <span className="truncate">
-                          <b className="text-[#faf2dc]">{c.name}</b>{' '}
-                          <span className="text-[#b8a58c] text-[10.5px]">{TRADES[c.trade].name}</span>
-                        </span>
-                        <span className="flex items-center gap-1 shrink-0">
-                          <span className={`px-1.5 py-[1px] text-[9px] font-extrabold tracking-[0.05em] border ${badge.cls}`}>{badge.text}</span>
-                          <span className={`tabular-nums text-[11px] w-[24px] text-right ${low ? 'text-[#ff8a7a] font-bold' : 'text-[#e3d5b5]'}`}>{Math.ceil(c.hp)}</span>
-                        </span>
-                      </span>
-                      {!compactCrew && (
-                        <span className="block text-[10.5px] text-[#a89680] truncate">
-                          in {ORGANS[c.room].name}{c.path.length ? ` → ${ORGANS[c.dest].name}` : ''}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-
-                  {/* Guarded Flip-Cover Feed Trigger */}
-                  {on && (
-                    <button
-                      type="button"
-                      onClick={() => askFeed(id)}
-                      style={feedAsk === id ? undefined : { backgroundImage: 'repeating-linear-gradient(-45deg, #2b1210, #2b1210 5px, #1f0c0b 5px, #1f0c0b 10px)' }}
-                      className={`${BTN} w-[98px] border-0 border-l text-[10px] font-extrabold uppercase tracking-[0.05em] leading-tight px-1.5 ${feedAsk === id ? 'bg-[#ad2b24] text-[#fff2b8] border-[#ff8a7a]' : 'text-[#ff9c8a] border-[#6e4a30] hover:text-[#fff2b8]'}`}
-                    >
-                      {feedAsk === id ? `Confirm +${feedGain}` : 'Feed Maw'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </InstrumentDesk>
-
-        {/* Heart-Bellows Pulse Switchboard */}
-        <InstrumentDesk>
-          <div className="flex justify-between items-baseline mb-1 border-b border-[#4a3123] pb-1">
-            <span className={`${HEAD} text-[11.5px] text-[#ebc25b]`}>Pulse Board</span>
-            <span className="text-[11.5px] tabular-nums">
-              <b className={spare > 0 ? 'text-[#ebc25b]' : 'text-[#cdbfa6]'}>{spare} spare</b> of {you.pulseMax}
-              {!isCrewed(you, 'heart') && <span className="text-[#b8a58c]"> (open)</span>}
-            </span>
-          </div>
-          <div className="space-y-[3px]">
-            {PULSE_ROWS.map((id) => {
-              const r = getRoom(you, id);
-              const want = getWant(you, id);
-              const no = id === 'gut' ? '' : getPulseRefusal(you, id);
-              const hasTicks = you.ticks.some((t) => t.room === id);
-              const hasCrisis = r.rot > 0 || r.wound > 0 || r.hp === 0 || hasTicks;
-              const oState: OrganState = r.hp === 0 ? 'dead' : r.pulse > 0 ? 'pow' : 'dim';
-              const crisisIcon: UiIconKind | null = hasTicks ? 'ticks' : r.rot > 0 ? 'rot' : r.wound > 0 ? 'bleed' : null;
-              return (
-                <div key={id} className={`h-[31px] flex items-center gap-1.5 px-1.5 border text-[12px] ${hasCrisis ? 'bg-[#2a120f] border-[#ad2b24]' : 'bg-[#120b09]/95 border-[#452e22]'}`} onPointerEnter={() => setHover({ side: 'you', room: id })} onPointerLeave={() => setHover(null)}>
-                  <span className="w-[24px] h-[22px] shrink-0 flex items-center justify-center bg-[#0c0908] border border-[#4a3224]">
-                    <PixelImg cv={getOrganSprite(id, oState, 0)} w={20} h={17} />
-                  </span>
-                  <b className={`w-[38px] text-[11.5px] truncate ${r.hp === 0 ? 'text-[#ff8a7a]' : 'text-[#efe1c6]'}`}>{ORGANS[id].name}</b>
-                  {id === 'gut' ? <span className="w-[21px]" /> : (
-                    <button type="button" aria-label={`Less pulse to the ${id}`} onClick={() => { changePulse(you, id, -1); refresh(); }} disabled={want <= 0} className={`${BTN} w-[21px] h-[21px] font-bold bg-[#2a1b15] border-[#6e4a30] hover:border-[#fff2b8] disabled:opacity-30 disabled:cursor-default`}>−</button>
-                  )}
-                  <span className="flex gap-[3px] w-[62px]">
-                    {Array.from({ length: r.maxHp }, (_, i) => (
-                      <span key={i} className="w-[10px] h-[16px] border" style={{ borderColor: i >= r.hp ? '#6e1c1a' : '#ba8332', background: i >= r.hp ? '#2a0b09' : i < r.pulse ? '#ebc25b' : i < want ? '#6e4a1f' : '#1b110e' }} />
-                    ))}
-                  </span>
-                  {id === 'gut' ? <span className="w-[21px]" /> : (
-                    <button type="button" aria-label={`More pulse to the ${id}`} aria-disabled={Boolean(no)} onClick={() => { refuse(changePulse(you, id, 1)); refresh(); }} className={`${BTN} w-[21px] h-[21px] font-bold bg-[#2a1b15] border-[#6e4a30] hover:border-[#fff2b8] ${no ? 'opacity-30' : ''}`}>+</button>
-                  )}
-                  <span className="flex-1 flex items-center justify-end gap-1 text-[11px] text-[#cdbfa6] truncate">
-                    {crisisIcon && <PixelImg cv={getUiIcon(crisisIcon)} w={13} h={13} />}
-                    <span className="truncate">{pulseNote(id)}</span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </InstrumentDesk>
-
-        {/* Ordnance Rack with Glass Charge Tubes */}
-        <InstrumentDesk className="flex flex-col">
-          <div className="flex justify-between items-baseline mb-1 border-b border-[#4a3123] pb-1">
-            <span className={`${HEAD} text-[11.5px] text-[#ebc25b]`}>Ordnance Rack</span>
-            <span className={`text-[11.5px] tabular-nums ${isBlind(you) ? 'text-[#ff8a7a] font-semibold' : 'text-[#d8c9ae]'}`}>
-              {isBlind(you) ? 'Blind: shots stray' : `${Math.round(getHitChance(you, foe) * 100)}% to hit`}
-              {you.frenzy > 0 ? ` · Frenzy ${Math.ceil(you.frenzy)}s` : ''}
-            </span>
-          </div>
-          <div className="space-y-1">
+        {/* BOTTOM-CENTER: Side-by-Side Ordnance Cards + Hold Fire & Tinctures */}
+        <div className="pointer-events-auto absolute bottom-2.5 left-[246px] flex items-end gap-1.5">
+          <div className="flex items-end gap-1.5 bg-[#120b09]/85 border border-[#6e4a30] p-1.5 backdrop-blur-[1px]">
             {you.weapons.map((w, i) => {
               const def = WEAPONS[w.id];
               const ready = w.fed && isCharged(w);
               const barCol = weaponBarColour(w.id, ready);
-              const chips = weaponChips(w.id);
+              const tag = weaponTag(w.id);
               const shotCv = getShotSprite(shotKindFor(w.id));
+              const slotKey = SLOT_KEYS[i] ?? String(i + 1);
               return (
-                <div key={`${w.id}-${i}`} className={`h-[42px] flex border ${aiming === i ? 'border-[#fff2b8] bg-[#382219]' : ready ? 'border-[#ba8332] bg-[#21150f]' : 'border-[#452e22] bg-[#120b09]/95 hover:border-[#ba8332]'}`}>
-                  <button type="button" onClick={() => pickWeapon(i)} title={def.blurb} className={`${BTN} border-0 flex-1 min-w-0 flex items-center gap-2 px-1.5 text-left ${w.fed ? '' : 'opacity-55'}`}>
-                    {/* Brass Breech Socket with Pixel Projectile + Keycap */}
-                    <span className="relative w-8 h-[32px] shrink-0 flex items-center justify-center bg-[#0c0908] border border-[#5c3e2b]">
-                      <PixelImg cv={shotCv} w={Math.min(24, shotCv.width * 2)} h={Math.min(20, shotCv.height * 2)} />
-                      <span className="absolute -top-0.5 -left-0.5 px-1 text-[9px] font-black leading-[11px] text-[#151210]" style={{ background: barCol }}>{SLOT_KEYS[i]}</span>
+                <div
+                  key={`${w.id}-${i}`}
+                  className={`relative w-[150px] h-[64px] flex border ${
+                    aiming === i
+                      ? 'border-[#fff2b8] bg-[#382219]/95'
+                      : ready
+                        ? 'border-[#ebc25b] bg-[#24160f]/95'
+                        : 'border-[#4f3425] bg-[#0f0908]/90 hover:border-[#ba8332]'
+                  }`}
+                >
+                  {/* Vertical Glass Charge Tube on Left Edge */}
+                  <div className="relative w-[8px] h-full bg-[#070403] border-r border-[#4a3326] overflow-hidden shrink-0">
+                    <div
+                      className="absolute inset-x-0 bottom-0 origin-bottom"
+                      style={{
+                        height: `${Math.round((w.charge / def.charge) * 100)}%`,
+                        background: barCol,
+                      }}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => pickWeapon(i)}
+                    title={def.blurb}
+                    className={`${BTN} border-0 flex-1 min-w-0 flex flex-col justify-between p-1.5 text-left ${w.fed ? '' : 'opacity-55'}`}
+                  >
+                    <span className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 min-w-0">
+                        <span className="px-1 text-[9px] font-black leading-[12px] text-[#151210] shrink-0" style={{ background: barCol }}>{slotKey}</span>
+                        <PixelImg cv={shotCv} w={Math.min(18, shotCv.width * 2)} h={Math.min(14, shotCv.height * 2)} />
+                        <b className="truncate text-[11px] text-[#faf2dc]">{def.name}</b>
+                      </span>
+                      <span className="text-[9.5px] text-[#b8a58c] shrink-0">{def.pulse}p</span>
                     </span>
 
-                    <span className="min-w-0 flex-1 leading-none">
-                      <span className="flex justify-between items-center gap-1.5 text-[12px]">
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          <b className="truncate text-[#faf2dc]">{def.name}</b>
-                          <span className="text-[#b8a58c] text-[10.5px] shrink-0">{def.pulse}p</span>
-                          <span className="hidden sm:flex items-center gap-1 overflow-hidden">
-                            {chips.map((ch, ci) => (
-                              <span key={ci} className={`px-1 py-[1px] text-[9px] font-bold tracking-[0.04em] border whitespace-nowrap ${ch.cls}`}>{ch.text}</span>
-                            ))}
-                          </span>
-                        </span>
-                        <span className={`shrink-0 text-[11px] ${ready ? 'text-[#fff2b8] font-bold' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
-                          {!w.on ? 'Off' : !w.fed ? 'No pulse' : !w.target ? 'Pick target' : `${ready ? 'READY' : 'At'}: ${ORGANS[w.target].name}`}
-                        </span>
-                      </span>
-                      {/* Glass-tube Charge Gauge */}
-                      <span className="relative block h-[7px] bg-[#080504] border border-[#4a3326] mt-1.5 overflow-hidden">
-                        <span className="block h-full origin-left" style={{ transform: `scaleX(${w.charge / def.charge})`, background: `linear-gradient(180deg, ${barCol} 0%, rgba(0,0,0,0.35) 140%)` }} />
-                        <span className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-white/25" />
-                        <span className="pointer-events-none absolute inset-y-0 left-1/4 w-[1px] bg-black/55" />
-                        <span className="pointer-events-none absolute inset-y-0 left-1/2 w-[1px] bg-black/55" />
-                        <span className="pointer-events-none absolute inset-y-0 left-3/4 w-[1px] bg-black/55" />
+                    <span className="flex items-center justify-between gap-1">
+                      <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
+                      <span className={`truncate text-[10px] ${ready ? 'text-[#fff2b8] font-bold' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
+                        {!w.on ? 'Off' : !w.fed ? 'No pulse' : !w.target ? 'Aim' : ORGANS[w.target].name}
                       </span>
                     </span>
                   </button>
-                  <button type="button" aria-label={`${def.name} ${w.on ? 'off' : 'on'}`} aria-disabled={Boolean(getWeaponRefusal(you, i))} onClick={() => { const no = toggleWeapon(you, i); if (!refuse(no) && !you.weapons[i].on && aiming === i) setAiming(null); refresh(); }} className={`${BTN} w-[46px] border-0 border-l border-[#523728] text-[11px] font-bold bg-[#211510] hover:bg-[#38231a]`}>
-                    {w.on ? 'Off' : 'On'}
+
+                  <button
+                    type="button"
+                    aria-label={`${def.name} ${w.on ? 'off' : 'on'}`}
+                    aria-disabled={Boolean(getWeaponRefusal(you, i))}
+                    onClick={() => {
+                      const no = toggleWeapon(you, i);
+                      if (!refuse(no) && !you.weapons[i].on && aiming === i) setAiming(null);
+                      refresh();
+                    }}
+                    className={`${BTN} w-[26px] border-0 border-l border-[#4f3425] text-[9.5px] font-bold uppercase bg-[#1a100c] hover:bg-[#332017] text-[#cdbfa6]`}
+                  >
+                    {w.on ? 'On' : 'Off'}
                   </button>
                 </div>
               );
             })}
+
+            {/* Hold Fire + Tinctures / Weather Stack */}
+            <div className="flex flex-col justify-between h-[64px] w-[112px] gap-1">
+              <button
+                type="button"
+                onClick={flipHold}
+                aria-pressed={you.holdFire}
+                className={`${BTN} flex-1 px-1.5 text-[10px] font-extrabold uppercase tracking-[0.06em] leading-tight ${
+                  you.holdFire
+                    ? (readyCount > 0 && readyCount === fedCount ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#ba8332] text-[#151210] border-[#ffe2a0]')
+                    : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be] hover:border-[#d6a458]'
+                }`}
+              >
+                {you.holdFire ? `Hold (${readyCount}/${fedCount}) · F` : 'Hold Fire (F)'}
+              </button>
+
+              {run.tinctures.length > 0 ? (
+                <div className="flex gap-1 h-[24px]">
+                  {run.tinctures.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={`${t.name}: ${t.hint}`}
+                      disabled={phase !== 'fight' || Boolean(s.outcome)}
+                      onClick={() => triggerTincture(t.id)}
+                      className={`${BTN} flex-1 px-1 text-[9.5px] font-bold uppercase bg-[#261711] border-[#ba8332] hover:border-[#fff2b8] text-[#fff2b8] disabled:opacity-40 truncate`}
+                    >
+                      {t.name.split(' ')[0]}{t.charges > 1 ? `×${t.charges}` : ''}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  title={`Hit chance: ${Math.round(getHitChance(you, foe) * 100)}% · ${activeWeather.label}`}
+                  className="h-[24px] px-1.5 flex items-center justify-between bg-[#0e0807] border border-[#4a3224] text-[9.5px] uppercase tracking-[0.05em] text-[#b8a58c]"
+                >
+                  <span className="truncate">{activeWeather.label}</span>
+                  <b className="text-[#ffe2a0] tabular-nums ml-1">{Math.round(getHitChance(you, foe) * 100)}%</b>
+                </div>
+              )}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={flipHold}
-            aria-pressed={you.holdFire}
-            className={`${BTN} mt-1 h-[27px] flex items-center justify-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.07em] ${you.holdFire ? (readyCount > 0 && readyCount === fedCount ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#ba8332] text-[#151210] border-[#ffe2a0]') : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be] hover:border-[#d6a458]'}`}
-          >
-            <span>{you.holdFire ? `Holding Volley (${readyCount}/${fedCount} Ready) · Press F to Loose` : 'Hold Fire — Sync Volley (F)'}</span>
-          </button>
-        </InstrumentDesk>
+        </div>
+
+        {/* BOTTOM-RIGHT: Compact Floating Hint & Combat Log */}
+        <div className="pointer-events-none absolute bottom-2.5 right-2.5 w-[310px] bg-[#120b09]/78 border border-[#5c3e2b]/85 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-[1px]">
+          <div className="truncate text-[#e6d7bd]">{hint}</div>
+          <div className="truncate mt-0.5 font-medium" aria-live="polite">
+            {s.log.slice(-1).map((l) => (
+              <span key={l.id} className={l.tone === 'good' ? 'text-[#9be894]' : l.tone === 'bad' ? 'text-[#ff9c8a]' : 'text-[#b8a58c]'}>
+                {l.text}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
 
+      {/* Unified Ash-Crossing Codex Modal Shell */}
       {showModal && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/82 p-4">
-          <div className="relative w-[720px] max-w-full bg-gradient-to-b from-[#231612] via-[#170f0c] to-[#100a08] border border-[#ba8332] shadow-[0_24px_60px_rgba(0,0,0,0.96),inset_0_1px_0_rgba(255,236,184,0.12)] p-6">
+          <div className="relative w-[730px] max-w-full bg-gradient-to-b from-[#231612] via-[#170f0c] to-[#100a08] border border-[#ba8332] shadow-[0_24px_60px_rgba(0,0,0,0.96),inset_0_1px_0_rgba(255,236,184,0.12)] p-6">
             <span className="pointer-events-none absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#ebc25b]/85" />
             <span className="pointer-events-none absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#ebc25b]/85" />
             <span className="pointer-events-none absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#ebc25b]/85" />
             <span className="pointer-events-none absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#ebc25b]/85" />
+
+            <CrossingTrack route={(phase === 'brief' && savedRun ? savedRun : run).route} activeNodeId={(phase === 'brief' && savedRun ? savedRun : run).activeNodeId} />
 
             {phase === 'brief' && (
               <>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Illuminated Ash-Crossing · Six Beasts</div>
                 <h1 className={`${HEAD} text-[32px] text-[#fff2b8] mb-1`}>Howdah</h1>
                 <p className="text-[14.5px] leading-relaxed text-[#d8c9ae] mb-4">You live inside {you.name} and drive her across the ash. Six beasts stand between you and the far rim. Butcher each, stitch one of its organs into your hull, and endure what it costs.</p>
-                <ul className="text-[13.5px] leading-relaxed space-y-1.5 mb-5">
+                <ul className="text-[13.5px] leading-relaxed space-y-1.5 mb-4">
                   <li><b className="text-[#ebc25b]">Shoot:</b> pick a weapon (Q, W, E), then click a chamber on {foe.name}. Radial rings on the target track charge.</li>
                   <li><b className="text-[#ebc25b]">Crew:</b> pick someone (1 to 5), then click a chamber inside {you.name}. They fight, burn, staunch, mend and work automatically.</li>
-                  <li><b className="text-[#ebc25b]">Read Threats:</b> plaques above {foe.name} count down its weapons; warning arcs mark which of your organs is about to be hit—unless your Eye is blinded.</li>
+                  <li><b className="text-[#ebc25b]">Pulse:</b> left-click organ stacks at bottom-left to feed pulse, right-click to pull it back.</li>
                   <li><b className="text-[#ebc25b]">Pause:</b> Space, at any time. All orders work while paused, and every chamber label reveals itself.</li>
                 </ul>
-                <p className="text-[13.5px] text-[#cdbfa6] mb-5">Bone scab plates stop one shot per layer. Hold fire (F) to loose every weapon together and crack through.</p>
+                {savedRun && (
+                  <div className="mb-4 px-3 py-2 bg-[#1a110d] border border-[#ba8332]/75 text-[12.5px] text-[#e6d5b8] flex items-center justify-between gap-4">
+                    <span>
+                      <b className="text-[#fff2b8]">Saved crossing waiting:</b> Fight {savedRun.stage + 1}/{FOE_ROSTER.length} ({FOE_ROSTER[savedRun.stage].name}) · {savedRun.beast.startBlood ?? savedRun.beast.blood}/{savedRun.beast.blood} blood · {savedRun.beast.crew.length} crew
+                    </span>
+                    <span className="text-[11px] uppercase tracking-[0.12em] text-[#ebc25b] shrink-0">{savedRun.phase.replace('_', ' ')}</span>
+                  </div>
+                )}
                 <div className="flex gap-3">
-                  <button type="button" onClick={begin} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>Begin (Fight 1 of {FOE_ROSTER.length})</button>
-                  <button type="button" onClick={onExit} className={`${BTN} w-[150px] h-11 text-[15px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}>Leave</button>
+                  {savedRun ? (
+                    <>
+                      <button type="button" onClick={resumeSavedRun} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
+                        Resume Crossing (Fight {savedRun.stage + 1}/{FOE_ROSTER.length})
+                      </button>
+                      <button type="button" onClick={startFreshRun} className={`${BTN} w-[160px] h-11 text-[14px] font-semibold bg-[#241612] border-[#ba8332] hover:bg-[#362018] text-[#fff2b8]`}>
+                        New Crossing
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={startFreshRun} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
+                      Begin Crossing (Fight 1 of {FOE_ROSTER.length})
+                    </button>
+                  )}
+                  <button type="button" onClick={onExit} className={`${BTN} w-[110px] h-11 text-[14px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}>Leave</button>
                 </div>
               </>
             )}
@@ -821,7 +1041,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   <dt className="text-[#b8a88f]">Crew lost</dt><dd>{totalCrewLost}</dd>
                 </dl>
                 <div className="flex gap-3">
-                  <button type="button" onClick={restartRun} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>New run</button>
+                  <button type="button" onClick={startFreshRun} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>New Crossing</button>
                   <button type="button" onClick={onExit} className={`${BTN} w-[150px] h-11 text-[15px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}>Leave</button>
                 </div>
               </>
@@ -830,9 +1050,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             {phase === 'graft' && (
               <>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Field Surgery · Organ Harvest</div>
-                <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-1`}>Harvest from {foe.name}</h1>
-                <p className="text-[13.5px] text-[#d8c9ae] mb-3">Cut one organ while it is still warm and stitch it into {runBeast.name}. Every graft alters her body and extracts a price.</p>
-                <BeastStrip b={runBeast} />
+                <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-1`}>Harvest from {run.lastFoeName}</h1>
+                <p className="text-[13.5px] text-[#d8c9ae] mb-3">Cut one organ while it is still warm and stitch it into {run.beast.name}. Every graft alters her body and extracts a price.</p>
+                <BeastStrip b={run.beast} />
                 <div className="grid grid-cols-3 gap-2.5 mb-4">
                   {graftOffers.map((g) => {
                     const spec = GRAFT_SPECIMENS[g.id]();
@@ -854,7 +1074,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   })}
                 </div>
                 {graftOffers.length === 0 && (
-                  <button type="button" onClick={() => enterEvent(runBeast)} className={`${BTN} w-full h-10 text-[14px] font-bold bg-[#8f1d16] border-[#ff8a7a] text-white`}>Nothing left to graft — move on</button>
+                  <button type="button" onClick={() => enterEvent(skipRunGraft(run))} className={`${BTN} w-full h-10 text-[14px] font-bold bg-[#8f1d16] border-[#ff8a7a] text-white`}>Nothing left to graft — move on</button>
                 )}
               </>
             )}
@@ -864,10 +1084,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">On the Ash · Before Fight {stage + 2} of {FOE_ROSTER.length}</div>
                 <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-2`}>{roadEvent.title}</h1>
                 <p className="text-[14px] leading-relaxed text-[#d8c9ae] mb-3 bg-[#0c0807]/70 border-l-2 border-[#ba8332] pl-3 py-1.5">{roadEvent.body}</p>
-                <BeastStrip b={runBeast} />
+                <BeastStrip b={run.beast} />
                 <div className="space-y-2">
                   {roadEvent.choices.map((ch, idx) => {
-                    const no = ch.disabled?.(runBeast) ?? '';
+                    const no = ch.disabled?.(run.beast) ?? '';
                     return (
                       <button
                         key={idx}
@@ -888,15 +1108,92 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </>
             )}
 
-            {phase === 'event_result' && roadEvent && (
+            {phase === 'event_result' && (
               <>
-                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">{roadEvent.title}</div>
-                <h1 className={`${HEAD} text-[24px] text-[#fff2b8] mb-2`}>Ahead: {FOE_ROSTER[stage + 1].name}</h1>
-                <p className="text-[15px] leading-relaxed text-[#d8c9ae] mb-3 bg-[#0c0807]/70 border-l-2 border-[#ba8332] pl-3 py-2">{eventOutcome}</p>
-                <BeastStrip b={runBeast} />
-                <button type="button" onClick={() => launchFight(runBeast, stage + 1)} className={`${BTN} w-full h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
-                  Meet {FOE_ROSTER[stage + 1].name} (Fight {stage + 2} of {FOE_ROSTER.length})
+                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">{run.roadTitle || 'On the Ash'}</div>
+                <h1 className={`${HEAD} text-[24px] text-[#fff2b8] mb-2`}>Leg {Math.min(FOE_ROSTER.length, stage + 2)} of {FOE_ROSTER.length}</h1>
+                <p className="text-[15px] leading-relaxed text-[#d8c9ae] mb-3 bg-[#0c0807]/70 border-l-2 border-[#ba8332] pl-3 py-2">{run.eventOutcome}</p>
+                <BeastStrip b={run.beast} />
+                <button type="button" onClick={proceedToRoute} className={`${BTN} w-full h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
+                  {(run.route[stage + 1]?.length ?? 1) > 1 ? 'Chart Next Leg' : `Meet ${FOE_ROSTER[Math.min(FOE_ROSTER.length - 1, stage + 1)].name}`}
                 </button>
+              </>
+            )}
+
+            {phase === 'route' && (
+              <>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Ash-Road Fork · Leg {stage + 1} of {FOE_ROSTER.length}</div>
+                <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-1`}>Choose Your Way</h1>
+                <p className="text-[13.5px] text-[#d8c9ae] mb-3">Two tracks cut across the ash ahead. Pick the fight you can survive—or detour for salvage.</p>
+                <BeastStrip b={run.beast} />
+                <div className="grid grid-cols-2 gap-3">
+                  {(run.route[stage] ?? []).map((node) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onClick={() => pickRouteBranch(node.id)}
+                      className={`${BTN} flex flex-col justify-between text-left p-4 bg-[#0f0908]/95 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] px-1.5 py-0.5 border border-[#6e4a30] bg-[#1c120e] text-[#ebc25b]">
+                            {node.kind}
+                          </span>
+                          <span className="text-[11px] text-[#b8a58c]">{WEATHER_PROFILES[node.weather].label}</span>
+                        </div>
+                        <div className={`${HEAD} text-[17px] text-[#fff2b8] mb-1`}>{node.label}</div>
+                        <p className="text-[12.5px] text-[#cdbfa6]">{node.sub}</p>
+                      </div>
+                      <div className="mt-4 pt-2 border-t border-[#3a2820] text-[12px] font-bold uppercase tracking-[0.08em] text-[#ebc25b]">
+                        Take this track →
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {phase === 'camp' && activeNode && (
+              <>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Waystation · Leg {stage + 1} of {FOE_ROSTER.length}</div>
+                <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-1`}>{activeNode.label}</h1>
+                <p className="text-[14px] text-[#d8c9ae] mb-3">
+                  {activeNode.kind === 'surgeon'
+                    ? 'A bone-cutter’s lantern swings from a rib-arch. You have time for one treatment before the ash closes in.'
+                    : 'A blackened pilgrimage brazier still smolders in the lee of a fallen beast.'}
+                </p>
+                <BeastStrip b={run.beast} />
+                <div className="space-y-2">
+                  {activeNode.kind === 'surgeon' ? (
+                    <>
+                      <button type="button" onClick={() => pickCampAction('surgeon_mend')} className={`${BTN} w-full text-left px-3.5 py-2.5 bg-[#0f0908]/90 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}>
+                        <div className="text-[14px] font-semibold text-[#fff2b8]">Stitch the Hull &amp; Dress Crew</div>
+                        <div className="text-[12px] text-[#9be894]">+10 blood and +35 HP to every surviving crew member</div>
+                      </button>
+                      <button type="button" onClick={() => pickCampAction('surgeon_salve')} className={`${BTN} w-full text-left px-3.5 py-2.5 bg-[#0f0908]/90 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}>
+                        <div className="text-[14px] font-semibold text-[#fff2b8]">Decant Tallow Salve</div>
+                        <div className="text-[12px] text-[#ebc25b]">Add 1 Tallow Salve to your auxiliary satchel</div>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => pickCampAction('shrine_blood')} className={`${BTN} w-full text-left px-3.5 py-2.5 bg-[#0f0908]/90 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}>
+                        <div className="text-[14px] font-semibold text-[#fff2b8]">Anoint the Hide</div>
+                        <div className="text-[12px] text-[#9be894]">+4 max blood and +6 blood</div>
+                      </button>
+                      {run.beast.crew.length < 5 && (
+                        <button type="button" onClick={() => pickCampAction('shrine_recruit')} className={`${BTN} w-full text-left px-3.5 py-2.5 bg-[#0f0908]/90 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}>
+                          <div className="text-[14px] font-semibold text-[#fff2b8]">Take on a Pilgrim</div>
+                          <div className="text-[12px] text-[#ebc25b]">Recruit Tarn (Hand, full HP) into your crew</div>
+                        </button>
+                      )}
+                      <button type="button" onClick={() => pickCampAction('shrine_oil')} className={`${BTN} w-full text-left px-3.5 py-2.5 bg-[#0f0908]/90 border-[#5c3e2b] hover:border-[#fff2b8] hover:bg-[#2a1b16]`}>
+                        <div className="text-[14px] font-semibold text-[#fff2b8]">Draw Bellows Oil</div>
+                        <div className="text-[12px] text-[#ebc25b]">Add 1 Bellows Oil to your auxiliary satchel</div>
+                      </button>
+                    </>
+                  )}
+                </div>
               </>
             )}
           </div>
