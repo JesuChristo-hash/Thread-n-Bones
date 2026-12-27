@@ -4485,6 +4485,7 @@ export type SoundEffectType =
   | 'talisman_prick'
   | 'stamp_press'
   | 'stone_move'
+  | 'pawn_land'
   | 'sheep_baa'
   | 'cauldron_devour'
   | 'overkill'
@@ -4965,6 +4966,14 @@ export const playSound = (type: SoundEffectType) => {
       crispNoise(0.21, 'bandpass', 580 * jitter, 760 * jitter, 2.2, 0.42, 0.005, true, 0.015);
       crispNoise(0.022, 'bandpass', 1680 * jitter, 980 * jitter, 4.5, 0.68, 0.205, false, 0.001);
       crispNoise(0.042, 'bandpass', 460 * jitter, 220 * jitter, 2.8, 0.72, 0.206, true, 0.002);
+    } else if (type === 'pawn_land') {
+      // The map pawn set down hard on the slab: a stone knock with weight under it and a breath of grit after
+      ChiptuneAudio.duckMusic?.(0.62, 0.2);
+      dryTone('sine', 168 * jitter, 96 * jitter, 0.13, 0.85, 0);
+      dryTone('triangle', 410 * jitter, 170 * jitter, 0.04, 0.4, 0, 1100);
+      crispNoise(0.1, 'lowpass', 520 * jitter, 160 * jitter, 0.9, 0.8, 0, true, 0.001);
+      crispNoise(0.02, 'bandpass', 1650 * jitter, 980 * jitter, 3.6, 0.55, 0.001, false, 0.001);
+      crispNoise(0.12, 'bandpass', 2300 * jitter, 1500 * jitter, 1.1, 0.1, 0.035, false, 0.02);
     } else if (type === 'bell') {
       // Heavy monolithic stone plinth scraping & slamming home (deeper, slower, weightier than stone_move)
       ChiptuneAudio.duckMusic?.(0.52, 0.38);

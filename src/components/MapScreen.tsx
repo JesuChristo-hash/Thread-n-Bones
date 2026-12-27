@@ -15,6 +15,7 @@ import {
   resolveBossFigurineKind,
   type FigurineKind,
 } from './MapFigurineTokens';
+import { getTrail, MapPawnWalk } from './MapPawnWalk';
 
 interface MapScreenProps {
   mapData: ActMapData;
@@ -31,6 +32,9 @@ interface MapScreenProps {
     bossKey: 'The Weaver' | 'Zealot' | 'The Begotten' | 'BoneLord';
     phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER';
   } | null;
+  /** The pawn has come down on the place that was chosen */
+  onPawnThud?: () => void;
+  /** Called once the pawn has walked there, so nothing about the run changes while it is on its way */
   onSelectNode: (node: MapNode) => void;
 }
 
@@ -109,8 +113,11 @@ const MapScreen: React.FC<MapScreenProps> = ({
   activeVows = [],
   liteMode = true,
   postBossPortal = null,
+  onPawnThud,
   onSelectNode,
 }) => {
+  const [walk, setWalk] = useState<{ from: MapNode; to: MapNode } | null>(null);
+  const walkingRef = useRef(false);
   const [copiedSeed, setCopiedSeed] = useState(false);
   const displaySeed = runSeed || mapData.seed || '';
 
@@ -248,6 +255,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
   };
 
   const handleHoverNode = (node: MapNode) => {
+    if (walkingRef.current) return; // the slab slides under a resting mouse
     if (hoverLeaveTimerRef.current !== null) {
       window.clearTimeout(hoverLeaveTimerRef.current);
       hoverLeaveTimerRef.current = null;
@@ -262,6 +270,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
   };
 
   const handleLeaveNode = (nodeId: string) => {
+    if (walkingRef.current) return;
     lastTickNodeRef.current = null;
     if (hoverLeaveTimerRef.current !== null) {
       window.clearTimeout(hoverLeaveTimerRef.current);
@@ -494,14 +503,33 @@ const MapScreen: React.FC<MapScreenProps> = ({
     setPanTarget(SLAB_BOUND_PAD);
   };
 
+  const centerOnNode = (node: MapNode, immediate = false) => {
+    const vh = viewportRef.current?.clientHeight || 640;
+    const nodePxY = (node.y / 100) * parchmentHeight;
+    setPanTarget(vh * 0.56 - (nodePxY - 72), immediate);
+  };
+
+  const walkTo = (node: MapNode) => {
+    if (walkingRef.current || postBossPortal || !currentNode) return;
+    walkingRef.current = true;
+    setWalk({ from: currentNode, to: node });
+    centerOnNode(node);
+  };
+
+  const arrive = () => {
+    if (!walk) return;
+    onSelectNode(walk.to);
+    // The map is normally gone long before this; if it stays, the pawn standing there is an ordinary one again
+    window.setTimeout(() => {
+      walkingRef.current = false;
+      setWalk(null);
+    }, 1500);
+  };
+
   // Center physical slab smoothly around current figurine & upcoming choices
   useEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp || !currentNode) return;
-    const vh = vp.clientHeight || 640;
-    const nodePxY = (currentNode.y / 100) * parchmentHeight;
-    const desired = vh * 0.56 - (nodePxY - 72);
-    setPanTarget(desired, Boolean(postBossPortal));
+    if (!viewportRef.current || !currentNode) return;
+    centerOnNode(currentNode, Boolean(postBossPortal));
   }, [mapData.currentNodeId, mapData.act, currentNode, parchmentHeight, Boolean(postBossPortal)]);
 
   // Non-passive wheel panning + resize reclamp + RAF cleanup
@@ -1464,13 +1492,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         const isEdgeLockedOut =
                           !isWalked && (!futureReachableIds.has(node.id) || !futureReachableIds.has(target.id));
 
-                        const x1 = (node.x / 100) * cartography.vw;
-                        const y1 = (node.y / 100) * cartography.vh;
-                        const x2 = (target.x / 100) * cartography.vw;
-                        const y2 = (target.y / 100) * cartography.vh;
-                        const midX = (x1 + x2) / 2 + (node.col % 2 === 0 ? 10 : -10);
-                        const midY = (y1 + y2) / 2;
-                        const pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+                        const pathD = getTrail(node, target, cartography.vw, cartography.vh).d;
 
                         if (isWalked) {
                           return (
@@ -1600,7 +1622,8 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
                 {/* Carved Map Nodes */}
                 {mapData.nodes.filter(node => !postBossPortal || node.type === 'boss').map(node => {
-                  const isCurrent = node.id === mapData.currentNodeId;
+                  // While the pawn walks, MapPawnWalk draws it: the place it left is behind it at once
+                  const isCurrent = node.id === mapData.currentNodeId && node.id !== walk?.from.id;
                   const isReachable = reachableIds.has(node.id);
                   const isVisited = visitedSet.has(node.id) && !isCurrent;
                   const obscured = isNodeObscured(node);
@@ -1667,7 +1690,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           setHoveredNodeId(prev => (prev === node.id ? null : prev));
                           scheduleTraceTarget(null);
                         }}
-                        onClick={() => isReachable && onSelectNode(node)}
+                        onClick={() => isReachable && walkTo(node)}
                         aria-label={meta.title}
                         className={`relative flex items-center justify-center transition-transform duration-200 ${
                           isBoss ? 'w-20 h-20' : 'w-16 h-16'
@@ -1706,6 +1729,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           className={`relative flex items-center justify-center transition-all duration-200 ${
                             isVisited ? 'opacity-55 brightness-75 saturate-50' : ''
                           }`}
+                          data-map-piece={node.id}
                           style={{ filter: pieceFilter }}
                         >
                           <MapFigurineToken kind={figurineKind} className={figurineSizeClass} />
@@ -1801,6 +1825,20 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     </div>
                   );
                 })}
+
+                {walk && (
+                  <MapPawnWalk
+                    key={walk.to.id}
+                    from={walk.from}
+                    to={walk.to}
+                    slabWidth={cartography.vw}
+                    slabHeight={cartography.vh}
+                    slabRef={slabWrapRef}
+                    lite={liteMode}
+                    onThud={() => onPawnThud?.()}
+                    onArrive={arrive}
+                  />
+                )}
                   </div>
                 </div>
                 </div>

@@ -833,6 +833,7 @@ export default function EventScreens({ ctx }: { ctx: {
           activeVows={activeVows}
           liteMode={liteMode}
           postBossPortal={ctx.postBossPortal || null}
+          onPawnThud={() => triggerSfx('pawn_land')}
           onSelectNode={handleSelectMapNode}
         />
       )}

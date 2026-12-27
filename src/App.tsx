@@ -3602,16 +3602,12 @@ export default function App() {
     actMapRef.current = updatedMap;
 
     if (node.type === 'combat') {
-      triggerSfx('stone_move');
       startNextDuel(false);
     } else if (node.type === 'elite_combat') {
-      triggerSfx('stone_move');
       startNextDuel(false, undefined, undefined, { forceEnemyTotem: true });
     } else if (node.type === 'boss') {
-      triggerSfx('stone_move');
       startNextDuel(node.bossType || updatedMap.bossType);
     } else {
-      triggerSfx('stone_move');
       if (node.type === 'items') startItemEvent();
       else if (node.type === 'campfire') initCampfire();
       else if (node.type === 'altar') initAltar();

@@ -12,6 +12,9 @@ import { waitUntilDrawn } from '../utils/transitionGate';
  * Anything that would visibly undo the screen being left (clearing an altar, wiping a run, starting an act
  * cutscene) belongs in `onSwap`, which runs out of sight at step 2. Never do it beside the setScreen call.
  */
+/** Keys that belong to the browser, which no lock may swallow */
+export const isBrowserKey = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key);
+
 /** smoke: events and everything else. curtains: a duel. bossCurtains: a boss. doors: the dungeon. */
 export type CoverKind = 'smoke' | 'curtains' | 'bossCurtains' | 'doors';
 export type CoverPhase = 'IN' | 'OUT';
@@ -193,7 +196,7 @@ export const useScreenTransition = ({ initialScreen, onCoverStart, onCoverMeet }
   useLayoutEffect(() => {
     const swallow = (e: KeyboardEvent) => {
       if (coverRef.current?.phase !== 'IN') return;
-      if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) return; // the browser's own
+      if (isBrowserKey(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
