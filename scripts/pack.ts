@@ -25,6 +25,11 @@ const RULES = `You cannot read files or run anything. Work only from the code be
 `;
 
 const copy = (text: string) => {
+  if (process.platform !== 'win32' || process.env.PACK_TO_FILE) { // Codespaces has no clipboard to reach
+    writeFileSync('pack.txt', text, 'utf8');
+    console.log(`Wrote pack.txt (about ${Math.round(text.length / 4000)}k tokens). Open it, select all, copy, and paste it into the chat.`);
+    return;
+  }
   const dir = mkdtempSync(join(tmpdir(), 'pack-'));
   const file = join(dir, 'pack.txt');
   writeFileSync(file, text, 'utf8');
@@ -43,7 +48,7 @@ const run = (name: string, args: string[]) => new Promise<string>((done) => {
   let out = '';
   const p = spawn(process.execPath, args);
   p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
-  p.on('close', (code) => done(`\n--- ${name}: ${code === 0 ? 'passed' : 'FAILED'}\n${out.split('\n').filter((l) => /error|FAIL| won /i.test(l)).slice(0, 40).join('\n')}\n`));
+  p.on('close', (code) => done(`\n--- ${name}: ${code === 0 ? 'passed' : 'FAILED'}\n${out.split('\n').filter((l) => /error|FAIL\b|FAILED| won /.test(l)).slice(0, 40).join('\n')}\n`));
 });
 
 const args = process.argv.slice(2);
