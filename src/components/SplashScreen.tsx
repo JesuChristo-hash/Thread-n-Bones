@@ -1,10 +1,11 @@
 import React from 'react';
-import { isCompendiumComplete } from '../data/archive';
+import { getAllCompendiumCardNames, getAllCompendiumSigilNames, isCompendiumComplete } from '../data/archive';
 import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
 import { RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
 import { MenuFade } from './MenuFade';
 import { isBrowserKey } from '../hooks/useScreenTransition';
+import { AMPERSAND_ROWS, BEGIN_RITUAL_ROWS, BlockLettering, BONES_ROWS, THREAD_ROWS } from './SplashLettering';
 
 export interface SplashScreenProps {
   discordGif: any;
@@ -35,6 +36,28 @@ export interface SplashScreenProps {
   isMegastructureLocked?: boolean;
   onResumeMegastructure?: () => void;
 }
+
+/** What the menu under the logo leads to */
+type TitleDoor = 'begin' | 'compendium' | 'ledger' | 'arena';
+
+/**
+ * Each word of the logo is also a hidden way in, so its box is fixed here and does not follow its ink:
+ * THREAD (3 clicks, Occult RTS), & (hold 4 s, Bone Stud), BONES (3 clicks, Nacht co-op).
+ */
+const WORD_BOX = {
+  thread: { width: 533.9, height: 115, paddingTop: 12 },
+  ampersand: { width: 100.7, height: 68.7, paddingTop: 4 },
+  bones: { width: 434.6, height: 104.9, paddingTop: 12 },
+};
+const LOGO_CELL: [number, number] = [6.622, 10.12];
+/** As wide as the ink of BONES, and never wider than the logo */
+const BEGIN_CELL: [number, number] = [3.4, 5.3];
+const LOGO_RED: Array<[string, number]> = [['#ff8585', 0], ['#ef4444', 0.36], ['#b91c1c', 0.74], ['#6b0f12', 1]];
+const LOGO_GOLD: Array<[string, number]> = [['#fff6cf', 0], ['#f6d379', 0.34], ['#d99b38', 0.72], ['#8a4b14', 1]];
+const BEGIN_BONE: Array<[string, number]> = [['#fff4dc', 0], ['#ecd0a4', 0.5], ['#a9764a', 1]];
+const BEGIN_GOLD: Array<[string, number]> = [['#ffffff', 0], ['#fff3c4', 0.45], ['#e9b949', 1]];
+/** Stage pixels kept under the logo for the menu */
+const MENU_ROOM = 160;
 
 /** Set once the title menu has been reached; lasts as long as the page */
 let introSeen = false;
@@ -369,6 +392,26 @@ export default function SplashScreen({
     if (!showDiscordPrompt && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
   };
 
+  const arenaUnlocked = isCompendiumComplete(archive);
+  const compendium = React.useMemo(() => {
+    const cards = getAllCompendiumCardNames();
+    const sigils = getAllCompendiumSigilNames();
+    const seen = new Set<string>([...(archive?.seenCards ?? []), ...(archive?.seenSigils ?? [])]);
+    return { found: [...cards, ...sigils].filter((name) => seen.has(name)).length, all: cards.length + sigils.length };
+  }, [archive]);
+  const hints: Record<TitleDoor, string> = {
+    begin: isMegastructureLocked ? 'The Megastructure still holds you' : savedRunExists ? 'Your expedition is waiting' : 'Set out on a new expedition',
+    compendium: `Beasts and crests met so far: ${compendium.found} of ${compendium.all}`,
+    ledger: 'Your deeds and achievements',
+    arena: arenaUnlocked ? 'Set creature against creature' : `Sealed until the Compendium is complete: ${compendium.found} of ${compendium.all}`,
+  };
+  const [hinted, setHinted] = React.useState<TitleDoor | null>(null);
+  const hintProps = (door: TitleDoor) => ({
+    onPointerMove: () => setHinted(door),
+    onFocus: () => setHinted(door),
+    onBlur: () => setHinted((now) => (now === door ? null : now)),
+  });
+
   return (
     <>
         <style>{`
@@ -395,10 +438,6 @@ export default function SplashScreen({
               transform: translateY(0) scale(1);
               filter: brightness(1) contrast(1) blur(0px) drop-shadow(0 0 10px rgba(239,68,68,0.35));
             }
-          }
-          @keyframes splashMenuRise {
-            0% { opacity: 0; transform: translateY(18px); }
-            100% { opacity: 1; transform: translateY(0); }
           }
         `}</style>
         <div 
@@ -556,16 +595,12 @@ export default function SplashScreen({
   
   {/* Direct, Frame-less High-Fidelity ASCII Title Display */}
   <div
-    className={`lite-plain flex flex-col items-center justify-center w-full px-2 overflow-visible transition-transform duration-700 ease-out ${
-      introPhase === 'pentagram'
-        ? 'opacity-0 pointer-events-none'
-        : introPhase === 'title'
-          ? 'translate-y-0'
-          : '-translate-y-2 sm:-translate-y-4'
+    className={`lite-plain flex flex-col items-center justify-center w-full px-2 overflow-visible ${
+      introPhase === 'pentagram' ? 'opacity-0 pointer-events-none' : ''
     }`}
     style={
       introPhase !== 'pentagram'
-        ? { animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 72%)' }
+        ? { translate: introPhase === 'title' ? `0 ${MENU_ROOM / 2}px` : '0 -16px', transition: 'translate 680ms cubic-bezier(0.5, 0, 0.15, 1)', animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 72%)' }
         : undefined
     }
   >
@@ -585,35 +620,14 @@ export default function SplashScreen({
       }
     }} 
     style={{ 
-      fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
-      letterSpacing: '0px', 
-      lineHeight: '0.92',
-      fontVariantLigatures: 'none',
-      WebkitTextSizeAdjust: '100%',
-      backgroundImage: isAscended
-        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
-        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
-      backgroundOrigin: 'content-box',
-      WebkitBackgroundClip: 'text',
-      backgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
-      color: 'transparent',
-      textShadow: 'none',
+      ...WORD_BOX.thread,
       filter: isAscended
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible"
   >
-{`    ███        ▄█    █▄       ▄████████    ▄████████    ▄████████ ████████▄  
-▀█████████▄   ███    ███     ███    ███   ███    ███   ███    ███ ███   ▀███ 
-   ▀███▀▀██   ███    ███     ███    ███   ███    █▀    ███    ███ ███    ███ 
-    ███   ▀  ▄███▄▄▄▄███▄▄  ▄███▄▄▄▄██▀  ▄███▄▄▄       ███    ███ ███    ███ 
-    ███     ▀▀███▀▀▀▀███▀  ▀▀███▀▀▀▀▀   ▀▀███▀▀▀     ▀███████████ ███    ███ 
-    ███       ███    ███   ▀███████████   ███    █▄    ███    ███ ███    ███ 
-    ███       ███    ███     ███    ███   ███    ███   ███    ███ ███   ▄███ 
-   ▄████▀     ███    █▀      ███    ███   ██████████   ███    █▀  ████████▀  
-    ██                       ███    ███                                      `}
+    <BlockLettering art={THREAD_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
   </pre>
 
   {/* & (Centered - Secret 4s Hold Bone Stud Entry) */}
@@ -634,20 +648,7 @@ export default function SplashScreen({
     }}
     
     style={{ 
-      fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
-      letterSpacing: '0px', 
-      lineHeight: '0.92',
-      fontVariantLigatures: 'none',
-      WebkitTextSizeAdjust: '100%',
-      backgroundImage: isAscended
-        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
-        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
-      backgroundOrigin: 'content-box',
-      WebkitBackgroundClip: 'text',
-      backgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
-      color: 'transparent',
-      textShadow: 'none',
+      ...WORD_BOX.ampersand,
       filter: isAscended
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))',
@@ -661,14 +662,9 @@ export default function SplashScreen({
             transition: 'filter 220ms ease-out, transform 220ms ease-out',
           })
     }}
-    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
+    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible my-0.5"
   >
-{`    ▄▄▄▄     
-   ██  ██    
-   ▀██▄█▀    
-   ▄████▄▄█▀ 
-   ██▀  ██▄   
-   ▀█▄▄██▀▀█▄ `}
+    <BlockLettering art={AMPERSAND_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
   </pre>
 
   {/* BONES (Centered ? Secret 3-Click Nacht Co-op Entry) */}
@@ -687,34 +683,14 @@ export default function SplashScreen({
       }
     }}
     style={{ 
-      fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
-      letterSpacing: '0px', 
-      lineHeight: '0.92',
-      fontVariantLigatures: 'none',
-      WebkitTextSizeAdjust: '100%',
-      backgroundImage: isAscended
-        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
-        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
-      backgroundOrigin: 'content-box',
-      WebkitBackgroundClip: 'text',
-      backgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
-      color: 'transparent',
-      textShadow: 'none',
+      ...WORD_BOX.bones,
       filter: isAscended
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal lite-still animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible"
   >
-{`  ▀█████████▄   ▄██████▄  ███▄▄▄▄      ▄████████    ▄████████ 
-    ███    ███ ███    ███ ███▀▀▀██▄   ███    ███   ███    ███ 
-    ███    ███ ███    ███ ███   ███   ███    █▀    ███    █▀  
-   ▄███▄▄▄██▀  ███    ███ ███   ███  ▄███▄▄▄       ███        
-  ▀▀███▀▀▀██▄  ███    ███ ███   ███ ▀▀███▀▀▀     ▀███████████ 
-    ███    ██▄ ███    ███ ███   ███   ███    █▄           ███ 
-    ███    ███ ███    ███ ███   ███   ███    ███    ▄█    ███ 
-  ▄█████████▀   ▀██████▀   ▀█   █▀    ██████████  ▄████████▀  `}
+    <BlockLettering art={BONES_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
   </pre>
 </div>
 
@@ -867,242 +843,101 @@ export default function SplashScreen({
      </div>
    )}</MenuFade>
 
-{introPhase === 'menu' && (
-            <div
-              ref={menuRef}
-              onFocus={(e) => {
-                if (e.target instanceof HTMLButtonElement) markRef.current = e.target;
-              }}
-              className="flex flex-col items-center justify-center w-full"
-              style={{ animation: isReturning ? undefined : 'splashMenuRise 0.55s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.3) 45%, transparent 72%)' }}
-            >
-            {/* Ritual Action Button */}
-            <button
-              disabled={!isRitualReady}
-              onClick={() => {
-                if (!isRitualReady) return;
-              ChiptuneAudio.init();
-              playSound('ritual_begin');
-                try {
-                  ChiptuneAudio.init();
-                  ChiptuneAudio.playAmbient();
-                } catch (e) {
-                  console.warn("Audio autostart blocked:", e);
-                }
-                setAudioEnabled(true);
-                if (isMegastructureLocked && onResumeMegastructure) {
-                  onResumeMegastructure();
-                  return;
-                }
-                if (savedRunExists) {
-                  setShowContinueModal(true);
-                } else {
-                  if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
-                }
-              }}
-              className={`group mt-3 sm:mt-5 bg-transparent border-0 p-1 focus:outline-none transition-all duration-300 flex flex-col items-center justify-center overflow-visible ${
-                isRitualReady
-                  ? 'cursor-pointer opacity-100 hover:scale-105 focus-visible:scale-105 focus-visible:brightness-125 active:scale-95'
-                  : 'cursor-wait opacity-45 grayscale'
-              }`}
-            >
-              <pre 
-                style={{ 
-                  fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
-                  letterSpacing: '0px', 
-                  lineHeight: '0.92',
-                  fontVariantLigatures: 'none',
-                  WebkitTextSizeAdjust: '100%',
-                  backgroundImage: isAscended
-                    ? 'linear-gradient(180deg, #fde68a 0%, #e5a93c 50%, #92400e 100%)'
-                    : 'linear-gradient(180deg, #fca5a5 0%, #dc2626 50%, #7f1d1d 100%)',
-                  backgroundOrigin: 'content-box',
-                  WebkitBackgroundClip: 'text',
-                  backgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  color: 'transparent',
-                  textShadow: 'none',
-                  filter: isAscended
-                    ? 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(245,178,52,0.38))'
-                    : 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(239,68,68,0.35))'
-                }} 
-                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal lite-still animate-occult-pulse text-[8.5px] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
+{/* Room for the menu, kept from the start: the logo above holds its triggers, and must not shift with it */}
+          <div className="w-full" style={{ height: MENU_ROOM }}>
+            {introPhase === 'menu' && (
+              <div
+                ref={menuRef}
+                data-ascended={isAscended || undefined}
+                data-returning={isReturning || undefined}
+                onFocus={(e) => {
+                  if (e.target instanceof HTMLButtonElement) markRef.current = e.target;
+                }}
+                onPointerLeave={() => setHinted(null)}
+                className="splash-menu flex flex-col items-center w-full"
               >
-{`          ▀█████████▄   ▄████████    ▄██████▄   ▄█  ███▄▄▄▄           ▄████████  ▄█     ███     ███    █▄     ▄████████  ▄█       
-           ███    ███  ███    ███   ███    ███ ███  ███▀▀▀██▄        ███    ███ ███ ▀█████████▄ ███    ███   ███    ███ ███       
-           ███    ███  ███    █▀    ███    █▀  ███▌ ███   ███        ███    ███ ███▌   ▀███▀▀██ ███    ███   ███    ███ ███       
-          ▄███▄▄▄██▀  ▄███▄▄▄      ▄███        ███▌ ███   ███       ▄███▄▄▄▄██▀ ███▌    ███   ▀ ███    ███   ███    ███ ███       
-         ▀▀███▀▀▀██▄ ▀▀███▀▀▀     ▀▀███ ████▄  ███▌ ███   ███      ▀▀███▀▀▀▀▀   ███▌    ███     ███    ███ ▀███████████ ███       
-           ███    ██▄  ███    █▄    ███    ███ ███  ███   ███      ▀███████████ ███     ███     ███    ███   ███    ███ ███       
-           ███    ███  ███    ███   ███    ███ ███  ███   ███        ███    ███ ███     ███     ███    ███   ███    ███ ███▌    ▄ 
-         ▄█████████▀   ██████████   ████████▀  █▀    ▀█   █▀         ███    ███ █▀     ▄████▀   ████████▀    ███    █▀  █████▄▄██ 
-                                                                     ███    ███                                             ▀     `}
-    </pre>
-    <span
-                aria-hidden="true"
-                className={`pointer-events-none -mt-1 h-px w-0 transition-all duration-300 group-focus-visible:w-2/5 ${
-                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
-                }`}
-                style={{ boxShadow: isAscended ? '0 0 8px rgba(245,196,81,0.85)' : '0 0 8px rgba(239,68,68,0.8)' }}
-              />
-    {!isRitualReady && (
-                <span className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-amber-400/80 animate-pulse">
-                  [ Kindling Altar... {ritualReadyProgress}% ]
-                </span>
-              )}
-        </button>
-
-        {isRitualReady && (
-          <div className="mt-4 sm:mt-5 flex items-center justify-center gap-6 sm:gap-9">
-            <button
-              type="button"
-              onClick={() => setArchiveModalTab('COMPENDIUM')}
-              className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95"
-            >
-              <span
-                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
-                  isAscended
-                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
-                    : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
-                }`}
-                style={{
-                  textShadow: isAscended
-                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
-                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
-                }}
-              >
-                Compendium
-              </span>
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
-                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
-                }`}
-                style={{
-                  boxShadow: isAscended
-                    ? '0 0 8px rgba(245,196,81,0.85)'
-                    : '0 0 8px rgba(239,68,68,0.8)',
-                }}
-              />
-            </button>
-            <span
-              aria-hidden="true"
-              className="animate-occult-pulse select-none pointer-events-none block w-[7px] h-[12px] sm:w-[8px] sm:h-[14px]"
-              style={{
-                background: isAscended
-                  ? 'radial-gradient(ellipse at 50% 70%, #fffbeb 0%, #fde047 36%, #d97706 62%, rgba(180,83,9,0.0) 80%)'
-                  : 'radial-gradient(ellipse at 50% 70%, #ffd9a0 0%, #ef4444 40%, rgba(127,29,29,0.0) 75%)',
-                borderRadius: '50% 50% 50% 50% / 65% 65% 35% 35%',
-                filter: isAscended
-                  ? 'drop-shadow(0 0 7px rgba(250,204,21,0.92))'
-                  : 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setArchiveModalTab('LEDGER')}
-              className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95"
-            >
-              <span
-                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
-                  isAscended
-                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
-                    : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
-                }`}
-                style={{
-                  textShadow: isAscended
-                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
-                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
-                }}
-              >
-                Ledger
-              </span>
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
-                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
-                }`}
-                style={{
-                  boxShadow: isAscended
-                    ? '0 0 8px rgba(245,196,81,0.85)'
-                    : '0 0 8px rgba(239,68,68,0.8)',
-                }}
-              />
-            </button>
-            <span
-              aria-hidden="true"
-              className="animate-occult-pulse select-none pointer-events-none block w-[7px] h-[12px] sm:w-[8px] sm:h-[14px]"
-              style={{
-                background: isAscended
-                  ? 'radial-gradient(ellipse at 50% 70%, #fffbeb 0%, #fde047 36%, #d97706 62%, rgba(180,83,9,0.0) 80%)'
-                  : 'radial-gradient(ellipse at 50% 70%, #ffd9a0 0%, #ef4444 40%, rgba(127,29,29,0.0) 75%)',
-                borderRadius: '50% 50% 50% 50% / 65% 65% 35% 35%',
-                filter: isAscended
-                  ? 'drop-shadow(0 0 7px rgba(250,204,21,0.92))'
-                  : 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
-              }}
-            />
-            {(() => {
-              const arenaUnlocked = isCompendiumComplete(archive);
-              return (
                 <button
-                  type="button"
-                  disabled={!arenaUnlocked}
-                  title={
-                    arenaUnlocked
-                      ? 'Enter the Creature Arena'
-                      : 'Sealed — Complete 100% of the Compendium to unlock Arena'
-                  }
+                  disabled={!isRitualReady}
+                  aria-label="Begin Ritual"
+                  {...hintProps('begin')}
                   onClick={() => {
-                    if (!arenaUnlocked) return;
-                    try { playSound('bone'); } catch {}
+                    if (!isRitualReady) return;
+                    ChiptuneAudio.init();
+                    playSound('ritual_begin');
+                    try {
+                      ChiptuneAudio.init();
+                      ChiptuneAudio.playAmbient();
+                    } catch (e) {
+                      console.warn("Audio autostart blocked:", e);
+                    }
                     setAudioEnabled(true);
-                    setScreen('CREATURE_ARENA');
+                    if (isMegastructureLocked && onResumeMegastructure) {
+                      onResumeMegastructure();
+                      return;
+                    }
+                    if (savedRunExists) {
+                      setShowContinueModal(true);
+                    } else {
+                      if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
+                    }
                   }}
-                  className={`group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 ${
-                    arenaUnlocked
-                      ? 'active:scale-95 cursor-pointer'
-                      : 'opacity-40 cursor-not-allowed'
-                  }`}
+                  className="splash-begin"
                 >
-                  <span
-                    className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
-                      !arenaUnlocked
-                        ? 'text-stone-500'
-                        : isAscended
-                          ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7] group-focus-visible:text-[#fef0c7]'
-                          : 'text-red-500/70 group-hover:text-red-300 group-focus-visible:text-red-300'
-                    }`}
-                    style={{
-                      textShadow: !arenaUnlocked
-                        ? '0 0 0.4em rgba(0,0,0,0.95)'
-                        : isAscended
-                          ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
-                          : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
-                    }}
-                  >
-                    {arenaUnlocked ? 'Arena' : 'Arena 🔒'}
-                  </span>
-                  {arenaUnlocked && (
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${
-                        isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
-                      }`}
-                      style={{
-                        boxShadow: isAscended
-                          ? '0 0 8px rgba(245,196,81,0.85)'
-                          : '0 0 8px rgba(239,68,68,0.8)',
-                      }}
-                    />
-                  )}
+                  <span className="splash-flame" aria-hidden="true" />
+                  <BlockLettering
+                    art={BEGIN_RITUAL_ROWS}
+                    cell={BEGIN_CELL}
+                    colours={isAscended ? BEGIN_GOLD : BEGIN_BONE}
+                    className="splash-begin-word"
+                  />
+                  <span className="splash-flame" aria-hidden="true" />
                 </button>
-              );
-            })()}
+                {!isRitualReady && (
+                  <span className="font-mono text-[12px] uppercase tracking-[0.25em] text-amber-400/90 animate-pulse">
+                    Kindling Altar... {ritualReadyProgress}%
+                  </span>
+                )}
+
+                {isRitualReady && (
+                  <>
+                    <div className="splash-doors">
+                      <button type="button" {...hintProps('compendium')} onClick={() => setArchiveModalTab('COMPENDIUM')} className="splash-door">
+                        Compendium
+                      </button>
+                      <button type="button" {...hintProps('ledger')} onClick={() => setArchiveModalTab('LEDGER')} className="splash-door">
+                        Ledger
+                      </button>
+                      {/* A sealed button hears no pointer, so its place listens for it */}
+                      <span className="flex" {...hintProps('arena')}>
+                        <button
+                          type="button"
+                          disabled={!arenaUnlocked}
+                          onClick={() => {
+                            if (!arenaUnlocked) return;
+                            try { playSound('bone'); } catch {}
+                            setAudioEnabled(true);
+                            setScreen('CREATURE_ARENA');
+                          }}
+                          className="splash-door"
+                        >
+                          <span className="relative">
+                            Arena
+                            {!arenaUnlocked && (
+                              <svg viewBox="0 0 12 14" className="absolute right-full top-1/2 -translate-y-1/2 mr-2 w-[11px] h-[13px]" aria-hidden="true">
+                                <path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                                <path d="M1 6h10v8H1z M6 8.4a1.1 1.1 0 0 0-.6 2V12h1.2v-1.6a1.1 1.1 0 0 0-.6-2z" fill="currentColor" fillRule="evenodd" />
+                              </svg>
+                            )}
+                          </span>
+                        </button>
+                      </span>
+                    </div>
+                    <div className="splash-hint">{hinted ? hints[hinted] : savedRunExists ? hints.begin : ''}</div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-        )}
-            </div>
-          )}
       </div>
     </div>
 
