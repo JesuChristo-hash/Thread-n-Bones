@@ -475,13 +475,14 @@ export default function SplashScreen({
               backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.6) 0px, rgba(0,0,0,0.6) 1px, transparent 1px, transparent 3px)',
             }}
           />
-          {/* Eerie Candle/Ritual Backlight Glow (transforms into radiant Gilded Eclipse Aura at 100%) */}
+          {/* Eerie Candle/Ritual Backlight Glow (transforms into radiant Gilded Eclipse Aura at 100%).
+              The box is square and the light fades out inside it: a shorter box cuts the glow off in a flat line. */}
           <div
-            className={`absolute ${isAscended ? 'w-[760px] h-[520px]' : 'w-[640px] h-[420px]'} rounded-full pointer-events-none z-10 lite-still animate-candle-breath`}
+            className={`absolute ${isAscended ? 'w-[662px] h-[662px]' : 'w-[552px] h-[552px]'} rounded-full pointer-events-none z-10 lite-still animate-candle-breath`}
             style={{
               background: isAscended
-                ? 'radial-gradient(circle, rgba(245, 185, 66, 0.34) 0%, rgba(185, 42, 24, 0.2) 42%, transparent 72%)'
-                : 'radial-gradient(circle, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 45%, transparent 72%)',
+                ? 'radial-gradient(circle closest-side, rgba(245, 185, 66, 0.34) 0%, rgba(185, 42, 24, 0.2) 58%, transparent 100%)'
+                : 'radial-gradient(circle closest-side, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 62%, transparent 100%)',
               willChange: 'transform, opacity',
             }}
           />
@@ -495,8 +496,8 @@ export default function SplashScreen({
               className="lite-still absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
               style={{
                 background: isAscended
-                  ? 'radial-gradient(ellipse at 32% 82%, rgba(217,145,42,0.28) 0%, rgba(135,34,18,0.14) 45%, transparent 74%)'
-                  : 'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 74%)',
+                  ? 'radial-gradient(ellipse at 32% 82%, rgba(217,145,42,0.28) 0%, rgba(135,34,18,0.14) 45%, transparent 70%)'
+                  : 'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 70%)',
                 willChange: 'transform',
                 animation: 'weatherMistDriftA 24s ease-in-out infinite',
               }}
@@ -505,8 +506,8 @@ export default function SplashScreen({
               className="lite-still absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
               style={{
                 background: isAscended
-                  ? 'radial-gradient(ellipse at 70% 85%, rgba(245,196,81,0.22) 0%, rgba(120,45,18,0.11) 48%, transparent 74%)'
-                  : 'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 74%)',
+                  ? 'radial-gradient(ellipse at 70% 85%, rgba(245,196,81,0.22) 0%, rgba(120,45,18,0.11) 48%, transparent 70%)'
+                  : 'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 70%)',
                 willChange: 'transform',
                 animation: 'weatherMistDriftB 31s ease-in-out infinite',
               }}
@@ -609,7 +610,7 @@ export default function SplashScreen({
     }`}
     style={
       introPhase !== 'pentagram'
-        ? { translate: introPhase === 'title' ? `0 ${MENU_ROOM / 2}px` : '0 -16px', transition: 'translate 680ms cubic-bezier(0.5, 0, 0.15, 1)', animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 72%)' }
+        ? { translate: introPhase === 'title' ? `0 ${MENU_ROOM / 2}px` : '0 -16px', transition: 'translate 680ms cubic-bezier(0.5, 0, 0.15, 1)', animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 70%)' }
         : undefined
     }
   >
