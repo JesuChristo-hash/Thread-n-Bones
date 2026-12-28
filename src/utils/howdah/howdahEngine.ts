@@ -559,11 +559,13 @@ function stepBody(s: Fight, b: Beast, dt: number) {
 
 const ownWord = (b: Beast): string => (b.side === 'you' ? 'your' : 'its');
 
+const isMany = (id: OrganId): boolean => id === 'lungs' || id === 'legs';
+
 function hurtOrgan(s: Fight, b: Beast, r: Room, by: number) {
   if (r.hp <= 0) return;
   r.hp = Math.max(0, r.hp - by);
   r.mend = 0;
-  if (r.hp === 0) say(s, b.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} fails!` : `${b.name}'s ${ORGANS[r.id].name.toLowerCase()} fails.`, toneFor(b.side));
+  if (r.hp === 0) say(s, b.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} ${isMany(r.id) ? 'fail' : 'fails'}!` : `${b.name}'s ${ORGANS[r.id].name.toLowerCase()} ${isMany(r.id) ? 'fail' : 'fails'}.`, toneFor(b.side));
 }
 
 /** What someone standing in a room turns to first. */
@@ -763,7 +765,7 @@ function landShot(s: Fight, shot: Shot) {
     : (def.wound ?? 0);
   if (woundChance > 0 && rand(s) < woundChance) {
     r.wound = 100;
-    say(s, at.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} is bleeding.` : `Its ${ORGANS[r.id].name.toLowerCase()} is bleeding.`, toneFor(at.side));
+    say(s, at.side === 'you' ? `Your ${ORGANS[r.id].name.toLowerCase()} ${isMany(r.id) ? 'are' : 'is'} bleeding.` : `Its ${ORGANS[r.id].name.toLowerCase()} ${isMany(r.id) ? 'are' : 'is'} bleeding.`, toneFor(at.side));
   }
   if (def.ticks) {
     for (let i = 0; i < def.ticks; i++) {

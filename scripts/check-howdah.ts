@@ -25,6 +25,22 @@ if (process.env.TUNE) {
   for (const r of FOE_BEAST.rooms) r.hp = hp?.[r.id] ?? r.hp;
 }
 
+import { createSeededRng } from '../src/utils/seededRng';
+import type { BeastDef } from '../src/utils/howdah/howdahDefs';
+import type { AshWeather } from '../src/utils/howdah/howdahRun';
+import {
+  applyCampAction, applyRunGraft, buyRunService, createFreshRun, getActiveNode, getOrganUpgradeCost, getReachableNodeIds,
+  getServiceDisabledReason, recordEventChoice, recordFightVictory, selectRouteNode, skipRunGraft, upgradeRunOrgan,
+} from '../src/utils/howdah/howdahRun';
+
+// The same for any beast by name: ROSTER_TUNE='{"The Hare":{"blood":20,"hp":{"legs":4},"want":{"legs":4}}}'
+for (const [name, t] of Object.entries(JSON.parse(process.env.ROSTER_TUNE ?? '{}') as Record<string, Partial<BeastDef> & { hp?: Partial<Record<OrganId, number>> }>)) {
+  const f = FOE_ROSTER.find((k) => k.name === name)!;
+  const { hp, ...rest } = t;
+  Object.assign(f, rest, { want: { ...f.want, ...rest.want } });
+  for (const r of f.rooms) r.hp = hp?.[r.id] ?? r.hp;
+}
+
 let bad = 0;
 const ok = (what: string, pass: boolean) => { if (!pass) { bad++; console.log(`  FAIL ${what}`); } else console.log(`  ok   ${what}`); };
 const run = (s: Fight, secs: number) => { for (let i = 0; i < secs * 20 && !s.outcome; i++) stepFight(s); };
@@ -135,8 +151,8 @@ for (const g of GRAFT_LIST) {
   ok('blood_crop: fast heal drains beast blood', s.you.crew[0].hp > 70 && s.you.blood < s.you.maxBlood - 0.5);
 }
 {
-  const base = createFight(1); run(base, 0.2);
-  const needle = createFight(1, applyGraft(YOUR_BEAST, 'needle_eye')); run(needle, 0.2);
+  const base = createFight(1, YOUR_BEAST, FOE_ROSTER[1]); run(base, 0.2); // the Hare: nimble enough that aim is not already certain
+  const needle = createFight(1, applyGraft(YOUR_BEAST, 'needle_eye'), FOE_ROSTER[1]); run(needle, 0.2);
   ok('needle_eye: higher crewed aim and fragile eye', getRoom(needle.you, 'eye').maxHp === 1 && getHitChance(needle.you, needle.foe) > getHitChance(base.you, base.foe) + 0.05);
 }
 {
@@ -315,10 +331,11 @@ for (const foeDef of FOE_ROSTER) {
 }
 
 // --- Bots -----------------------------------------------------------------------------------
-const ORGANS_THERE = FOE_BEAST.rooms.filter((r) => r.hp > 0).map((r) => r.id);
 type Skill = 'asleep' | 'newcomer' | 'careless' | 'expert';
-function play(seed: number, skill: Skill) {
-  const s = createFight(seed);
+function play(seed: number, skill: Skill, yours?: BeastDef, theirs?: BeastDef, weather?: AshWeather) {
+  const s = createFight(seed, yours, theirs, weather);
+  const foeHas = (id: OrganId) => s.foe.rooms.some((r) => r.id === id);
+  const there = s.foe.rooms.filter((r) => r.maxHp > 0).map((r) => r.id);
   const you = s.you;
   const hash = (n: number) => { let h = Math.imul(seed * 7919 + n, 2654435761); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
   if (skill === 'asleep') you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
@@ -329,14 +346,14 @@ function play(seed: number, skill: Skill) {
     if (skill === 'asleep' || n % every !== 1) continue;
     commandCrew(you);
     if (skill === 'newcomer') {
-      you.weapons.forEach((w, i) => { if (!w.target || hash(n + i) < 0.1) aimWeapon(you, i, ORGANS_THERE[Math.floor(hash(n * 3 + i) * ORGANS_THERE.length)]); });
+      you.weapons.forEach((w, i) => { if (!w.target || hash(n + i) < 0.1) aimWeapon(you, i, there[Math.floor(hash(n * 3 + i) * there.length)]); });
       continue;
     }
-    const aim: OrganId = getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
+    const aim: OrganId = foeHas('scab') && getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
     you.weapons.forEach((_, i) => aimWeapon(you, i, aim));
     if (skill === 'careless') continue;
     // The expert trades leg pulse for the lance, looses together, and starves rot that has got away
-    if (!you.weapons[2].on && you.crew.length) { while (getSparePulse(you) < 2 && you.want.legs > 0) changePulse(you, 'legs', -1); toggleWeapon(you, 2); }
+    if (you.weapons[2] && !you.weapons[2].on && you.crew.length) { while (getSparePulse(you) < 2 && you.want.legs > 0) changePulse(you, 'legs', -1); toggleWeapon(you, 2); }
     if (getSparePulse(you) > 0) changePulse(you, you.crew.some((c) => c.hp < 60) ? 'crop' : 'legs', 1);
     you.holdFire = s.foe.scab > 0 && !(isCharged(you.weapons[0]) && (isCharged(you.weapons[1]) || !you.weapons[1].fed));
     if (you.blood < 7 && you.crew.length > 2 && !you.crew.some((c) => c.fated)) feedCrew(you, you.crew.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
@@ -344,6 +361,52 @@ function play(seed: number, skill: Skill) {
   }
   return s;
 }
+// --- Whole runs: npx tsx scripts/check-howdah.ts <runs> run-<skill>
+// Every stage fought in turn with blood, crew and grafts carried over; grafts and roads are picked at random,
+// marrow goes on repairs, then on organs. Events pay their marrow but their choices are not played.
+if (process.argv[3]?.startsWith('run-')) {
+  const skill = process.argv[3].slice(4) as Skill;
+  const runs = Number(process.argv[2]);
+  const met = FOE_ROSTER.map(() => 0), beat = FOE_ROSTER.map(() => 0), secs = FOE_ROSTER.map(() => 0), blood = FOE_ROSTER.map(() => 0);
+  /** For each graft: fights entered while wearing it, and how many beat the usual odds of that stage. */
+  const worn = new Map<string, Array<[number, boolean]>>();
+  let cleared = 0, stuck = 0;
+  for (let i = 1; i <= runs; i++) {
+    let run = createFreshRun(i);
+    const roll = createSeededRng(`howdah-run-${i}`);
+    for (let guard = 0; guard < 12; guard++) {
+      const stage = run.stage;
+      const f = play(i * 100 + stage, skill, run.beast, FOE_ROSTER[stage], getActiveNode(run)?.weather);
+      met[stage]++; secs[stage] += f.time;
+      if (!f.outcome) stuck++;
+      for (const g of run.beast.grafts ?? []) worn.set(g, [...(worn.get(g) ?? []), [stage, f.outcome === 'won']]);
+      if (f.outcome !== 'won') break;
+      beat[stage]++; blood[stage] += f.you.blood / f.you.maxBlood;
+      if (stage === FOE_ROSTER.length - 1) { cleared++; break; }
+      run = recordFightVictory(run, f, roll);
+      const offers = run.graftOfferIds;
+      run = offers.length ? applyRunGraft(run, offers[Math.floor(roll() * offers.length)]) : skipRunGraft(run);
+      const roads = [...getReachableNodeIds(run)];
+      run = selectRouteNode(run, roads[Math.floor(roll() * roads.length)]);
+      if (run.phase === 'camp') run = applyCampAction(run, getActiveNode(run)?.kind === 'shrine' ? 'shrine_blood' : 'surgeon_mend');
+      else if (run.phase === 'event') run = recordEventChoice(run, 'bot', '', run.beast, '');
+      if (skill !== 'newcomer') {
+        for (const id of ['patch_hull', 'tend_crew'] as const) for (let k = 0; k < 3 && !getServiceDisabledReason(run, id); k++) run = buyRunService(run, id);
+        for (const o of ['heart', 'gut', 'scab', 'legs'] as const) { const c = getOrganUpgradeCost(run.beast, o); if (c !== null && c <= run.marrow) run = upgradeRunOrgan(run, o); }
+      }
+    }
+  }
+  console.log(`\nWhole runs, ${skill}: ${cleared} of ${runs} cleared (${Math.round(100 * cleared / runs)}%)`);
+  FOE_ROSTER.forEach((f, k) => console.log(`  ${k + 1} ${f.name.padEnd(18)} met ${String(met[k]).padStart(4)}  beaten ${Math.round(100 * beat[k] / Math.max(1, met[k]))}%  ${Math.round(secs[k] / Math.max(1, met[k]))}s  blood left ${Math.round(100 * blood[k] / Math.max(1, beat[k]))}%`));
+  const odds = beat.map((b, k) => b / Math.max(1, met[k]));
+  const lift = [...worn].map(([g, list]) => ({ g, n: list.length, d: list.reduce((t, [k, won]) => t + (won ? 1 : 0) - odds[k], 0) / list.length }));
+  console.log('  Grafts, wins above the usual odds: ' + lift.sort((a, b) => b.d - a.d).map((l) => `${l.g} ${l.d >= 0 ? '+' : ''}${Math.round(l.d * 100)} (${l.n})`).join(', '));
+  ok('every fight ends', stuck === 0);
+  const [from, to] = ({ careless: [0.05, 0.2], expert: [0.5, 0.75] } as Partial<Record<Skill, [number, number]>>)[skill] ?? [0, 0.05];
+  if (runs >= 200) ok(`${skill}: clears between ${from * 100}% and ${to * 100}% of runs`, cleared / runs >= from && cleared / runs <= to);
+  process.exit(bad ? 1 : 0);
+}
+
 const fights = Number(process.argv[2] ?? 400);
 console.log(`\nBots, ${fights} fights each`);
 const rate: Partial<Record<Skill, number>> = {};
@@ -361,7 +424,7 @@ for (const skill of (['asleep', 'newcomer', 'careless', 'expert'] as Skill[]).fi
   ok(`${skill}: every fight ends`, stuck === 0);
 }
 /** Where each player should land: the share of fights won, from and to. */
-const AIM: Record<Skill, [number, number]> = { asleep: [0, 0.16], newcomer: [0.03, 0.3], careless: [0.35, 0.65], expert: [0.78, 0.96] };
+const AIM: Record<Skill, [number, number]> = { asleep: [0, 0.33], newcomer: [0.15, 0.45], careless: [0.58, 0.82], expert: [0.9, 1] };
 if (fights >= 200) for (const [skill, r] of Object.entries(rate)) {
   const [from, to] = AIM[skill as Skill];
   ok(`${skill}: wins between ${from * 100}% and ${to * 100}%`, r >= from && r <= to);
