@@ -10,6 +10,8 @@ import type { BeastDef, OrganId } from './howdahDefs';
 import type { Beast, Fight } from './howdahEngine';
 import { GRAFTS, applyGraft, cloneBeastDef, pickGraftOffers } from './howdahGrafts';
 import type { GraftDef, GraftId } from './howdahGrafts';
+import { ROAD_EVENTS, pickRoadEvent } from './howdahEvents';
+import type { RoadEvent } from './howdahEvents';
 
 export const HOWDAH_SAVE_KEY = 'howdah_run_v1';
 export const STARTING_MARROW = 15;
@@ -66,6 +68,7 @@ export interface RunState {
   visitedNodeIds: string[];
   graftOfferIds: GraftId[];
   seenEvents: string[];
+  activeEventId?: string;
   lastFoeName: string;
   roadTitle: string;
   eventOutcome: string;
@@ -175,7 +178,7 @@ export function buildCrossingRoute(): RouteNode[][] {
     ],
     [
       {
-        id: 'c2_0', col: 2, kind: 'event', label: 'Ash Encounter', sub: 'Strange road omen · +16 Marrow',
+        id: 'c2_0', col: 2, kind: 'event', label: 'Ash Encounter', sub: `Strange road omen · +16 Marrow · Then ${f(2).name}`,
         foeIndex: 2, weather: 'ash_clear', marrowBonus: 16, next: ['c3_0', 'c3_1'], cleared: false,
       },
       {
@@ -183,7 +186,7 @@ export function buildCrossingRoute(): RouteNode[][] {
         foeIndex: 2, weather: weatherForFoe(f(2).name, 2, total), next: ['c3_0', 'c3_1', 'c3_2'], cleared: false,
       },
       {
-        id: 'c2_2', col: 2, kind: 'surgeon', label: 'Bone Surgeon', sub: 'Mend hull (+10) or decant Salve',
+        id: 'c2_2', col: 2, kind: 'surgeon', label: 'Bone Surgeon', sub: `Mend hull (+10) or decant Salve · Then ${f(2).name}`,
         foeIndex: 2, weather: 'ash_clear', next: ['c3_1', 'c3_2'], cleared: false,
       },
     ],
@@ -198,7 +201,7 @@ export function buildCrossingRoute(): RouteNode[][] {
         foeIndex: 3, weather: weatherForFoe(f(3).name, 3, total), next: ['c4_0', 'c4_1', 'c4_2'], cleared: false,
       },
       {
-        id: 'c3_2', col: 3, kind: 'event', label: 'Ash Encounter', sub: 'Derelict wreck · +18 Marrow',
+        id: 'c3_2', col: 3, kind: 'event', label: 'Ash Encounter', sub: `Derelict wreck · +18 Marrow · Then ${f(3).name}`,
         foeIndex: 3, weather: 'ash_clear', marrowBonus: 18, next: ['c4_1', 'c4_2'], cleared: false,
       },
     ],
@@ -208,7 +211,7 @@ export function buildCrossingRoute(): RouteNode[][] {
         foeIndex: 4, weather: weatherForFoe(f(4).name, 4, total), next: ['c5_0'], cleared: false,
       },
       {
-        id: 'c4_1', col: 4, kind: 'shrine', label: 'Ash Shrine', sub: 'Anoint hull, recruit hand, or draw oil',
+        id: 'c4_1', col: 4, kind: 'shrine', label: 'Ash Shrine', sub: `Anoint hull, recruit hand, or draw oil · Then ${f(4).name}`,
         foeIndex: 4, weather: 'ash_clear', next: ['c5_0'], cleared: false,
       },
       {
@@ -234,7 +237,22 @@ export function getActiveNode(run: RunState): RouteNode | undefined {
   return run.route[run.stage]?.[0];
 }
 
+function hashEventRoll(seed: number, key: string): number {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** True after an event or camp in the current leg has finished and only this leg's beast remains. */
+export function isAwaitingLegFight(run: RunState): boolean {
+  if (run.phase !== 'route') return false;
+  const active = getActiveNode(run);
+  return Boolean(active && active.col === run.stage);
+}
+
 export function getReachableNodeIds(run: RunState): Set<string> {
+  if (isAwaitingLegFight(run)) return new Set<string>();
   const col = run.route[run.stage] ?? [];
   const colIds = new Set(col.map((n) => n.id));
   const active = getActiveNode(run);
@@ -243,6 +261,29 @@ export function getReachableNodeIds(run: RunState): Set<string> {
     if (linked.length > 0) return new Set(linked);
   }
   return colIds;
+}
+
+export function getStageWeather(run: RunState): AshWeather {
+  const active = getActiveNode(run);
+  if (active && active.col === run.stage) return active.weather;
+  const col = run.route[run.stage] ?? [];
+  const reachable = getReachableNodeIds(run);
+  const firstReachable = col.find((n) => reachable.has(n.id));
+  return firstReachable?.weather ?? col[0]?.weather ?? 'ash_clear';
+}
+
+export function getActiveRoadEvent(run: RunState): RoadEvent {
+  if (run.activeEventId) {
+    const hit = ROAD_EVENTS.find((e) => e.id === run.activeEventId);
+    if (hit) return hit;
+  }
+  return pickRoadEvent(run.seenEvents, () => hashEventRoll(run.seed, `${run.stage}:${run.activeNodeId}`));
+}
+
+export function getLegFightSpec(run: RunState): { foe: BeastDef; weather: AshWeather; stage: number } {
+  const active = getActiveNode(run);
+  const weather = active && active.col === run.stage ? active.weather : getStageWeather(run);
+  return { foe: FOE_ROSTER[run.stage], weather, stage: run.stage };
 }
 
 export function calcVictoryMarrow(run: RunState, fight: Fight): number {
@@ -287,6 +328,7 @@ export function createFreshRun(seed = Math.floor(Math.random() * 0xffffffff)): R
     visitedNodeIds: [startId],
     graftOfferIds: [],
     seenEvents: [],
+    activeEventId: '',
     lastFoeName: FOE_ROSTER[0].name,
     roadTitle: '',
     eventOutcome: '',
@@ -372,37 +414,50 @@ export function recordEventChoice(
   nextBeast: BeastDef,
   outcome: string,
 ): RunState {
+  if (run.phase !== 'event') return run;
   const active = getActiveNode(run);
   const bonus = active?.marrowBonus ?? 14;
-  const route = run.route.map((col) =>
-    col.map((node) => (node.id === run.activeNodeId ? { ...node, cleared: true } : node)),
-  );
   return {
     ...run,
     phase: 'event_result',
     beast: nextBeast,
     marrow: run.marrow + bonus,
     lastMarrowGain: bonus,
-    route,
+    activeEventId: '',
     roadTitle,
     eventOutcome: `${outcome} (+${bonus} Marrow salvaged)`,
     seenEvents: run.seenEvents.includes(eventId) ? run.seenEvents : [...run.seenEvents, eventId],
   };
 }
 
+/** Closes an event/camp outcome into the hub without advancing stage, leaving this leg's beast waiting. */
 export function openRouteMap(run: RunState): RunState {
-  const nextStage = Math.min(FOE_ROSTER.length - 1, run.stage + 1);
+  if (run.phase !== 'event_result') return run;
   return {
     ...run,
-    stage: nextStage,
     phase: 'route',
     graftOfferIds: [],
     roadTitle: '',
     eventOutcome: '',
+    activeEventId: '',
+  };
+}
+
+/** Shared transition into the current leg's fight (used by both HowdahScreen and check-howdah bots). */
+export function enterLegFight(run: RunState): RunState {
+  const cur = run.phase === 'event_result' ? openRouteMap(run) : run;
+  if (cur.phase !== 'fight' && !(cur.phase === 'route' && isAwaitingLegFight(cur))) {
+    throw new Error(`Cannot enter leg ${cur.stage + 1} fight from phase "${cur.phase}" without resolving a node in column ${cur.stage}`);
+  }
+  return {
+    ...cur,
+    phase: 'fight',
+    activeEventId: '',
   };
 }
 
 export function selectRouteNode(run: RunState, nodeId: string): RunState {
+  if (run.phase !== 'route' || isAwaitingLegFight(run)) return run;
   const col = run.route[run.stage] ?? [];
   const reachable = getReachableNodeIds(run);
   const chosen = col.find((n) => n.id === nodeId && reachable.has(n.id))
@@ -417,10 +472,14 @@ export function selectRouteNode(run: RunState, nodeId: string): RunState {
   const visitedNodeIds = run.visitedNodeIds.includes(chosen.id)
     ? run.visitedNodeIds
     : [...run.visitedNodeIds, chosen.id];
+  const activeEventId = nextPhase === 'event'
+    ? pickRoadEvent(run.seenEvents, () => hashEventRoll(run.seed, `${run.stage}:${chosen.id}`)).id
+    : '';
   return {
     ...run,
     activeNodeId: chosen.id,
     visitedNodeIds,
+    activeEventId,
     phase: nextPhase,
   };
 }
@@ -488,6 +547,7 @@ export function buyRunService(run: RunState, id: ServiceId): RunState {
 export type CampAction = 'surgeon_mend' | 'surgeon_salve' | 'shrine_blood' | 'shrine_recruit' | 'shrine_oil';
 
 export function applyCampAction(run: RunState, action: CampAction): RunState {
+  if (run.phase !== 'camp') return run;
   const nextBeast = cloneBeastDef(run.beast);
   let nextTinctures = run.tinctures;
   let outcome = '';
@@ -513,14 +573,11 @@ export function applyCampAction(run: RunState, action: CampAction): RunState {
     outcome = 'You decant a flask of Bellows Oil from the shrine brazier.';
   }
 
-  const route = run.route.map((col) =>
-    col.map((node) => (node.id === run.activeNodeId ? { ...node, cleared: true } : node)),
-  );
   return {
     ...run,
     beast: nextBeast,
     tinctures: nextTinctures,
-    route,
+    activeEventId: '',
     roadTitle: getActiveNode(run)?.label ?? 'Ash Camp',
     eventOutcome: outcome,
     phase: 'event_result',
@@ -576,6 +633,7 @@ export function deserializeRunState(raw: string | null): RunState | null {
         ? parsed.graftOfferIds.filter((id): id is GraftId => Boolean(GRAFTS[id as GraftId]))
         : [],
       seenEvents: Array.isArray(parsed.seenEvents) ? parsed.seenEvents.filter((s): s is string => typeof s === 'string') : [],
+      activeEventId: typeof parsed.activeEventId === 'string' ? parsed.activeEventId : '',
       lastFoeName: typeof parsed.lastFoeName === 'string' ? parsed.lastFoeName : FOE_ROSTER[parsed.stage].name,
       roadTitle: typeof parsed.roadTitle === 'string' ? parsed.roadTitle : '',
       eventOutcome: typeof parsed.eventOutcome === 'string' ? parsed.eventOutcome : '',

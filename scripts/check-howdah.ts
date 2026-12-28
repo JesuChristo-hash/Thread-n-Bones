@@ -9,9 +9,9 @@ import {
 } from '../src/utils/howdah/howdahDefs';
 import type { OrganId } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, commandCrew, createFight, feedCrew, getDoor, getDoorChew, getFeedRefusal,
-  getHitChance, getMaxScab, getRoom, getSparePulse, isBlind, isCharged, isDoorClosed, orderCrew, stepFight,
-  toggleDoor, toggleWeapon, useTincture,
+  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getDoor, getDoorChew, getFeedRefusal,
+  getHitChance, getMaxScab, getRoom, getSparePulse, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, stepFight,
+  toggleAllValves, toggleDoor, toggleVent, toggleWeapon, useTincture,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
 import { GRAFT_LIST, applyGraft, cloneBeastDef } from '../src/utils/howdah/howdahGrafts';
@@ -29,8 +29,10 @@ import { createSeededRng } from '../src/utils/seededRng';
 import type { BeastDef } from '../src/utils/howdah/howdahDefs';
 import type { AshWeather } from '../src/utils/howdah/howdahRun';
 import {
-  applyCampAction, applyRunGraft, buyRunService, createFreshRun, getActiveNode, getOrganUpgradeCost, getReachableNodeIds,
-  getServiceDisabledReason, recordEventChoice, recordFightVictory, selectRouteNode, skipRunGraft, upgradeRunOrgan,
+  applyCampAction, applyRunGraft, buyRunService, createFreshRun, deserializeRunState, enterLegFight, getActiveNode,
+  getActiveRoadEvent, getLegFightSpec, getOrganUpgradeCost, getReachableNodeIds, getServiceDisabledReason,
+  getStageWeather, isAwaitingLegFight, openRouteMap, recordEventChoice, recordFightVictory, selectRouteNode,
+  serializeRunState, skipRunGraft, upgradeRunOrgan,
 } from '../src/utils/howdah/howdahRun';
 
 // The same for any beast by name: ROSTER_TUNE='{"The Hare":{"blood":20,"hp":{"legs":4},"want":{"legs":4}}}'
@@ -329,6 +331,93 @@ for (const foeDef of FOE_ROSTER) {
   }
   ok('doors: sealed valve slows rot spread across boundary', closedSpreads < openSpreads);
 }
+// Valve trap fix: unsealing all interior valves also seals open flank vents
+{
+  const s = calm();
+  toggleVent(s.you, 'lungs');
+  const sealed = toggleAllValves(s.you);
+  const isolatedVentStaysOpen = sealed && isVentOpen(s.you, 'lungs');
+  run(s, 4);
+  const lungsDrainedAlone = getRoom(s.you, 'lungs').air < 10 && getRoom(s.you, 'heart').air > 90;
+  const opened = !toggleAllValves(s.you);
+  const ventClosedOnOpen = opened && !isVentOpen(s.you, 'lungs');
+  run(s, 4);
+  const recovered = s.you.breath > 80 && getRoom(s.you, 'lungs').air > 5;
+  closeAllVents(s.you);
+  ok('valves: opening all seals open flank vents and prevents silent drain', isolatedVentStaysOpen && lungsDrainedAlone && ventClosedOnOpen && recovered);
+}
+// Exhaustive 24-route crossing check: every route meets all 6 beasts in order, reload-safe at every phase
+{
+  const paths: string[][] = [];
+  const walk = (runState: ReturnType<typeof createFreshRun>, trail: string[]) => {
+    // Round-trip save/load check helper
+    const rt = (r: typeof runState) => deserializeRunState(serializeRunState(r))!;
+    let r = rt(runState);
+    if (r.phase === 'route' && !isAwaitingLegFight(r)) {
+      const nextIds = [...getReachableNodeIds(r)];
+      for (const nid of nextIds) {
+        let step = rt(selectRouteNode(r, nid));
+        const node = getActiveNode(step)!;
+        if (step.phase === 'event') {
+          const evBefore = getActiveRoadEvent(step).id;
+          const evReloaded = getActiveRoadEvent(rt(step)).id;
+          if (evBefore !== evReloaded) throw new Error(`event rerolled on reload at ${nid}`);
+          const marrowBefore = step.marrow;
+          step = rt(recordEventChoice(step, evBefore, 'test', step.beast, 'done'));
+          const marrowAfter = step.marrow;
+          if (recordEventChoice(step, evBefore, 'test', step.beast, 'dup').marrow !== marrowAfter || marrowAfter <= marrowBefore) {
+            throw new Error(`event double-paid or unpaid at ${nid}`);
+          }
+          step = rt(openRouteMap(step));
+        } else if (step.phase === 'camp') {
+          const maxBloodBefore = step.beast.blood;
+          step = rt(applyCampAction(step, node.kind === 'shrine' ? 'shrine_blood' : 'surgeon_mend'));
+          if (applyCampAction(step, 'shrine_blood').beast.blood !== step.beast.blood || (node.kind === 'shrine' && step.beast.blood !== maxBloodBefore + 4)) {
+            throw new Error(`camp double-applied at ${nid}`);
+          }
+          step = rt(openRouteMap(step));
+        }
+        if (step.phase === 'route' && (!isAwaitingLegFight(step) || getReachableNodeIds(step).size !== 0)) {
+          throw new Error(`second road offered in leg ${step.stage} after ${nid}`);
+        }
+        if (getStageWeather(step) !== node.weather) {
+          throw new Error(`weather lost after reload at ${nid}`);
+        }
+        if (selectRouteNode(step, nid) !== step && isAwaitingLegFight(step)) {
+          throw new Error(`selectRouteNode bypassed awaiting fight at ${nid}`);
+        }
+        walk(step, [...trail, nid]);
+      }
+      return;
+    }
+    r = rt(enterLegFight(r));
+    const spec = getLegFightSpec(r);
+    const active = getActiveNode(r)!;
+    if (spec.foe.name !== FOE_ROSTER[trail.length - 1].name) {
+      throw new Error(`route ${trail.join('->')} fought ${spec.foe.name} at leg ${trail.length}`);
+    }
+    if (spec.weather !== active.weather || getStageWeather(r) !== active.weather) {
+      throw new Error(`route ${trail.join('->')} weather mismatch at ${active.id}`);
+    }
+    if (trail.length === FOE_ROSTER.length) {
+      paths.push(trail);
+      return;
+    }
+    const stub = createFight(1, r.beast, spec.foe, spec.weather);
+    stub.outcome = 'won';
+    const grafted = rt(skipRunGraft(rt(recordFightVictory(r, stub, () => 0.25))));
+    walk(grafted, trail);
+  };
+  let routeErr = '';
+  try {
+    walk(createFreshRun(42), ['c0_0']);
+  } catch (err) {
+    routeErr = String(err);
+  }
+  const uniquePaths = new Set(paths.map((p) => p.join('->'))).size;
+  if (routeErr) console.log(`    ${routeErr}`);
+  ok(`routes: all ${paths.length} crossings fight all 6 beasts in order, reload-safe`, !routeErr && paths.length === 24 && uniquePaths === 24);
+}
 
 // --- Bots -----------------------------------------------------------------------------------
 type Skill = 'asleep' | 'newcomer' | 'careless' | 'expert';
@@ -375,8 +464,10 @@ if (process.argv[3]?.startsWith('run-')) {
     let run = createFreshRun(i);
     const roll = createSeededRng(`howdah-run-${i}`);
     for (let guard = 0; guard < 12; guard++) {
-      const stage = run.stage;
-      const f = play(i * 100 + stage, skill, run.beast, FOE_ROSTER[stage], getActiveNode(run)?.weather);
+      run = enterLegFight(run);
+      const spec = getLegFightSpec(run);
+      const stage = spec.stage;
+      const f = play(i * 100 + stage, skill, run.beast, spec.foe, spec.weather);
       met[stage]++; secs[stage] += f.time;
       if (!f.outcome) stuck++;
       for (const g of run.beast.grafts ?? []) worn.set(g, [...(worn.get(g) ?? []), [stage, f.outcome === 'won']]);
@@ -388,8 +479,13 @@ if (process.argv[3]?.startsWith('run-')) {
       run = offers.length ? applyRunGraft(run, offers[Math.floor(roll() * offers.length)]) : skipRunGraft(run);
       const roads = [...getReachableNodeIds(run)];
       run = selectRouteNode(run, roads[Math.floor(roll() * roads.length)]);
-      if (run.phase === 'camp') run = applyCampAction(run, getActiveNode(run)?.kind === 'shrine' ? 'shrine_blood' : 'surgeon_mend');
-      else if (run.phase === 'event') run = recordEventChoice(run, 'bot', '', run.beast, '');
+      if (run.phase === 'camp') {
+        run = applyCampAction(run, getActiveNode(run)?.kind === 'shrine' ? 'shrine_blood' : 'surgeon_mend');
+        run = openRouteMap(run);
+      } else if (run.phase === 'event') {
+        run = recordEventChoice(run, 'bot', '', run.beast, '');
+        run = openRouteMap(run);
+      }
       if (skill !== 'newcomer') {
         for (const id of ['patch_hull', 'tend_crew'] as const) for (let k = 0; k < 3 && !getServiceDisabledReason(run, id); k++) run = buyRunService(run, id);
         for (const o of ['heart', 'gut', 'scab', 'legs'] as const) { const c = getOrganUpgradeCost(run.beast, o); if (c !== null && c <= run.marrow) run = upgradeRunOrgan(run, o); }

@@ -901,6 +901,7 @@ export interface Picture {
   hover: { side: Side; room: OrganId } | null;
   hoverDoor?: string | null;
   hoverVent?: OrganId | null;
+  showVents?: boolean;
   backdrop: HTMLCanvasElement;
   bodies: Record<Side, HTMLCanvasElement>;
   anim?: HowdahAnim;
@@ -1492,13 +1493,19 @@ function drawPixelDoors(g: CanvasRenderingContext2D, b: Beast, pic: Picture, dar
       continue;
     }
 
+    const ventLeak = !dark && b.side === 'you' && !closed && (isVentOpen(b, d.a) || isVentOpen(b, d.b));
     if (hovered) {
       g.fillStyle = MINERAL.goldSpec;
       g.fillRect(dx - (d.upright ? 3 : 8), dy - (d.upright ? 8 : 3), d.upright ? 6 : 16, d.upright ? 16 : 6);
     }
     g.fillStyle = MINERAL.ink;
     g.fillRect(dx - (d.upright ? 2 : 7), dy - (d.upright ? 7 : 2), d.upright ? 4 : 14, d.upright ? 14 : 4);
-    g.fillStyle = liveArtery ? (beat > 0.55 ? MINERAL.goldSpec : MINERAL.goldBright) : MINERAL.boneDark;
+    if (ventLeak) {
+      const warn = pic.still || Math.floor(pic.now * 8) % 2 === 0;
+      g.fillStyle = warn ? MINERAL.bloodBright : MINERAL.emberBright;
+    } else {
+      g.fillStyle = liveArtery ? (beat > 0.55 ? MINERAL.goldSpec : MINERAL.goldBright) : MINERAL.boneDark;
+    }
     g.fillRect(dx - (d.upright ? 1 : 5), dy - (d.upright ? 5 : 1), d.upright ? 2 : 10, d.upright ? 10 : 2);
   }
 }
@@ -2126,6 +2133,37 @@ function drawTargetsAndAimHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Pict
   }
 }
 
+function drawVentLabelsHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
+  for (const v of getVents(s.you)) {
+    const open = isVentOpen(s.you, v.room);
+    const hovered = pic.hoverVent === v.room || Boolean(pic.showVents);
+    if (!open && !hovered && !pic.paused) continue;
+    const vx = LEFT.you + v.x * CELL;
+    const vy = TOP + v.y * CELL;
+    const label = open ? 'VENT OPEN' : 'VENT';
+    g.font = '800 8.5px system-ui, sans-serif';
+    const tw = Math.ceil(g.measureText(label).width) + 10;
+    const th = 13;
+    let lx = Math.round(vx - tw / 2);
+    let ly = Math.round(vy - th / 2);
+    if (v.edge === 'top') ly = Math.round(vy - 13 - th / 2);
+    else if (v.edge === 'bottom') ly = Math.round(vy + 13 - th / 2);
+    else if (v.edge === 'left') lx = Math.round(vx - 10 - tw);
+    else lx = Math.round(vx + 10);
+    lx = Math.max(4, Math.min(FIELD_W - tw - 4, lx));
+    ly = Math.max(52, Math.min(FIELD_H - th - 4, ly));
+    g.fillStyle = open ? 'rgba(61,37,20,0.94)' : 'rgba(21,18,16,0.92)';
+    g.fillRect(lx, ly, tw, th);
+    g.strokeStyle = open ? MINERAL.emberBright : hovered ? MINERAL.goldSpec : '#786952';
+    g.lineWidth = 1;
+    g.strokeRect(lx + 0.5, ly + 0.5, tw - 1, th - 1);
+    g.fillStyle = open ? '#ffe2a0' : hovered ? MINERAL.goldSpec : MINERAL.boneLight;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, lx + tw / 2, ly + th / 2 + 0.5);
+  }
+}
+
 function drawRoomLabelsHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Picture, blind: boolean) {
   const showAll = Boolean(pic.paused);
   for (const b of [s.you, s.foe]) {
@@ -2332,6 +2370,7 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
   drawCrewNumbersHiRes(g, s.you, pic);
   drawHoverWalkPreviewHiRes(g, s.you, pic);
   drawRoomLabelsHiRes(g, s, pic, blind);
+  drawVentLabelsHiRes(g, s, pic);
   drawEnemyIntentHiRes(g, s, pic, blind);
   drawTargetsAndAimHiRes(g, s, pic);
 

@@ -6,15 +6,15 @@ import type { BeastDef, OrganId, PulseOrgan, Side, WeaponId } from '../utils/how
 import {
   FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
   getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getWant, getWeaponRefusal,
-  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, setAllDoors, stepFight, toggleDoor, toggleWeapon,
+  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
   useTincture, getCrewMasteryRank, getStationMasteryRank, isMasteryStation, orderCrewGroup, returnToStations, saveStations, closeAllVents, getVents, isVentOpen, toggleVent } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
 import { GRAFTS } from '../utils/howdah/howdahGrafts';
 import type { GraftId } from '../utils/howdah/howdahGrafts';
-import { pickRoadEvent } from '../utils/howdah/howdahEvents';
 import type { EventChoice, RoadEvent } from '../utils/howdah/howdahEvents';
 import {
-  WEATHER_PROFILES, applyCampAction, applyRunGraft, clearRunState, consumeTincture, createFreshRun, getActiveNode,
+  WEATHER_PROFILES, applyCampAction, applyRunGraft, clearRunState, consumeTincture, createFreshRun, enterLegFight, getActiveNode,
+  getActiveRoadEvent, getLegFightSpec, getStageWeather, isAwaitingLegFight,
   loadRunState, openRouteMap, recordEventChoice, recordFightVictory, resolveGraftOffers, saveRunState,
   selectRouteNode, skipRunGraft, GRAFT_BUTCHER_MARROW, SERVICE_SPECS, UPGRADE_ORGANS, UPGRADE_SPECS, buyRunService, calcVictoryMarrow, getOrganUpgradeCost, getReachableNodeIds, getServiceDisabledReason, upgradeRunOrgan, RunNodeKind, ServiceId, UpgradeOrgan } from '../utils/howdah/howdahRun';
 import type { CampAction, RouteNode, RunState, TinctureId } from '../utils/howdah/howdahRun';
@@ -144,10 +144,11 @@ const CrossingTrack = ({ route, activeNodeId }: { route: RouteNode[][]; activeNo
       if (!node) return null;
       const isActive = col.some((n) => n.id === activeNodeId);
       const isCleared = col.some((n) => n.cleared);
+      const beastName = (FOE_ROSTER[idx]?.name ?? node.label).replace(/^The /, '');
       return (
         <React.Fragment key={node.id}>
           <div
-            title={`${idx + 1}. ${node.label} (${WEATHER_PROFILES[node.weather].label})`}
+            title={`${idx + 1}. ${FOE_ROSTER[idx]?.name ?? node.label} (${WEATHER_PROFILES[node.weather].label})`}
             className={`flex items-center gap-1.5 px-2 py-1 border text-[10.5px] font-bold tracking-[0.04em] ${
               isActive
                 ? 'bg-[#361d15] border-[#ebc25b] text-[#fff2b8]'
@@ -159,7 +160,7 @@ const CrossingTrack = ({ route, activeNodeId }: { route: RouteNode[][]; activeNo
             }`}
           >
             <span className="tabular-nums">{idx + 1}</span>
-            <span className="hidden sm:inline truncate max-w-[78px]">{node.label.replace(/^The /, '')}</span>
+            <span className="hidden sm:inline truncate max-w-[78px]">{beastName}</span>
           </div>
           {idx < route.length - 1 && (
             <span className={`h-[1px] flex-1 ${isCleared ? 'bg-[#4e9154]' : 'bg-[#452e22]'}`} />
@@ -212,8 +213,9 @@ const BeastStrip = ({ b, marrow }: { b: BeastDef; marrow?: number }) => {
 };
 
 export default function HowdahScreen({ onExit }: { onExit: () => void }) {
-  const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRunState());
-  const [run, setRun] = useState<RunState>(() => createFreshRun());
+  const [initialSaved] = useState<RunState | null>(() => loadRunState());
+  const [savedRun, setSavedRun] = useState<RunState | null>(initialSaved);
+  const [run, setRun] = useState<RunState>(() => initialSaved ?? createFreshRun());
   const [phase, setPhase] = useState<ScreenPhase>('brief');
   const [roadEvent, setRoadEvent] = useState<RoadEvent | null>(null);
   const [paused, setPaused] = useState(false);
@@ -230,6 +232,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     | { kind: 'crew'; id: number }
     | { kind: 'tincture'; id: TinctureId }
     | { kind: 'valves' }
+    | { kind: 'vents' }
     | { kind: 'stations'; mode: 'save' | 'return' }
     | null
   >(null);
@@ -244,19 +247,28 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const refresh = useCallback(() => redraw((n) => n + 1), []);
 
   const fight = useRef<Fight>(null as unknown as Fight);
-  if (!fight.current) fight.current = createFight(run.seed, run.beast, FOE_ROSTER[run.stage]);
+  if (!fight.current) {
+    const spec = getLegFightSpec(run);
+    fight.current = createFight(run.seed, run.beast, spec.foe, spec.weather);
+  }
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<HowdahAnim | null>(null);
-  if (!animRef.current) animRef.current = new HowdahAnim();
+  if (!animRef.current) {
+    const anim = new HowdahAnim();
+    const initWeather = getStageWeather(run);
+    const prof = WEATHER_PROFILES[initWeather];
+    anim.setWeather(initWeather, prof.intensity, prof.windX);
+    animRef.current = anim;
+  }
 
   const s = fight.current;
   const { you, foe } = s;
-  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, stage: run.stage });
-  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, stage: run.stage };
+  const showVents = hoverExtra?.kind === 'vents';
+  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, showVents, stage: run.stage });
+  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, showVents, stage: run.stage };
 
   const applyWeatherForRun = useCallback((r: RunState) => {
-    const node = getActiveNode(r);
-    const kind = node?.weather ?? 'ash_clear';
+    const kind = getStageWeather(r);
     const prof = WEATHER_PROFILES[kind];
     animRef.current?.setWeather(kind, prof.intensity, prof.windX);
   }, []);
@@ -356,6 +368,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         hover: ui.hover,
         hoverDoor: ui.hoverDoor,
         hoverVent: ui.hoverVent,
+        showVents: ui.showVents,
         backdrop,
         bodies,
       });
@@ -377,7 +390,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     if (!fight.current.you.crew.some((c) => c.id === id)) return;
     setSelected((cur) => {
       if (additive) return cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      return cur.length === 1 && cur[0] === id ? [] : [id];
+      return [id];
     });
   }, []);
   const pickWeapon = useCallback((slot: number) => {
@@ -394,15 +407,15 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const flipHold = useCallback(() => { fight.current.you.holdFire = !fight.current.you.holdFire; playSound('flip'); refresh(); }, [refresh]);
 
   const launchStage = useCallback((nextRun: RunState) => {
-    const seeded = { ...nextRun, phase: 'fight' as const };
-    const weather = getActiveNode(seeded)?.weather ?? 'ash_clear';
-    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), seeded.beast, FOE_ROSTER[seeded.stage], weather);
+    const seeded = enterLegFight(nextRun);
+    const spec = getLegFightSpec(seeded);
+    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), seeded.beast, spec.foe, spec.weather);
     applyWeatherForRun(seeded);
     setRun(seeded);
     saveRunState(seeded);
     setSavedRun(seeded);
     setCollapseDone(false);
-    setSelected([]); setAiming(null); setHoverDoor(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
+    setSelected([]); setAiming(null); setHoverDoor(null); setHoverVent(null); setHoverExtra(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
     setPhase('fight');
     playSound('bell');
     refresh();
@@ -410,6 +423,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
   const startFreshRun = useCallback(() => {
     clearRunState();
+    setSavedRun(null);
     setRoadEvent(null);
     launchStage(createFreshRun());
   }, [launchStage]);
@@ -418,23 +432,24 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     if (!savedRun) return;
     applyWeatherForRun(savedRun);
     setRun(savedRun);
+    const spec = getLegFightSpec(savedRun);
     if (savedRun.phase === 'graft') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
       setPhase('graft');
       playSound('play');
       refresh();
       return;
     }
     if (savedRun.phase === 'event') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
-      setRoadEvent(pickRoadEvent(savedRun.seenEvents, Math.random));
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
+      setRoadEvent(getActiveRoadEvent(savedRun));
       setPhase('event');
       playSound('play');
       refresh();
       return;
     }
     if (savedRun.phase === 'event_result' || savedRun.phase === 'route' || savedRun.phase === 'camp') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, FOE_ROSTER[savedRun.stage]);
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
       setPhase(savedRun.phase);
       playSound('play');
       refresh();
@@ -453,11 +468,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     setPhase('graft');
   }, [run]);
 
-  const openHub = useCallback((nextRun: RunState) => {
+  const openHub = useCallback((nextRun: RunState, tab: 'map' | 'bay' = 'map') => {
     setRun(nextRun);
     saveRunState(nextRun);
     setSavedRun(nextRun);
-    setHubTab('map');
+    setHubTab(tab);
     setPreviewNodeId(null);
     setPhase('route');
   }, []);
@@ -506,15 +521,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     setPhase('event_result');
   }, [refuse, roadEvent, run]);
 
-  const proceedToRoute = useCallback(() => {
-    playSound('flip');
-    openHub(openRouteMap(run));
-  }, [openHub, run]);
-
   const pickRouteBranch = useCallback((nodeId: string) => {
     const chosen = selectRouteNode(run, nodeId);
+    if (chosen === run) return;
     if (chosen.phase === 'event') {
-      const ev = pickRoadEvent(chosen.seenEvents, Math.random);
+      const ev = getActiveRoadEvent(chosen);
       setRun(chosen);
       saveRunState(chosen);
       setSavedRun(chosen);
@@ -628,10 +639,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     if (phase !== 'fight' || fight.current.outcome) return;
     const no = useTincture(fight.current, id);
     if (refuse(no)) return;
-    const next = { ...run, tinctures: consumeTincture(run.tinctures, id) };
-    setRun(next);
-    saveRunState(next);
-    setSavedRun(next);
+    // Keep the pre-fight localStorage snapshot untouched so reloading mid-fight restores spent tinctures
+    setRun({ ...run, tinctures: consumeTincture(run.tinctures, id) });
     refresh();
   };
 
@@ -640,7 +649,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const fightOver = phase === 'fight' && Boolean(s.outcome) && collapseDone;
   const graftOffers = resolveGraftOffers(run.graftOfferIds);
   const activeNode = getActiveNode(run);
-  const activeWeather = WEATHER_PROFILES[activeNode?.weather ?? 'ash_clear'];
+  const activeWeather = WEATHER_PROFILES[getStageWeather(run)];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -655,17 +664,15 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         if ((key === 'enter' || key === ' ') && !e.repeat) { take(); setCollapseDone(true); }
         return;
       }
-      if (curPhase === 'brief' || (over && live.current.collapseDone)) {
+      if (over && live.current.collapseDone) {
+        if (key === ' ') take();
+        return;
+      }
+      if (curPhase === 'brief') {
         if ((key === 'enter' || key === ' ') && !onButton && !e.repeat) {
           take();
-          if (curPhase === 'brief') {
-            if (savedRun) resumeSavedRun();
-            else startFreshRun();
-          } else if (fight.current.outcome === 'won' && live.current.stage < FOE_ROSTER.length - 1) {
-            openHarvest();
-          } else {
-            startFreshRun();
-          }
+          if (savedRun) resumeSavedRun();
+          else startFreshRun();
         }
         return;
       }
@@ -677,10 +684,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       else if (key === 'f') { take(); flipHold(); }
       else if (key === 'd') {
         take();
-        const you = fight.current.you;
-        const anyClosed = getDoors(you).some((d) => isDoorClosed(you, d.a, d.b));
-        setAllDoors(you, !anyClosed);
-        playSound(anyClosed ? 'flip' : 'armor');
+        const sealed = toggleAllValves(fight.current.you);
+        playSound(sealed ? 'armor' : 'flip');
         refresh();
       }
       else if (key === 'v') {
@@ -697,7 +702,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [flipHold, openHarvest, pickCrew, pickWeapon, refresh, resumeSavedRun, savedRun, startFreshRun]);
+  }, [flipHold, pickCrew, pickWeapon, refresh, resumeSavedRun, savedRun, startFreshRun]);
 
   const selectedCrew = you.crew.filter((c) => selected.includes(c.id));
   const anyOffStation = you.crew.some((c) => c.dest !== c.station || c.room !== c.station || c.fated);
@@ -918,9 +923,24 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             <span className="text-[10px] font-bold uppercase text-[#ebc25b]">{anyDoorClosed ? 'Some Sealed' : 'All Open'}</span>
           </div>
           <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
-            Sealed valves block toxic ash-air from vented rooms, delay ticks {DOOR_CHEW_TIME}s, and cut rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}%.
+            Sealed valves block toxic ash-air from vented rooms, delay ticks {DOOR_CHEW_TIME}s, and cut rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}%. Opening all valves also seals any open flank vents.
           </p>
-          <div className="text-[9.5px] text-[#9e8b74]">Click individual valves on the beast or press D to toggle all</div>
+          <div className="text-[9.5px] text-[#9e8b74]">Click valves on the beast or press D to toggle all</div>
+        </div>
+      );
+    }
+
+    if (hoverExtra?.kind === 'vents') {
+      return (
+        <div className="h-full flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <b className="text-[11.5px] text-[#ffe2a0]">Flank Vents</b>
+            <span className="text-[10px] font-bold uppercase text-[#ebc25b]">{openVentCount > 0 ? `${openVentCount} Open` : 'All Sealed'}</span>
+          </div>
+          <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
+            Click a [VENT] hatch on Mother Tallow’s outer hull to drain that chamber, snuff rot, and choke ticks. Works while paused.
+          </p>
+          <div className="text-[9.5px] text-[#9e8b74]">Press V or click this button to seal all open vents</div>
         </div>
       );
     }
@@ -1186,9 +1206,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               <button
                 type="button"
                 onClick={() => {
-                  const next = !anyDoorClosed;
-                  setAllDoors(you, next);
-                  playSound(next ? 'armor' : 'flip');
+                  const sealed = toggleAllValves(you);
+                  playSound(sealed ? 'armor' : 'flip');
                   refresh();
                 }}
                 onPointerEnter={() => inspectExtra({ kind: 'valves' })}
@@ -1197,6 +1216,24 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 className={`${BTN} h-7 px-2.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.07em] ${anyDoorClosed ? 'bg-[#382219] border-[#ebc25b] text-[#fff2b8]' : 'bg-[#1a110e] border-[#6e4a30] text-[#d6c6ac] hover:border-[#d6a458]'}`}
               >
                 {anyDoorClosed ? 'Open Valves · D' : 'Seal Valves · D'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (openVentCount > 0) {
+                    closeAllVents(you);
+                    playSound('armor');
+                    refresh();
+                  } else {
+                    setNotice({ text: 'All flank vents sealed — click a [VENT] hatch on Mother Tallow’s outer hull to vent a chamber', until: performance.now() + 2600 });
+                  }
+                }}
+                onPointerEnter={() => inspectExtra({ kind: 'vents' })}
+                onPointerLeave={clearHovers}
+                disabled={phase !== 'fight' || Boolean(s.outcome)}
+                className={`${BTN} h-7 px-2.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.07em] ${openVentCount > 0 ? 'bg-[#3d2514] border-[#ebc25b] text-[#fff2b8]' : 'bg-[#1a110e] border-[#6e4a30] text-[#d6c6ac] hover:border-[#d6a458]'}`}
+              >
+                {openVentCount > 0 ? `Seal Vents (${openVentCount}) · V` : 'Vents · V'}
               </button>
               <button
                 type="button"
@@ -1916,7 +1953,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
             {phase === 'event' && roadEvent && (
               <>
-                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">On the Ash · Before Fight {stage + 2} of {FOE_ROSTER.length}</div>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">On the Ash · Before Fight {stage + 1} of {FOE_ROSTER.length} ({FOE_ROSTER[stage].name})</div>
                 <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-2`}>{roadEvent.title}</h1>
                 <p className="text-[14px] leading-relaxed text-[#d8c9ae] mb-3 bg-[#0c0807]/70 border-l-2 border-[#ba8332] pl-3 py-1.5">{roadEvent.body}</p>
                 <BeastStrip b={run.beast} marrow={run.marrow} />
@@ -1946,16 +1983,23 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             {phase === 'event_result' && (
               <>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">{run.roadTitle || 'On the Ash'}</div>
-                <h1 className={`${HEAD} text-[24px] text-[#fff2b8] mb-2`}>Leg {Math.min(FOE_ROSTER.length, stage + 2)} of {FOE_ROSTER.length}</h1>
+                <h1 className={`${HEAD} text-[24px] text-[#fff2b8] mb-2`}>Leg {stage + 1} of {FOE_ROSTER.length} · {FOE_ROSTER[stage].name} Ahead</h1>
                 <p className="text-[15px] leading-relaxed text-[#d8c9ae] mb-3 bg-[#0c0807]/70 border-l-2 border-[#ba8332] pl-3 py-2">{run.eventOutcome}</p>
                 <BeastStrip b={run.beast} marrow={run.marrow} />
-                <button type="button" onClick={proceedToRoute} className={`${BTN} w-full h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
-                  Open Sector Map &amp; Upgrade Bay
-                </button>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => launchStage(openRouteMap(run))} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
+                    Face {FOE_ROSTER[stage].name} →
+                  </button>
+                  <button type="button" onClick={() => { playSound('flip'); openHub(openRouteMap(run), 'bay'); }} className={`${BTN} w-[230px] h-11 text-[13.5px] font-bold bg-[#241612] border-[#ba8332] hover:border-[#fff2b8] hover:bg-[#362018] text-[#fff2b8]`}>
+                    Upgrade Bay &amp; Map · ◆ {run.marrow}
+                  </button>
+                </div>
               </>
             )}
 
             {phase === 'route' && (() => {
+              const awaitingFight = isAwaitingLegFight(run);
+              const nextFoeName = FOE_ROSTER[stage].name;
               const reachable = getReachableNodeIds(run);
               const visited = new Set(run.visitedNodeIds);
               const allNodes = run.route.flat();
@@ -1967,7 +2011,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   nodeCoords.set(n.id, { x, y, node: n });
                 });
               });
-              const defaultPreview = (run.route[stage] ?? []).find((n) => reachable.has(n.id)) ?? run.route[stage]?.[0];
+              const defaultPreview = awaitingFight
+                ? activeNode
+                : (run.route[stage] ?? []).find((n) => reachable.has(n.id)) ?? run.route[stage]?.[0];
               const previewNode = allNodes.find((n) => n.id === previewNodeId) ?? defaultPreview;
               const previewReachable = previewNode ? reachable.has(previewNode.id) : false;
 
@@ -2037,28 +2083,31 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                           const st = NODE_STYLE[n.kind];
                           const isCurrent = n.id === run.activeNodeId;
                           const isReachable = reachable.has(n.id);
+                          const isPreview = previewNode?.id === n.id;
                           const isDone = n.cleared || (visited.has(n.id) && !isCurrent);
                           const isLockedPast = n.col <= stage && !isReachable && !isCurrent && !isDone;
+                          const hasWaitBeast = n.kind === 'event' || n.kind === 'surgeon' || n.kind === 'shrine';
                           return (
                             <button
                               key={n.id}
                               type="button"
-                              onPointerEnter={() => setPreviewNodeId(n.id)}
                               onClick={() => {
-                                if (isReachable) pickRouteBranch(n.id);
-                                else setPreviewNodeId(n.id);
+                                setPreviewNodeId(n.id);
+                                playSound('flip');
                               }}
                               style={{ left: `${(pos.x / 760) * 100}%`, top: `${(pos.y / 224) * 100}%` }}
                               className={`${BTN} absolute -translate-x-1/2 -translate-y-1/2 w-[108px] px-1.5 py-1 text-left transition-transform ${st.bg} ${
-                                isReachable
-                                  ? 'border-[#ffe2a0] ring-1 ring-[#ebc25b]/70 hover:scale-[1.04] cursor-pointer shadow-[0_0_12px_rgba(235,194,91,0.28)]'
-                                  : isCurrent
-                                    ? 'border-[#9be894] ring-1 ring-[#9be894]/50'
-                                    : isDone
-                                      ? 'border-[#4e9154] opacity-75'
-                                      : isLockedPast
-                                        ? 'border-[#33221a] opacity-30'
-                                        : `${st.border} opacity-65`
+                                isPreview
+                                  ? 'border-[#fff2b8] ring-2 ring-[#ffe2a0] scale-[1.04] shadow-[0_0_14px_rgba(255,226,160,0.42)]'
+                                  : isReachable
+                                    ? 'border-[#ffe2a0] ring-1 ring-[#ebc25b]/70 hover:scale-[1.03] cursor-pointer shadow-[0_0_12px_rgba(235,194,91,0.28)]'
+                                    : isCurrent
+                                      ? 'border-[#9be894] ring-1 ring-[#9be894]/50'
+                                      : isDone
+                                        ? 'border-[#4e9154] opacity-75'
+                                        : isLockedPast
+                                          ? 'border-[#33221a] opacity-30'
+                                          : `${st.border} opacity-65`
                               }`}
                             >
                               <div className="flex items-center justify-between gap-1 text-[8.5px] font-extrabold uppercase tracking-[0.06em]">
@@ -2068,12 +2117,39 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                               <div className="truncate text-[10.5px] font-bold text-[#faf2dc] mt-0.5">
                                 {n.label.replace(/^The /, '')}
                               </div>
+                              {hasWaitBeast && (
+                                <div className="truncate text-[8.5px] font-semibold text-[#ebc25b] leading-tight">
+                                  → {FOE_ROSTER[n.foeIndex].name.replace(/^The /, '')}
+                                </div>
+                              )}
                             </button>
                           );
                         })}
                       </div>
 
-                      {previewNode && (
+                      {awaitingFight ? (
+                        <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 bg-[#0f0908] border border-[#ebc25b]">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <span className="text-[9.5px] font-extrabold uppercase tracking-[0.12em] px-1.5 py-0.5 border text-[#fff2b8] border-[#ba8332] bg-[#2e2010]">
+                                NEXT FIGHT
+                              </span>
+                              <b className="text-[14px] text-[#fff2b8] truncate">{nextFoeName}</b>
+                              <span className="text-[11px] text-[#b8a58c]">· {WEATHER_PROFILES[getStageWeather(run)].label}</span>
+                            </div>
+                            <div className="text-[12px] text-[#cdbfa6]">
+                              {activeNode?.label} complete — spend Marrow in the Upgrade Bay, then face {nextFoeName}.
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => launchStage(run)}
+                            className={`${BTN} shrink-0 h-9 px-4 text-[12.5px] font-bold uppercase tracking-[0.06em] bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}
+                          >
+                            Face {nextFoeName} →
+                          </button>
+                        </div>
+                      ) : previewNode && (
                         <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 bg-[#0f0908] border border-[#5c3e2b]">
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 mb-0.5">
@@ -2182,13 +2258,24 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                             );
                           })}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setHubTab('map')}
-                          className={`${BTN} w-full h-9 text-[12px] font-bold uppercase tracking-[0.08em] bg-[#241612] border-[#ba8332] hover:border-[#fff2b8] text-[#fff2b8]`}
-                        >
-                          ← Back to Sector Map
-                        </button>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setHubTab('map')}
+                            className={`${BTN} ${awaitingFight ? 'w-[120px]' : 'w-full'} h-9 text-[12px] font-bold uppercase tracking-[0.08em] bg-[#241612] border-[#ba8332] hover:border-[#fff2b8] text-[#fff2b8]`}
+                          >
+                            ← Sector Map
+                          </button>
+                          {awaitingFight && (
+                            <button
+                              type="button"
+                              onClick={() => launchStage(run)}
+                              className={`${BTN} flex-1 h-9 px-3 text-[12px] font-bold uppercase tracking-[0.06em] bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white truncate`}
+                            >
+                              Face {nextFoeName} →
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2198,7 +2285,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
             {phase === 'camp' && activeNode && (
               <>
-                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Waystation · Leg {stage + 1} of {FOE_ROSTER.length}</div>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Waystation · Before Fight {stage + 1} of {FOE_ROSTER.length} ({FOE_ROSTER[stage].name})</div>
                 <h1 className={`${HEAD} text-[26px] text-[#fff2b8] mb-1`}>{activeNode.label}</h1>
                 <p className="text-[14px] text-[#d8c9ae] mb-3">
                   {activeNode.kind === 'surgeon'

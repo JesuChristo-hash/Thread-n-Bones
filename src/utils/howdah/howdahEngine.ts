@@ -148,6 +148,18 @@ export function setAllDoors(b: Beast, closed: boolean): void {
   for (const d of getDoors(b)) b.doorsClosed[d.key] = true;
 }
 
+/** Toggles all interior sphincter valves; opening all also seals open flank vents so the beast cannot silently drain. */
+export function toggleAllValves(b: Beast): boolean {
+  const anyClosed = getDoors(b).some((d) => isDoorClosed(b, d.a, d.b));
+  if (anyClosed) {
+    setAllDoors(b, false);
+    closeAllVents(b);
+    return false;
+  }
+  setAllDoors(b, true);
+  return true;
+}
+
 export interface VentInfo {
   room: OrganId;
   edge: 'top' | 'bottom' | 'left' | 'right';
