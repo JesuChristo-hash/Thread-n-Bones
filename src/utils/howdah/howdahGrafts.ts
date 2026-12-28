@@ -51,7 +51,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   bile_bladder: {
     id: 'bile_bladder',
     name: 'Bile-Bladder',
-    benefit: 'Replaces slot W with Scald Jet (2 shots, rot + wound) and adds +2 lungs HP.',
+    benefit: 'Replaces slot 2 with Scald Jet (2 shots, rot + wound) and adds +2 lungs HP.',
     cost: '-2 Scab HP (max 1 shield layer) and Scald Jet demands 2 gut pulse.',
     apply: (b) => {
       b.weapons[1] = 'scald_jet';
@@ -74,7 +74,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   spine_sac: {
     id: 'spine_sac',
     name: 'Spine-Sac',
-    benefit: 'Replaces slot Q with Spine Flurry (4 fast shots to shred heavy scab).',
+    benefit: 'Replaces slot 1 with Spine Flurry (4 fast shots to shred heavy scab).',
     cost: 'Takes 3 gut pulse (crowds out other weapons) and -1 Eye HP.',
     apply: (b) => {
       b.weapons[0] = 'spine_flurry';
@@ -119,7 +119,7 @@ export const GRAFTS: Record<GraftId, GraftDef> = {
   brood_sac: {
     id: 'brood_sac',
     name: 'Brood Sac',
-    benefit: 'Replaces slot E with Tick Pod (1 pulse, pierces scab, spawns 2 ticks).',
+    benefit: 'Replaces slot 3 with Tick Pod (1 pulse, pierces scab, spawns 2 ticks).',
     cost: '35% chance each pod fired hatches 1 tick inside your own gut.',
     apply: (b) => {
       b.weapons[2] = 'tick_pod';

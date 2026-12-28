@@ -295,7 +295,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
       },
       {
         label: 'Bottle the vent into the gut',
-        hint: 'Replace slot W with Mire Belch (2 shots, rot). -1 Scab HP.',
+        hint: 'Replace slot 2 with Mire Belch (2 shots, rot). -1 Scab HP.',
         disabled: (b) => needWeaponFree(b, 'mire_belch') || (room(b, 'scab').hp > 1 ? '' : 'Scab too thin'),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -404,8 +404,8 @@ export const ROAD_EVENTS: RoadEvent[] = [
     body: 'A hooded herder drives a rattling cloud of purple ticks with a copper bell. They offer a clay jar without looking up.',
     choices: [
       {
-        label: 'Swallow the jar into slot E',
-        hint: 'Replace slot E with Brood Spit (1 pulse, fast tick). Crew take 15 damage.',
+        label: 'Swallow the jar into slot 3',
+        hint: 'Replace slot 3 with Brood Spit (1 pulse, fast tick). Crew take 15 damage.',
         disabled: (b) => needWeaponFree(b, 'brood_spit'),
         apply: (def) => {
           const b = cloneBeastDef(def);
@@ -480,8 +480,8 @@ export const ROAD_EVENTS: RoadEvent[] = [
     body: 'Thousands of white spines jut upright from a mire where two elder beasts killed each other years ago.',
     choices: [
       {
-        label: 'Harvest spines for slot Q',
-        hint: 'Replace slot Q with Needle Spray (fast 3-shot bleeder). -8 blood.',
+        label: 'Harvest spines for slot 1',
+        hint: 'Replace slot 1 with Needle Spray (fast 3-shot bleeder). -8 blood.',
         disabled: (b) => needWeaponFree(b, 'needle_spray') || needBlood(b, 8),
         apply: (def) => {
           const b = cloneBeastDef(def);
