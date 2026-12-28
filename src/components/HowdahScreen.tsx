@@ -70,10 +70,10 @@ const weaponBarColour = (id: WeaponId, ready: boolean): string => {
 
 const ORGAN_SHORT: Record<PulseOrgan, string> = {
   lungs: 'Lungs',
-  gut: 'Weaps',
-  scab: 'Armor',
+  gut: 'Gut',
+  scab: 'Scab',
   legs: 'Legs',
-  crop: 'Med',
+  crop: 'Crop',
 };
 
 const weaponTag = (id: WeaponId): { text: string; cls: string } => {
@@ -86,19 +86,19 @@ const weaponTag = (id: WeaponId): { text: string; cls: string } => {
 
 const MASTERY_LABELS: Record<MasteryStation, string> = {
   eye: 'EYE',
-  gut: 'WPN',
-  scab: 'ARM',
-  legs: 'LEG',
+  gut: 'GUT',
+  scab: 'SCAB',
+  legs: 'LEGS',
 };
 
 // Consolidated 3 primary visual states (Combat / Repair / Manning) + quiet transit states
 const TASK_META: Record<Crew['task'], { group: string; label: string; sym: string; colour: string; icon?: UiIconKind }> = {
-  fight:   { group: 'Combat',  label: 'Combat (fighting parasites)', sym: '⚔', colour: '#ff6ec7', icon: 'ticks' },
+  fight:   { group: 'Combat',  label: 'Combat (fighting ticks)',   sym: '⚔', colour: '#ff6ec7', icon: 'ticks' },
   burn:    { group: 'Repair',  label: 'Repair (extinguishing rot)',  sym: '+', colour: '#7ae072', icon: 'mend' },
   staunch: { group: 'Repair',  label: 'Repair (staunching bleed)',   sym: '+', colour: '#7ae072', icon: 'mend' },
   mend:    { group: 'Repair',  label: 'Repair (mending chamber)',    sym: '+', colour: '#7ae072', icon: 'mend' },
   crew:    { group: 'Manning', label: 'Manning station',             sym: '◆', colour: '#ebc25b' },
-  heal:    { group: 'Healing', label: 'Healing in Med-Sac',          sym: '+', colour: '#9be894' },
+  heal:    { group: 'Healing', label: 'Healing in Crop',             sym: '+', colour: '#9be894' },
   fated:   { group: 'Maw',     label: 'Marching to Maw',             sym: '×', colour: '#ff3b30', icon: 'skull' },
   walk:    { group: 'Moving',  label: 'Moving chambers',             sym: '→', colour: '#f2cf88' },
   idle:    { group: 'Idle',    label: 'Standing by',                 sym: '·', colour: '#7a695c' },
@@ -700,14 +700,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   }, [flipHold, openHarvest, pickCrew, pickWeapon, refresh, resumeSavedRun, savedRun, startFreshRun]);
 
   const selectedCrew = you.crew.filter((c) => selected.includes(c.id));
-  const chosen = selectedCrew.length === 1 ? selectedCrew[0] : undefined;
   const anyOffStation = you.crew.some((c) => c.dest !== c.station || c.room !== c.station || c.fated);
   useEffect(() => {
     const aliveIds = new Set(you.crew.map((c) => c.id));
     if (selected.some((id) => !aliveIds.has(id))) {
       setSelected((cur) => cur.filter((id) => aliveIds.has(id)));
     }
-  }, [selected, you.crew]);
+    if (feedAsk !== null && (!aliveIds.has(feedAsk) || !selected.includes(feedAsk))) {
+      setFeedAsk(null);
+    }
+  }, [feedAsk, selected, you.crew]);
 
   const alerts: Array<{ icon: UiIconKind; text: string; cls: string }> = [];
   const rotCount = you.rooms.filter((r) => r.rot > 0).length;
@@ -789,13 +791,13 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       if (w) {
         const def = WEAPONS[w.id];
         const tag = weaponTag(w.id);
-        const targetText = !w.on ? 'OFF' : !w.fed ? 'NO PWR' : !w.target ? 'UNSET' : ORGANS[w.target].name.toUpperCase();
+        const targetText = !w.on ? 'OFF' : !w.fed ? 'NO PLS' : !w.target ? 'UNSET' : ORGANS[w.target].name.toUpperCase();
         return (
           <div className="h-full flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <b className="text-[11.5px] text-[#ffe2a0]">{def.name}</b>
               <span className="text-[10px] font-bold tabular-nums text-[#ebc25b] shrink-0">
-                {def.pulse} PWR · {def.charge}s
+                {def.pulse} PLS · {def.charge}s
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1">
@@ -916,7 +918,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             <span className="text-[10px] font-bold uppercase text-[#ebc25b]">{anyDoorClosed ? 'Some Sealed' : 'All Open'}</span>
           </div>
           <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
-            Sealed valves block toxic ash-air from vented rooms, delay parasites {DOOR_CHEW_TIME}s, and cut rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}%.
+            Sealed valves block toxic ash-air from vented rooms, delay ticks {DOOR_CHEW_TIME}s, and cut rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}%.
           </p>
           <div className="text-[9.5px] text-[#9e8b74]">Click individual valves on the beast or press D to toggle all</div>
         </div>
@@ -936,7 +938,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </span>
           </div>
           <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
-            Floods this chamber with toxic ash-air — draining O₂ to 0%, rapidly snuffing Rot, and suffocating Parasites. Seal interior Valves to protect nearby crew.
+            Floods this chamber with toxic ash-air — draining O₂ to 0%, rapidly snuffing Rot, and suffocating Ticks. Seal interior Valves to protect nearby crew.
           </p>
           <div className="text-[9.5px] text-[#9e8b74]">Click louver to {open ? 'seal' : 'vent'} · Press V to seal all vents</div>
         </div>
@@ -956,7 +958,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </span>
             </div>
             <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
-              Delays parasites {DOOR_CHEW_TIME}s and cuts rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}% when sealed.
+              Delays ticks {DOOR_CHEW_TIME}s and cuts rot spread {Math.round((1 - DOOR_ROT_MULT) * 100)}% when sealed.
             </p>
             <div className="text-[9.5px] text-[#9e8b74]">Click valve to {closed ? 'open' : 'seal'} · Press D for all valves</div>
           </div>
@@ -969,21 +971,21 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       const other = hover.side === 'you' ? foe : you;
       const r = getRoom(b, hover.room);
       const hidden = hover.side === 'foe' && isBlind(you);
-      const title = r.id === 'heart' ? 'Heart (Reactor)' : ORGANS[r.id].name;
+      const organ = ORGANS[r.id];
       const crewed = !hidden && isCrewed(b, r.id);
       const ticksHere = !hidden ? b.ticks.filter((t) => t.room === r.id).length : 0;
 
       const pills: Array<{ text: string; cls: string }> = [];
       if (!hidden) {
         if (r.id === 'heart') {
-          pills.push({ text: `${b.pulseMax} MAX PWR`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
+          pills.push({ text: `${b.pulseMax} MAX PULSE`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
           if (b.side === 'you') pills.push({ text: `${getSparePulse(b)} SPARE`, cls: 'bg-[#1c120e] border-[#6e4a30] text-[#e3d5b5]' });
         } else if (r.id === 'scab') {
-          pills.push({ text: `${b.scab}/${getMaxScab(b)} ARMOR`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
+          pills.push({ text: `${b.scab}/${getMaxScab(b)} SCAB`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
         } else if (r.id === 'gut') {
           pills.push({ text: `${b.weapons.filter((w) => w.fed).length}/${b.weapons.length} ARMED`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
         } else if (r.id === 'lungs') {
-          pills.push({ text: `${Math.round(b.breath)}% AIR`, cls: 'bg-[#11242b] border-[#4b8ca3] text-[#9ee3f7]' });
+          pills.push({ text: `${Math.round(b.breath)}% BREATH`, cls: 'bg-[#11242b] border-[#4b8ca3] text-[#9ee3f7]' });
         } else if (r.id === 'legs') {
           pills.push({ text: `${Math.round(getDodge(b) * 100)}% DODGE`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
         } else if (r.id === 'crop') {
@@ -1010,7 +1012,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             : r.air < getRotStarvesAt(b)
               ? 'bg-[#173038] border-[#6ea8ba] text-[#bfefff]'
               : 'bg-[#1a110e] border-[#4f3827] text-[#b8a58c]';
-          pills.push({ text: `O₂ ${airPct}%`, cls: airCls });
+          pills.push({ text: `BREATH ${airPct}%`, cls: airCls });
         }
         if (r.rot > 0) pills.push({ text: 'ROT', cls: 'bg-[#24360d] border-[#8cc42d] text-[#dcff8a]' });
         if (r.wound > 0) pills.push({ text: 'BLEED', cls: 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' });
@@ -1020,12 +1022,13 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       return (
         <div className="h-full flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <b className="text-[11.5px] text-[#ffe2a0]">
-              {hover.side === 'foe' ? `Foe ${title}` : title}
+            <b className="text-[11.5px] text-[#ffe2a0] truncate">
+              {hover.side === 'foe' ? `Foe ${organ.name}` : organ.name}
+              {!hidden && <span className="font-normal text-[#d6c6ac]">: {organ.role}</span>}
             </b>
             {!hidden && r.maxHp > 0 && (
               <span className="text-[10px] font-bold tabular-nums text-[#e3d5b5] shrink-0">
-                HP {r.hp}/{r.maxHp}{r.id !== 'heart' && r.id !== 'eye' && r.id !== 'maw' && r.id !== 'throat' ? ` · PWR ${r.pulse}` : ''}
+                HP {r.hp}/{r.maxHp}{r.id !== 'heart' && r.id !== 'eye' && r.id !== 'maw' && r.id !== 'throat' ? ` · PLS ${r.pulse}` : ''}
               </span>
             )}
           </div>
@@ -1037,7 +1040,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </div>
           )}
           <p className="text-[10.5px] leading-[1.28] text-[#d6c6ac]">
-            {hidden ? 'Eye ruined — mend your Eye to inspect enemy chambers.' : ORGANS[r.id].does}
+            {hidden ? 'Eye ruined — mend your Eye to inspect enemy chambers.' : organ.does}
           </p>
         </div>
       );
@@ -1119,6 +1122,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.04em] tabular-nums">
               <div
                 className="flex items-center gap-1 cursor-help"
+                title={`${ORGANS.scab.name}: ${ORGANS.scab.role}`}
                 onPointerEnter={() => inspectOrgan('you', 'scab')}
                 onPointerLeave={clearHovers}
               >
@@ -1140,6 +1144,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </div>
               <span
                 className="text-[#d8c9ae] cursor-help"
+                title={`${ORGANS.legs.name}: ${ORGANS.legs.role}`}
                 onPointerEnter={() => inspectOrgan('you', 'legs')}
                 onPointerLeave={clearHovers}
               >
@@ -1147,6 +1152,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </span>
               <span
                 className="text-[#d8c9ae] cursor-help"
+                title={`${ORGANS.eye.name}: ${ORGANS.eye.role}`}
                 onPointerEnter={() => inspectOrgan('you', 'eye')}
                 onPointerLeave={clearHovers}
               >
@@ -1154,10 +1160,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </span>
               <span
                 className={`cursor-help ${you.breath < BREATH_CHOKE ? 'text-[#ff7a6e]' : you.breath < rotStarvePct ? 'text-[#ebc25b]' : 'text-[#7dc4d9]'}`}
+                title={`${ORGANS.lungs.name}: ${ORGANS.lungs.role}`}
                 onPointerEnter={() => inspectOrgan('you', 'lungs')}
                 onPointerLeave={clearHovers}
               >
-                AIR <b>{Math.ceil(you.breath)}%</b>
+                BREATH <b>{Math.ceil(you.breath)}%</b>
               </span>
               <span className="ml-auto text-[#ebc25b] font-bold" title="Harvested Marrow for the Upgrade Bay">
                 ◆ {run.marrow}
@@ -1223,6 +1230,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.04em] tabular-nums">
               <div
                 className="flex items-center gap-1 cursor-help"
+                title={`${ORGANS.scab.name}: ${ORGANS.scab.role}`}
                 onPointerEnter={() => inspectOrgan('foe', 'scab')}
                 onPointerLeave={clearHovers}
               >
@@ -1244,6 +1252,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </div>
               <span
                 className="text-[#d8c9ae] cursor-help"
+                title={`${ORGANS.legs.name}: ${ORGANS.legs.role}`}
                 onPointerEnter={() => inspectOrgan('foe', 'legs')}
                 onPointerLeave={clearHovers}
               >
@@ -1251,10 +1260,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </span>
               <span
                 className={`cursor-help ${foe.breath < BREATH_CHOKE ? 'text-[#ff7a6e]' : 'text-[#7dc4d9]'}`}
+                title={`${ORGANS.lungs.name}: ${ORGANS.lungs.role}`}
                 onPointerEnter={() => inspectOrgan('foe', 'lungs')}
                 onPointerLeave={clearHovers}
               >
-                AIR <b>{Math.ceil(foe.breath)}%</b>
+                BREATH <b>{Math.ceil(foe.breath)}%</b>
               </span>
               <span className="text-[#ebc25b]">FOE {stage + 1}/{FOE_ROSTER.length}</span>
             </div>
@@ -1330,8 +1340,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
       {/* === BOTTOM COMMAND DECK (1280 x 206, pinned y=514..720 below ground line) === */}
       <div className="absolute bottom-0 inset-x-0 z-10 h-[206px] bg-[#110b09]/95 border-t border-[#5c3e2b] flex">
-          {/* COL 1: CREW ROSTER (216px) */}
-          <div className="w-[216px] shrink-0 border-r border-[#3d281c] p-2 flex flex-col justify-between">
+          {/* COL 1: CREW ROSTER (248px) */}
+          <div className="w-[248px] shrink-0 border-r border-[#3d281c] p-2 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1 mb-1">
               <span className="text-[9.5px] font-extrabold uppercase tracking-[0.1em] text-[#b89660]">Crew</span>
               <div className="flex items-center gap-1">
@@ -1391,14 +1401,13 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 const hpCol = c.hp > 50 ? '#9be894' : c.hp > 25 ? '#ebc25b' : '#e3493b';
                 const tm = TASK_META[c.task];
                 const topRank = Math.max(...MASTERY_STATIONS.map((st) => getCrewMasteryRank(c, st)));
+                const feedNo = getFeedRefusal(you, id);
                 return (
-                  <button
+                  <div
                     key={id}
-                    type="button"
-                    onClick={(e) => pickCrew(id, e.shiftKey)}
                     onPointerEnter={() => inspectExtra({ kind: 'crew', id })}
                     onPointerLeave={clearHovers}
-                    className={`${BTN} w-full h-[27px] flex items-center gap-1.5 px-1 text-left ${
+                    className={`w-full h-[27px] flex items-center gap-1 px-1 border transition-colors ${
                       on
                         ? 'bg-[#382219] border-[#fff2b8]'
                         : low
@@ -1406,30 +1415,67 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                           : 'bg-[#0b0706] border-[#4a3123] hover:border-[#ba8332]'
                     }`}
                   >
-                    <span
-                      className="w-[20px] h-[18px] shrink-0 flex items-center justify-center text-[8.5px] font-black text-[#151210]"
-                      style={{ background: TRADES[c.trade].colour }}
+                    <button
+                      type="button"
+                      onClick={(e) => pickCrew(id, e.shiftKey)}
+                      className="flex-1 min-w-0 h-full flex items-center gap-1.5 text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ffe2a0]"
                     >
-                      F{id + 1}
-                    </span>
-                    <span className="w-[18px] h-[20px] shrink-0 flex items-center justify-center">
-                      <PixelImg cv={getCrewSprite(c.trade, 0, 'you')} w={14} h={16} />
-                    </span>
-                    <span className="min-w-0 flex-1 leading-none">
-                      <span className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[11px] font-bold text-[#faf2dc]">{c.name}</span>
-                        {topRank > 0 && (
-                          <span className="flex gap-[2px] shrink-0" aria-label={`Mastery rank ${topRank}`}>
-                            {Array.from({ length: topRank }, (_, pi) => (
-                              <span key={pi} className="w-[4px] h-[4px] bg-[#ebc25b]" />
-                            ))}
+                      <span
+                        className="w-[20px] h-[18px] shrink-0 flex items-center justify-center text-[8.5px] font-black text-[#151210]"
+                        style={{ background: TRADES[c.trade].colour }}
+                      >
+                        F{id + 1}
+                      </span>
+                      <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center">
+                        <PixelImg cv={getCrewSprite(c.trade, 0, 'you')} w={14} h={16} />
+                      </span>
+                      <span className="min-w-0 flex-1 leading-none">
+                        <span className="flex items-center justify-between gap-1">
+                          <span className="truncate text-[10.5px] font-bold text-[#faf2dc]">{c.name}</span>
+                          <span className="flex items-center gap-1 shrink-0">
+                            {topRank > 0 && (
+                              <span className="flex gap-[2px]" aria-label={`Mastery rank ${topRank}`}>
+                                {Array.from({ length: topRank }, (_, pi) => (
+                                  <span key={pi} className="w-[4px] h-[4px] bg-[#ebc25b]" />
+                                ))}
+                              </span>
+                            )}
+                            <span className="text-[8.5px] font-bold tabular-nums text-[#cdbfa6]">{Math.ceil(c.hp)}</span>
                           </span>
-                        )}
+                        </span>
+                        <span className="block h-[3px] mt-1 bg-[#1a110e] overflow-hidden">
+                          <span className="block h-full origin-left" style={{ transform: `scaleX(${hpPct})`, background: hpCol }} />
+                        </span>
                       </span>
-                      <span className="block h-[3px] mt-1 bg-[#1a110e] overflow-hidden">
-                        <span className="block h-full origin-left" style={{ transform: `scaleX(${hpPct})`, background: hpCol }} />
-                      </span>
-                    </span>
+                    </button>
+                    {on && (
+                      c.fated ? (
+                        <span
+                          className="shrink-0 h-[18px] px-1.5 flex items-center bg-[#4a1210] border border-[#ff8a7a] text-[8.5px] font-extrabold uppercase tracking-[0.04em] text-[#fff2b8]"
+                          title={`${c.name} is marching to the Maw`}
+                        >
+                          MAW…
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            askFeed(id);
+                          }}
+                          aria-label={feedNo ? `Cannot feed ${c.name}: ${feedNo}` : `Feed ${c.name} to Maw`}
+                          aria-disabled={Boolean(feedNo)}
+                          title={feedNo || `Feed ${c.name} to Maw (+${feedGain} Blood & frenzy)`}
+                          className={`${BTN} shrink-0 h-[18px] px-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.05em] ${
+                            feedAsk === id
+                              ? 'bg-[#c92a22] border-[#fff2b8] text-[#fff2b8] font-black'
+                              : `bg-[#6b1611] border-[#e3493b] text-[#ffe0d9] hover:bg-[#9c221b] hover:text-white hover:border-[#ff9c8a] ${feedNo ? 'opacity-45' : ''}`
+                          }`}
+                        >
+                          {feedAsk === id ? 'FEED?' : 'FEED'}
+                        </button>
+                      )
+                    )}
                     <span
                       className="w-[18px] h-[18px] shrink-0 flex items-center justify-center bg-[#140c0a] border border-[#3d281c] text-[11px] font-black leading-none"
                       style={{ color: tm.colour }}
@@ -1437,27 +1483,28 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     >
                       {tm.icon ? <PixelImg cv={getUiIcon(tm.icon)} w={12} h={12} /> : tm.sym}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
 
-            <div className="h-[24px] mt-1 flex items-center">
-              {chosen ? (
-                <button
-                  type="button"
-                  onClick={() => askFeed(chosen.id)}
-                  className={`${BTN} w-full h-full px-2 text-[10px] font-extrabold uppercase tracking-[0.06em] ${
-                    feedAsk === chosen.id
-                      ? 'bg-[#ad2b24] text-[#fff2b8] border-[#ff8a7a]'
-                      : 'bg-[#26100e] text-[#ff9c8a] border-[#8f2d24] hover:text-[#fff2b8]'
-                  }`}
-                >
-                  {feedAsk === chosen.id ? `Confirm Feed (+${feedGain} Blood)` : `Feed ${chosen.name} to Maw`}
-                </button>
-              ) : selectedCrew.length > 1 ? (
-                <span className="w-full text-center text-[9.5px] font-semibold text-[#ebc25b]">
-                  {selectedCrew.length} selected · Click chamber
+            <div className="h-[24px] mt-1 flex items-center gap-1.5">
+              {feedAsk !== null ? (
+                <>
+                  <span className="flex-1 truncate text-[9.5px] font-bold text-[#ff9c8a]">
+                    Confirm FEED? (+{feedGain} Blood)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFeedAsk(null)}
+                    className={`${BTN} h-[20px] px-2 text-[8.5px] font-bold uppercase tracking-[0.05em] bg-[#1a110e] border-[#5c3e2b] text-[#d6c6ac] hover:border-[#ebc25b] hover:text-[#fff2b8]`}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : selectedCrew.length > 0 ? (
+                <span className="w-full text-center text-[9.5px] font-semibold text-[#ebc25b] truncate">
+                  {selectedCrew.length === 1 ? selectedCrew[0].name : `${selectedCrew.length} selected`} · Click chamber
                 </span>
               ) : (
                 <span className="w-full text-center text-[9.5px] text-[#7a695c]">Drag-box or Shift-click for squad</span>
@@ -1465,17 +1512,18 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </div>
           </div>
 
-          {/* COL 2: HEART REACTOR & ORGAN POWER (348px) */}
-          <div className="w-[348px] shrink-0 border-r border-[#3d281c] p-2 flex flex-col justify-between">
+          {/* COL 2: HEART PULSE & ORGAN ALLOCATION (332px) */}
+          <div className="w-[332px] shrink-0 border-r border-[#3d281c] p-2 flex flex-col justify-between">
             <div className="flex items-center justify-between text-[9.5px] font-extrabold uppercase tracking-[0.1em] text-[#b89660]">
-              <span>Heart Power</span>
+              <span>Heart Pulse</span>
               <span className="tabular-nums text-[#ebc25b]">{spare}/{you.pulseMax} Spare</span>
             </div>
 
             <div className="flex-1 flex items-end gap-2 py-1">
-              {/* Bounded 2-Column Spare Reactor Pips */}
+              {/* Bounded 2-Column Spare Pulse Pips */}
               <div
                 className="w-[54px] shrink-0 flex flex-col items-center justify-end pr-2 border-r border-[#3d281c] cursor-help"
+                title={`${ORGANS.heart.name}: ${ORGANS.heart.role}`}
                 onPointerEnter={() => inspectOrgan('you', 'heart')}
                 onPointerLeave={clearHovers}
               >
@@ -1507,6 +1555,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     <button
                       key={id}
                       type="button"
+                      title={`${ORGANS[id].name}: ${ORGANS[id].role}`}
                       onPointerEnter={() => inspectOrgan('you', id)}
                       onPointerLeave={clearHovers}
                       onClick={() => {
@@ -1546,7 +1595,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               </div>
             </div>
 
-            <div className="text-[9.5px] text-center text-[#7a695c]">L-Click +Power · R-Click −Power (Weapons auto-draw)</div>
+            <div className="text-[9.5px] text-center text-[#7a695c]">L-Click +Pulse · R-Click −Pulse (Gut auto-draws)</div>
           </div>
 
           {/* COL 3: ORDNANCE & TINCTURES (436px) */}
@@ -1671,7 +1720,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                           <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
                         </span>
                         <span className={`text-[10.5px] font-semibold whitespace-nowrap ${ready ? 'text-[#fff2b8]' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
-                          {!w.on ? 'Off' : !w.fed ? 'No Pwr' : !w.target ? 'Aim' : ORGANS[w.target].name}
+                          {!w.on ? 'Off' : !w.fed ? 'No Pulse' : !w.target ? 'Aim' : ORGANS[w.target].name}
                         </span>
                       </span>
                     </button>
@@ -1698,8 +1747,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </div>
           </div>
 
-          {/* COL 4: DEDICATED INSPECTOR & WRAPPING COMBAT LOG (280px) */}
-          <div className="w-[280px] shrink-0 flex flex-col">
+          {/* COL 4: DEDICATED INSPECTOR & WRAPPING COMBAT LOG (264px) */}
+          <div className="w-[264px] shrink-0 flex flex-col">
             <div className="h-[128px] shrink-0 px-2.5 py-2 border-b border-[#3d281c] overflow-hidden">
               {inspector}
             </div>
@@ -1742,8 +1791,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 <ul className="text-[13.5px] leading-relaxed space-y-1.5 mb-4">
                   <li><b className="text-[#ebc25b]">Shoot:</b> pick a weapon (Q–R), then click a chamber on {foe.name}. Radial rings on the target track charge.</li>
                   <li><b className="text-[#ebc25b]">Crew:</b> pick someone (1 to 5), then click a chamber inside {you.name}. They fight, burn, staunch, mend and work automatically.</li>
-                  <li><b className="text-[#ebc25b]">Power:</b> left-click organ stacks at bottom-left to feed power, right-click to pull it back.</li>
-                  <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against parasites and rot.</li>
+                  <li><b className="text-[#ebc25b]">Pulse:</b> left-click organ stacks at bottom-left to feed pulse, right-click to pull it back.</li>
+                  <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against ticks and rot.</li>
                   <li><b className="text-[#ebc25b]">Pause:</b> Space, at any time. All orders work while paused, and every chamber label reveals itself.</li>
                 </ul>
                 {savedRun && (
@@ -2054,10 +2103,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     </>
                   ) : (
                     <div className="grid grid-cols-[1.55fr_1fr] gap-3">
-                      {/* Organ & Reactor Upgrades */}
+                      {/* Organ Upgrades */}
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#b89660]">
-                          Organs &amp; Reactor Core
+                          Organs &amp; Heart Pulse
                         </div>
                         {UPGRADE_ORGANS.map((oid) => {
                           const spec = UPGRADE_SPECS[oid];
@@ -2072,8 +2121,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
-                                  <b className="text-[12px] text-[#fff2b8]">{spec.name}</b>
-                                  <span className="flex gap-[2px]">
+                                  <b className="text-[12px] text-[#fff2b8] shrink-0">{spec.name}</b>
+                                  <span className="text-[10px] text-[#cdbfa6] truncate">· {ORGANS[oid].role}</span>
+                                  <span className="flex gap-[2px] shrink-0">
                                     {Array.from({ length: spec.maxHp }, (_, pi) => (
                                       <span
                                         key={pi}

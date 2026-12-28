@@ -148,7 +148,7 @@ export interface WeaponDef {
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   bone_volley: {
     name: 'Bone Volley', pulse: 2, charge: 13.5, shots: 3, damage: 1, wound: 0.15,
-    blurb: '3 shots, 1 damage each. Good for tearing off armor.',
+    blurb: '3 shots, 1 damage each. Good for tearing off scab.',
   },
   bile_lobe: {
     name: 'Bile Lobe', pulse: 1, charge: 12, shots: 1, damage: 1, rot: 1,
@@ -156,7 +156,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   marrow_lance: {
     name: 'Marrow Lance', pulse: 2, charge: 19, shots: 1, damage: 2, pierce: true, wound: 0.6,
-    blurb: '1 shot, 2 damage. Goes straight through armor, and often opens a wound.',
+    blurb: '1 shot, 2 damage. Goes straight through scab, and often opens a wound.',
   },
   quill_burst: {
     name: 'Quill Burst', pulse: 2, charge: 13.5, shots: 3, damage: 1, wound: 0.3,
@@ -168,7 +168,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   tick_pod: {
     name: 'Tick Pod', pulse: 1, charge: 24, shots: 1, damage: 0, ticks: 2, pierce: true,
-    blurb: 'Bursts inside and lets out 2 parasites.',
+    blurb: 'Bursts inside and lets out 2 ticks.',
   },
   scald_jet: {
     name: 'Scald Jet', pulse: 2, charge: 14, shots: 2, damage: 1, rot: 0.85, wound: 0.35,
@@ -176,15 +176,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   spine_flurry: {
     name: 'Spine Flurry', pulse: 3, charge: 11.5, shots: 4, damage: 1, wound: 0.25,
-    blurb: '4 shots, 1 damage each. Shreds heavy armor in one volley.',
+    blurb: '4 shots, 1 damage each. Shreds heavy scab in one volley.',
   },
   mortar_lump: {
     name: 'Mortar Lump', pulse: 1, charge: 16, shots: 1, damage: 2, wound: 0.25,
-    blurb: '1 heavy shot, 2 damage. Stopped by armor.',
+    blurb: '1 heavy shot, 2 damage. Stopped by scab.',
   },
   brood_spit: {
     name: 'Brood Spit', pulse: 1, charge: 13.5, shots: 1, damage: 0, ticks: 1, pierce: true,
-    blurb: 'Bursts inside and lets out 1 parasite.',
+    blurb: 'Bursts inside and lets out 1 tick.',
   },
   mire_belch: {
     name: 'Mire Belch', pulse: 2, charge: 16.5, shots: 2, damage: 1, rot: 0.85,
@@ -192,7 +192,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   spore_glob: {
     name: 'Spore Glob', pulse: 1, charge: 18, shots: 1, damage: 0, rot: 1, pierce: true,
-    blurb: 'Slips past armor and always starts rot.',
+    blurb: 'Slips past scab and always starts rot.',
   },
   needle_spray: {
     name: 'Needle Spray', pulse: 2, charge: 8.5, shots: 3, damage: 1, wound: 0.35,
@@ -200,11 +200,11 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   tendon_snap: {
     name: 'Tendon Snap', pulse: 1, charge: 11, shots: 1, damage: 1, pierce: true, wound: 0.75,
-    blurb: '1 fast shot through armor. Usually opens a wound.',
+    blurb: '1 fast shot through scab. Usually opens a wound.',
   },
   crown_volley: {
     name: 'Crown Volley', pulse: 2, charge: 13, shots: 3, damage: 1, wound: 0.35,
-    blurb: '3 shots, 1 damage each. Tears armor and opens wounds.',
+    blurb: '3 shots, 1 damage each. Tears scab and opens wounds.',
   },
   blight_lance: {
     name: 'Blight Lance', pulse: 2, charge: 18, shots: 2, damage: 1, pierce: true, rot: 0.6,
@@ -212,20 +212,20 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
-export const ORGANS: Record<OrganId, { name: string; does: string }> = {
-  heart: { name: 'Heart', does: `Generates ${PULSE_PER_HEART} power per intact bar. Crew here add +${HEART_CREW_PULSE} power.` },
-  scab: { name: 'Carapace', does: `Every ${PULSE_PER_SCAB} power grows a bone shield layer that blocks 1 shot. Crew speed regrowth.` },
-  gut: { name: 'Weapons', does: 'Powers your weapons. Crew here speed up weapon charge.' },
-  lungs: { name: 'Lungs', does: `Keeps air up. Under ${BREATH_CHOKE}% crew choke; under ${BREATH_ROT_STARVES}% rot starves out.` },
-  legs: { name: 'Legs', does: `Each power adds ${Math.round(DODGE_PER_LEG * 100)}% dodge. Crew here add +${Math.round(DODGE_CREW * 100)}%.` },
-  crop: { name: 'Med-Sac', does: 'When powered, heals crew standing inside.' },
-  eye: { name: 'Eye', does: `Crew here add +${Math.round(AIM_CREW * 100)}% hit chance. Ruined eye makes shots stray.` },
-  maw: { name: 'Maw', does: `Sacrifice a crew member here for +${FEED_BLOOD} blood and a weapon frenzy.` },
-  throat: { name: 'Throat', does: 'Passageway between chambers.' },
+export const ORGANS: Record<OrganId, { name: string; role: string; does: string }> = {
+  heart: { name: 'Heart', role: 'Generates Power', does: `Generates ${PULSE_PER_HEART} pulse per intact bar. Crew here add +${HEART_CREW_PULSE} pulse.` },
+  scab: { name: 'Scab', role: 'Grows Shield Armor', does: `Every ${PULSE_PER_SCAB} pulse grows 1 shield layer that blocks 1 shot. Crew speed regrowth.` },
+  gut: { name: 'Gut', role: 'Pressurizes Weapons', does: 'Pressurizes your weapons so they charge and fire. Crew here speed up weapon charge.' },
+  lungs: { name: 'Lungs', role: 'Supplies Breath', does: `Keeps breath up. Under ${BREATH_CHOKE}% crew choke; under ${BREATH_ROT_STARVES}% rot starves out.` },
+  legs: { name: 'Legs', role: 'Evades Shots', does: `Each pulse adds ${Math.round(DODGE_PER_LEG * 100)}% dodge. Crew here add +${Math.round(DODGE_CREW * 100)}%.` },
+  crop: { name: 'Crop', role: 'Heals Crew', does: 'When fed pulse, heals crew standing inside.' },
+  eye: { name: 'Eye', role: 'Improves Aim & Intel', does: `Crew here add +${Math.round(AIM_CREW * 100)}% hit chance. Ruined eye hides enemy rooms and makes shots stray.` },
+  maw: { name: 'Maw', role: 'Devours Crew', does: `Feed a crew member here for +${FEED_BLOOD} blood and a weapon frenzy.` },
+  throat: { name: 'Throat', role: 'Passageway', does: 'Passageway connecting chambers.' },
 };
 
 export const TRADES: Record<Trade, { name: string; does: string; colour: string }> = {
-  butcher: { name: 'Butcher', does: 'Kills parasites twice as fast', colour: '#d9584a' },
+  butcher: { name: 'Butcher', does: 'Kills ticks twice as fast', colour: '#d9584a' },
   suturer: { name: 'Suturer', does: 'Mends and staunches twice as fast', colour: '#e8e0c8' },
   stoker: { name: 'Stoker', does: 'Burns out rot twice as fast, and it never hurts them', colour: '#e59a3c' },
   drover: { name: 'Drover', does: 'Walks much faster', colour: '#6fb3c8' },

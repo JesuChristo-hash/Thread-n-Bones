@@ -83,8 +83,8 @@ export const WEATHER_PROFILES: Record<AshWeather, { label: string; intensity: nu
 
 export const TINCTURE_DEFS: Record<TinctureId, Omit<AuxSlot, 'charges'>> = {
   salve:       { id: 'salve',       name: 'Tallow Salve',   maxCharges: 1, hint: '+6 blood, +25 crew HP, staunch all wounds.' },
-  bellows_oil: { id: 'bellows_oil', name: 'Bellows Oil',    maxCharges: 1, hint: '100% air, 5s frenzy, +1 armor layer.' },
-  ash_bile:    { id: 'ash_bile',    name: 'Ash-Bile Flask', maxCharges: 1, hint: '-2 foe blood, -1 foe armor, rot foe Weapons.' },
+  bellows_oil: { id: 'bellows_oil', name: 'Bellows Oil',    maxCharges: 1, hint: '100% breath, 5s frenzy, +1 scab layer.' },
+  ash_bile:    { id: 'ash_bile',    name: 'Ash-Bile Flask', maxCharges: 1, hint: '-2 foe blood, -1 foe scab, rot foe gut.' },
 };
 
 export const UPGRADE_ORGANS: readonly UpgradeOrgan[] = ['heart', 'scab', 'gut', 'legs', 'lungs', 'crop', 'eye'];
@@ -100,32 +100,32 @@ export interface UpgradeSpec {
 
 export const UPGRADE_SPECS: Record<UpgradeOrgan, UpgradeSpec> = {
   heart: {
-    id: 'heart', name: 'Heart Reactor', maxHp: 6, baseCost: 28, stepCost: 18,
-    effect: `+${PULSE_PER_HEART} max Reactor Pulse & +1 Heart HP.`,
+    id: 'heart', name: ORGANS.heart.name, maxHp: 6, baseCost: 28, stepCost: 18,
+    effect: `+${PULSE_PER_HEART} max pulse & +1 Heart HP (generates power).`,
   },
   scab: {
     id: 'scab', name: ORGANS.scab.name, maxHp: 6, baseCost: 22, stepCost: 14,
-    effect: `+1 Carapace cap (every ${PULSE_PER_SCAB} pulse = +1 armor layer).`,
+    effect: `+1 Scab cap (every ${PULSE_PER_SCAB} pulse = +1 shield layer).`,
   },
   gut: {
     id: 'gut', name: ORGANS.gut.name, maxHp: 8, baseCost: 20, stepCost: 12,
-    effect: '+1 Weapon power cap & chamber durability.',
+    effect: '+1 Gut pulse cap & durability (pressurizes weapons).',
   },
   legs: {
     id: 'legs', name: ORGANS.legs.name, maxHp: 5, baseCost: 20, stepCost: 12,
-    effect: `+${Math.round(DODGE_PER_LEG * 100)}% max Dodge cap & +1 Legs HP.`,
+    effect: `+${Math.round(DODGE_PER_LEG * 100)}% max dodge cap & +1 Legs HP (evades shots).`,
   },
   lungs: {
     id: 'lungs', name: ORGANS.lungs.name, maxHp: 4, baseCost: 16, stepCost: 10,
-    effect: '+1 Lungs durability & stronger O₂ recovery buffer.',
+    effect: '+1 Lungs durability & stronger breath buffer.',
   },
   crop: {
     id: 'crop', name: ORGANS.crop.name, maxHp: 4, baseCost: 16, stepCost: 10,
-    effect: '+1 Med-Sac durability & higher healing pulse cap.',
+    effect: '+1 Crop durability & higher healing pulse cap (heals crew).',
   },
   eye: {
     id: 'eye', name: ORGANS.eye.name, maxHp: 4, baseCost: 16, stepCost: 10,
-    effect: '+1 Eye durability against blinding hits.',
+    effect: '+1 Eye durability against blinding hits (aim & intel).',
   },
 };
 

@@ -29,7 +29,7 @@ export { LEFT, TOP, getRoomRect };
 
 const weaponTone = (id: WeaponId): { fill: string; glow: string; dark: string; tag: string } => {
   const def = WEAPONS[id];
-  if (def.ticks) return { fill: MINERAL.tickMid, glow: MINERAL.tickBright, dark: MINERAL.tickDeep, tag: 'PARASITES' };
+  if (def.ticks) return { fill: MINERAL.tickMid, glow: MINERAL.tickBright, dark: MINERAL.tickDeep, tag: 'TICKS' };
   if (def.rot) return { fill: MINERAL.rotMid, glow: MINERAL.rotBright, dark: MINERAL.rotDeep, tag: 'ROT' };
   if (def.pierce) return { fill: MINERAL.bloodBright, glow: MINERAL.bloodFlare, dark: MINERAL.bloodDeep, tag: 'PIERCE' };
   return { fill: MINERAL.boneLight, glow: MINERAL.boneSpec, dark: MINERAL.umberDeep, tag: 'BONE' };
@@ -72,6 +72,7 @@ interface BakedBeast {
   jaw: HTMLCanvasElement;
   jawPivotLocal: Point;
   cutawayRim: HTMLCanvasElement;
+  roomFadeMask: HTMLCanvasElement;
 }
 
 const BACKDROP_EXTRAS = new WeakMap<HTMLCanvasElement, BackdropLayers>();
@@ -82,6 +83,95 @@ const getSceneBuffer = () => {
   if (!sceneBuffer) sceneBuffer = makePixelCanvas(PX_W, PX_H);
   return sceneBuffer;
 };
+
+let layerBuffer: { cv: HTMLCanvasElement; g: CanvasRenderingContext2D } | null = null;
+const getLayerBuffer = () => {
+  if (!layerBuffer) layerBuffer = makePixelCanvas(PX_W, PX_H);
+  return layerBuffer;
+};
+
+/** Pre-bakes a soft alpha mask over the union of a beast's rooms so foreground layers fade cleanly there. */
+function bakeRoomFadeMask(b: Beast): HTMLCanvasElement {
+  const { cv, g } = makePixelCanvas(PX_W, PX_H);
+  if (!b.rooms.length) return cv;
+  const rects = b.rooms.map((r) => {
+    const k = pxRect(b.side, r);
+    return { x0: k.x, y0: k.y, x1: k.x + k.w, y1: k.y + k.h };
+  });
+  let minX = PX_W, minY = PX_H, maxX = 0, maxY = 0;
+  for (const r of rects) {
+    if (r.x0 < minX) minX = r.x0;
+    if (r.y0 < minY) minY = r.y0;
+    if (r.x1 > maxX) maxX = r.x1;
+    if (r.y1 > maxY) maxY = r.y1;
+  }
+  const xStart = Math.max(0, minX - 3);
+  const yStart = Math.max(0, minY - 3);
+  const xEnd = Math.min(PX_W, maxX + 3);
+  const yEnd = Math.min(PX_H, maxY + 3);
+  const w = xEnd - xStart;
+  const h = yEnd - yStart;
+  if (w <= 0 || h <= 0) return cv;
+
+  const img = g.createImageData(w, h);
+  const data = img.data;
+  const inUnion = (x: number, y: number): boolean => {
+    for (const r of rects) {
+      if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) return true;
+    }
+    return false;
+  };
+
+  for (let y = yStart; y < yEnd; y++) {
+    for (let x = xStart; x < xEnd; x++) {
+      let alpha = 0;
+      if (inUnion(x, y)) {
+        const edge = !inUnion(x - 1, y) || !inUnion(x + 1, y) || !inUnion(x, y - 1) || !inUnion(x, y + 1);
+        alpha = edge ? 215 : 255;
+      } else {
+        let minDist = 3;
+        for (const r of rects) {
+          const dx = x < r.x0 ? r.x0 - x : x >= r.x1 ? x - (r.x1 - 1) : 0;
+          const dy = y < r.y0 ? r.y0 - y : y >= r.y1 ? y - (r.y1 - 1) : 0;
+          const dist = Math.max(dx, dy);
+          if (dist < minDist) minDist = dist;
+          if (minDist === 1) break;
+        }
+        alpha = minDist === 1 ? 145 : minDist === 2 ? 70 : 0;
+      }
+      if (alpha === 0) continue;
+      const idx = ((y - yStart) * w + (x - xStart)) * 4;
+      data[idx] = 255;
+      data[idx + 1] = 255;
+      data[idx + 2] = 255;
+      data[idx + 3] = alpha;
+    }
+  }
+  g.putImageData(img, xStart, yStart);
+  return cv;
+}
+
+/** Draws a beast-local overlay into a scratch canvas and attenuates it where it crosses room interiors. */
+function drawFadedOverRooms(
+  pg: CanvasRenderingContext2D,
+  baked: BakedBeast,
+  roomAlpha: number,
+  drawFn: (lg: CanvasRenderingContext2D) => void,
+) {
+  const layer = getLayerBuffer();
+  const lg = layer.g;
+  lg.save();
+  lg.globalCompositeOperation = 'source-over';
+  lg.globalAlpha = 1;
+  lg.imageSmoothingEnabled = false;
+  lg.clearRect(0, 0, PX_W, PX_H);
+  drawFn(lg);
+  lg.globalCompositeOperation = 'destination-out';
+  lg.globalAlpha = 1 - roomAlpha;
+  lg.drawImage(baked.roomFadeMask, 0, 0);
+  lg.restore();
+  pg.drawImage(layer.cv, 0, 0);
+}
 
 let defaultAnim: HowdahAnim | null = null;
 let defaultAnimFight: Fight | null = null;
@@ -786,6 +876,7 @@ export function paintBody(b: Beast, _scale: number): HTMLCanvasElement {
   quantizeCanvas(rimBuf.cv, PALETTES[spec.palette], { dither: 14, alphaCutoff: 110 });
   inkAndRimCanvas(rimBuf.cv, { ink: MINERAL.ink });
 
+  const roomFadeMask = bakeRoomFadeMask(b);
   BODY_EXTRAS.set(cv, {
     spec,
     bounds,
@@ -795,6 +886,7 @@ export function paintBody(b: Beast, _scale: number): HTMLCanvasElement {
     jaw: jawBuf.cv,
     jawPivotLocal: { x: jOx, y: jOy },
     cutawayRim: rimBuf.cv,
+    roomFadeMask,
   });
   return cv;
 }
@@ -2042,10 +2134,10 @@ function drawRoomLabelsHiRes(g: CanvasRenderingContext2D, s: Fight, pic: Picture
       const isHovered = pic.hover?.side === b.side && pic.hover.room === r.id;
       if (!showAll && !isHovered) continue;
       const k = getRoomRect(b.side, r);
-      const label = r.id === 'heart' && isHovered ? 'HEART · REACTOR' : ORGANS[r.id].name.toUpperCase();
+      const label = isHovered ? `${ORGANS[r.id].name}: ${ORGANS[r.id].role}` : ORGANS[r.id].name.toUpperCase();
       g.font = '800 9.5px system-ui, sans-serif';
       const tw = Math.ceil(g.measureText(label).width) + 8;
-      const lx = k.x + 4;
+      const lx = Math.min(FIELD_W - tw - 4, Math.max(4, k.x + 4));
       const ly = k.y + 4;
       g.fillStyle = isHovered ? 'rgba(21,18,16,0.92)' : 'rgba(21,18,16,0.72)';
       g.fillRect(lx, ly, tw, 13);
@@ -2150,7 +2242,7 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
 
     if (baked) {
       pg.drawImage(baked.cutawayRim, 0, 0);
-      drawPixelLegs(pg, b, baked, pic, false);
+      drawFadedOverRooms(pg, baked, 0.22, (lg) => drawPixelLegs(lg, b, baked, pic, false));
       drawHingedJaw(pg, b, baked, s, pic);
       const mf = anim.getMuzzleFlash(b.side);
       if (mf && !pic.still) {
@@ -2182,7 +2274,11 @@ export function drawFight(g: CanvasRenderingContext2D, s: Fight, pic: Picture) {
       drawEmitters(pg, b, baked, pic);
     }
 
-    drawPixelScab(pg, b, baked, anim, pic);
+    if (baked) {
+      drawFadedOverRooms(pg, baked, 0.2, (lg) => drawPixelScab(lg, b, baked, anim, pic));
+    } else {
+      drawPixelScab(pg, b, baked, anim, pic);
+    }
     pg.restore();
   }
 
