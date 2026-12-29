@@ -84,3 +84,16 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+          # GitHub drops the "&" from an uploaded file's name, and the updater's list is skipped when the names differ
+          assetNamePattern: Thread-and-Bones_[version]_[arch]-setup[ext]
+
+      - name: Check that installed copies can find the update
+        if: steps.check_secret.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/${{ github.repository }}/releases/download/desktop-v0.1.${{ github.run_number }}/latest.json"
+          $list = Invoke-RestMethod -Uri $url -MaximumRetryCount 5 -RetryIntervalSec 10
+          if ($list -is [string]) { $list = $list | ConvertFrom-Json }
+          $win = $list.platforms.'windows-x86_64'
+          if ($list.version -ne "0.1.${{ github.run_number }}" -or -not $win.signature -or -not $win.url) { throw "latest.json is not usable" }
+          Invoke-WebRequest -Method Head -Uri $win.url | Out-Null
