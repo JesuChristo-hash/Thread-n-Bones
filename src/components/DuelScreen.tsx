@@ -39,7 +39,7 @@ export interface DuelScreenCtx {
   blood: number;
   bones: number;
   boneShaking: boolean;
-  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'emerald'; } | null;
+  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null;
   bossIntroTimerRef: React.MutableRefObject<number | null>;
   bossPhase: number;
   bossPhaseBreaking: number | null;
@@ -93,7 +93,7 @@ export interface DuelScreenCtx {
   scale: number;
   scaleRumble: boolean;
   selectedHandIndex: number | null;
-  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'emerald'; } | null>>;
+  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null>>;
   setBossState: React.Dispatch<React.SetStateAction<BossCombatState>>;
   setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
@@ -322,7 +322,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             const p3 = bossPhase >= 3;
 
             // Single-layer composite backdrop: bottom underglow + perimeter color wash + light overall tint
-            // BoneLord: crimson/violet/bloodmoon | Zealot: gold | Begotten: green | Weaver: purple
+            // BoneLord: crimson/violet/bloodmoon | Zealot: gold | Begotten: umber | Weaver: purple
             const compositeBg = isBoneLord
               ? (p3
                   ? 'linear-gradient(to top, rgba(185,28,28,0.58) 0%, rgba(127,29,29,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(127,29,29,0.14) 0%, rgba(153,27,27,0.34) 56%, rgba(36,4,6,0.82) 96%)'
@@ -335,8 +335,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                     : 'linear-gradient(to top, rgba(217,119,6,0.38) 0%, rgba(120,53,15,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(146,64,14,0.1) 0%, rgba(168,92,28,0.24) 58%, rgba(30,14,6,0.76) 96%)')
                 : isBegotten
                   ? (p2
-                      ? 'linear-gradient(to top, rgba(34,197,94,0.46) 0%, rgba(21,128,61,0.18) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(22,163,74,0.14) 0%, rgba(21,128,61,0.34) 56%, rgba(4,34,16,0.82) 96%)'
-                      : 'linear-gradient(to top, rgba(16,140,74,0.38) 0%, rgba(6,78,59,0.12) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(6,95,70,0.1) 0%, rgba(16,110,64,0.24) 58%, rgba(4,24,14,0.76) 96%)')
+                      ? 'linear-gradient(to top, rgba(148,94,54,0.48) 0%, rgba(94,60,36,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(122,80,48,0.13) 0%, rgba(94,60,38,0.34) 56%, rgba(22,14,9,0.82) 96%)'
+                      : 'linear-gradient(to top, rgba(112,74,46,0.36) 0%, rgba(62,42,28,0.13) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(86,60,40,0.08) 0%, rgba(78,53,36,0.22) 58%, rgba(17,11,8,0.74) 96%)')
                   : (p2
                       ? 'linear-gradient(to top, rgba(192,38,211,0.44) 0%, rgba(126,34,206,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(147,51,234,0.14) 0%, rgba(134,25,143,0.34) 56%, rgba(28,5,40,0.82) 96%)'
                       : 'linear-gradient(to top, rgba(109,40,217,0.38) 0%, rgba(59,7,100,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(76,29,149,0.1) 0%, rgba(91,33,182,0.26) 58%, rgba(16,6,30,0.78) 96%)');
@@ -348,7 +348,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               : isZealot
                 ? 'border-amber-400/40'
                 : isBegotten
-                  ? 'border-emerald-400/40'
+                  ? 'border-[#c08a63]/40'
                   : 'border-fuchsia-400/40';
             const haloBg = isBoneLord
               ? (p3
@@ -357,7 +357,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               : isZealot
                 ? 'radial-gradient(circle, rgba(245,158,11,0.1) 0%, rgba(217,119,6,0.24) 54%, rgba(251,191,36,0.36) 68%, transparent 74%)'
                 : isBegotten
-                  ? 'radial-gradient(circle, rgba(34,197,94,0.08) 0%, rgba(22,163,74,0.24) 54%, rgba(74,222,128,0.34) 68%, transparent 74%)'
+                  ? 'radial-gradient(circle, rgba(150,88,54,0.08) 0%, rgba(128,74,46,0.26) 54%, rgba(196,138,98,0.34) 68%, transparent 74%)'
                   : 'radial-gradient(circle, rgba(168,85,247,0.1) 0%, rgba(192,38,211,0.24) 54%, rgba(232,121,249,0.34) 68%, transparent 74%)';
 
             // Bounded swirling miasma (760px instead of 300% viewport so mobile stays fast; skipped in Lite Mode)
@@ -368,7 +368,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               : isZealot
                 ? 'conic-gradient(from 0deg, transparent 0deg, rgba(245,158,11,0.24) 75deg, transparent 165deg, rgba(217,119,6,0.2) 255deg, transparent 360deg)'
                 : isBegotten
-                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(34,197,94,0.22) 75deg, transparent 165deg, rgba(16,185,129,0.18) 255deg, transparent 360deg)'
+                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(158,92,56,0.26) 75deg, transparent 165deg, rgba(96,48,44,0.24) 255deg, transparent 360deg)'
                   : 'conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.24) 75deg, transparent 165deg, rgba(217,70,239,0.2) 255deg, transparent 360deg)';
 
             const swirlOpacity = isBoneLord ? (p3 ? 0.85 : p2 ? 0.72 : 0.55) : (p2 ? 0.72 : 0.38);
@@ -446,8 +446,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                           ? 'radial-gradient(circle at 50% 48%, rgba(220,38,38,0.52) 0%, rgba(127,29,29,0.28) 44%, transparent 74%)'
                           : bossIntroBanner.accent === 'violet'
                             ? 'radial-gradient(circle at 50% 48%, rgba(168,85,247,0.5) 0%, rgba(88,28,135,0.28) 44%, transparent 74%)'
-                            : bossIntroBanner.accent === 'emerald'
-                              ? 'radial-gradient(circle at 50% 48%, rgba(16,185,129,0.48) 0%, rgba(6,78,59,0.28) 44%, transparent 74%)'
+                            : bossIntroBanner.accent === 'umber'
+                              ? 'radial-gradient(circle at 50% 48%, rgba(176,108,68,0.5) 0%, rgba(86,46,34,0.3) 44%, transparent 74%)'
                               : 'radial-gradient(circle at 50% 48%, rgba(245,158,11,0.48) 0%, rgba(146,64,14,0.28) 44%, transparent 74%)',
                     }}
                   />
@@ -469,8 +469,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             ? 'drop-shadow(0 0 18px rgba(220,38,38,0.75)) drop-shadow(0 0 3px rgba(254,202,202,0.55))'
                             : bossIntroBanner.accent === 'violet'
                               ? 'drop-shadow(0 0 18px rgba(168,85,247,0.75)) drop-shadow(0 0 3px rgba(233,213,255,0.55))'
-                              : bossIntroBanner.accent === 'emerald'
-                                ? 'drop-shadow(0 0 18px rgba(16,185,129,0.72)) drop-shadow(0 0 3px rgba(167,243,208,0.52))'
+                              : bossIntroBanner.accent === 'umber'
+                                ? 'drop-shadow(0 0 18px rgba(178,110,70,0.72)) drop-shadow(0 0 3px rgba(240,214,186,0.5))'
                                 : 'drop-shadow(0 0 18px rgba(245,158,11,0.72)) drop-shadow(0 0 3px rgba(254,243,199,0.55))',
                       }}
                     />
@@ -484,8 +484,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       ? 'border-red-600/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,4,5,0.94)_14%,rgba(38,6,8,0.96)_50%,rgba(16,4,5,0.94)_86%,transparent_100%)] shadow-[0_0_90px_rgba(185,28,28,0.55)]'
                       : bossIntroBanner.accent === 'violet'
                         ? 'border-purple-500/80 bg-[linear-gradient(90deg,transparent_0%,rgba(14,8,20,0.94)_14%,rgba(32,12,48,0.96)_50%,rgba(14,8,20,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(126,34,206,0.45)]'
-                        : bossIntroBanner.accent === 'emerald'
-                          ? 'border-emerald-500/80 bg-[linear-gradient(90deg,transparent_0%,rgba(5,18,12,0.94)_14%,rgba(9,38,24,0.96)_50%,rgba(5,18,12,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(16,185,129,0.4)]'
+                        : bossIntroBanner.accent === 'umber'
+                          ? 'border-[#9a6342]/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,10,8,0.94)_14%,rgba(40,24,18,0.96)_50%,rgba(16,10,8,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(150,88,56,0.42)]'
                           : 'border-amber-600/80 bg-[linear-gradient(90deg,transparent_0%,rgba(18,11,6,0.94)_14%,rgba(38,22,10,0.96)_50%,rgba(18,11,6,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(217,119,6,0.42)]'
                   }`}
                 >
@@ -497,8 +497,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                           ? 'text-red-400'
                           : bossIntroBanner.accent === 'violet'
                             ? 'text-purple-300'
-                            : bossIntroBanner.accent === 'emerald'
-                              ? 'text-emerald-300'
+                            : bossIntroBanner.accent === 'umber'
+                              ? 'text-[#d3a783]'
                               : 'text-amber-300'
                       }`}
                     >
@@ -520,10 +520,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 gradient: 'from-[#f3e8ff] via-[#c084fc] to-[#581c87]',
                                 glow: 'drop-shadow(0 0 24px rgba(168,85,247,0.82)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
                               }
-                            : bossIntroBanner.accent === 'emerald'
+                            : bossIntroBanner.accent === 'umber'
                               ? {
-                                  gradient: 'from-[#d1fae5] via-[#34d399] to-[#065f46]',
-                                  glow: 'drop-shadow(0 0 24px rgba(16,185,129,0.78)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
+                                  gradient: 'from-[#f3dfca] via-[#b57c55] to-[#4e2b1c]',
+                                  glow: 'drop-shadow(0 0 24px rgba(170,104,66,0.78)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
                                 }
                               : {
                                   gradient: 'from-[#fef3c7] via-[#f59e0b] to-[#92400e]',

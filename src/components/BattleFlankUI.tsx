@@ -1402,6 +1402,8 @@ export interface RitualReliquaryShellProps {
   variant?: 'crimson' | 'obsidian';
   className?: string;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
+  /** Which part of an event's arrival this is (event/eventArrivals.ts) */
+  arrivePart?: string;
 }
 
 const RELIQUARY_SHELL_CLIP =
@@ -1412,6 +1414,7 @@ export const RitualReliquaryShell: React.FC<RitualReliquaryShellProps> = ({
   variant = 'crimson',
   className = '',
   onClick,
+  arrivePart,
 }) => {
   const uid = useId().replace(/:/g, '');
   const baseUrl = import.meta.env.BASE_URL || './';
@@ -1460,6 +1463,7 @@ export const RitualReliquaryShell: React.FC<RitualReliquaryShellProps> = ({
   return (
     <div
       onClick={onClick}
+      data-arrive={arrivePart}
       className={`relative ${className}`}
     >
       {/* 1. CARVED AGED-SLATE OCTAGONAL STONE BODY (hardware-composited shadow avoids 40px filter:drop-shadow full-box blur) */}

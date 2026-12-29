@@ -6,6 +6,8 @@ import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng
 import { STANDARD_LINEAGE_IDS, hasMasteredLineages } from '../data/achievements';
 import { LINEAGE_GIFTS } from '../data/lineages';
 import { MenuFade, useSettled } from './MenuFade';
+import { CardBack, RisingLight } from './event/ArrivalScenery';
+import { useEventArrival } from './event/useEventArrival';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -22,6 +24,8 @@ export interface DeckSelectScreenProps {
   triggerSfx: any;
   showDevTools?: boolean;
   openDevMenu?: () => void;
+  isScreenCovered: boolean;
+  liteMode: boolean;
 }
 
 export default function DeckSelectScreen({
@@ -39,7 +43,10 @@ export default function DeckSelectScreen({
   triggerSfx,
   showDevTools,
   openDevMenu,
+  isScreenCovered,
+  liteMode,
 }: DeckSelectScreenProps) {
+  const { arriving, arrived, scenery } = useEventArrival({ screen: 'DECK_SELECT', covered: isScreenCovered, lite: liteMode, triggerSfx });
   const [showVowsModal, setShowVowsModal] = React.useState(false);
   const [showForbiddenModal, setShowForbiddenModal] = React.useState(false);
   const [forbiddenPicks, setForbiddenPicks] = React.useState<string[]>([]);
@@ -218,6 +225,7 @@ export default function DeckSelectScreen({
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (arriving) return; // a key only skips the entrance
       if (showForbiddenModal) {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -247,7 +255,7 @@ export default function DeckSelectScreen({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [showVowsModal, showForbiddenModal, lineages.length, triggerSfx]);
+  }, [arriving, showVowsModal, showForbiddenModal, lineages.length, triggerSfx]);
 
   const knob =
     'radial-gradient(circle at 46% 42%, #d4af6a 0 1.8px, #876128 2.4px, #36220f 4.4px, #110904 5.4px, transparent 6.5px)';
@@ -386,6 +394,9 @@ export default function DeckSelectScreen({
 
   return (
     <div
+      data-event-root="deck"
+      data-arriving={arriving || undefined}
+      data-arrived={arrived || undefined}
       data-vows-open={vowsSettled ? 'true' : undefined}
       className="absolute inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none bg-[#090304]"
       style={getScreenBgStyle('deck-selection.jpg')}
@@ -428,6 +439,8 @@ export default function DeckSelectScreen({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,3,4,0.06)_0%,rgba(6,2,3,0.48)_100%)] pointer-events-none z-0" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(127,29,29,0.16)_0%,transparent_54%)] pointer-events-none z-0" />
 
+      {scenery && <RisingLight />}
+
       {/* Hidden 5-Tap Dev Menu Button on Starter Deck Selection */}
       {showDevTools && openDevMenu && (
         <div className="fixed top-2 right-2.5 sm:top-3 sm:right-4 z-[60] flex items-center select-none scale-[0.82] sm:scale-100 origin-top-right">
@@ -438,18 +451,20 @@ export default function DeckSelectScreen({
       {/* Engraved Ritual Header */}
       <div className="relative z-10 flex flex-col items-center text-center shrink-0 w-full max-w-[1160px]">
         <div className="flex items-center gap-4">
-          <div className="h-px w-14 sm:w-28 bg-gradient-to-r from-transparent via-[#7f1d1d]/80 to-[#dc2626]/70" />
+          <div data-arrive="rule-l" className="h-px w-14 sm:w-28 bg-gradient-to-r from-transparent via-[#7f1d1d]/80 to-[#dc2626]/70" />
           <h1
+            data-arrive="head"
             className="text-xl sm:text-2xl font-['Cinzel',_serif] font-black uppercase tracking-[0.3em] text-[#ede3d2]"
             style={{ textShadow: '0 2px 14px rgba(0,0,0,0.98), 0 0 18px rgba(153,27,27,0.5)' }}
           >
             Choose Your Lineage
           </h1>
-          <div className="h-px w-14 sm:w-28 bg-gradient-to-l from-transparent via-[#7f1d1d]/80 to-[#dc2626]/70" />
+          <div data-arrive="rule-r" className="h-px w-14 sm:w-28 bg-gradient-to-l from-transparent via-[#7f1d1d]/80 to-[#dc2626]/70" />
         </div>
 
         {/* Carved Slate Seed & Ritual Vows Trigger Bar */}
         <div
+          data-arrive="status"
           className="relative mt-2 flex flex-wrap items-center justify-center gap-3 px-4 py-1.5 rounded-[2px] border border-[#3a1617] shadow-[0_12px_28px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden"
           style={{ backgroundColor: 'rgba(18, 7, 8, 0.88)' }}
         >
@@ -561,10 +576,11 @@ export default function DeckSelectScreen({
       </div>
 
       {/* Central Featured Altar Showcase (with Flanking Gallery Arrows) */}
-      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center gap-3 sm:gap-5 w-full max-w-[820px] my-2">
+      <div data-arrive="stage" className="relative z-10 flex-1 min-h-0 flex items-center justify-center gap-3 sm:gap-5 w-full max-w-[820px] my-2">
         <button
           type="button"
           aria-label="Previous lineage"
+          data-arrive="arrow-l"
           onClick={() => {
             triggerSfx('draw');
             setSlideDir('prev');
@@ -576,6 +592,7 @@ export default function DeckSelectScreen({
         </button>
 
         <div
+          data-arrive="slab"
           onClick={() => {
             if (!activeUnlocked) return;
             if (activeLineage.id === 'forbidden') {
@@ -645,7 +662,7 @@ export default function DeckSelectScreen({
             )}
 
             {/* Index & Sealed Status */}
-            <div className="relative z-20 w-full flex items-center justify-between text-[11px] font-mono uppercase tracking-[0.2em]">
+            <div data-arrive="words" className="relative z-20 w-full flex items-center justify-between text-[11px] font-mono uppercase tracking-[0.2em]">
               <span className="text-stone-400/80">
                 Lineage {selectedIdx + 1} / {lineages.length}
               </span>
@@ -724,12 +741,15 @@ export default function DeckSelectScreen({
                     return (
                       <div
                         key={`${activeLineage.id}-${cName}-${cIdx}`}
+                        data-arrive="fan"
                         className={`absolute transform scale-[1.34] origin-center transition-all duration-300 ease-out ${
                           activeUnlocked ? 'group-hover:scale-[1.38]' : ''
                         } drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx] || ''}`}
                       >
+                        {scenery && <CardBack />}
                         <div
-                          className="animate-card-flourish"
+                          data-arrive="face"
+                          className={arrived && slideDir === null ? undefined : 'animate-card-flourish'}
                           style={
                             {
                               animationDelay: `${cIdx * 70}ms`,
@@ -757,10 +777,10 @@ export default function DeckSelectScreen({
               </div>
 
               {/* Engraved Crimson Divider */}
-              <div className="relative z-10 shrink-0 w-4/5 h-px bg-gradient-to-r from-transparent via-[#6b1417]/80 to-transparent group-hover:via-red-500/85 transition-colors my-1.5" />
+              <div data-arrive="divider" className="relative z-10 shrink-0 w-4/5 h-px bg-gradient-to-r from-transparent via-[#6b1417]/80 to-transparent group-hover:via-red-500/85 transition-colors my-1.5" />
 
               {/* Lineage Title & Diegetic Prompt */}
-              <div className="relative z-10 shrink-0 flex flex-col items-center text-center w-full">
+              <div data-arrive="name" className="relative z-10 shrink-0 flex flex-col items-center text-center w-full">
                 <div className="flex items-baseline gap-3">
                   <h2 className={`text-lg sm:text-xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#fef0c7] group-hover:text-white' : 'text-[#efe5d5] group-hover:text-white'}`}>
                     {activeLineage.name}
@@ -793,6 +813,7 @@ export default function DeckSelectScreen({
         <button
           type="button"
           aria-label="Next lineage"
+          data-arrive="arrow-r"
           onClick={() => {
             triggerSfx('draw');
             setSlideDir('next');
@@ -814,6 +835,7 @@ export default function DeckSelectScreen({
           return (
             <button
               key={d.id}
+              data-arrive="tile"
               type="button"
               onClick={() => {
                 if (idx === selectedIdx) return;

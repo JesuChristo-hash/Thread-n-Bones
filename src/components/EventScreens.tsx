@@ -13,7 +13,7 @@ const getStageScale = (): number => {
 
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
-import { Layers as RbLayers, Menu as RbMenu } from 'lucide-react';
+import { Layers as RbLayers, Menu as RbMenu, ScrollText as RbRules } from 'lucide-react';
 import React, { useState } from 'react';
 import { BLOOD_PACTS, type BloodPactId } from '../data/bloodPacts';
 import type { CardDef, Tribe } from '../data/gameData';
@@ -25,6 +25,10 @@ import { createSeededRng, RITUAL_VOWS } from '../utils/seededRng';
 import { LINEAGE_GIFTS } from '../data/lineages';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 import { MenuFade } from './MenuFade';
+import { useEventArrival } from './event/useEventArrival';
+import { EventNote } from './event/EventNote';
+import { getEventNote, useEventNote } from './event/eventNotes';
+import { AltarScenery, AnvilScenery, BasinScenery, BoneAltarScenery, CardBack, ClothRoll, LoomScenery, PressScenery, RisingLight, ShelfCover, WatchingEyes } from './event/ArrivalScenery';
 
 export default function EventScreens({ ctx }: { ctx: {
   draftPlayerDeck: any[];
@@ -153,6 +157,7 @@ export default function EventScreens({ ctx }: { ctx: {
     hoveredTotemRewardIdx,
     isCampfireSafe,
     isEventBusy,
+    isScreenCovered,
     isTotemFadingOut,
     itemChoices,
     items,
@@ -223,6 +228,20 @@ export default function EventScreens({ ctx }: { ctx: {
     totemStage,
     triggerSfx
   } = ctx;
+
+  const { arriving, arrived, scenery } = useEventArrival({ screen, covered: isScreenCovered, lite: liteMode, triggerSfx });
+  // Cards that came with the arrival are not dealt again once it is over; a reroll's are
+  const dealtOnArrival = React.useRef<number | null>(null);
+  if (arriving) dealtOnArrival.current = choiceDealGen;
+  const noteLines = getEventNote(screen, {
+    singleBath: activeVows.includes('no_safe_campfire'),
+    loneSheep: flockSheepList.length === 1,
+    hasTwins: mycoHasDuplicates,
+    relicSlots: items.length,
+    rerolls: choiceRerollsLeft,
+    rare: choiceIsRare,
+  });
+  const note = useEventNote(screen, Boolean(noteLines) && !arriving && !isScreenCovered);
 
   const hasDraftFlippedRef = React.useRef(false);
   if (screen !== 'DRAFT') {
@@ -503,6 +522,7 @@ export default function EventScreens({ ctx }: { ctx: {
           return (
             <div
               key={c.id || `draft-p-${c.name}-${idx}`}
+              data-arrive={c.name === 'Trade Pelt' ? 'pelt' : 'mine'}
               className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center"
             >
               <div
@@ -580,14 +600,17 @@ export default function EventScreens({ ctx }: { ctx: {
           return (
             <div
               key={c.id || `draft-t-${c.name}-${idx}`}
+              data-arrive="deal"
               className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center"
               style={
-                !hasDraftFlippedRef.current && !draftFlippingDown && !draftFlippingUp
+                !arrived && !hasDraftFlippedRef.current && !draftFlippingDown && !draftFlippingUp
                   ? { animation: `choiceCardDeal 340ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 45}ms both` }
                   : undefined
               }
             >
+              {scenery && <CardBack className="w-[52px] h-[74px] sm:w-[82px] sm:h-[116px] lg:w-[124px] lg:h-[174px]" />}
               <div
+                data-arrive="face"
                 onClick={() => {
                   if (draftFlippingDown || draftFlippingUp) return;
                   triggerSfx('draw');
@@ -619,26 +642,32 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root="draft"
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#080304] z-50 flex flex-col items-center justify-between gap-1.5 sm:gap-2 lg:gap-4 px-1.5 sm:px-4 lg:px-6 py-2 sm:py-2.5 lg:py-4 overflow-hidden font-mono select-none"
             style={getScreenBgStyle('draft.jpg')}
           >
             {/* Atmospheric Dark Vignette (keeps draft.jpg visible) */}
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,6,7,0.12)_0%,rgba(5,2,3,0.72)_100%)] pointer-events-none z-0" />
 
+            {scenery && <RisingLight />}
+
             {/* Engraved Header & Carved Slate Status */}
             <div className="relative z-10 flex flex-col items-center text-center shrink-0">
               <div className="flex items-center gap-3.5">
-                <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-r from-transparent via-[#7f1d1d]/80 to-red-500/75" />
+                <div data-arrive="rule-l" className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-r from-transparent via-[#7f1d1d]/80 to-red-500/75" />
                 <h1
+                  data-arrive="head"
                   className="text-sm sm:text-xl lg:text-2xl font-['Cinzel',_serif] font-bold text-[#ede3d2] tracking-[0.12em] sm:tracking-[0.18em] italic"
                   style={{ textShadow: '0 2px 12px rgba(0,0,0,0.98), 0 0 18px rgba(153,27,27,0.45)' }}
                 >
                   · Fortasse propositum facultates tuas superat ·
                 </h1>
-                <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-l from-transparent via-[#7f1d1d]/80 to-red-500/75" />
+                <div data-arrive="rule-r" className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-l from-transparent via-[#7f1d1d]/80 to-red-500/75" />
               </div>
 
-              <div className="relative mt-1.5 flex items-center gap-3 px-4 py-1 rounded-[2px] bg-[#100607]/88 border border-[#3d1719] shadow-[0_10px_24px_rgba(0,0,0,0.88)] overflow-hidden">
+              <div data-arrive="status" className="relative mt-1.5 flex items-center gap-3 px-4 py-1 rounded-[2px] bg-[#100607]/88 border border-[#3d1719] shadow-[0_10px_24px_rgba(0,0,0,0.88)] overflow-hidden">
                 <div
                   className="pointer-events-none absolute inset-0 opacity-25 mix-blend-multiply bg-cover bg-center"
                   style={{ backgroundImage: slateBg }}
@@ -660,11 +689,13 @@ export default function EventScreens({ ctx }: { ctx: {
 
             {/* Dual Dark-Timber Framed Tabletop Trays */}
             <div
+              data-arrive="stage"
               className="relative z-10 flex flex-row flex-nowrap justify-center items-stretch gap-2 sm:gap-4 lg:gap-6 my-auto max-w-full"
               style={{ display: 'flex', flexDirection: 'row', flexWrap: 'nowrap' }}
             >
               {/* Left Tray: Your Satchel (Slate Well) */}
               <div
+                data-arrive="table-l"
                 className="relative p-[4px] rounded-[2px] shadow-[0_18px_38px_rgba(0,0,0,0.92)]"
                 style={{ backgroundImage: woodBg, backgroundSize: 'cover', backgroundPosition: 'center' }}
               >
@@ -706,6 +737,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
               {/* Right Tray: The Trader's Table (Crimson Cloth Well) */}
               <div
+                data-arrive="table-r"
                 className="relative p-[4px] rounded-[2px] shadow-[0_18px_38px_rgba(0,0,0,0.92)]"
                 style={{ backgroundImage: woodBg, backgroundSize: 'cover', backgroundPosition: 'center' }}
               >
@@ -751,7 +783,7 @@ export default function EventScreens({ ctx }: { ctx: {
             </div>
 
             {/* Diegetic Action Bar */}
-            <div className="relative z-10 flex items-center gap-5 sm:gap-7 shrink-0 pb-1">
+            <div data-arrive="words" className="relative z-10 flex items-center gap-5 sm:gap-7 shrink-0 pb-1">
               <button
                 onClick={executeDraftTrade}
                 disabled={!canConfirmTrade}
@@ -793,8 +825,11 @@ export default function EventScreens({ ctx }: { ctx: {
       })()}
       {/* Floating persistent Sanctuary button in top-left on map and all event screens */}
       {screen.startsWith('EVENT_') && (
-        <div className="fixed top-2 left-2.5 sm:top-3 sm:left-4 z-[60] flex items-center select-none pointer-events-auto scale-[0.82] sm:scale-100 origin-top-left">
+        <div className="fixed top-2 left-2.5 sm:top-3 sm:left-4 z-[60] flex items-center gap-2 sm:gap-3 select-none pointer-events-auto scale-[0.82] sm:scale-100 origin-top-left">
           <RitualSlateButton onClick={() => setShowPauseMenu(true)} icon={<RbMenu className="w-4 h-4" />} label="SANCTUARY" title="Sanctuary & Settings" />
+          {noteLines && (
+            <RitualSlateButton onClick={() => note.setOpen(true)} icon={<RbRules className="w-4 h-4" />} label="RULES" title="What happens here" />
+          )}
         </div>
       )}
 
@@ -809,6 +844,8 @@ export default function EventScreens({ ctx }: { ctx: {
           )}
         </div>
       )}
+
+      <MenuFade>{note.open && noteLines && <EventNote lines={noteLines} onClose={note.close} />}</MenuFade>
 
       {/* =========================================================================
           CROSSROADS EVENT ROUTER SCREEN
@@ -885,6 +922,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="fixed inset-0 bg-[#070504] z-50 flex flex-col items-center justify-between px-5 sm:px-8 py-4 overflow-hidden select-none font-mono animate-fade-up"
             style={getScreenBgStyle('merchant_event.jpg')}
           >
@@ -930,7 +970,7 @@ export default function EventScreens({ ctx }: { ctx: {
               /* Grounded Peddler's Timber Cabinet & Live Relic Counter */
               <div className="relative z-10 max-w-4xl w-full my-auto flex flex-col items-center justify-center gap-4">
                 {/* Top Header */}
-                <div className="flex flex-col items-center text-center shrink-0">
+                <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                   <div className="flex items-center gap-3">
                     <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                     <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
@@ -945,6 +985,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* Main Carved Timber & Crimson Cloth Display Cabinet */}
                 <div
+                  data-arrive="frame"
                   style={cacheFrameStyle}
                   className="relative w-full flex flex-col justify-between rounded-[2px] bg-[#180304] px-5 sm:px-7 py-5 overflow-hidden"
                 >
@@ -1016,6 +1057,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                   {/* Three Recessed Velvet Shelf Cubbies */}
                   <div className="relative z-10 flex items-center justify-center py-5">
+                    {scenery && <ShelfCover />}
                     {underCounter ? (
                       <div className="w-full flex flex-col items-center gap-3">
                         <p className="h-5 font-['Cinzel',_serif] text-sm italic tracking-[0.06em] text-[#e5cfa8] text-center" aria-live="polite">
@@ -1140,7 +1182,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               />
 
                               <div className="relative z-10 flex flex-col items-center">
-                                <div className="w-16 h-16 mb-3 rounded-full bg-[#0e0907] border border-[#523723] group-hover:border-[#d4af37]/90 flex items-center justify-center text-3xl shadow-[inset_0_0_14px_rgba(0,0,0,0.95)] transition-colors overflow-hidden">
+                                <div data-arrive="relic" className="w-16 h-16 mb-3 rounded-full bg-[#0e0907] border border-[#523723] group-hover:border-[#d4af37]/90 flex items-center justify-center text-3xl shadow-[inset_0_0_14px_rgba(0,0,0,0.95)] transition-colors overflow-hidden">
                                   {getItemArtUrl(def) ? (
                                     <img
                                       src={getItemArtUrl(def)!}
@@ -1224,7 +1266,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 </div>
 
                 {/* Leave / Venture Forth Button */}
-                <div className="flex items-center justify-center shrink-0">
+                <div data-arrive="words" className="flex items-center justify-center shrink-0">
                   <button
                     onClick={handleLeaveCache}
                     className={
@@ -1251,6 +1293,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-2.5 sm:px-4 lg:px-8 pt-2 pb-2 lg:py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('campfireevent.jpg')}
           >
@@ -1259,7 +1304,7 @@ export default function EventScreens({ ctx }: { ctx: {
             {renderActWeather('absolute inset-0 z-[5]', 'event_campfire')}
             <div className="relative z-10 max-w-5xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-1 sm:gap-2 lg:gap-4">
               {/* Top Header (compact on short mobile landscape viewports) */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="hidden lg:flex items-center gap-3">
                   <div className="h-px w-16 bg-gradient-to-r from-transparent via-[#9c5a3c]/75 to-[#d48b47]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#d69758]">
@@ -1299,7 +1344,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     <span className="pointer-events-none absolute bottom-1.5 right-1.5 lg:bottom-2 lg:right-2 w-2.5 h-2.5 lg:w-3 lg:h-3 border-b border-r border-[#9c643b]/70" />
 
                     {/* Status / Blessing Telemetry Strip */}
-                    <div className="relative z-20 flex flex-wrap items-center justify-center gap-1.5 lg:gap-2 shrink-0">
+                    <div data-arrive="words" className="relative z-20 flex flex-wrap items-center justify-center gap-1.5 lg:gap-2 shrink-0">
                       <span className="px-2 lg:px-3 py-0.5 lg:py-1 rounded-[2px] bg-[#1a0d09]/92 border border-[#783422]/80 text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.18em] lg:tracking-[0.22em] text-[#f2b886]">
                         Blessing: {campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'}
                       </span>
@@ -1336,6 +1381,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           <div className="relative w-[296px] aspect-[845/944] select-none">
                             {/* Base Stone Chalice Prop */}
                             <img
+                              data-arrive="prop"
                               src={`${propBase}assets/props/campfire.png`}
                               alt="Baptismal Blood Font"
                               draggable={false}
@@ -1344,6 +1390,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                             {/* Boiling Blood Pool Synced Directly Inside the Stone Basin Rim */}
                             <svg
+                              data-arrive="pool"
                               viewBox="0 0 240 60"
                               preserveAspectRatio="none"
                               className="pointer-events-none absolute left-[19.5%] top-[2.6%] w-[61%] h-[11.2%] z-20 overflow-visible"
@@ -1377,7 +1424,7 @@ export default function EventScreens({ ctx }: { ctx: {
                             </svg>
 
                             {/* Clip Viewport: Terminates Flush at the Blood Pool Surface so Sinking Cards Submerge Cleanly */}
-                            <div className="absolute left-1/2 -translate-x-1/2 bottom-[90.4%] z-30 w-[96px] h-[82px] lg:w-[196px] lg:h-[156px] overflow-hidden flex items-start justify-center pt-0.5 lg:pt-1">
+                            <div data-arrive="slot" className="absolute left-1/2 -translate-x-1/2 bottom-[90.4%] z-30 w-[96px] h-[82px] lg:w-[196px] lg:h-[156px] overflow-hidden flex items-start justify-center pt-0.5 lg:pt-1">
                               <div
                                 data-event-drop-slot="campfire"
                                 data-event-drop-enabled={campfireStage === 0 && !isEventBusy ? 'true' : 'false'}
@@ -1429,6 +1476,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                             {/* Front Stone Basin Rim Occlusion Overlay so the Front Lip Sits Cleanly in Front of Blood & Splash */}
                             <img
+                              data-arrive="prop"
                               src={`${propBase}assets/props/campfire.png`}
                               alt=""
                               aria-hidden="true"
@@ -1438,7 +1486,7 @@ export default function EventScreens({ ctx }: { ctx: {
                             />
 
                             {/* Rising Steam / Blood Bubbles from the Basin */}
-                            <div className="pointer-events-none absolute left-1/2 top-[9%] -translate-x-1/2 w-24 lg:w-36 h-0 z-40">
+                            <div data-arrive="steam" className="pointer-events-none absolute left-1/2 top-[9%] -translate-x-1/2 w-24 lg:w-36 h-0 z-40">
                               {bubbleOffsets.map((xOff, idx) => (
                                 <span
                                   key={idx}
@@ -1457,9 +1505,11 @@ export default function EventScreens({ ctx }: { ctx: {
                               ))}
                             </div>
 
+                            {scenery && <BasinScenery />}
                             {/* Animated Flickering Torch Flames on Both Side Sconces */}
                             {sconcePositions.map(({ side, leftPct, delay }) => (
                               <div
+                                data-arrive="flame"
                                 key={side}
                                 className="pointer-events-none absolute z-40 -translate-x-1/2"
                                 style={{
@@ -1518,7 +1568,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       );
                     })()}
 
-                    <p className="relative z-20 mt-0.5 lg:mt-1 shrink-0 font-['Cinzel',_serif] text-[11px] lg:text-base tracking-[0.08em] text-[#ecd8bc] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    <p data-arrive="words" className="relative z-20 mt-0.5 lg:mt-1 shrink-0 font-['Cinzel',_serif] text-[11px] lg:text-base tracking-[0.08em] text-[#ecd8bc] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       {campfireStage === 0
                         ? 'Offer a creature.'
                         : isCampfireSafe
@@ -1528,7 +1578,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   {/* Action Buttons — pinned shrink-0 above bottom edge so NEVER clipped on mobile */}
-                  <div className="relative z-30 flex flex-wrap items-center justify-center gap-2 lg:gap-3 shrink-0 pb-0.5">
+                  <div data-arrive="words" className="relative z-30 flex flex-wrap items-center justify-center gap-2 lg:gap-3 shrink-0 pb-0.5">
                     {!(campfireStage > 0 && activeVows.includes('no_safe_campfire')) && (
                       <button
                         data-campfire-action="baptize"
@@ -1558,6 +1608,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* RIGHT COLUMN: Side Deck Selector Panel (Side Panel on Mobile Landscape & Desktop, Bottom Strip on Portrait) */}
                 <div
+                  data-arrive="tray"
                   className={`shrink-0 h-[116px] sm:h-auto sm:col-span-5 relative flex flex-col sm:min-h-0 rounded-[3px] bg-[#0d0806]/84 border border-[#422719]/85 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,220,180,0.06)] backdrop-blur-[2px] transition-opacity duration-300 ${
                     isEventBusy ? 'opacity-40 pointer-events-none' : 'opacity-100'
                   }`}
@@ -1586,6 +1637,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         const isBeingDragged = eventDrag?.cardKey === cardKey;
                         return (
                           <div
+                            data-arrive="tray-card"
                             key={cardKey}
                             onPointerDown={(e) =>
                               startEventCardDrag(e, {
@@ -1647,15 +1699,18 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-2 sm:py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('altarevent.jpg')}
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,9,6,0.3)_0%,rgba(5,3,2,0.9)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_altar')}
-            <div className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-2 sm:gap-3">
+            <div data-arrive="stage" className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-2 sm:gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-8 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.26em] sm:tracking-[0.3em] text-[#c79d5a]">
@@ -1700,6 +1755,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     <div className="relative z-10 flex flex-col items-center justify-center w-full">
                       {/* Upper Host Slot — descends directly onto the glowing red altar circle when sacrificing finishes */}
                       <div
+                        data-arrive="slot"
                         className={`relative z-30 flex flex-col items-center transition-transform duration-700 ease-in-out ${
                           altarAnimPhase === 'descending' || altarAnimPhase === 'done'
                             ? 'translate-y-[98px] sm:translate-y-[126px] lg:translate-y-[166px]'
@@ -1774,6 +1830,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       {/* Lower Sacrificial Stone Altar Prop + Sacrifice Slot Seated on Glowing Red Tabletop Circle */}
                       <div className="relative z-20 mt-1.5 sm:mt-2 lg:mt-3 flex flex-col items-center w-full">
                         <div
+                          data-arrive="slot"
                           data-event-drop-slot="altar-sacrifice"
                           data-event-drop-enabled={!isAnimating ? 'true' : 'false'}
                           className={`relative z-20 w-[72px] h-[98px] sm:w-[88px] sm:h-[118px] lg:w-[114px] lg:h-[154px] -mb-6 sm:-mb-9 lg:-mb-11 flex items-center justify-center rounded-[4px] transition-opacity duration-300 ${getDropSlotClass('altar-sacrifice', !isAnimating)}`}
@@ -1803,7 +1860,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         </div>
 
                         {/* Illustrated Sacrificial Stone Altar Prop (1292x555) */}
-                        <div className="relative w-full max-w-[238px] sm:max-w-[380px] lg:max-w-[470px] aspect-[1292/555] pointer-events-none select-none">
+                        <div data-arrive="prop" className="relative w-full max-w-[238px] sm:max-w-[380px] lg:max-w-[470px] aspect-[1292/555] pointer-events-none select-none">
                           <img
                             src={`${import.meta.env.BASE_URL || './'}assets/props/sacrifice.png`}
                             alt="Sacrificial Stone Altar"
@@ -1814,13 +1871,14 @@ export default function EventScreens({ ctx }: { ctx: {
                                 : 'drop-shadow-[0_18px_28px_rgba(0,0,0,0.96)]'
                             }`}
                           />
+                          {scenery && <AltarScenery />}
                         </div>
                       </div>
                     </div>
                   </div>
 
                   {/* Primary Ritual Action Button directly under the Altar */}
-                  <div className="flex items-center justify-center shrink-0">
+                  <div data-arrive="words" className="flex items-center justify-center shrink-0">
                     <button
                       onClick={applyAltarTransfer}
                       disabled={!altarHostId || !altarSacrificeId || isEventBusy || isAnimating}
@@ -1833,6 +1891,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* RIGHT COLUMN: Side Deck Selector Panel (Horizontal Touch Tray on Mobile) */}
                 <div
+                  data-arrive="tray"
                   className={`shrink-0 h-[150px] sm:h-[168px] lg:h-auto lg:col-span-5 relative flex flex-col lg:min-h-0 rounded-[3px] bg-[#0d0806]/84 border border-[#3e291b]/85 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,228,185,0.06)] backdrop-blur-[2px] transition-opacity duration-500 ${
                     isAnimating ? 'opacity-30 pointer-events-none' : 'opacity-100'
                   }`}
@@ -1907,6 +1966,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                         return (
                           <div
+                            data-arrive="tray-card"
                             key={cardKey}
                             onPointerDown={(e) =>
                               startEventCardDrag(e, {
@@ -2014,15 +2074,18 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0b0807] z-50 flex flex-col items-center justify-center px-3 pt-12 pb-2 sm:px-6 sm:py-5 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('altarevent.jpg')}
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(22,12,8,0.42)_0%,rgba(6,4,3,0.92)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_anvil')}
-            <div className="relative z-10 w-full max-w-6xl h-full min-h-0 flex flex-col">
+            <div data-arrive="stage" className="relative z-10 w-full max-w-6xl h-full min-h-0 flex flex-col">
               {/* Header */}
-              <div className="shrink-0 flex flex-col items-center text-center pb-1.5 sm:pb-3">
+              <div data-arrive="head" className="shrink-0 flex flex-col items-center text-center pb-1.5 sm:pb-3">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-8 sm:w-20 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.26em] sm:tracking-[0.3em] text-[#c79d5a]">
@@ -2047,6 +2110,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     <div className="relative w-[168px] sm:w-[274px] lg:w-[294px] aspect-[861/939] select-none">
                       {/* Card Seated Directly on the Glowing Red Transmutation Circle (x≈56%, y≈9%) */}
                       <div
+                        data-arrive="slot"
                         data-event-drop-slot="anvil"
                         data-event-drop-enabled={!isEventBusy ? 'true' : 'false'}
                         onClick={() => {
@@ -2074,6 +2138,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                       {/* Illustrated Runic Iron Anvil Prop */}
                       <img
+                        data-arrive="prop"
                         src={`${import.meta.env.BASE_URL || './'}assets/props/anvil.png`}
                         alt="Runic Transmutation Anvil"
                         draggable={false}
@@ -2083,11 +2148,12 @@ export default function EventScreens({ ctx }: { ctx: {
                             : 'drop-shadow-[0_16px_26px_rgba(0,0,0,0.96)]'
                         }`}
                       />
+                      {scenery && <AnvilScenery />}
                     </div>
                   </div>
 
                   {/* Tool Strikes + Leave Action */}
-                  <div className="shrink-0 pt-2 sm:pt-3.5 border-t border-[#3a271b]/75 flex flex-col gap-2 sm:gap-3">
+                  <div data-arrive="words" className="shrink-0 pt-2 sm:pt-3.5 border-t border-[#3a271b]/75 flex flex-col gap-2 sm:gap-3">
                     <div className="grid grid-cols-2 gap-2 sm:gap-3 text-left">
                       <button
                         onClick={() => applyAnvilStrike('hammer')}
@@ -2184,7 +2250,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 </div>
 
                 {/* Right Column: Scrollable Deck Selector (Horizontal Touch Tray on Mobile) */}
-                <div className="shrink-0 h-[146px] sm:h-[168px] lg:h-auto lg:col-span-5 lg:min-h-0 flex flex-col rounded-[3px] bg-[#0d0806]/82 border border-[#3e291b]/85 shadow-[0_18px_44px_rgba(0,0,0,0.9)] overflow-hidden">
+                <div data-arrive="tray" className="shrink-0 h-[146px] sm:h-[168px] lg:h-auto lg:col-span-5 lg:min-h-0 flex flex-col rounded-[3px] bg-[#0d0806]/82 border border-[#3e291b]/85 shadow-[0_18px_44px_rgba(0,0,0,0.9)] overflow-hidden">
                   <div className="shrink-0 px-3 sm:px-4 py-1.5 sm:py-2.5 border-b border-[#342217]/80 flex items-center justify-between bg-[#120b08]/80">
                     <span className="font-['Cinzel',_serif] text-[11.5px] sm:text-xs font-bold uppercase tracking-[0.22em] text-[#d8c19a]">
                       Deck ({masterDeck.length})
@@ -2202,6 +2268,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         const isBeingDragged = eventDrag?.cardKey === cardKey;
                         return (
                           <div
+                            data-arrive="tray-card"
                             key={cardKey}
                             onPointerDown={(e) =>
                               startEventCardDrag(e, {
@@ -2256,6 +2323,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className={`absolute inset-0 bg-[#080706] z-50 flex flex-col items-center justify-start px-4 py-2.5 sm:py-3.5 ${flockPendingRemovals > 0 ? 'overflow-y-auto' : 'overflow-y-auto md:overflow-hidden'} animate-fade-up font-mono select-none`}
             style={getScreenBgStyle('zealotboss.jpg')}
           >
@@ -2263,17 +2333,17 @@ export default function EventScreens({ ctx }: { ctx: {
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_flock')}
             <div className="relative z-10 max-w-5xl w-full flex flex-col items-center justify-center text-center my-auto py-1">
-              <div className="flex items-center gap-3.5 mb-0.5">
+              <div data-arrive="head" className="flex items-center gap-3.5 mb-0.5">
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                 <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
                   {isGreyMode ? 'Cursed Pasture' : 'Thirteen Black Sheep'}
                 </span>
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-l from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
               </div>
-              <h1 className="text-2xl sm:text-3xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#efe0be] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+              <h1 data-arrive="head" className="text-2xl sm:text-3xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#efe0be] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
                 The Zealot&apos;s Flock
               </h1>
-              <p className="mt-1.5 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.1em] text-[#e5cfa8] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+              <p data-arrive="head" className="mt-1.5 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.1em] text-[#e5cfa8] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                 {flockPendingRemovals > 0
                   ? `Cull ${flockPendingRemovals} (${flockRemovalSelectedIds.length}/${flockPendingRemovals})`
                   : isGreyMode
@@ -2346,6 +2416,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       <div className="relative w-full max-w-[760px] aspect-[1376/768] my-1 select-none">
                         {/* Illustrated Top-Down Fenced Muddy Pasture Pen */}
                         <img
+                          data-arrive="pen"
                           src={`${flockBase}assets/props/flock.png`}
                           alt="The Zealot's Flock Pen"
                           draggable={false}
@@ -2363,6 +2434,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                           return (
                             <button
+                              data-arrive="sheep"
                               key={sheep.id}
                               type="button"
                               disabled={Boolean(sheep.dismissed) || (Boolean(selectedSheep) && !isPicked)}
@@ -2421,7 +2493,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   })()}
 
                   {/* Revealed Offering Plaque */}
-                  <div className="relative w-full max-w-[540px] h-[196px] sm:h-[146px] px-4 py-2 sm:px-5 sm:py-2.5 rounded-[2px] bg-[#0d0a08]/94 border border-[#5a422b]/85 shadow-[0_24px_56px_rgba(0,0,0,0.94),inset_0_1px_0_rgba(224,184,120,0.16)] flex flex-col items-center justify-center overflow-hidden">
+                  <div data-arrive="words" className="relative w-full max-w-[540px] h-[196px] sm:h-[146px] px-4 py-2 sm:px-5 sm:py-2.5 rounded-[2px] bg-[#0d0a08]/94 border border-[#5a422b]/85 shadow-[0_24px_56px_rgba(0,0,0,0.94),inset_0_1px_0_rgba(224,184,120,0.16)] flex flex-col items-center justify-center overflow-hidden">
               <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(196,154,92,0.08)_0%,transparent_65%)]" />
               <div className="pointer-events-none absolute inset-[5px] z-30 border border-[#7a5832]/30" />
               <div className="pointer-events-none absolute top-[5px] left-[5px] w-3.5 h-3.5 z-30 border-t border-l border-[#b8904a]/55" />
@@ -2620,6 +2692,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-2 sm:py-3 lg:py-4 overflow-y-auto md:overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('tribeeventbg.jpg')}
           >
@@ -2628,7 +2703,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
@@ -2652,7 +2727,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 {/* Hanging Assembly (Ornate Carved Timber & Corded Brass Rod + 3 Strictly Aligned Columns) */}
                 <div className="relative z-20 w-full max-w-3xl flex flex-col items-center">
                   {/* Ornate Carved Timber & Corded Brass Banner Rod (synced with Map & Battle Screen poles) */}
-                  <div className="pointer-events-none absolute top-[2px] left-1 right-1 h-5 flex items-center z-10">
+                  <div data-arrive="rod" className="pointer-events-none absolute top-[2px] left-1 right-1 h-5 flex items-center z-10">
                     <div
                       className="relative w-full h-[10px] rounded-full"
                       style={{
@@ -2699,7 +2774,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       const isDimmed = Boolean(carvingPickedTribe) && !isChosen;
 
                       return (
-                        <div key={tribe} className="flex flex-col items-center">
+                        <div data-arrive="choice" key={tribe} className="flex flex-col items-center">
                           {/* Brass Ring locked onto the timber bar */}
                           <div
                             className={`w-4 h-4 mt-[4px] rounded-full border-2 transition-colors duration-300 z-20 ${
@@ -2746,7 +2821,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   {/* Curved Crimson-Gold Thread Bridge connecting whichever patch was picked directly into the box below */}
-                  <div className="pointer-events-none relative w-full h-5 sm:h-7 lg:h-10 -my-1 z-10">
+                  <div data-arrive="cloth" className="pointer-events-none relative w-full h-5 sm:h-7 lg:h-10 -my-1 z-10">
                     <svg viewBox="0 0 600 44" preserveAspectRatio="none" className="w-full h-full overflow-visible">
                       {pickedIdx !== -1 ? (
                         <>
@@ -2788,7 +2863,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 </div>
 
                 {/* Lower Woven Summoning Cloth (anchored cleanly at center x=300 where the thread lands) */}
-                <div className="relative z-10 w-full max-w-[210px] sm:max-w-[236px] min-h-[96px] sm:min-h-[124px] lg:min-h-[152px] flex flex-col items-center justify-center rounded-[3px] bg-[#0c0806]/90 border border-[#4a3322]/85 px-3 sm:px-4 py-2 sm:py-3 shadow-[inset_0_0_24px_rgba(0,0,0,0.85)]">
+                <div data-arrive="cloth" className="relative z-10 w-full max-w-[210px] sm:max-w-[236px] min-h-[96px] sm:min-h-[124px] lg:min-h-[152px] flex flex-col items-center justify-center rounded-[3px] bg-[#0c0806]/90 border border-[#4a3322]/85 px-3 sm:px-4 py-2 sm:py-3 shadow-[inset_0_0_24px_rgba(0,0,0,0.85)]">
                   <span className="pointer-events-none absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-[#1a120b] border-t border-l border-[#9a7342]/80" />
                   <span className="pointer-events-none absolute inset-1.5 rounded-[2px] border border-dashed border-[#5c4028]/35" />
                   {carvingSummonedCard ? (
@@ -2852,6 +2927,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-5 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('costeventbg.jpg')}
           >
@@ -2860,7 +2938,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
@@ -2908,6 +2986,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                       return (
                         <button
+                          data-arrive="choice"
                           key={costType}
                           type="button"
                           disabled={isEventBusy}
@@ -2931,6 +3010,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                           {/* Embossed Wax Seal Medallion */}
                           <div
+                            data-arrive="seal"
                             className={`relative z-10 w-24 h-24 rounded-full border-2 flex items-center justify-center shadow-[inset_0_0_18px_rgba(0,0,0,0.85),0_6px_16px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105 ${
                               isBones
                                 ? 'bg-gradient-to-b from-[#332e27] to-[#1b1814] border-[#b5a994]/80'
@@ -2958,7 +3038,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 </div>
 
                 {/* Stark Cinzel Footer */}
-                <div className="relative z-20 pt-2 shrink-0">
+                <div data-arrive="words" className="relative z-20 pt-2 shrink-0">
                   <p className="font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.1em] text-[#e5cfa8] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                     &ldquo;The Merchant sleeps.&rdquo;
                   </p>
@@ -2984,15 +3064,18 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0b0908] z-50 flex flex-col items-center justify-between px-2.5 sm:px-4 lg:px-8 pt-2 pb-2 lg:py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('bonelordevent.jpg')}
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,12,11,0.34)_0%,rgba(4,3,3,0.92)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_bone_lord')}
-            <div className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-1 sm:gap-2 lg:gap-3">
+            <div data-arrive="stage" className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-1 sm:gap-2 lg:gap-3">
               {/* Top Header (compact on short mobile landscape viewports) */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="hidden lg:flex items-center gap-3">
                   <div className="h-px w-16 bg-gradient-to-r from-transparent via-[#8a8275]/70 to-[#d9d0c1]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c7beb0]">
@@ -3055,6 +3138,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                         {/* Offering Card (clickable to return to side deck) or Manifested Boon Medallion */}
                         <div
+                          data-arrive="slot"
                           data-event-drop-slot="bone-lord"
                           data-event-drop-enabled={!isEventBusy && !isAnimating ? 'true' : 'false'}
                           className={`absolute left-1/2 -translate-x-1/2 bottom-[91%] z-20 w-[58px] h-[78px] lg:w-[116px] lg:h-[154px] flex items-end justify-center rounded-[4px] ${getDropSlotClass('bone-lord', !isEventBusy && !isAnimating)}`}
@@ -3101,6 +3185,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                         {/* Illustrated Horned Ossifex Ossuary Altar Prop */}
                         <img
+                          data-arrive="prop"
                           src={`${import.meta.env.BASE_URL || './'}assets/props/bonelordaltar.png`}
                           alt="Ancient Altar of the Ossifex"
                           draggable={false}
@@ -3112,11 +3197,12 @@ export default function EventScreens({ ctx }: { ctx: {
                                 : 'drop-shadow-[0_18px_28px_rgba(0,0,0,0.98)]'
                           }`}
                         />
+                          {scenery && <BoneAltarScenery />}
                       </div>
                     </div>
 
                     {/* Stylized Ossuary Inscription */}
-                    <div className="relative z-20 w-full max-w-xl flex flex-col items-center text-center pt-0.5 lg:pt-1 shrink-0">
+                    <div data-arrive="words" className="relative z-20 w-full max-w-xl flex flex-col items-center text-center pt-0.5 lg:pt-1 shrink-0">
                       <div className="hidden lg:flex items-center gap-3 w-full max-w-xs mb-2 opacity-75">
                         <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#8a7f70] to-[#c9bea9]" />
                         <span className="text-[11.5px] text-[#c9bea9]">✦</span>
@@ -3129,7 +3215,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   {/* Action Button — pinned shrink-0 above bottom edge so NEVER clipped on mobile */}
-                  <div className="relative z-30 flex items-center justify-center shrink-0 pb-0.5">
+                  <div data-arrive="words" className="relative z-30 flex items-center justify-center shrink-0 pb-0.5">
                     <button
                       data-bonelord-action="offer"
                       onClick={confirmBoneLordOffering}
@@ -3143,6 +3229,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* RIGHT COLUMN: Side Deck Selector Panel (Side Panel on Mobile Landscape & Desktop, Bottom Strip on Portrait) */}
                 <div
+                  data-arrive="tray"
                   className={`shrink-0 h-[116px] sm:h-auto sm:col-span-5 relative flex flex-col sm:min-h-0 rounded-[3px] bg-[#0c0a09]/84 border border-[#3f3830]/85 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(235,225,210,0.06)] backdrop-blur-[2px] transition-opacity duration-500 ${
                     isAnimating ? 'opacity-30 pointer-events-none' : 'opacity-100'
                   }`}
@@ -3169,6 +3256,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         const isBeingDragged = eventDrag?.cardKey === cardKey;
                         return (
                           <div
+                            data-arrive="tray-card"
                             key={cardKey}
                             onPointerDown={(e) =>
                               startEventCardDrag(e, {
@@ -3229,6 +3317,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             style={getScreenBgStyle('weaverevent.jpg')}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-2 sm:py-4 overflow-hidden animate-fade-up font-mono select-none"
           >
@@ -3237,7 +3328,7 @@ export default function EventScreens({ ctx }: { ctx: {
             {renderActWeather('absolute inset-0 z-[5]', 'event_mycologist')}
             <div className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-2 sm:gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-8 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.26em] sm:tracking-[0.3em] text-[#c79d5a]">
@@ -3270,13 +3361,15 @@ export default function EventScreens({ ctx }: { ctx: {
                     {/* Aspect-Locked Weaver's Loom Stage (1133x823) */}
                     <div className="relative z-10 w-full max-w-[340px] sm:max-w-[530px] aspect-[1133/823] flex items-center justify-center select-none">
                       <img
+                        data-arrive="prop"
                         src={`${import.meta.env.BASE_URL || './'}assets/props/loom.png`}
                         alt="The Weaver's Loom"
                         draggable={false}
                         className="pointer-events-none absolute inset-0 w-full h-full object-contain drop-shadow-[0_20px_34px_rgba(0,0,0,0.96)]"
                       />
+                      {scenery && <LoomScenery />}
 
-                      <div className="relative z-10 -mt-[4%] flex flex-col items-center text-center">
+                      <div data-arrive="slot" className="relative z-10 -mt-[4%] flex flex-col items-center text-center">
                         <span className="mb-1.5 sm:mb-2.5 px-2.5 sm:px-3 py-0.5 rounded-[2px] bg-[#1e1224]/92 border border-purple-400/75 text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.2em] sm:tracking-[0.22em] text-purple-200 shadow-md">
                           Spun From Sinew
                         </span>
@@ -3289,12 +3382,12 @@ export default function EventScreens({ ctx }: { ctx: {
                       </div>
                     </div>
 
-                    <p className="relative z-10 mt-2 font-['Cinzel',_serif] italic text-xs sm:text-base tracking-[0.1em] text-[#e8d9f0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    <p data-arrive="words" className="relative z-10 mt-2 font-['Cinzel',_serif] italic text-xs sm:text-base tracking-[0.1em] text-[#e8d9f0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       &ldquo;<ShakyText text="No Twins? Take one from the Loom." />&rdquo;
                     </p>
                   </div>
 
-                  <div className="shrink-0">
+                  <div data-arrive="words" className="shrink-0">
                     <button
                       onClick={claimMycologistDuplicate}
                       disabled={!mycoOfferedCard || isEventBusy}
@@ -3339,6 +3432,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         }}
                       >
                         <img
+                          data-arrive="prop"
                           src={`${import.meta.env.BASE_URL || './'}assets/props/loom.png`}
                           alt="The Weaver's Loom"
                           draggable={false}
@@ -3350,6 +3444,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                 : 'drop-shadow-[0_20px_34px_rgba(0,0,0,0.96)]'
                           }`}
                         />
+                      {scenery && <LoomScenery />}
 
                         {/* Beat 1 & 4: Six Taut Crimson Sinew Guide-Threads Lashing Behind the Cards from Loom Beams to Center */}
                         {mycoAnimPhase === 'sewing' && (
@@ -3464,7 +3559,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           ) : (
                             <div className="relative flex items-center justify-center gap-4 sm:gap-[44px]">
                               {/* Twin I — pulls to center and cleanly bisects into the Left Half */}
-                              <div className="flex flex-col items-center">
+                              <div data-arrive="slot" className="flex flex-col items-center">
                                 <span
                                   className={`mb-1 sm:mb-1.5 px-2 sm:px-2.5 py-0.5 rounded-[2px] bg-[#1e1224]/92 border border-purple-400/75 text-[10.5px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-purple-200 shadow-md transition-opacity duration-200 ${
                                     mycoAnimPhase === 'sewing' ? 'opacity-0' : 'opacity-100'
@@ -3501,7 +3596,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               </div>
 
                               {/* Twin II — pulls to center and cleanly bisects into the Right Half */}
-                              <div className="flex flex-col items-center">
+                              <div data-arrive="slot" className="flex flex-col items-center">
                                 <span
                                   className={`mb-1 sm:mb-1.5 px-2 sm:px-2.5 py-0.5 rounded-[2px] bg-[#1e1224]/92 border border-purple-400/75 text-[10.5px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-purple-200 shadow-md transition-opacity duration-200 ${
                                     mycoAnimPhase === 'sewing' ? 'opacity-0' : 'opacity-100'
@@ -3722,7 +3817,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     </div>
 
                     {/* Action Button */}
-                    <div className="flex items-center justify-center shrink-0">
+                    <div data-arrive="words" className="flex items-center justify-center shrink-0">
                       <button
                         onClick={confirmMycologistCombine}
                         disabled={
@@ -3740,6 +3835,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                   {/* RIGHT COLUMN: Side Deck Selector Panel (Horizontal Touch Tray on Mobile) */}
                   <div
+                    data-arrive="tray"
                     className={`shrink-0 h-[150px] sm:h-[168px] lg:h-auto lg:col-span-5 relative flex flex-col lg:min-h-0 rounded-[3px] bg-[#0d0806]/84 border border-[#3e291b]/85 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,228,185,0.06)] backdrop-blur-[2px] transition-opacity duration-500 ${
                       isAnimating ? 'opacity-30 pointer-events-none' : 'opacity-100'
                     }`}
@@ -3784,6 +3880,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                           return (
                             <div
+                              data-arrive="tray-card"
                               key={cardKey}
                               onPointerDown={(e) =>
                                 startEventCardDrag(e, {
@@ -3848,23 +3945,26 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
-            className="absolute inset-0 bg-[#090d0b] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-2 sm:py-4 overflow-hidden animate-fade-up font-mono select-none"
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
+            className="absolute inset-0 bg-[#0e0907] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-2 sm:py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('begottenboss.jpg')}
           >
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,26,21,0.38)_0%,rgba(4,8,7,0.92)_100%)] pointer-events-none" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(30,17,11,0.3)_0%,rgba(9,5,4,0.92)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_goobert')}
             <div className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-2 sm:gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="h-px w-8 sm:w-16 bg-gradient-to-r from-transparent via-teal-600/70 to-teal-300/80" />
-                  <span className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.26em] sm:tracking-[0.3em] text-teal-400/90">
+                  <div className="h-px w-8 sm:w-16 bg-gradient-to-r from-transparent via-[#7a4a2e]/70 to-[#cfa07a]/80" />
+                  <span className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.26em] sm:tracking-[0.3em] text-[#c48e66]/90">
                     The Begotten&apos;s Workshop
                   </span>
-                  <div className="h-px w-8 sm:w-16 bg-gradient-to-l from-transparent via-teal-600/70 to-teal-300/80" />
+                  <div className="h-px w-8 sm:w-16 bg-gradient-to-l from-transparent via-[#7a4a2e]/70 to-[#cfa07a]/80" />
                 </div>
-                <h1 className="text-lg sm:text-3xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] sm:tracking-[0.2em] text-teal-200 leading-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+                <h1 className="text-lg sm:text-3xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] sm:tracking-[0.2em] text-[#ecd3b8] leading-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
                   Printing Press
                 </h1>
               </div>
@@ -3880,14 +3980,14 @@ export default function EventScreens({ ctx }: { ctx: {
                       }`}
                       style={{
                         background:
-                          'radial-gradient(ellipse farthest-side at 50% 60%, rgba(20,184,166,0.28) 0%, rgba(13,148,136,0.12) 48%, transparent 74%)',
+                          'radial-gradient(ellipse farthest-side at 50% 60%, rgba(170,102,62,0.26) 0%, rgba(128,72,42,0.13) 48%, transparent 74%)',
                       }}
                     />
 
-                    <span className="pointer-events-none absolute top-2 left-2 w-3 h-3 border-t border-l border-teal-500/65" />
-                    <span className="pointer-events-none absolute top-2 right-2 w-3 h-3 border-t border-r border-teal-500/65" />
-                    <span className="pointer-events-none absolute bottom-2 left-2 w-3 h-3 border-b border-l border-teal-500/65" />
-                    <span className="pointer-events-none absolute bottom-2 right-2 w-3 h-3 border-b border-r border-teal-500/65" />
+                    <span className="pointer-events-none absolute top-2 left-2 w-3 h-3 border-t border-l border-[#9a6342]/70" />
+                    <span className="pointer-events-none absolute top-2 right-2 w-3 h-3 border-t border-r border-[#9a6342]/70" />
+                    <span className="pointer-events-none absolute bottom-2 left-2 w-3 h-3 border-b border-l border-[#9a6342]/70" />
+                    <span className="pointer-events-none absolute bottom-2 right-2 w-3 h-3 border-b border-r border-[#9a6342]/70" />
 
                     {/* Press Assembly Container: scaled uniformly on mobile so stamp.png travels flush into stampbase.png in exact lockstep */}
                     {(() => {
@@ -3898,17 +3998,18 @@ export default function EventScreens({ ctx }: { ctx: {
                           <div className="relative w-[258px] sm:w-[292px] aspect-[580/736] scale-[0.72] sm:scale-100 origin-bottom select-none">
                             {/* Lower Hinged Press Base Back & Open Lid (behind cards) */}
                             <img
+                              data-arrive="prop"
                               src={`${propBase}assets/props/stampbase.png`}
                               alt="The Begotten's Printing Press Base"
                               draggable={false}
                               className="pointer-events-none relative z-10 w-full h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.96)]"
                             />
 
-                            {/* Emerald Ink Splatter Burst on Impact inside Trough */}
+                            {/* Umber ink splatter Burst on Impact inside Trough */}
                             {goobertStamping && (
                               <div className="pointer-events-none absolute left-1/2 bottom-[41%] -translate-x-1/2 z-30 flex items-center justify-center">
                                 <div
-                                  className="w-44 h-16 rounded-full bg-emerald-400/45 blur-md"
+                                  className="w-44 h-16 rounded-full bg-[#8a4a2c]/60 blur-md"
                                   style={{ animation: 'inkSplatterBurst 0.72s ease-out forwards' }}
                                 />
                               </div>
@@ -3917,9 +4018,9 @@ export default function EventScreens({ ctx }: { ctx: {
                             {/* Cards Nested Upright Inside the Press Bed Trough (y≈59.5% => bottom: 40.5%) */}
                             <div className="absolute left-1/2 -translate-x-1/2 bottom-[40.5%] z-20 flex items-end justify-center gap-3.5 sm:gap-5">
                               {/* Left Bed: Original Creature (exact 128px height, origin-bottom squish synced to stamp) */}
-                              <div className="flex flex-col items-center">
+                              <div data-arrive="slot" className="flex flex-col items-center">
                                 <span
-                                  className={`mb-1 px-2 py-0.5 rounded-[2px] bg-[#091c18]/92 border border-teal-500/75 text-[10.5px] font-mono font-bold uppercase tracking-[0.2em] text-teal-200 transition-opacity duration-150 ${
+                                  className={`mb-1 px-2 py-0.5 rounded-[2px] bg-[#22140d]/92 border border-[#a06a48]/75 text-[10.5px] font-mono font-bold uppercase tracking-[0.2em] text-[#ecd3b8] transition-opacity duration-150 ${
                                     goobertStamping ? 'opacity-0' : 'opacity-100'
                                   }`}
                                 >
@@ -3946,7 +4047,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                       {renderCard(originalPreview, { isClickable: false, disableHoverScale: true })}
                                     </div>
                                   ) : (
-                                    <div className="w-[90px] h-[126px] rounded-[4px] border border-dashed border-teal-500/70 bg-[#07120f]/84 flex flex-col items-center justify-center gap-1 text-teal-300/70">
+                                    <div className="w-[90px] h-[126px] rounded-[4px] border border-dashed border-[#a06a48]/70 bg-[#150c08]/84 flex flex-col items-center justify-center gap-1 text-[#d3a783]/75">
                                       <span className="text-base">📜</span>
                                       <span className="text-[10.5px] uppercase tracking-[0.2em] text-center px-1">Drop Card</span>
                                     </div>
@@ -3955,14 +4056,14 @@ export default function EventScreens({ ctx }: { ctx: {
                               </div>
 
                               {/* Right Bed: Blank Plate -> Stamped Clone (exact 128px height, origin-bottom squish synced to stamp) */}
-                              <div className="flex flex-col items-center">
+                              <div data-arrive="slot" className="flex flex-col items-center">
                                 <span
                                   className={`mb-1 px-2 py-0.5 rounded-[2px] border text-[10.5px] font-mono font-bold uppercase tracking-[0.2em] transition-opacity duration-150 whitespace-nowrap ${
                                     goobertStamping ? 'opacity-0' : 'opacity-100'
                                   } ${
                                     goobertStampedCard
-                                      ? 'bg-[#0a261d]/95 border-emerald-400/90 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.45)]'
-                                      : 'bg-[#0b1815]/85 border-teal-800/70 text-teal-400/75'
+                                      ? 'bg-[#2e1b11]/95 border-[#d09a6c]/90 text-[#f3dcc2] shadow-[0_0_14px_rgba(196,132,84,0.45)]'
+                                      : 'bg-[#1b110b]/85 border-[#5f3925]/75 text-[#c08a63]/80'
                                   }`}
                                 >
                                   {goobertStampedCard ? 'Stamped Clone' : 'Imprint Plate'}
@@ -3974,12 +4075,12 @@ export default function EventScreens({ ctx }: { ctx: {
                                   }}
                                 >
                                   {goobertStampedCard ? (
-                                    <div className="scale-[0.83] origin-bottom rounded-[4px] shadow-[0_0_34px_rgba(16,185,129,0.68),0_12px_24px_rgba(0,0,0,0.94)]">
+                                    <div className="scale-[0.83] origin-bottom rounded-[4px] shadow-[0_0_34px_rgba(190,122,74,0.62),0_12px_24px_rgba(0,0,0,0.94)]">
                                       {renderCard(goobertStampedCard, { isClickable: false, disableHoverScale: true })}
                                     </div>
                                   ) : (
-                                    <div className="w-[90px] h-[126px] rounded-[4px] border border-dashed border-emerald-600/65 bg-[#081511]/84 flex flex-col items-center justify-center gap-1 text-emerald-300/65">
-                                      <span className="text-base opacity-75">🧪</span>
+                                    <div className="w-[90px] h-[126px] rounded-[4px] border border-dashed border-[#8a5638]/70 bg-[#170e09]/84 flex flex-col items-center justify-center gap-1 text-[#d3a783]/70">
+                                      <svg aria-hidden="true" viewBox="0 0 16 24" className="w-3.5 h-5 opacity-80"><path d="M8 1 C10 9 14.5 12 14.5 16.6 A6.5 6.5 0 0 1 1.5 16.6 C1.5 12 6 9 8 1 Z" fill="#7c4329" stroke="#d3a783" strokeWidth="1.1" /></svg>
                                       <span className="text-[10.5px] uppercase tracking-[0.2em]">Blank Plate</span>
                                     </div>
                                   )}
@@ -3989,6 +4090,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                             {/* Foreground Riveted Front Lip of stampbase.png so Card Bases Nest Cleanly Inside the Trough */}
                             <img
+                              data-arrive="prop"
                               src={`${propBase}assets/props/stampbase.png`}
                               alt=""
                               aria-hidden="true"
@@ -3997,8 +4099,10 @@ export default function EventScreens({ ctx }: { ctx: {
                               style={{ clipPath: 'inset(60.5% 0 0 0)' }}
                             />
 
+                            {scenery && <PressScenery />}
                             {/* Moving Upper Gothic Stamp Prop (530x714): bottom plate at 96.8% lands flush on trough bed */}
                             <div
+                              data-arrive="platen"
                               className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[calc(40.5%-11px)] w-[92%] z-40 flex items-end justify-center"
                               style={{
                                 transform: goobertStamping ? undefined : 'translateY(-162px)',
@@ -4017,17 +4121,17 @@ export default function EventScreens({ ctx }: { ctx: {
                       );
                     })()}
 
-                    <p className="relative z-20 mt-1 sm:mt-2 font-['Cinzel',_serif] text-xs sm:text-base tracking-[0.08em] sm:tracking-[0.1em] text-teal-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    <p data-arrive="words" className="relative z-20 mt-1 sm:mt-2 font-['Cinzel',_serif] text-xs sm:text-base tracking-[0.08em] sm:tracking-[0.1em] text-[#f0dcc6]/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       The Begotten jeers at his press.
                     </p>
                   </div>
 
                   {/* Action Button */}
-                  <div className="flex items-center justify-center shrink-0">
+                  <div data-arrive="words" className="flex items-center justify-center shrink-0">
                     <button
                       onClick={confirmGoobertClone}
                       disabled={goobertSelectedIdx === null || isEventBusy || isAnimating}
-                      className="px-6 sm:px-8 py-2 sm:py-2.5 rounded-[2px] bg-gradient-to-b from-[#13332b] to-[#0a1c17] hover:from-[#1b463b] hover:to-[#0f2922] active:translate-y-[1px] border border-teal-500/85 hover:border-teal-300 text-teal-100 hover:text-white font-['Cinzel',_serif] font-bold text-[11px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.88)] transition-all select-none"
+                      className="px-6 sm:px-8 py-2 sm:py-2.5 rounded-[2px] bg-gradient-to-b from-[#3d2417] to-[#20120b] hover:from-[#523120] hover:to-[#2d1a10] active:translate-y-[1px] border border-[#a86f4a]/90 hover:border-[#dcae87] text-[#f0dcc6] hover:text-white font-['Cinzel',_serif] font-bold text-[11px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.88)] transition-all select-none"
                     >
                       {goobertStamping ? 'Pressing Plate...' : goobertStampedCard ? 'Imprint Complete' : 'Stamp Your Card'}
                     </button>
@@ -4036,20 +4140,21 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* RIGHT COLUMN: Side Deck Selector Panel (Horizontal Touch Tray on Mobile) */}
                 <div
-                  className={`shrink-0 h-[150px] sm:h-[168px] lg:h-auto lg:col-span-5 relative flex flex-col lg:min-h-0 rounded-[3px] bg-[#080e0c]/84 border border-teal-900/80 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(153,246,228,0.06)] backdrop-blur-[2px] transition-opacity duration-500 ${
+                  data-arrive="tray"
+                  className={`shrink-0 h-[150px] sm:h-[168px] lg:h-auto lg:col-span-5 relative flex flex-col lg:min-h-0 rounded-[3px] bg-[#110a07]/84 border border-[#4a2c1d]/85 shadow-[0_18px_44px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(236,200,164,0.07)] backdrop-blur-[2px] transition-opacity duration-500 ${
                     isAnimating ? 'opacity-30 pointer-events-none' : 'opacity-100'
                   }`}
                 >
-                  <span className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t border-l border-teal-500/65" />
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t border-r border-teal-500/65" />
-                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b border-l border-teal-500/65" />
-                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b border-r border-teal-500/65" />
+                  <span className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t border-l border-[#9a6342]/70" />
+                  <span className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t border-r border-[#9a6342]/70" />
+                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b border-l border-[#9a6342]/70" />
+                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b border-r border-[#9a6342]/70" />
 
-                  <div className="px-3 sm:px-4 py-1.5 sm:py-3 border-b border-teal-950/90 flex items-center justify-between gap-2 shrink-0">
-                    <div className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.22em] text-teal-400/90">
+                  <div className="px-3 sm:px-4 py-1.5 sm:py-3 border-b border-[#33200f]/90 flex items-center justify-between gap-2 shrink-0">
+                    <div className="text-[11px] sm:text-[11.5px] font-mono font-bold uppercase tracking-[0.22em] text-[#c48e66]/90">
                       Your Creatures ({masterDeck.length})
                     </div>
-                    <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-teal-500/75">
+                    <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#a8734f]/85">
                       Tap or hold
                     </span>
                   </div>
@@ -4063,6 +4168,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         const isBeingDragged = eventDrag?.cardKey === cardKey;
                         return (
                           <div
+                            data-arrive="tray-card"
                             key={cardKey}
                             onPointerDown={(e) =>
                               startEventCardDrag(e, {
@@ -4222,6 +4328,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#090605] z-50 flex flex-col items-center justify-between px-5 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('trialevent.jpg')}
           >
@@ -4240,7 +4349,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
@@ -4255,6 +4364,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
               {/* MAIN CATHEDRAL TRIPTYCH STAGE (Carved Timber & Slate Reliquary) */}
               <div
+                data-arrive="frame"
                 style={trialFrameStyle}
                 className="relative w-full flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-4 rounded-[2px] bg-[#0d0b0f] overflow-hidden"
               >
@@ -4358,6 +4468,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       const reqText = CAVE_TRIAL_RULES[t]?.requirement || 'Trial of the Flock';
                       return (
                         <button
+                          data-arrive="choice"
                           key={t}
                           type="button"
                           disabled={isDisabled}
@@ -4527,7 +4638,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 {/* BOTTOM STAGE FOOTER / ACTION BAR */}
                 <div className="relative z-20 w-full flex flex-col items-center justify-center pt-1 shrink-0 min-h-[44px]">
                   {!caveSelectedTrial ? (
-                    <div className="font-['Cinzel',_serif] text-sm uppercase tracking-[0.22em] text-[#d6be96]">
+                    <div data-arrive="words" className="font-['Cinzel',_serif] text-sm uppercase tracking-[0.22em] text-[#d6be96]">
                       <ShakyText text="SWEAR YOUR VOW" />
                     </div>
                   ) : !caveVerdictReady ? (
@@ -4681,6 +4792,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#0d0906] z-50 flex flex-col items-center justify-between px-3 sm:px-6 lg:px-8 pt-12 pb-3 sm:py-4 overflow-y-auto md:overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('weaverevent.jpg')}
           >
@@ -4689,7 +4803,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
             <div className="relative z-10 max-w-6xl w-full h-auto md:h-full flex flex-col items-center justify-between gap-2.5 sm:gap-3.5 pb-4 md:pb-0">
               {/* Top Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
@@ -4731,6 +4845,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     >
                       {/* Tailor's Stitched Velvet & Brass Cushion Disc Beneath Poppet */}
                       <div
+                        data-arrive="cushion"
                         aria-hidden="true"
                         className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 w-[210px] sm:w-[244px] h-[52px] rounded-full border border-[#8f6a38]/55 shadow-[0_14px_26px_rgba(0,0,0,0.95),inset_0_2px_10px_rgba(244,215,139,0.12)]"
                         style={{
@@ -4741,7 +4856,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         <div className="absolute inset-[5px] rounded-full border border-dashed border-[#c49a5c]/35" />
                       </div>
 
-                      <div className="relative h-[228px] sm:h-[272px] lg:h-[308px] aspect-[235/347] flex items-center justify-center select-none z-10">
+                      <div data-arrive="prop" className="relative h-[228px] sm:h-[272px] lg:h-[308px] aspect-[235/347] flex items-center justify-center select-none z-10">
                         <img
                           src={`${poppetBase}assets/text/effigy.png`}
                           alt="Stitched Poppet"
@@ -5019,7 +5134,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   {/* Fixed-Height Live Poppet Binding Readout Plaque */}
-                  <div className="relative z-20 w-full mt-3 px-3.5 py-2.5 bg-[#0e0907]/92 border border-[#523925]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9),0_8px_20px_rgba(0,0,0,0.8)] text-center">
+                  <div data-arrive="words" className="relative z-20 w-full mt-3 px-3.5 py-2.5 bg-[#0e0907]/92 border border-[#523925]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9),0_8px_20px_rgba(0,0,0,0.8)] text-center">
                     <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/55" />
                     <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/55" />
                     <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/55" />
@@ -5069,9 +5184,11 @@ export default function EventScreens({ ctx }: { ctx: {
 
                 {/* RIGHT COLUMN: Carved Reliquary Tailor Workbench */}
                 <RitualReliquaryShell
+                  arrivePart="cloth"
                   variant="crimson"
                   className="md:col-span-7 flex flex-col min-h-0"
                 >
+                  {scenery && <ClothRoll />}
                   {/* Step Progress & Satchel Header */}
                   <div className={`relative z-10 flex items-center justify-between gap-1.5 sm:gap-2 px-3 sm:px-6 pt-3.5 sm:pt-4 pb-2.5 sm:pb-3 border-b border-[#543a27]/70 bg-[#110808]/55 transition-opacity duration-300 ${isTotemFadingOut ? 'opacity-0' : ''}`}>
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -5117,6 +5234,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
                               return (
                                 <button
+                                  data-arrive="choice"
                                   key={`totem-rew-${idx}`}
                                   type="button"
                                   disabled={isEventBusy || isTotemFadingOut}
@@ -5539,6 +5657,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
         return (
           <div
+            data-event-root
+            data-arriving={arriving || undefined}
+            data-arrived={arrived || undefined}
             className="absolute inset-0 bg-[#080405] z-50 flex flex-col items-center justify-between px-5 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none"
             style={getScreenBgStyle('choiceevent.jpg')}
           >
@@ -5556,7 +5677,7 @@ export default function EventScreens({ ctx }: { ctx: {
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Engraved Header */}
-              <div className="flex flex-col items-center text-center shrink-0">
+              <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3.5">
                   <div
                     className={`h-px w-12 sm:w-20 bg-gradient-to-r from-transparent ${
@@ -5603,13 +5724,14 @@ export default function EventScreens({ ctx }: { ctx: {
                     const isSelected = choiceSelectedIdx === idx;
                     return (
                       <div
+                        data-arrive="choice"
                         key={c.id || `choice-${choiceDealGen}-${idx}`}
                         onClick={() => {
                           triggerSfx('draw');
                           setChoiceSelectedIdx(idx);
                         }}
                         style={{
-                          animation: `choiceCardDeal 0.36s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.08}s both`,
+                          animation: choiceDealGen === dealtOnArrival.current ? undefined : `choiceCardDeal 0.36s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.08}s both`,
                           backgroundImage: woodBg,
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
@@ -5654,7 +5776,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           <span className={`pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b border-r transition-colors ${isSelected ? (choiceIsRare ? 'border-[#e5c16b]' : 'border-red-500') : 'border-[#5c1f22]/70'}`} />
 
                           {/* Top Alcove Numeral / Rare Crest */}
-                          <div className="relative z-10 w-full flex items-center justify-between px-1 mb-2">
+                          <div data-arrive="caption" className="relative z-10 w-full flex items-center justify-between px-1 mb-2">
                             <span className="text-[11px] font-['Cinzel',_serif] font-bold tracking-[0.26em] text-stone-500">
                               {numerals[idx] || idx + 1}
                             </span>
@@ -5685,8 +5807,11 @@ export default function EventScreens({ ctx }: { ctx: {
                             }}
                           />
 
-                          {/* Card Display */}
+                          {scenery && <WatchingEyes rare={choiceIsRare} />}
+
+                            {/* Card Display */}
                           <div
+                            data-arrive="card"
                             className={`relative z-10 py-2 transition-all duration-300 ${
                               isSelected
                                 ? 'scale-[1.08] drop-shadow-[0_18px_22px_rgba(0,0,0,0.96)]'
@@ -5697,7 +5822,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           </div>
 
                           {/* Bottom Class / Cost Caption */}
-                          <div className="relative z-10 mt-2 pt-2 w-4/5 border-t border-[#3e1719]/80 text-center">
+                          <div data-arrive="caption" className="relative z-10 mt-2 pt-2 w-4/5 border-t border-[#3e1719]/80 text-center">
                             <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-stone-400">
                               {c.class === 'No Class' ? 'Unbound' : c.class}
                             </span>
@@ -5709,7 +5834,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 </div>
 
                 {/* Stark Cinzel Flavor Line */}
-                <p className="relative z-20 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.12em] text-[#e5cfa8]/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                <p data-arrive="words" className="relative z-20 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.12em] text-[#e5cfa8]/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                   {choiceIsRare
                     ? 'Three rare horrors answer the blood.'
                     : 'Three emerge from the brush.'}
@@ -5717,7 +5842,7 @@ export default function EventScreens({ ctx }: { ctx: {
               </div>
 
               {/* Diegetic Action Controls */}
-              <div className="flex flex-wrap items-center justify-center gap-6 shrink-0 pb-1">
+              <div data-arrive="words" className="flex flex-wrap items-center justify-center gap-6 shrink-0 pb-1">
                 <button
                   onClick={() => {
                     let updatedDeck = masterDeckRef.current && masterDeckRef.current.length > 0 ? [...masterDeckRef.current] : [...masterDeck];

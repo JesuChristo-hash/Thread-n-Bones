@@ -1168,7 +1168,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         ? { primary: '#f59e0b', secondary: '#ef4444', glow: 'rgba(245, 158, 11, 0.94)', halo: 'rgba(220, 38, 38, 0.54)' }
                         : postBossPortal.bossKey === 'Zealot'
                           ? { primary: '#f87171', secondary: '#fbbf24', glow: 'rgba(239, 68, 68, 0.96)', halo: 'rgba(185, 28, 28, 0.6)' }
-                          : { primary: '#34d399', secondary: '#fbbf24', glow: 'rgba(52, 211, 153, 0.94)', halo: 'rgba(16, 185, 129, 0.5)' };
+                          : { primary: '#c8926a', secondary: '#f0d3b2', glow: 'rgba(186, 120, 78, 0.94)', halo: 'rgba(124, 70, 44, 0.56)' };
 
                     return (
                       <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
@@ -1226,7 +1226,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                             )}
                             {postBossPortal.bossKey !== 'The Weaver' && postBossPortal.bossKey !== 'Zealot' && (
                               <g stroke={palette.primary} fill="none" strokeWidth="2.4" strokeLinecap="round">
-                                <path d="M98 76 H142 L134 102 C148 114, 150 144, 120 166 C90 144, 92 114, 106 102 Z" fill="rgba(8,20,16,0.88)" />
+                                <path d="M98 76 H142 L134 102 C148 114, 150 144, 120 166 C90 144, 92 114, 106 102 Z" fill="rgba(22,13,9,0.88)" />
                                 <ellipse cx="120" cy="126" rx="18" ry="10" stroke={palette.secondary} strokeWidth="2.2" />
                                 <circle cx="120" cy="126" r="5" fill={palette.secondary} stroke="none" />
                                 <circle cx="106" cy="108" r="4" fill={palette.primary} stroke="none" />

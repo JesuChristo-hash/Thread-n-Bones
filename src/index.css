@@ -1059,6 +1059,35 @@
   50% { transform: translateY(-3px) rotate(-1.8deg); }
 }
 
+/* A screen with its own arrival (components/event) must not also fade up as a whole, neither during it nor once it is over */
+[data-event-root][data-arrived] { animation: none; }
+
+/* Into the Labyrinth: the doors open on the dark, and two heavy steps carry the player in while their eyes adjust */
+@keyframes mazeStepIn {
+  0%   { transform: scale(1.16) translateY(0); animation-timing-function: ease-in; }
+  30%  { transform: scale(1.1) translateY(9px); animation-timing-function: ease-out; }
+  46%  { transform: scale(1.075) translateY(-4px); animation-timing-function: ease-in; }
+  70%  { transform: scale(1.03) translateY(5px); animation-timing-function: ease-out; }
+  100% { transform: none; }
+}
+@keyframes mazeLight { from { opacity: 1; } to { opacity: 0; } }
+[data-maze-entry] canvas[data-fps-canvas] { animation: mazeStepIn 1250ms backwards; }
+[data-maze-entry]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 58% 62% at 50% 52%, rgba(3, 2, 4, 0.72), #030204 78%);
+  animation: mazeLight 1300ms ease-in-out backwards;
+}
+[data-maze-entry='shut'] canvas[data-fps-canvas], [data-maze-entry='shut']::after { animation-play-state: paused; }
+html[data-lite] [data-maze-entry] canvas[data-fps-canvas] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-maze-entry] canvas[data-fps-canvas] { animation: none; }
+}
+
 /* --- Event Props: Baptismal Font, Rotary Press, Weaver's Loom --- */
 @keyframes fontSubmergeDip {
   0%   { transform: translateY(0px) scale(1); filter: brightness(1); }

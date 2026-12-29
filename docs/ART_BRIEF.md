@@ -531,7 +531,7 @@ Isolated subject with a transparent background. Crisp silhouette edges, zero out
 ```text
 Design an original character. Image 1 is a different character from the same game: use it only for the way lines, shadows and colours are drawn. Take nothing else from it: no pose, no clothes, no horns, no face.
 
-The Begotten: a creature shaped from wet printer's ink and dead branches, wearing grown-up clothes far too big for it. Full figure, leaning far to one side in a crooked, mocking bow. A tall battered top hat, a dark bottle-green tailcoat with brass buttons and a limp cravat. Where a face should be there is only smooth, glossy black ink with a wide, badly printed grin, slightly out of line, like a misprint.
+The Begotten: a creature shaped from wet printer's ink and dead branches, wearing grown-up clothes far too big for it. Full figure, leaning far to one side in a crooked, mocking bow. A tall battered top hat, a dark umber-brown tailcoat with brass buttons and a limp cravat. Where a face should be there is only smooth, glossy black ink with a wide, badly printed grin, slightly out of line, like a misprint.
 
 Leafless branches push out through the seams of the coat at the back, elbows and collar. Black ink drips from the cuffs. In one hand it holds up a wooden printing stamp. From the other hand hang three small paper cut-out animals on strings.
 
