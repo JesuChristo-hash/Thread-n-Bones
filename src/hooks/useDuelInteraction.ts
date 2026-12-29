@@ -1,4 +1,5 @@
 import type { TableMove } from '../utils/firstDuel';
+import type { BossIntro } from '../components/boss/bossIntros';
 import React, { useEffect, useCallback, useRef } from 'react';
 import { getSacrificeBones, isCardNamed } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
@@ -15,8 +16,7 @@ export interface DuelInteractionCtx {
   battleDragSnapshotRef: React.MutableRefObject<{ playerBoard: (CardDef | null)[]; blood: number; bones: number; sacrificedUnkillableCardIds: string[]; }>;
   blood: number;
   bones: number;
-  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null;
-  bossIntroTimerRef: React.MutableRefObject<number | null>;
+  bossIntroBanner: BossIntro | null;
   bossPhase: number;
   bossState: BossCombatState;
   catSacrifices: number;
@@ -61,7 +61,7 @@ export interface DuelInteractionCtx {
   setBattleHold: React.Dispatch<React.SetStateAction<{ cardIndex: number; x: number; y: number; isTouch: boolean; } | null>>;
   setBlood: React.Dispatch<React.SetStateAction<number>>;
   setBones: React.Dispatch<React.SetStateAction<number>>;
-  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null>>;
+  setBossIntroBanner: React.Dispatch<React.SetStateAction<BossIntro | null>>;
   setBossPhase: React.Dispatch<React.SetStateAction<number>>;
   setBossPhaseBreaking: React.Dispatch<React.SetStateAction<number | null>>;
   setBossState: React.Dispatch<React.SetStateAction<BossCombatState>>;
@@ -132,7 +132,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     blood,
     bones,
     bossIntroBanner,
-    bossIntroTimerRef,
     bossPhase,
     bossState,
     catSacrifices,
@@ -2011,7 +2010,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     setShowViewDeck,
     setSigilDetailModal,
     setBossIntroBanner,
-    bossIntroTimerRef,
     cancelHandSelection,
     handleTalismanPrick,
     handleDraw,
@@ -2035,7 +2033,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     setShowViewDeck,
     setSigilDetailModal,
     setBossIntroBanner,
-    bossIntroTimerRef,
     cancelHandSelection,
     handleTalismanPrick,
     handleDraw,
@@ -2170,10 +2167,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         if (s.bossIntroBanner) {
           e.preventDefault();
           blurActive();
-          if (s.bossIntroTimerRef.current) {
-            window.clearTimeout(s.bossIntroTimerRef.current);
-            s.bossIntroTimerRef.current = null;
-          }
           s.setBossIntroBanner(null);
           return;
         }

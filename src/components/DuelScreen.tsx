@@ -23,6 +23,8 @@ import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 import { MenuFade } from './MenuFade';
+import { BossEntrance } from './boss/BossEntrance';
+import type { BossIntro } from './boss/bossIntros';
 
 export interface DuelScreenCtx {
   activeAttacker: { isPlayer: boolean; lane: number; targetLane: number; isAirborne: boolean; isDirect: boolean; direction: 'left' | 'right' | 'straight'; } | null;
@@ -43,8 +45,7 @@ export interface DuelScreenCtx {
   blood: number;
   bones: number;
   boneShaking: boolean;
-  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null;
-  bossIntroTimerRef: React.MutableRefObject<number | null>;
+  bossIntroBanner: BossIntro | null;
   bossPhase: number;
   bossPhaseBreaking: number | null;
   bossState: BossCombatState;
@@ -102,7 +103,7 @@ export interface DuelScreenCtx {
   scale: number;
   scaleRumble: boolean;
   selectedHandIndex: number | null;
-  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null>>;
+  setBossIntroBanner: React.Dispatch<React.SetStateAction<BossIntro | null>>;
   setBossState: React.Dispatch<React.SetStateAction<BossCombatState>>;
   setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
@@ -148,7 +149,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     bones,
     boneShaking,
     bossIntroBanner,
-    bossIntroTimerRef,
     bossPhase,
     bossPhaseBreaking,
     bossState,
@@ -436,155 +436,14 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             />
           )}
           <MenuFade>{bossIntroBanner && (
-            <div
-              onClick={() => {
-                if (bossIntroTimerRef.current) {
-                  window.clearTimeout(bossIntroTimerRef.current);
-                  bossIntroTimerRef.current = null;
-                }
-                setBossIntroBanner(null);
-              }}
-              className="absolute inset-0 z-[60] flex flex-col items-center justify-center px-0 bg-black/70 backdrop-blur-[2.5px] cursor-pointer select-none animate-menu-fade-in overflow-hidden"
-            >
-              {/* Dramatic Backlit Boss Silhouette Looming Behind the Banner */}
-              <div className="pointer-events-none relative w-full flex flex-col items-center justify-end">
-                <div className="relative flex items-end justify-center w-full -mb-[72px] z-10">
-                  {/* Accent Radial Backlight Halo so dark woodcut edges pop sharply */}
-                  <div
-                    className="pointer-events-none absolute left-1/2 bottom-0 -translate-x-1/2 w-[440px] h-[440px] rounded-full blur-[34px] opacity-85"
-                    style={{
-                      background:
-                        bossIntroBanner.accent === 'crimson'
-                          ? 'radial-gradient(circle at 50% 48%, rgba(220,38,38,0.52) 0%, rgba(127,29,29,0.28) 44%, transparent 74%)'
-                          : bossIntroBanner.accent === 'violet'
-                            ? 'radial-gradient(circle at 50% 48%, rgba(168,85,247,0.5) 0%, rgba(88,28,135,0.28) 44%, transparent 74%)'
-                            : bossIntroBanner.accent === 'umber'
-                              ? 'radial-gradient(circle at 50% 48%, rgba(176,108,68,0.5) 0%, rgba(86,46,34,0.3) 44%, transparent 74%)'
-                              : 'radial-gradient(circle at 50% 48%, rgba(245,158,11,0.48) 0%, rgba(146,64,14,0.28) 44%, transparent 74%)',
-                    }}
-                  />
-                  <div
-                    className="relative z-10 px-10 pt-8"
-                    style={{
-                      WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%)',
-                      maskImage: 'linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%)',
-                    }}
-                  >
-                    <img
-                      src={bossIntroBanner.silhouette}
-                      alt={`${bossIntroBanner.type} silhouette`}
-                      draggable={false}
-                      className="h-[340px] max-w-[760px] w-auto object-contain select-none"
-                      style={{
-                        filter:
-                          bossIntroBanner.accent === 'crimson'
-                            ? 'drop-shadow(0 0 18px rgba(220,38,38,0.75)) drop-shadow(0 0 3px rgba(254,202,202,0.55))'
-                            : bossIntroBanner.accent === 'violet'
-                              ? 'drop-shadow(0 0 18px rgba(168,85,247,0.75)) drop-shadow(0 0 3px rgba(233,213,255,0.55))'
-                              : bossIntroBanner.accent === 'umber'
-                                ? 'drop-shadow(0 0 18px rgba(178,110,70,0.72)) drop-shadow(0 0 3px rgba(240,214,186,0.5))'
-                                : 'drop-shadow(0 0 18px rgba(245,158,11,0.72)) drop-shadow(0 0 3px rgba(254,243,199,0.55))',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Foreground Ritual Nameplate Strip */}
-                <div
-                  className={`w-full max-w-none relative z-20 py-6 sm:py-8 px-6 sm:px-10 text-center border-y shadow-[0_0_80px_rgba(0,0,0,0.95)] ${
-                    bossIntroBanner.accent === 'crimson'
-                      ? 'border-red-600/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,4,5,0.94)_14%,rgba(38,6,8,0.96)_50%,rgba(16,4,5,0.94)_86%,transparent_100%)] shadow-[0_0_90px_rgba(185,28,28,0.55)]'
-                      : bossIntroBanner.accent === 'violet'
-                        ? 'border-purple-500/80 bg-[linear-gradient(90deg,transparent_0%,rgba(14,8,20,0.94)_14%,rgba(32,12,48,0.96)_50%,rgba(14,8,20,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(126,34,206,0.45)]'
-                        : bossIntroBanner.accent === 'umber'
-                          ? 'border-[#9a6342]/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,10,8,0.94)_14%,rgba(40,24,18,0.96)_50%,rgba(16,10,8,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(150,88,56,0.42)]'
-                          : 'border-amber-600/80 bg-[linear-gradient(90deg,transparent_0%,rgba(18,11,6,0.94)_14%,rgba(38,22,10,0.96)_50%,rgba(18,11,6,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(217,119,6,0.42)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-3.5 mb-2.5">
-                    <span className="h-px w-14 sm:w-24 bg-gradient-to-r from-transparent via-[#c49a5c]/80 to-[#f4d78b]" />
-                    <span
-                      className={`font-mono text-[11.5px] sm:text-[11px] font-bold uppercase tracking-[0.34em] ${
-                        bossIntroBanner.accent === 'crimson'
-                          ? 'text-red-400'
-                          : bossIntroBanner.accent === 'violet'
-                            ? 'text-purple-300'
-                            : bossIntroBanner.accent === 'umber'
-                              ? 'text-[#d3a783]'
-                              : 'text-amber-300'
-                      }`}
-                    >
-                      {bossIntroBanner.eyebrow}
-                    </span>
-                    <span className="h-px w-14 sm:w-24 bg-gradient-to-l from-transparent via-[#c49a5c]/80 to-[#f4d78b]" />
-                  </div>
-
-                  <div className="flex items-center justify-center my-1">
-                    {(() => {
-                      const titleStyle =
-                        bossIntroBanner.accent === 'crimson'
-                          ? {
-                              gradient: 'from-[#fecaca] via-[#ef4444] to-[#7f1d1d]',
-                              glow: 'drop-shadow(0 0 26px rgba(220,38,38,0.85)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                            }
-                          : bossIntroBanner.accent === 'violet'
-                            ? {
-                                gradient: 'from-[#f3e8ff] via-[#c084fc] to-[#581c87]',
-                                glow: 'drop-shadow(0 0 24px rgba(168,85,247,0.82)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                              }
-                            : bossIntroBanner.accent === 'umber'
-                              ? {
-                                  gradient: 'from-[#f3dfca] via-[#b57c55] to-[#4e2b1c]',
-                                  glow: 'drop-shadow(0 0 24px rgba(170,104,66,0.78)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                                }
-                              : {
-                                  gradient: 'from-[#fef3c7] via-[#f59e0b] to-[#92400e]',
-                                  glow: 'drop-shadow(0 0 24px rgba(245,158,11,0.8)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                                };
-                      return (
-                        <span className="relative inline-block mx-auto" style={{ filter: titleStyle.glow }}>
-                          <span className="relative inline-block" style={{ isolation: 'isolate' }}>
-                            <img
-                              src={bossIntroBanner.img}
-                              alt={bossIntroBanner.type === 'BoneLord' ? 'The Ossifex' : bossIntroBanner.type}
-                              draggable={false}
-                              className={`block w-auto object-contain ${
-                                bossIntroBanner.type === 'BoneLord'
-                                  ? 'max-h-24 sm:max-h-32'
-                                  : 'max-h-20 sm:max-h-28'
-                              }`}
-                              style={{ filter: 'brightness(1.12) contrast(1.06)' }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${titleStyle.gradient}`}
-                              style={{
-                                mixBlendMode: 'multiply',
-                                WebkitMaskImage: `url("${bossIntroBanner.img}")`,
-                                maskImage: `url("${bossIntroBanner.img}")`,
-                                WebkitMaskSize: '100% 100%',
-                                maskSize: '100% 100%',
-                                WebkitMaskRepeat: 'no-repeat',
-                                maskRepeat: 'no-repeat',
-                                WebkitMaskPosition: 'center',
-                                maskPosition: 'center',
-                              }}
-                            />
-                          </span>
-                        </span>
-                      );
-                    })()}
-                  </div>
-
-                  <p className="mt-2.5 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.1em] text-[#e6d1b0]/90">
-                    {bossIntroBanner.subtitle}
-                  </p>
-                  <div className="mt-2.5 text-[11px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/75">
-                    Click or press Space to face the altar
-                  </div>
-                </div>
-              </div>
-            </div>
+            <BossEntrance
+              key={bossIntroBanner.type}
+              intro={bossIntroBanner}
+              covered={isScreenCovered}
+              lite={liteMode}
+              onClose={() => setBossIntroBanner(null)}
+              triggerSfx={triggerSfx}
+            />
           )}</MenuFade>
 
           {/* Item Activation VFX Overlay (effect-specific GPU-composited feedback for all 8 relics) */}

@@ -26,6 +26,9 @@ import { LINEAGE_GIFTS } from '../data/lineages';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 import { MenuFade } from './MenuFade';
 import { useEventArrival } from './event/useEventArrival';
+import { BossHost } from './boss/BossFigure';
+import { TrialWindow, WitnessCandle } from './event/TrialWindow';
+import { PoppetSewing } from './event/PoppetSewing';
 import { MerchantAtCounter, MerchantPicture, MerchantStanding } from './event/MerchantFigure';
 import { EventNote } from './event/EventNote';
 import { getEventNote, useEventNote } from './event/eventNotes';
@@ -274,6 +277,7 @@ export default function EventScreens({ ctx }: { ctx: {
   const [eventDrag, setEventDrag] = React.useState<EventDragState | null>(null);
   const [eventHold, setEventHold] = React.useState<EventHoldState | null>(null);
   const [showPacts, setShowPacts] = React.useState(false);
+  const poppetRef = React.useRef<HTMLDivElement>(null);
   const [vesselOpen, setVesselOpen] = React.useState(false);
   React.useEffect(() => {
     if (ctx.screen !== 'EVENT_ITEMS') {
@@ -2351,6 +2355,7 @@ export default function EventScreens({ ctx }: { ctx: {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,10,9,0.45)_0%,rgba(5,3,3,0.92)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_flock')}
+            <BossHost name="zealot" height={540} left={-34} top={172} />
             <div className="relative z-10 max-w-5xl w-full flex flex-col items-center justify-center text-center my-auto py-1">
               <div data-arrive="head" className="flex items-center gap-3.5 mb-0.5">
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
@@ -2719,6 +2724,7 @@ export default function EventScreens({ ctx }: { ctx: {
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,9,6,0.32)_0%,rgba(5,3,2,0.9)_100%)] pointer-events-none" />
             {renderActWeather('absolute inset-0 z-[5]', 'totem-carving')}
+            <BossHost name="weaver" height={480} left={948} top={232} />
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
@@ -3973,6 +3979,7 @@ export default function EventScreens({ ctx }: { ctx: {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(30,17,11,0.3)_0%,rgba(9,5,4,0.92)_100%)] pointer-events-none" />
 
             {renderActWeather('absolute inset-0 z-[5]', 'event_goobert')}
+            <BossHost name="begotten" height={560} left={-52} top={146} mood={goobertStampedCard ? 'boss-bows' : goobertStamping ? 'boss-jeers' : ''} />
             <div className="relative z-10 max-w-6xl w-full h-full min-h-0 flex flex-col items-center justify-between gap-2 sm:gap-3">
               {/* Top Header */}
               <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
@@ -4259,62 +4266,6 @@ export default function EventScreens({ ctx }: { ctx: {
           }
         };
 
-        const renderTrialEmblem = (trialName: string) => {
-          switch (trialName) {
-            case 'Trial of Bones':
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 12c-2.5-2-6 1-4 4 1.2 1.8.8 3.2-.5 4.2 3 1.5 5-.5 6.5-2l16 16c-1.5 1.5-3.5 3.5-2 6.5 1-1.3 2.4-1.7 4.2-.5 3 2 6-1.5 4-4-1.2-1.8-.8-3.2.5-4.2-3-1.5-5 .5-6.5 2L14 18c1.5-1.5 3.5-3.5 2-6.5-1 1.3-2.4 1.7-4 .5Z" />
-                  <path d="M36 12c2.5-2 6 1 4 4-1.2 1.8-.8 3.2.5 4.2-3 1.5-5-.5-6.5-2L18 34c1.5 1.5 3.5 3.5 2 6.5-1-1.3-2.4-1.7-4.2-.5-3 2-6-1.5-4-4 1.2-1.8.8-3.2-.5-4.2 3-1.5 5 .5 6.5 2L34 18c-1.5-1.5-3.5-3.5-2-6.5 1 1.3 2.4 1.7 4 .5Z" opacity="0.55" />
-                </svg>
-              );
-            case 'Trial of Blood':
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M24 7 C24 7, 36 21, 36 30 A12 12 0 1 1 12 30 C12 21, 24 7, 24 7 Z" fill="rgba(185,28,28,0.22)" />
-                  <path d="M19 31 A5 5 0 0 0 24 36" opacity="0.8" />
-                  <line x1="24" y1="16" x2="24" y2="27" opacity="0.65" />
-                  <line x1="19" y1="22" x2="29" y2="22" opacity="0.65" />
-                </svg>
-              );
-            case 'Trial of Power':
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M24 6 L28 18 L24 34 L20 18 Z" fill="rgba(212,175,55,0.16)" />
-                  <path d="M14 29 H34" />
-                  <path d="M24 34 V42 M20 42 H28" />
-                  <path d="M13 13 L18 20 M35 13 L30 20" opacity="0.7" />
-                </svg>
-              );
-            case 'Trial of Health':
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M24 7 L38 13 V24 C38 33 32 39 24 42 C16 39 10 33 10 24 V13 Z" fill="rgba(212,175,55,0.12)" />
-                  <path d="M24 17 V31 M17 24 H31" strokeWidth="2.3" />
-                </svg>
-              );
-            case 'Trial of Wisdom':
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 24 C12 13, 36 13, 42 24 C36 35, 12 35, 6 24 Z" fill="rgba(212,175,55,0.12)" />
-                  <circle cx="24" cy="24" r="6.5" />
-                  <circle cx="24" cy="24" r="2.2" fill="currentColor" />
-                  <path d="M24 8 V12 M24 36 V40 M12 11 L15 14 M36 11 L33 14" opacity="0.65" />
-                </svg>
-              );
-            case 'Trial of Kin':
-            default:
-              return (
-                <svg viewBox="0 0 48 48" className="w-12 h-12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="18" cy="24" r="9" />
-                  <circle cx="30" cy="24" r="9" />
-                  <path d="M24 10 L27 16 L24 19 L21 16 Z" fill="rgba(212,175,55,0.2)" />
-                  <path d="M24 38 L27 32 L24 29 L21 32 Z" fill="rgba(212,175,55,0.2)" />
-                </svg>
-              );
-          }
-        };
-
         const isPassedVerdict = caveVerdictReady && cavePassed;
         const isPassedScreen = isPassedVerdict && caveShowRewards;
         const isFailedScreen = caveVerdictReady && !cavePassed;
@@ -4365,8 +4316,19 @@ export default function EventScreens({ ctx }: { ctx: {
               }}
             />
             {renderActWeather('absolute inset-0 z-[5]', 'cave-trial')}
+            {/* A step of his own, so that he stands level with the windows' sills */}
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute z-[6] left-0 bottom-0 w-[286px] h-[116px]"
+              style={{
+                backgroundImage: `linear-gradient(90deg, rgba(6,4,5,0.2), rgba(6,4,5,0.72)), linear-gradient(180deg, rgba(120,104,92,0.34) 0 16px, rgba(10,7,8,0.55) 17px, rgba(6,4,5,0.9)), url("${trialBase}assets/text/slate.jpg")`,
+                backgroundSize: 'auto, auto, 340px',
+                boxShadow: '0 -1px 0 #7d6c5c, 0 0 0 1px #0a0708, 0 -14px 30px rgba(0,0,0,0.5)',
+              }}
+            />
+            <BossHost name="zealot" height={552} left={-44} top={66} mood={caveVerdictReady ? 'boss-nods' : ''} />
 
-            <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
+            <div className="relative z-10 max-w-5xl lg:max-w-none w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
               <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                 <div className="flex items-center gap-3">
@@ -4385,7 +4347,7 @@ export default function EventScreens({ ctx }: { ctx: {
               <div
                 data-arrive="frame"
                 style={trialFrameStyle}
-                className="relative w-full flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-4 rounded-[2px] bg-[#0d0b0f] overflow-hidden"
+                className="relative w-full lg:w-[calc(100%-272px)] lg:self-end flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-4 rounded-[2px] bg-[#0d0b0f] overflow-hidden"
               >
 
               
@@ -4481,55 +4443,29 @@ export default function EventScreens({ ctx }: { ctx: {
                 {/* THREE GOTHIC LANCET BAYS (Adapts seamlessly across Select -> Weigh/Fail -> Claim Reward) */}
                 <div className="relative z-10 w-full flex-1 min-h-0 grid grid-cols-3 gap-4 sm:gap-6 items-stretch py-3">
                   {!caveSelectedTrial ? (
-                    /* PHASE 1: THREE CARVED STONE ORDEAL TABLETS */
-                    caveTrials.map((t, idx) => {
-                      const isDisabled = isEventBusy;
-                      const reqText = CAVE_TRIAL_RULES[t]?.requirement || 'Trial of the Flock';
-                      return (
-                        <button
-                          data-arrive="choice"
-                          key={t}
-                          type="button"
-                          disabled={isDisabled}
-                          onClick={() => !isDisabled && evaluateCaveTrial(t)}
-                          className="group relative flex flex-col items-center justify-between px-4 py-5 rounded-t-[96px] rounded-b-[4px] border border-[#5e442b]/85 hover:border-[#e5c16b] bg-gradient-to-b from-[#1d140e]/92 via-[#150f0b]/95 to-[#0c0806]/98 shadow-[0_16px_36px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,224,178,0.08)] hover:-translate-y-1.5 hover:shadow-[0_20px_42px_rgba(212,175,55,0.22)] transition-all duration-300 cursor-pointer overflow-hidden text-center select-none"
-                        >
-                          {/* Backlit Stained-Glass Arch Glow on Hover */}
-                          <div
-                            className="pointer-events-none absolute inset-0 opacity-25 group-hover:opacity-80 transition-opacity duration-300"
-                            style={{
-                              background:
-                                'radial-gradient(ellipse at 50% 24%, rgba(212,175,55,0.28) 0%, rgba(120,53,15,0.08) 52%, transparent 78%)',
-                            }}
-                          />
-                          {/* Inner Lancet Arch Moulding */}
-                          <div className="pointer-events-none absolute inset-2 rounded-t-[88px] rounded-b-[2px] border border-dashed border-[#7a5a3a]/45 group-hover:border-[#d4af37]/70 transition-colors" />
-
-                          {/* Roman Numeral Keystone */}
-                          <span className="relative z-10 w-7 h-7 rounded-full bg-[#120c08] border border-[#8c673c]/80 group-hover:border-[#f4d78b] flex items-center justify-center text-[11.5px] font-['Cinzel',_serif] font-bold text-[#c79d5a] group-hover:text-[#fde68a]">
-                            {['I', 'II', 'III'][idx] || idx + 1}
-                          </span>
-
-                          {/* Occult Emblem Medallion */}
-                          <div className="relative z-10 my-auto flex flex-col items-center gap-3">
-                            <div className="w-20 h-20 rounded-full bg-[#0f0a07]/90 border border-[#6b4f32]/80 group-hover:border-[#e5c16b]/90 flex items-center justify-center text-[#d4af37] group-hover:text-[#fef08a] group-hover:scale-105 shadow-[inset_0_0_18px_rgba(0,0,0,0.9)] transition-all duration-300">
-                              {renderTrialEmblem(t)}
-                            </div>
-
-                            <div>
-                              <div className="font-['Cinzel',_serif] font-bold text-base sm:text-lg uppercase tracking-[0.2em] text-[#f2ddb7] group-hover:text-white">
-                                {t}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Bottom Callout */}
-                          <div className="relative z-10 text-[11px] font-mono font-bold uppercase tracking-[0.24em] text-[#a88960] group-hover:text-[#f4d78b] transition-colors">
-                            › Swear Vow ‹
-                          </div>
-                        </button>
-                      );
-                    })
+                    /* PHASE 1: THREE LEADED WINDOWS, one for each vow */
+                    caveTrials.map((t) => (
+                      <button
+                        data-arrive="choice"
+                        key={t}
+                        type="button"
+                        disabled={isEventBusy}
+                        onClick={() => evaluateCaveTrial(t)}
+                        className="group relative flex flex-col items-center justify-end pb-3 cursor-pointer text-center select-none transition-transform duration-200 hover:-translate-y-1.5 focus-visible:-translate-y-1.5 outline-none"
+                      >
+                        {/* What the glass throws on the wall behind it */}
+                        <div
+                          className="pointer-events-none absolute -inset-x-4 -inset-y-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300"
+                          style={{ background: 'radial-gradient(ellipse farthest-side at 50% 46%, rgba(236,186,88,0.5) 0%, rgba(190,120,40,0.2) 70%, transparent 100%)' }}
+                        />
+                        <TrialWindow trial={t} />
+                        <div className="pointer-events-none absolute inset-0 rounded-t-[130px] bg-[#070403] opacity-35 group-hover:opacity-0 group-focus-visible:opacity-0 transition-opacity duration-200" />
+                        <div className="relative z-10 w-[86%] px-2 py-2.5 rounded-[2px] border border-[#6d5638] group-hover:border-[#e5c16b] bg-[#120c08] shadow-[0_6px_16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,224,178,0.12)] transition-colors">
+                          <div className="font-['Cinzel',_serif] font-bold text-[15px] sm:text-[17px] uppercase tracking-[0.14em] text-[#f2ddb7] group-hover:text-white leading-tight">{t}</div>
+                          <div className="mt-1 text-[11px] font-mono font-bold uppercase tracking-[0.22em] text-[#b3946a] group-hover:text-[#f4d78b] transition-colors">Swear Vow</div>
+                        </div>
+                      </button>
+                    ))
                   ) : isPassedScreen ? (
                     /* PHASE 3A (PASSED): THREE BLESSED REWARD CARDS IN GOLDEN LANCET BAYS */
                     caveRewardCards.map((c, idx) => {
@@ -4541,12 +4477,10 @@ export default function EventScreens({ ctx }: { ctx: {
                             triggerSfx('draw');
                             setCaveSelectedRewardIdx(idx);
                           }}
-                          className={`group relative flex flex-col items-center justify-center px-3 py-4 rounded-t-[96px] rounded-b-[4px] border transition-all duration-300 cursor-pointer overflow-hidden ${
-                            isSelected
-                              ? 'border-[#facc15] bg-gradient-to-b from-[#2a1e0c]/95 via-[#1c1308]/95 to-[#0e0905]/98 shadow-[0_0_34px_rgba(234,179,8,0.34)] -translate-y-1.5 z-20'
-                              : 'border-[#6e5232]/80 hover:border-[#d4af37] bg-gradient-to-b from-[#1a120b]/90 via-[#130d08]/94 to-[#0a0705]/98 hover:-translate-y-1'
-                          }`}
+                          data-cave-reward
+                          className={`group relative flex flex-col items-center justify-center px-3 pt-10 pb-4 transition-transform duration-200 cursor-pointer ${isSelected ? '-translate-y-1.5 z-20' : 'hover:-translate-y-1'}`}
                         >
+                          <TrialWindow trial={caveSelectedTrial} state="dim" />
                           <div
                             className="pointer-events-none absolute inset-0 opacity-65"
                             style={{
@@ -4555,8 +4489,6 @@ export default function EventScreens({ ctx }: { ctx: {
                                 : 'radial-gradient(ellipse at 50% 35%, rgba(212,175,55,0.16) 0%, transparent 72%)',
                             }}
                           />
-                          <div className="pointer-events-none absolute inset-2 rounded-t-[88px] rounded-b-[2px] border border-dashed border-[#8a6a3f]/45" />
-
                           <span
                             className={`relative z-10 mb-2 px-2.5 py-0.5 rounded-[2px] border text-[10.5px] font-mono font-bold uppercase tracking-[0.22em] ${
                               isSelected
@@ -4581,36 +4513,19 @@ export default function EventScreens({ ctx }: { ctx: {
                       return (
                         <div
                           key={c?.id || `cave-wit-${i}`}
-                          className={`relative flex flex-col items-center justify-center px-3 py-4 rounded-t-[96px] rounded-b-[4px] border overflow-hidden transition-all duration-500 ${
-                            isFailedScreen
-                              ? 'border-red-900/80 bg-gradient-to-b from-[#1c0b0a]/92 via-[#140807]/95 to-[#0a0505]/98'
-                              : 'border-[#5a412a]/85 bg-gradient-to-b from-[#1a120c]/90 via-[#130d09]/94 to-[#0a0705]/98'
-                          }`}
+                          className="relative flex flex-col items-center justify-center px-3 pt-8 pb-3"
                         >
+                          <TrialWindow trial={caveSelectedTrial} state={isFailedScreen ? 'dark' : 'dim'} />
                           <div
-                            className="pointer-events-none absolute inset-0"
+                            className="pointer-events-none absolute inset-0 transition-opacity duration-500"
                             style={{
+                              opacity: isShown || isFailedScreen ? 1 : 0,
                               background: isFailedScreen
-                                ? 'radial-gradient(ellipse at 50% 30%, rgba(185,28,28,0.22) 0%, transparent 72%)'
-                                : isShown
-                                  ? 'radial-gradient(ellipse at 50% 30%, rgba(212,175,55,0.2) 0%, transparent 72%)'
-                                  : 'radial-gradient(ellipse at 50% 30%, rgba(120,88,52,0.12) 0%, transparent 72%)',
+                                ? 'radial-gradient(ellipse at 50% 50%, rgba(150,20,20,0.3) 0%, transparent 66%)'
+                                : 'radial-gradient(ellipse at 50% 50%, rgba(232,178,80,0.26) 0%, transparent 66%)',
                             }}
                           />
-                          <div className="pointer-events-none absolute inset-2 rounded-t-[88px] rounded-b-[2px] border border-dashed border-[#6b4f32]/40" />
-
-                          {/* Snuffed Candle + Smoke Wisp on Fail */}
-                          {isFailedScreen && (
-                            <div className="pointer-events-none absolute top-4 right-5 flex flex-col items-center opacity-70">
-                              <span
-                                className="w-2 h-2 rounded-full bg-stone-400/60 blur-[2px]"
-                                style={{ animation: `steepleSmokeWisp 2.2s ease-out ${i * 0.35}s infinite` }}
-                              />
-                              <div className="w-1.5 h-4 bg-[#d6cbb8]/55 rounded-t-[1px] border border-[#594b3d]" />
-                            </div>
-                          )}
-
-                          <span className="relative z-10 mb-2 text-[11px] font-mono font-bold uppercase tracking-[0.24em] text-[#a88960]">
+                          <span className="relative z-10 mb-2 text-[11px] font-mono font-bold uppercase tracking-[0.24em] text-[#d8bf95] [text-shadow:0_1px_4px_#000]">
                             Witness {['I', 'II', 'III'][i]}
                           </span>
 
@@ -4647,6 +4562,9 @@ export default function EventScreens({ ctx }: { ctx: {
                                 {getWitnessContrib(caveSelectedTrial, c)}
                               </span>
                             )}
+                          </div>
+                          <div className="absolute z-10 bottom-[9px] left-1/2 -translate-x-1/2">
+                            <WitnessCandle state={isFailedScreen ? 'out' : isShown ? 'lit' : 'unlit'} />
                           </div>
                         </div>
                       );
@@ -4819,6 +4737,7 @@ export default function EventScreens({ ctx }: { ctx: {
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,9,6,0.34)_0%,rgba(5,3,2,0.93)_100%)] pointer-events-none" />
             {renderActWeather('absolute inset-0 z-[5]', 'build-totem')}
+            <BossHost name="weaver" height={600} left={52} top={2} mood={effigyStitchingAnim ? 'boss-sews' : ''} />
 
             <div className="relative z-10 max-w-6xl w-full h-auto md:h-full flex flex-col items-center justify-between gap-2.5 sm:gap-3.5 pb-4 md:pb-0">
               {/* Top Header */}
@@ -4857,10 +4776,8 @@ export default function EventScreens({ ctx }: { ctx: {
                   {/* Physical Poppet Assembly Mounted Above Tailor's Velvet Cushion */}
                   <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center w-full">
                     <div
+                      ref={poppetRef}
                       className="relative flex flex-col items-center justify-center"
-                      style={{
-                        animation: effigyStitchingAnim ? 'effigyStitchPulse 0.9s ease-in-out' : undefined,
-                      }}
                     >
                       {/* Tailor's Stitched Velvet & Brass Cushion Disc Beneath Poppet */}
                       <div
@@ -4953,28 +4870,6 @@ export default function EventScreens({ ctx }: { ctx: {
                                   d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
                                   fill="url(#effigyBulge)"
                                 />
-                                {/* Fine antique-gold running whip-stitch seam */}
-                                <path
-                                  d="M 104 36.5 C 119 36.5 126.5 45 126.5 59 C 126.5 72 118 81.5 104 85 C 90 81.5 81.5 72 81.5 59 C 81.5 45 89 36.5 104 36.5 Z"
-                                  fill="none"
-                                  stroke="#d9b46e"
-                                  strokeOpacity="0.82"
-                                  strokeWidth="1.1"
-                                  strokeDasharray="3.2 2.6"
-                                  strokeLinecap="round"
-                                />
-                                {/* 4 Hand-Tack Cross-Stitches Anchoring Patch to Burlap */}
-                                {[
-                                  [104, 33.5],
-                                  [104, 88.5],
-                                  [78.5, 59],
-                                  [129.5, 59],
-                                ].map(([sx, sy], i) => (
-                                  <g key={`hd-x-${i}`} stroke="#e4c27d" strokeWidth="1.2" strokeLinecap="round" opacity="0.9">
-                                    <line x1={sx - 2.6} y1={sy - 2.6} x2={sx + 2.6} y2={sy + 2.6} />
-                                    <line x1={sx + 2.6} y1={sy - 2.6} x2={sx - 2.6} y2={sy + 2.6} />
-                                  </g>
-                                ))}
                               </g>
                             </g>
                           ) : (
@@ -5033,30 +4928,6 @@ export default function EventScreens({ ctx }: { ctx: {
                                   />
                                   {/* Subtle 3D curved stuffed cloth sheen */}
                                   <circle cx="131" cy="187" r="33.5" fill="url(#effigyBulge)" />
-                                  {/* Clean Running Blanket Stitch Around Medallion */}
-                                  <circle
-                                    cx="131"
-                                    cy="187"
-                                    r="29.8"
-                                    fill="none"
-                                    stroke="#dfbb74"
-                                    strokeOpacity="0.85"
-                                    strokeWidth="1.2"
-                                    strokeDasharray="3.8 3"
-                                    strokeLinecap="round"
-                                  />
-                                  {/* 4 Cardinal Hand-Tack Cross-Stitches Pinning Medallion to Burlap */}
-                                  {[0, 90, 180, 270].map((deg) => {
-                                    const rad = (deg * Math.PI) / 180;
-                                    const tx = 131 + Math.cos(rad) * 33.2;
-                                    const ty = 187 + Math.sin(rad) * 33.2;
-                                    return (
-                                      <g key={`torso-x-${deg}`} stroke="#e6c582" strokeWidth="1.25" strokeLinecap="round" opacity="0.92">
-                                        <line x1={tx - 2.6} y1={ty - 2.6} x2={tx + 2.6} y2={ty + 2.6} />
-                                        <line x1={tx + 2.6} y1={ty - 2.6} x2={tx - 2.6} y2={ty + 2.6} />
-                                      </g>
-                                    );
-                                  })}
                                 </g>
                               </g>
                               {/* Subtle Burlap Weave Integration */}
@@ -5115,39 +4986,14 @@ export default function EventScreens({ ctx }: { ctx: {
                           </div>
                         )}
 
-                        {/* Active Tailor's Golden Needle & Running Thread Animation on Stitch */}
-                        {effigyStitchingAnim && (
-                          <svg
-                            viewBox="0 0 235 347"
-                            className="pointer-events-none absolute inset-0 z-30 w-full h-full overflow-visible drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]"
-                          >
-                            <circle
-                              cx="104"
-                              cy="61"
-                              r="28"
-                              fill="none"
-                              stroke="#f4d78b"
-                              strokeWidth="2.4"
-                              strokeDasharray="240"
-                              style={{ animation: 'effigyRingDraw 0.55s ease-out forwards' }}
-                            />
-                            <circle
-                              cx="131"
-                              cy="187"
-                              r="36"
-                              fill="none"
-                              stroke="#f43f5e"
-                              strokeWidth="2.6"
-                              strokeDasharray="240"
-                              style={{ animation: 'effigyRingDraw 0.65s ease-out 0.18s both' }}
-                            />
-                            <g style={{ transformOrigin: '117px 173px', animation: 'effigyNeedleBind 0.9s ease-in-out forwards' }}>
-                              <path d="M 60 173 Q 28 164 6 178" fill="none" stroke="#f4d78b" strokeWidth="2.4" strokeLinecap="round" />
-                              <path d="M 58 173 L 68 169 L 146 170.5 L 166 173 L 146 175.5 L 68 177 Z" fill="#f5ead4" stroke="#452f1a" strokeWidth="1.4" />
-                              <ellipse cx="70" cy="173" rx="4.5" ry="1.8" fill="#7f1d1d" />
-                            </g>
-                          </svg>
-                        )}
+                        <PoppetSewing
+                          head={!previewHead ? 'bare' : previewHead === activeTotem.head ? 'sewn' : 'pinned'}
+                          torso={!previewBody ? 'bare' : previewBody === activeTotem.body ? 'sewn' : 'pinned'}
+                          sewing={effigyStitchingAnim}
+                          poppet={poppetRef}
+                          triggerSfx={triggerSfx}
+                          onDone={() => returnToMap(undefined, activeTotem, () => setEffigyStitchingAnim(false))}
+                        />
                       </div>
                     </div>
                   </div>
@@ -5634,11 +5480,7 @@ export default function EventScreens({ ctx }: { ctx: {
                             const newTotem = { head: hVal, body: bVal };
                             setActiveTotem(newTotem);
                             setEffigyStitchingAnim(true);
-                            triggerSfx('needle_stitch');
                             addLog(`Poppet stitched: ${hVal} + ${bVal}`);
-                            scheduleEventTimer(() => {
-                              returnToMap(undefined, newTotem, () => setEffigyStitchingAnim(false));
-                            }, 950);
                           }}
                           className="px-7 py-2.5 rounded-[2px] bg-gradient-to-b from-[#331610] to-[#1a0b08] hover:from-[#471d14] hover:to-[#240f0b] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] text-[#f5e3be] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.9)] transition-all select-none"
                         >

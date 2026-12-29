@@ -470,6 +470,8 @@ If anything else moves, do not add more rules. Crop the picture down to the movi
 
 ## Part 2. The four bosses
 
+**Done:** all four pictures are in, and the four entrances are built from them (`src/components/boss/`). The layers were cut in code instead of asked for. The prompts are kept for further poses.
+
 Once the Ossifex is approved. Each needs one master, and then its layers, made with the same request as `ossifex_layers` but with these names:
 
 | Boss | Layers |

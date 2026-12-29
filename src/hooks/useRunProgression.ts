@@ -844,7 +844,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           ritualEndedVoluntarily: false,
         });
 
-        triggerBossIntroBanner('Zealot');
+        triggerBossIntroBanner('Zealot', isForcedDevBossRef.current);
         addLog('=== BOSS BATTLE: The Zealot awakens in the cave! ===');
       } else if (bossType === 'The Begotten') {
         // Lane 0: Shifting Living Slime
@@ -878,7 +878,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           ritualEndedVoluntarily: false,
         });
 
-        triggerBossIntroBanner('The Begotten');
+        triggerBossIntroBanner('The Begotten', isForcedDevBossRef.current);
         addLog('=== BOSS BATTLE: The Begotten prepares its canvas with living caricatures! ===');
       } else if (bossType === 'BoneLord') {
         initBoard[0] = cloneCard(ALL_CARD_LOOKUP['Geist'], 0);
@@ -909,7 +909,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           ChiptuneAudio.playFinalBoss(1.8);
         }
 
-        triggerBossIntroBanner('BoneLord');
+        triggerBossIntroBanner('BoneLord', isForcedDevBossRef.current);
         addLog('=== BOSS BATTLE: The Ossifex rises! ===');
       } else if (bossType === 'The Weaver') {
         const tribes: Tribe[] = ["Canine", "Avian", "Reptile", "Insect", "Hooved", "Vermin"];
@@ -925,7 +925,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           : WOODCARVER_BOSS_TOTEM_SIGILS[0];
 
         setBossTotem({ class: bossTribe, sigil: chosenSigil });
-        triggerBossIntroBanner('The Weaver');
+        triggerBossIntroBanner('The Weaver', isForcedDevBossRef.current);
         setBossState({
           type: 'The Weaver',
           phase: 1,

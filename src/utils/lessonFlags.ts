@@ -7,6 +7,8 @@ const FIRST_DUEL_KEY = 'sacrificial_scales_tutorial_done';
 const FIRST_BATTLE_KEY = 'sacrificial_scales_first_battle_done';
 /** Events whose note has been read (`event/eventNotes.ts`) */
 export const EVENT_NOTES_KEY = 'sacrificial_scales_event_notes_read';
+/** Bosses whose whole entrance has been seen (`boss/bossIntros.ts`) */
+export const BOSSES_MET_KEY = 'sacrificial_scales_bosses_met';
 /** Set once the question above has been asked */
 const ASKED_KEY = 'sacrificial_scales_lessons_asked';
 
@@ -50,7 +52,7 @@ export const markFirstBattleDone = () => markDone(FIRST_BATTLE_KEY);
 /** Dev menu: both duels and every event's note come again, as for a new player. Runs and progress stay. */
 export const forgetLessons = () => {
   try {
-    [FIRST_DUEL_KEY, FIRST_BATTLE_KEY, EVENT_NOTES_KEY].forEach((key) => localStorage.removeItem(key));
+    [FIRST_DUEL_KEY, FIRST_BATTLE_KEY, EVENT_NOTES_KEY, BOSSES_MET_KEY].forEach((key) => localStorage.removeItem(key));
   } catch {
     // Nothing was kept
   }

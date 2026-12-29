@@ -13,6 +13,8 @@ import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, i
 export { getStageBgClass };
 import { getCrestSheetUrls } from './components/CrestSocket';
 import { getMerchantUrls } from './components/event/MerchantFigure';
+import { getBossArtUrls } from './components/boss/BossFigure';
+import { makeBossIntro, type BossIntro, type IntroducedBoss } from './components/boss/bossIntros';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
 import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
@@ -896,15 +898,7 @@ export default function App() {
   const [hasDefeatedWeaver, setHasDefeatedWeaver] = useState<boolean>(false);
   const [woodcarverClasses, setWoodcarverClasses] = useState<Tribe[]>([]);
   const [isPhaseTransition, setIsPhaseTransition] = useState<boolean>(false);
-  const [bossIntroBanner, setBossIntroBanner] = useState<{
-    type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten';
-    eyebrow: string;
-    subtitle: string;
-    img: string;
-    silhouette: string;
-    accent: 'crimson' | 'violet' | 'amber' | 'umber';
-  } | null>(null);
-  const bossIntroTimerRef = useRef<number | null>(null);
+  const [bossIntroBanner, setBossIntroBanner] = useState<BossIntro | null>(null);
   const phaseTransitionResolveRef = useRef<(() => void) | null>(null);
 
   const dismissPhaseTransition = useCallback(() => {
@@ -916,45 +910,7 @@ export default function App() {
     }
   }, []);
 
-  const triggerBossIntroBanner = useCallback((bType: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten') => {
-    if (bossIntroTimerRef.current) {
-      window.clearTimeout(bossIntroTimerRef.current);
-      bossIntroTimerRef.current = null;
-    }
-    const base = import.meta.env.BASE_URL || './';
-    const metaMap = {
-      BoneLord: {
-        eyebrow: 'Final Reckoning · Act IV',
-        subtitle: BOSS_DISPLAY_META.BoneLord.glimpse,
-        img: `${base}assets/text/ossifex-final-boss.png`,
-        silhouette: `${base}assets/props/bonelord.png`,
-        accent: 'crimson' as const,
-      },
-      'The Weaver': {
-        eyebrow: 'Act Boss · The Loom',
-        subtitle: BOSS_DISPLAY_META['The Weaver'].glimpse,
-        img: `${base}assets/text/weaver.png`,
-        silhouette: `${base}assets/props/weaver.png`,
-        accent: 'violet' as const,
-      },
-      Zealot: {
-        eyebrow: 'Act Boss · The Steeple',
-        subtitle: BOSS_DISPLAY_META.Zealot.glimpse,
-        img: `${base}assets/text/zealot.png`,
-        silhouette: `${base}assets/props/zealot.png`,
-        accent: 'amber' as const,
-      },
-      'The Begotten': {
-        eyebrow: 'Act Boss · The Rotary Press',
-        subtitle: BOSS_DISPLAY_META['The Begotten'].glimpse,
-        img: `${base}assets/text/begotten.png`,
-        silhouette: `${base}assets/props/begotten.png`,
-        accent: 'umber' as const,
-      },
-    };
-    const m = metaMap[bType];
-    setBossIntroBanner({ type: bType, ...m });
-  }, []);
+  const triggerBossIntroBanner = useCallback((type: IntroducedBoss, always = false) => setBossIntroBanner(makeBossIntro(type, always)), []);
   const [isBloodMoonDropping, setIsBloodMoonDropping] = useState<boolean>(false);
   const [isOverkill, setIsOverkill] = useState<boolean>(false);
   // Non-boss victory: CONTINUE prompt on the board replaces the "Enemy Felled" modal
@@ -2103,6 +2059,7 @@ export default function App() {
           .map((c) => getCardArtUrl(c)),
         ...getCrestSheetUrls(BASE),
         ...getMerchantUrls(),
+        ...getBossArtUrls(),
         ...Object.keys(SIGIL_MAPPING).map((s) => getSigilArtUrl(s)),
       ])).filter(Boolean);
 
@@ -3314,7 +3271,6 @@ export default function App() {
     blood,
     bones,
     bossIntroBanner,
-    bossIntroTimerRef,
     bossPhase,
     bossState,
     catSacrifices,
@@ -4681,8 +4637,7 @@ export default function App() {
             bones,
             boneShaking,
             bossIntroBanner,
-            bossIntroTimerRef,
-            bossPhase,
+                    bossPhase,
             bossPhaseBreaking,
             bossState,
             bossTotem,

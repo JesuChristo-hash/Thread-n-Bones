@@ -1371,6 +1371,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
     clearEventTimers();
     setIsEventBusy(true);
     setCaveSelectedTrial(trialName);
+    triggerSfx('church_bell');
     const caveRng = getEventRng(`cave:eval:${trialName}`);
     const shuffled = seededShuffle(masterDeck, caveRng);
     const drawn = shuffled.slice(0, 3);
@@ -1418,6 +1419,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
         }, 1450);
       } else {
         triggerSfx('defeat');
+        triggerSfx('candles_out');
       }
     }, verdictDelay);
   };
