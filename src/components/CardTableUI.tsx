@@ -1,14 +1,12 @@
 import React from 'react';
+import { buildOccultDeck } from '../utils/parlor/parlorDeck';
+import type { PokerCard, Suit } from '../utils/parlor/parlorDeck';
+import { BACKS, FELTS, LookContext } from './parlor/parlorLook';
+
+export { buildOccultDeck };
+export type { PokerCard, Suit };
 
 const BASE: string = (import.meta as any).env?.BASE_URL || './';
-
-export type Suit = 'SKULLS' | 'BLOOD' | 'THREADS' | 'BONES' | 'FOOL';
-
-export interface PokerCard {
-  id: string;
-  suit: Suit;
-  rank: number; // 2..14 (14 = Ace / Apeiron), 15 = The Fool (Wild)
-}
 
 export type CardSize = 'xs' | 'sm' | 'lg';
 
@@ -386,20 +384,19 @@ function CourtCrestArtwork({
   );
 }
 
-export function buildOccultDeck(): PokerCard[] {
-  const suits: Exclude<Suit, 'FOOL'>[] = ['SKULLS', 'BLOOD', 'THREADS', 'BONES'];
-  const deck: PokerCard[] = [];
-  for (const suit of suits) {
-    for (let rank = 2; rank <= 14; rank++) {
-      deck.push({ id: `${suit}-${rank}`, suit, rank });
-    }
-  }
-  deck.push({ id: 'FOOL-15', suit: 'FOOL', rank: 15 });
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
+/** A Bone, the parlor's coin. Drawn, so it looks the same on every machine. */
+export function BoneIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path
+        d="M6.4 14.1L14.1 6.4C13.6 4.5 14.6 2.8 16.4 2.6C17.8 2.5 18.8 3.4 18.9 4.6C20.3 4.7 21.4 5.7 21.4 7.2C21.3 9 19.6 10.2 17.6 9.9L9.9 17.6C10.4 19.5 9.4 21.2 7.6 21.4C6.2 21.5 5.2 20.6 5.1 19.4C3.7 19.3 2.6 18.3 2.6 16.8C2.7 15 4.4 13.8 6.4 14.1Z"
+        fill="#f3e6c8"
+        stroke="#4a3018"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function OccultPokerCardView({
@@ -407,6 +404,7 @@ export function OccultPokerCardView({
   faceUp,
   isSelected = false,
   isFresh = false,
+  isWinner = false,
   isFolded = false,
   dealDelayMs = 0,
   disabled = false,
@@ -417,12 +415,14 @@ export function OccultPokerCardView({
   faceUp: boolean;
   isSelected?: boolean;
   isFresh?: boolean;
+  isWinner?: boolean;
   isFolded?: boolean;
   dealDelayMs?: number;
   disabled?: boolean;
   onClick?: () => void;
   size?: CardSize;
 }) {
+  const back = BACKS[React.useContext(LookContext).back];
   const meta = card ? SUIT_META[card.suit] : SUIT_META.BONES;
   const isCourtOrSpecial = Boolean(card && card.rank >= 11);
   const pips = card && card.rank >= 2 && card.rank <= 10 ? PIP_LAYOUTS[card.rank] : null;
@@ -468,7 +468,7 @@ export function OccultPokerCardView({
           className={`absolute inset-0 border-2 rounded-[5px] overflow-hidden flex flex-col justify-between ${
             size === 'xs' ? 'p-1' : 'p-1.5'
           } ${isSelected ? 'border-red-500 ring-2 ring-red-400' : meta.border} ${
-            isFresh ? 'ring-2 ring-amber-400' : ''
+            isFresh || isWinner ? 'ring-2 ring-amber-400' : ''
           }`}
         >
           <div
@@ -591,13 +591,14 @@ export function OccultPokerCardView({
           style={{
             backfaceVisibility: 'hidden',
             transform: 'rotateY(180deg)',
-            backgroundImage: `linear-gradient(180deg, rgba(48,11,14,0.92) 0%, rgba(16,5,6,0.97) 100%), url(${BASE}assets/text/cloth.jpg)`,
+            backgroundImage: `linear-gradient(180deg, ${back.top} 0%, ${back.bottom} 100%), url(${BASE}assets/text/cloth.jpg)`,
+            borderColor: back.edge,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
           }}
-          className="absolute inset-0 border-2 border-[#a8824c] rounded-[5px] overflow-hidden flex items-center justify-center p-1.5"
+          className="absolute inset-0 border-2 rounded-[5px] overflow-hidden flex items-center justify-center p-1.5"
         >
-          <div className="w-full h-full border border-dashed border-[#e2be7d]/65 flex items-center justify-center relative">
+          <div className="w-full h-full border border-dashed flex items-center justify-center relative" style={{ borderColor: `${back.edge}a6` }}>
             <img
               src={`${BASE}assets/text/pentagram.png`}
               alt=""
@@ -605,7 +606,7 @@ export function OccultPokerCardView({
               className={`${
                 size === 'xs' ? 'w-9 h-9' : 'w-14 h-14'
               } object-contain opacity-65`}
-              style={{ mixBlendMode: 'screen' }}
+              style={{ filter: back.emblem }}
             />
           </div>
         </div>
@@ -703,13 +704,14 @@ export function SuitLegendModal({
                 <li>• Natural 21 pays <strong className="text-emerald-300">3:2</strong> (rounded up on odd bets)</li>
                 <li>• The Dealer <strong className="text-amber-200">stands on all 17s</strong> (including soft 17)</li>
                 <li>• <strong className="text-[#fef0c7]">Split</strong> any two cards of equal value (e.g. K + Q)</li>
-                <li>• <strong className="text-[#fef0c7]">Double Down</strong> allowed on any opening 2-card hand</li>
+                <li>• <strong className="text-[#fef0c7]">Double Down</strong> on any two cards, or <strong className="text-[#fef0c7]">Surrender</strong> your first two for half back</li>
+                <li>• Alone, a table is a <strong className="text-amber-200">knockout</strong>: the lowest wager climbs and nobody buys back in</li>
               </ul>
             ) : (
               <ul className="space-y-1 text-[#d8c7ae] text-[11px]">
-                <li>• Draw 0–3 cards (0–4 if holding an <strong className="text-amber-200">Ace</strong>; reveals Ace)</li>
+                <li>• Draw up to 3 cards, or 4 if you turn up the <strong className="text-amber-200">Ace</strong> you keep</li>
                 <li>• Rank Order: <strong className="text-amber-200">Five of a Kind &gt; Royal/Straight Flush &gt; Quads &gt; Full House &gt; Flush &gt; Straight &gt; Trips &gt; Two Pair &gt; Pair</strong></li>
-                <li>• Side-pots resolve automatically on all-in showdowns</li>
+                <li>• The ante climbs every few hands. All in for less? You play for what you matched; the rest is a side pot</li>
               </ul>
             )}
           </div>
@@ -720,17 +722,22 @@ export function SuitLegendModal({
 }
 
 export function TableRoot({ children }: { children: React.ReactNode }) {
+  const felt = FELTS[React.useContext(LookContext).felt];
   return (
     <div className="relative w-full h-full bg-[#070405] text-[#f2e8d5] font-mono select-none overflow-hidden flex flex-col">
       <style>{`
         @keyframes tblBetPulse {
-          0% { transform: scale(1.28); color: #fef0c7; }
+          0% { transform: scale(1.12); color: #fef0c7; }
           100% { transform: scale(1); }
         }
         @keyframes tblPop {
           0% { opacity: 0; transform: translateY(8px); }
           20% { opacity: 1; }
           100% { opacity: 0; transform: translateY(-28px); }
+        }
+        @keyframes tblFade {
+          0% { opacity: 0; }
+          100% { opacity: 1; }
         }
         @keyframes tblDisc {
           0% { opacity: 0; transform: translateY(-12px); }
@@ -744,8 +751,7 @@ export function TableRoot({ children }: { children: React.ReactNode }) {
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          background:
-            'radial-gradient(ellipse at 50% 44%, rgba(135,28,24,0.34) 0%, rgba(28,8,9,0.88) 58%, #040203 100%)',
+          background: `radial-gradient(ellipse at 50% 44%, ${felt.room} 0%, rgba(20,8,9,0.88) 58%, #040203 100%)`,
         }}
       />
       {children}
@@ -773,7 +779,7 @@ export function TableHeader({
   exitLabel?: string;
 }) {
   return (
-    <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-2 bg-[#0d0708]/96 border-b border-[#7a5032]/85 shadow-[0_6px_18px_rgba(0,0,0,0.85)] shrink-0">
+    <div className="relative z-20 flex items-center justify-between gap-3 px-5 py-2 whitespace-nowrap bg-[#0d0708]/96 border-b border-[#7a5032]/85 shadow-[0_6px_18px_rgba(0,0,0,0.85)] shrink-0">
       <div className="flex items-center gap-3">
         <div>
           <div className="text-[10px] uppercase tracking-[0.24em] text-[#c49a5c]">{kicker}</div>
@@ -821,6 +827,7 @@ export function TableHeader({
 }
 
 export function FeltOval({ watermark }: { watermark?: string }) {
+  const [inner, middle, outer] = FELTS[React.useContext(LookContext).felt].cloth;
   return (
     <div
       style={{
@@ -834,7 +841,7 @@ export function FeltOval({ watermark }: { watermark?: string }) {
       <div
         style={{
           backgroundImage: `
-            radial-gradient(ellipse at 50% 48%, rgba(118,18,24,0.62) 0%, rgba(44,8,10,0.88) 64%, rgba(14,3,4,0.97) 100%),
+            radial-gradient(ellipse at 50% 48%, ${inner} 0%, ${middle} 64%, ${outer} 100%),
             repeating-linear-gradient(45deg, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px, transparent 1px, transparent 4px),
             repeating-linear-gradient(-45deg, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 1px, transparent 4px),
             url(${BASE}assets/text/cloth.jpg)
@@ -868,6 +875,14 @@ export interface SeatTag {
   tone?: 'gold' | 'red' | 'stone' | 'green';
 }
 
+const TAG_TONES: Record<string, string> = {
+  red: 'bg-red-950 border-red-400 text-red-200',
+  green: 'bg-emerald-950 border-emerald-400 text-emerald-200',
+  stone: 'bg-stone-900 border-stone-600 text-stone-300',
+  gold: 'bg-amber-950/90 border-amber-600/80 text-amber-200',
+};
+
+/** Two lines of fixed height, so nothing at the table jumps when somebody bets. */
 export function SeatPlate({
   name,
   title,
@@ -887,47 +902,56 @@ export function SeatPlate({
   dim?: boolean;
   isDealer?: boolean;
 }) {
-  const tone = (t?: string) =>
-    t === 'red'
-      ? 'bg-red-950 border-red-400 text-red-200'
-      : t === 'green'
-        ? 'bg-emerald-950 border-emerald-400 text-emerald-200'
-        : t === 'stone'
-          ? 'bg-stone-900 border-stone-600 text-stone-400'
-          : 'bg-amber-950/90 border-amber-600/80 text-amber-200';
   return (
     <div
       className={
-        'px-3 py-1.5 bg-[#12090a]/95 border-2 flex flex-wrap items-center justify-center gap-2 text-xs shadow-[0_6px_18px_rgba(0,0,0,0.9)] ' +
+        'w-[250px] h-[54px] px-2.5 bg-[#12090a]/95 border-2 flex flex-col justify-center gap-1 shadow-[0_6px_18px_rgba(0,0,0,0.9)] whitespace-nowrap transition-colors duration-200 ' +
         (winner
           ? 'border-amber-300 ring-2 ring-amber-400/60 bg-[#26160e] text-amber-100'
           : active
             ? 'border-amber-400 ring-2 ring-amber-400/40 text-[#f5e6c8]'
             : 'border-[#6e5238] text-[#f5e6c8]') +
-        (dim ? ' opacity-50' : '')
+        (dim ? ' opacity-60' : '')
       }
     >
-      {isDealer && (
-        <span
-          title="Dealer Button (Acts Last)"
-          className="w-5 h-5 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-[11px] font-black flex items-center justify-center border border-amber-100 shrink-0"
-        >
-          D
+      <div className="flex items-center justify-between gap-2 leading-none">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isDealer && <DealerButton small />}
+          <span className="font-['Cinzel',_serif] text-[13px] font-black uppercase tracking-[0.08em] truncate">{name}</span>
+        </div>
+        {title && <span className="text-[9.5px] uppercase tracking-wider text-[#bfa788] shrink-0">{title}</span>}
+      </div>
+      <div className="flex items-center justify-between gap-2 leading-none h-[18px]">
+        <span className="flex items-center gap-1 text-[#f4d78b] font-black text-sm tabular-nums">
+          {typeof chips === 'number' && (
+            <>
+              <BoneIcon /> {chips}
+            </>
+          )}
         </span>
-      )}
-      <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.1em]">{name}</span>
-      {title && (
-        <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 bg-[#1c1012] border border-[#5e3c2c] text-[#cbb69d]">
-          {title}
+        <span className="flex items-center gap-1 min-w-0 overflow-hidden">
+          {tags.map((t, i) => (
+            <span key={i} className={'px-1.5 py-[3px] border text-[10px] font-bold truncate ' + TAG_TONES[t.tone ?? 'gold']}>
+              {t.label}
+            </span>
+          ))}
         </span>
-      )}
-      {typeof chips === 'number' && <span className="text-[#f4d78b] font-black text-sm tabular-nums">🦴 {chips}</span>}
-      {tags.map((t, i) => (
-        <span key={i} className={'px-1.5 py-0.5 border text-[10px] font-bold ' + tone(t.tone)}>
-          {t.label}
-        </span>
-      ))}
+      </div>
     </div>
+  );
+}
+
+function DealerButton({ small = false }: { small?: boolean }) {
+  return (
+    <span
+      title="The button: this seat acts last"
+      className={
+        (small ? 'w-4 h-4 text-[9px]' : 'w-5 h-5 text-[11px]') +
+        " rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] font-black flex items-center justify-center border border-amber-100 shrink-0"
+      }
+    >
+      D
+    </span>
   );
 }
 
@@ -957,7 +981,7 @@ export function PotPanel({
         <span>·</span>
         <span className="text-amber-300">{status}</span>
       </div>
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5 font-['Cinzel',_serif] text-2xl lg:text-3xl font-black text-[#f4d78b] tabular-nums">
+      <div className="mt-1 flex items-center justify-center gap-2.5 font-['Cinzel',_serif] text-[28px] leading-9 font-black text-[#f4d78b] tabular-nums whitespace-nowrap">
         {discs > 0 && (
           <div className="flex flex-col-reverse items-center w-9 h-10 justify-start">
             {Array.from({ length: discs }).map((_, i) => (
@@ -970,7 +994,7 @@ export function PotPanel({
           </div>
         )}
         <span key={pulseKey} style={{ animation: 'tblBetPulse 0.35s ease-out' }}>
-          🦴 {amount} Bones
+          {amount} <span className="text-lg">{amount === 1 ? 'Bone' : 'Bones'}</span>
         </span>
         {pill && (
           <span className="text-xs px-2.5 py-0.5 bg-amber-950/90 border border-amber-500/80 text-amber-200">{pill}</span>
@@ -985,19 +1009,21 @@ export function PotPanel({
           {pop.text}
         </div>
       )}
-      {line && <div className="text-sm text-[#f5e6c8] mt-1 font-bold leading-snug">{line}</div>}
+      {line && <div className="text-[13px] text-[#f5e6c8] mt-1 font-bold leading-snug min-h-[36px] flex items-center justify-center">
+        <span>{line}</span>
+      </div>}
     </div>
   );
 }
 
 export function LedgerPanel({ lines }: { lines: string[] }) {
   return (
-    <div className="xl:w-80 p-2.5 bg-[#0a0506]/95 border border-[#4a282a] text-[11px] leading-snug text-[#d8c7ae] space-y-1 rounded-[4px] flex flex-col justify-center overflow-hidden">
+    <div className="w-[290px] shrink-0 p-2.5 bg-[#0a0506]/95 border border-[#4a282a] text-[11px] leading-snug text-[#d8c7ae] space-y-1 rounded-[4px] flex flex-col justify-start overflow-hidden">
       <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-red-400 font-bold">
         Parlor Ledger
       </div>
-      {lines.slice(0, 4).map((line, i) => (
-        <div key={i} className={i === 0 ? 'text-[#fef0c7] font-bold break-words' : 'opacity-75 break-words'}>
+      {lines.slice(0, 6).map((line, i) => (
+        <div key={i} className={i === 0 ? 'text-[#fef0c7] font-bold break-words' : 'opacity-75 truncate'}>
           › {line}
         </div>
       ))}
@@ -1012,8 +1038,11 @@ export function ActionButton({
   tone = 'bet',
   wide = false,
   compact = false,
+  hotkey,
 }: {
   label: string;
+  /** Shown on the button; the screen itself listens for the key. */
+  hotkey?: string;
   onClick: () => void;
   disabled?: boolean;
   tone?: 'call' | 'bet' | 'pot' | 'allin' | 'fold' | 'neutral';
@@ -1035,12 +1064,15 @@ export function ActionButton({
       disabled={disabled}
       onClick={onClick}
       className={
-        `px-2.5 ${compact ? 'py-1.5 text-xs xl:text-sm' : 'py-2 xl:py-2.5 text-xs xl:text-sm'} border-2 font-['Cinzel',_serif] font-black uppercase tracking-wide whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-default transition-colors ` +
+        `relative px-2.5 ${compact ? 'py-1.5 text-[12.5px]' : 'py-2.5 text-[13px]'} border-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200 font-['Cinzel',_serif] font-black uppercase tracking-wide whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-default transition-colors ` +
         tones[tone] +
         (wide ? ' col-span-2' : '')
       }
     >
       {label}
+      {hotkey && !disabled && (
+        <span className="absolute top-0.5 right-1 font-mono text-[9px] font-normal tracking-normal opacity-60">{hotkey}</span>
+      )}
     </button>
   );
 }
@@ -1069,25 +1101,25 @@ export function TableLayout({
   bottomRightLayout?: 'grid2' | 'stack';
 }) {
   return (
-    <div className="relative z-10 flex-1 min-h-0 grid grid-rows-[minmax(146px,auto)_minmax(0,1fr)_minmax(188px,auto)] px-5 py-2 overflow-hidden">
+    <div className="relative z-10 flex-1 min-h-0 grid grid-rows-[186px_minmax(0,1fr)_196px] px-5 py-2 overflow-hidden">
       <FeltOval watermark={watermark} />
-      <div className="relative z-10 min-h-[146px] flex items-start justify-center overflow-visible">{top}</div>
-      <div className="relative z-10 min-h-0 flex items-center justify-between gap-2 lg:gap-4 px-2 lg:px-4">
-        <div className="w-[260px] shrink-0 flex justify-start items-center">{left}</div>
-        <div className="flex-1 max-w-[640px] min-h-[152px] max-h-[172px] flex flex-row items-stretch justify-center gap-2.5 overflow-hidden">
+      <div className="relative z-10 flex items-start justify-center overflow-visible">{top}</div>
+      <div className="relative z-10 min-h-0 flex items-center justify-between gap-3 px-3">
+        <div className="w-[262px] shrink-0 flex justify-start items-center">{left}</div>
+        <div className="flex-1 max-w-[660px] h-[164px] flex flex-row items-stretch justify-center gap-2.5 overflow-hidden">
           {center}
           {ledger}
         </div>
-        <div className="w-[260px] shrink-0 flex justify-end items-center">{right}</div>
+        <div className="w-[262px] shrink-0 flex justify-end items-center">{right}</div>
       </div>
-      <div className="relative z-10 min-h-[188px] w-full flex flex-row items-center justify-between gap-3 px-4 pb-1">
-        <div className="w-[218px] shrink-0 flex flex-col items-stretch justify-center gap-1.5">{bottomLeft}</div>
+      <div className="relative z-10 w-full flex flex-row items-center justify-between gap-3 px-2 pb-1">
+        <div className="w-[200px] shrink-0 flex flex-col items-stretch justify-center gap-1.5">{bottomLeft}</div>
         <div className="flex-1 min-w-0 flex items-center justify-center gap-2.5 overflow-visible">{bottomCenter}</div>
         <div
           className={
             bottomRightLayout === 'stack'
-              ? 'w-[340px] xl:w-[380px] shrink-0 flex flex-col justify-center gap-1.5'
-              : 'w-[300px] xl:w-[340px] shrink-0 grid grid-cols-2 content-center gap-2'
+              ? 'w-[320px] shrink-0 flex flex-col justify-center gap-1.5'
+              : 'w-[320px] shrink-0 grid grid-cols-2 content-center gap-2'
           }
         >
           {bottomRight}
@@ -1116,24 +1148,19 @@ export function StackPlate({
       }
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        {isDealer && (
-          <span
-            title="Dealer Button (Acts Last)"
-            className="w-5 h-5 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-[11px] font-black flex items-center justify-center border border-amber-100 shrink-0"
-          >
-            D
-          </span>
-        )}
+        {isDealer && <DealerButton />}
         <span className="font-['Cinzel',_serif] font-black truncate">{name}</span>
       </div>
-      <span className="text-[#f4d78b] tabular-nums shrink-0">🦴 {chips}</span>
+      <span className="flex items-center gap-1 text-[#f4d78b] tabular-nums shrink-0">
+        <BoneIcon /> {chips}
+      </span>
     </div>
   );
 }
 
 export function InfoPlate({ text }: { text: string }) {
   return (
-    <div className="px-3 py-2 bg-[#0e0708]/95 border-2 border-[#8c6438] text-center font-['Cinzel',_serif] text-xs xl:text-sm font-black uppercase tracking-wider text-amber-300">
+    <div className="px-3 py-2 bg-[#0e0708]/95 border-2 border-[#8c6438] text-center font-['Cinzel',_serif] text-[13px] font-black uppercase tracking-wider text-amber-300">
       {text}
     </div>
   );

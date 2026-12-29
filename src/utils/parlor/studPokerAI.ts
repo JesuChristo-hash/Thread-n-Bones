@@ -1,4 +1,4 @@
-import type { PokerCard, Suit } from './CardTableUI';
+import type { PokerCard, Suit } from './parlorDeck';
 
 export interface EvaluatedHand {
   tier: number;
