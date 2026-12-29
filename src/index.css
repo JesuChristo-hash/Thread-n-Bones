@@ -1454,6 +1454,10 @@ html[data-lite] .animate-deck-blood-glow {
   --bone: #ded2bb; --lit: #fff6e2; --dim: #a3988a; --glow: 200, 40, 30; --thread: #6e1412; --thread-lit: #c23a30;
   background: #050607; color: var(--bone); font-family: 'Cinzel', serif;
 }
+/* The duel, drawn under the painting before it is needed (title/duelWarmup.ts). Never to be seen. */
+.duel-warmup { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: hidden; pointer-events: none; z-index: -1; opacity: 0.01; }
+.duel-warmup * { visibility: hidden !important; transition: none !important; }
+.duel-warmup [data-drawn] { visibility: visible !important; }
 .title-screen[data-splash-ascended='true'] {
   --bone: #e8d6ab; --glow: 255, 190, 80; --thread: #8a5a16; --thread-lit: #e8b85c;
 }

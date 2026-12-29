@@ -10,6 +10,7 @@ import { isBrowserKey } from '../hooks/useScreenTransition';
 import TitleBackdrop from './title/TitleBackdrop';
 import { MENU, menuRow, wordBox, type StageBox, type TitlePhase } from './title/titleLayout';
 import type { TitleScene } from './title/titleScene';
+import { warmUpDuel } from './title/duelWarmup';
 import { noteMs, playArrival, playChoice, playNextNote, playSealed, playThreadsCut } from './title/titleTune';
 
 export interface SplashScreenProps {
@@ -129,6 +130,9 @@ export default function SplashScreen({
   const optionsRef = React.useRef<HTMLDivElement>(null);
   /** The threads are cut and the next screen is on its way */
   const [isLeaving, setIsLeaving] = React.useState(false);
+  // Once he has risen the painting covers everything, and there is time to spare the first duel its freeze
+  const mayWarmUp = isBackdropUp && isRitualReady && phase !== 'arrival' && !isLeaving;
+  React.useEffect(() => (mayWarmUp && rootRef.current ? warmUpDuel(rootRef.current) : undefined), [mayWarmUp]);
 
   const [ampHoldGlow, setAmpHoldGlow] = React.useState(0);
   const ampHoldStartRef = React.useRef<number | null>(null);
