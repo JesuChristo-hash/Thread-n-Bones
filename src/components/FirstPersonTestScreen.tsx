@@ -15212,7 +15212,7 @@ export default function FirstPersonTestScreen({
                   <img
                     src={getCardArtUrl(card)}
                     alt={card.name}
-                    className="w-10 h-10 object-contain bg-[#090708] border border-stone-800 shrink-0 [image-rendering:pixelated]"
+                    className="w-10 h-10 object-contain bg-[#090708] border border-stone-800 shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="font-['Cinzel',_serif] text-xs font-bold uppercase text-[#f5e6c8] truncate">
@@ -15252,7 +15252,7 @@ export default function FirstPersonTestScreen({
                 <img
                   src={getCardArtUrl(offeringEntity.card)}
                   alt={offeringEntity.card.name}
-                  className="w-20 h-20 object-contain bg-[#141012] border border-stone-700 p-1.5 [image-rendering:pixelated]"
+                  className="w-20 h-20 object-contain bg-[#141012] border border-stone-700 p-1.5"
                 />
                 <div>
                   <div
@@ -15305,7 +15305,7 @@ export default function FirstPersonTestScreen({
                     <img
                       src={getCardArtUrl(card)}
                       alt={card.name}
-                      className="w-11 h-11 object-contain bg-[#090708] border border-stone-800 shrink-0 [image-rendering:pixelated]"
+                      className="w-11 h-11 object-contain bg-[#090708] border border-stone-800 shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="font-['Cinzel',_serif] text-xs font-bold uppercase text-[#f5e6c8] truncate">

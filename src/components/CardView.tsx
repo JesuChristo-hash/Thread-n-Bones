@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
+import { ARCH, getCardArtStyle, getCardShadowStyle } from '../data/cardArtLayout';
 import { MOVEMENT_CRESTS, artFacesLeft, getMoveDir } from '../engine/gameRules';
-import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
 
 /** The tribes carved into a card's arch. Creatures without a tribe have a bare arch. */
 function getTribeMarks(card: CardDef): string[] {
@@ -19,6 +20,15 @@ const FRAME_W = 250;
 const FRAME_H = 364;
 const ARCH_CENTRE = 124.5;
 const KEYSTONE = { w: 39, h: 42, top: 56, spacing: 37 };
+/** The painted recess of the stone arch: art_bg.webp lies under the frame and is cut to its opening. */
+const ARCH_BOX: React.CSSProperties = {
+  left: `${(ARCH.x / FRAME_W) * 100}%`,
+  top: `${(ARCH.y / FRAME_H) * 100}%`,
+  width: `${(ARCH.w / FRAME_W) * 100}%`,
+  height: `${(ARCH.h / FRAME_H) * 100}%`,
+};
+/** Creatures are cut off where the painting is: at the opening of the stone frame. */
+const ARCH_CLIP = 'inset(2.1% 1.1% 1.6% 1.1% round 50% 50% 0 0 / 44% 44% 0 0)';
 
 const TribeKeystones: React.FC<{ tribes: string[]; base: string }> = ({ tribes, base }) => (
   <>
@@ -250,6 +260,11 @@ function CardViewInner({
     // Movement crests: the creature and its crest both point the way it will go next
     const moveDir =
       laneIndex !== undefined && card.sigils?.some(s => MOVEMENT_CRESTS.includes(s)) ? getMoveDir(card, laneIndex) : null;
+    const artFlipped = moveDir !== null && moveDir !== (artFacesLeft(card) ? -1 : 1);
+    // A Caiman grows with the health it has kept, and the Mycologist's work is a little larger than life
+    const caimanGrowth = isCardNamed(card.name, 'Caiman') ? 1 + Math.min((card as any).caimanPermHpGained || 0, 6) * 0.1 : 1;
+    const artGrowth = (card.isMycologistCombined ? 1.1 : 1) * caimanGrowth;
+    const artShadow = getCardShadowStyle(getCardArtUrl(card), artGrowth);
 
     // Resurface animation plays strictly when entering owner's turn phase, never during combat
     const waterborneClass =
@@ -579,48 +594,34 @@ function CardViewInner({
           })()}
 
          {/* --- ARCH WINDOW (Aligned to updated card_base.png stone recess) --- */}
-          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full overflow-hidden pointer-events-none z-10">
-            <div
-              className="pointer-events-none absolute inset-0 mix-blend-screen"
-              style={{
-                background: 'radial-gradient(ellipse 90% 85% at 50% 56%, rgba(238,225,198,0.52) 0%, rgba(208,190,158,0.34) 62%, rgba(175,155,125,0.12) 92%, transparent 100%)',
-              }}
-            />
-          </div>
-          {/* --- TRIBE KEYSTONE (crown of the arch): behind the creature, so tall ones rise in front of it --- */}
-          <TribeKeystones tribes={tribeMarks} base={BASE} />
-          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
+          <img
+            src={`${BASE}/assets/cardbases/art_bg.webp`}
+            alt=""
+            draggable={false}
+            className="absolute z-10 max-w-none pointer-events-none select-none"
+            style={ARCH_BOX}
+          />
+          <div className="absolute pointer-events-none z-10" style={{ ...ARCH_BOX, clipPath: ARCH_CLIP }}>
+            {artShadow && (
+              <div className="absolute" style={{ ...artShadow, transform: artFlipped ? 'scaleX(-1)' : undefined }} />
+            )}
             <img
               src={getCardArtUrl(card)}
               alt={getCardDisplayName(card.name)}
               loading="eager"
               decoding="async"
               fetchPriority={options?.isOpponent ? 'high' : 'auto'}
-              className={`relative z-10 max-w-[92%] max-h-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform drop-shadow-[0_0_1px_rgba(248,236,210,0.9)] drop-shadow-[0_0_4px_rgba(235,216,184,0.45)] ${
-                CARD_ART_OFFSETS[card.name] || ''
-              }`}
-              style={(() => {
-                const shouldFlip = moveDir !== null && moveDir !== (artFacesLeft(card) ? -1 : 1);
-                const baseScale = card.isMycologistCombined ? 1.1 : 1;
-                const caimanScale =
-                  isCardNamed(card.name, 'Caiman') && ((card as any).caimanPermHpGained || 0) >= 1
-                    ? 1 + Math.min((card as any).caimanPermHpGained || 0, 6) * 0.1
-                    : 1;
-                const totalScale = baseScale * caimanScale;
-                const sx = shouldFlip ? -totalScale : totalScale;
-                const sy = totalScale;
-                return {
-                  imageRendering: 'pixelated' as const,
-                  filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.5))',
-                  transform: moveDir !== null || sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : undefined,
-                  transition: 'transform 140ms ease-in-out',
-                };
-              })()}
+              className="absolute max-w-none pointer-events-none select-none"
+              style={{
+                ...getCardArtStyle(getCardArtUrl(card), artGrowth),
+                transform: moveDir !== null ? `scaleX(${artFlipped ? -1 : 1})` : undefined,
+                transition: 'transform 140ms ease-in-out',
+              }}
               draggable={false}
               onError={(e) => {
                 const img = e.target as HTMLImageElement;
                 const literalSlug = toAssetSlug(card.name);
-                const literalUrl = `${BASE}/assets/cardart/${literalSlug}.png`;
+                const literalUrl = `${BASE}/assets/cardart/${literalSlug}.webp`;
 
                 // If the alias lookup failed, try the raw name before giving up
                 if (!img.dataset.triedLiteral && img.src !== literalUrl) {
@@ -632,13 +633,15 @@ function CardViewInner({
                 img.style.display = 'none';
                 if (img.parentElement) {
                   const fallback = document.createElement('span');
-                  fallback.className = 'text-3xl select-none flex items-center justify-center';
+                  fallback.className = 'absolute inset-0 text-3xl select-none flex items-center justify-center';
                   fallback.innerText = card.emoji;
                   img.parentElement.appendChild(fallback);
                 }
               }}
             />
           </div>
+          {/* --- TRIBE KEYSTONE (crown of the arch): in front of the creature, so it always reads --- */}
+          <TribeKeystones tribes={tribeMarks} base={BASE} />
           {/* --- ACTIVE SIGIL CRESTS (Large centered #1 between stats; flanking arc in 4 - 2 - 1 - 3 - 5 order) --- */}
             <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {

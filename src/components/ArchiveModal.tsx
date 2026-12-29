@@ -408,7 +408,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                                 alt={getCardDisplayName(card.name)}
                                 loading="lazy"
                                 decoding="async"
-                                className="relative h-14 w-14 object-contain [image-rendering:pixelated]"
+                                className="relative h-14 w-14 object-contain"
                                 onError={(e) => {
                                   (e.currentTarget as HTMLImageElement).style.display = 'none';
                                 }}

@@ -101,7 +101,7 @@ export const spawnEnemyAdjacentTokens = (
     [lane - 1, lane + 1].filter(isOpen).forEach(target => {
       const token = cloneCard(makesImps ? TOKEN_CHIME : TOKEN_DAM);
       if (makesImps) {
-        token.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${target < lane ? 2 : 1}.png`;
+        token.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${target < lane ? 2 : 1}.webp`;
       }
       card.sigils.filter(s => s !== crest).forEach(s => {
         if (!token.sigils.includes(s)) token.sigils.push(s);
@@ -140,33 +140,13 @@ export const buildStrikeTargets = (lane: number, sigils: string[]): number[] => 
   return baseTargets.filter(t => t >= 0 && t <= 3);
 };
 
-export const RIGHT_FACING_CARD_NAMES = new Set<string>([
-  'alpha',
-  'demon elk',
-  'demonelk',
-  'elk fawn',
-  'elkfawn',
-  'elk',
-  'vertibrae',
-  'pronghorn',
-  'silkworm',
-  'sparrow',
-  'cat',
-  'anubis',
-  'experiment',
-  'amalgam',
-  'moose buck',
-  'moosebuck',
-  'wolverine',
-  'bullfrog',
-  'coyote',
-]);
+/** Creatures whose art looks right, in lower case. All the present art looks left (an Imp has one of each, see artFacesLeft). */
+export const RIGHT_FACING_CARD_NAMES = new Set<string>([]);
 
 export const isRightFacingCard = (name?: string): boolean => {
   if (!name) return false;
   const norm = name.trim().toLowerCase().replace(/^elder\s+/, '');
   const compact = norm.replace(/\s+/g, '');
-  if (norm.includes('experiment')) return true;
   return RIGHT_FACING_CARD_NAMES.has(norm) || RIGHT_FACING_CARD_NAMES.has(compact);
 };
 
@@ -183,12 +163,18 @@ export type MoveDir = 1 | -1;
 export const artFacesLeft = (card: CardDef): boolean =>
   isCardNamed(card.name, 'Chime') ? !String(card.artUrl || '').includes('chime2') : isLeftFacingCard(card.name);
 
+/**
+ * Movers that set off to the right from the middle lanes; the rest go left. This is a rule of the duel, not of the
+ * art: CardView turns the picture to match.
+ */
+const STARTS_RIGHT = new Set(['Elk', 'Elk Fawn', 'Pronghorn', 'Demon Elk', 'Moose Buck']);
+
 /** The way a mover is pointing: 1 is right, -1 is left. One that has not moved yet never points off the table. */
 export const getMoveDir = (card: CardDef, lane: number): MoveDir => {
   if (card.sprintDir === 1 || card.sprintDir === -1) return card.sprintDir;
   if (lane <= 0) return 1;
   if (lane >= 3) return -1;
-  return artFacesLeft(card) ? -1 : 1;
+  return STARTS_RIGHT.has(card.name.replace(/^Elder\s+/i, '')) ? 1 : -1;
 };
 
 /**

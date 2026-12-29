@@ -765,7 +765,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           const nextBoard = [...prev];
           const createChime = (variant: 1 | 2) => {
             const chime = cloneCard(TOKEN_CHIME);
-        chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.png`;
+        chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.webp`;
             chime.id = `chime-${Date.now()}-${Math.random()}`;
             extraSigils.forEach(s => {
               if (!chime.sigils.includes(s)) chime.sigils.push(s);
@@ -1176,7 +1176,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       const extraSigils = playedCard.sigils.filter(s => s !== 'Demon Spawn');
       const createChime = (variant: 1 | 2) => {
         const chime = cloneCard(TOKEN_CHIME);
-        chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.png`;
+        chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.webp`;
         chime.id = `chime-${Date.now()}-${Math.random()}`;
         extraSigils.forEach(s => { if (!chime.sigils.includes(s)) chime.sigils.push(s); });
         fromLane(chime, dropLane, PLAY_FLIGHT_MS);

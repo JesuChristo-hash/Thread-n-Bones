@@ -118,19 +118,19 @@ export const toAssetSlug = (str: string): string =>
   str.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const CARD_ART_SLUG_ALIASES: Record<string, string> = {
-  // Disk has oppossum.png, code expects opossum
+  // Disk has oppossum.webp, code expects opossum
   opossum: 'oppossum',
   oppossum: 'oppossum',
 
-  // Disk has lammergier.png, code expects lammergeier
+  // Disk has lammergier.webp, code expects lammergeier
   lammergeier: 'lammergier',
   lammergier: 'lammergier',
 
-  // Disk has vulture.png, code expects turkeyvulture
+  // Disk has vulture.webp, code expects turkeyvulture
   turkeyvulture: 'vulture',
   vulture: 'vulture',
 
-  // Disk has bee.png for Beehive / Brood
+  // Disk has bee.webp (the honeycomb) for Beehive / Brood
   beehive: 'bee',
   brood: 'bee',
   bee: 'workerbee',
@@ -156,24 +156,16 @@ export const getCardArtUrl = (card: CardDef): string => {
   const strippedSlug = toAssetSlug((card.name || '').replace(/^(Elder|Greater|God)\s+/i, ''));
   if (strippedSlug === 'experiment') {
     const variant = card.isTransformed ? 'experimentB' : 'experimentA';
-    return `${BASE}/assets/cardart/${variant}.png?v=${ASSET_SESSION_VERSION}`;
+    return `${BASE}/assets/cardart/${variant}.webp?v=${ASSET_SESSION_VERSION}`;
   }
   if (CARD_ART_SLUG_ALIASES[rawSlug]) {
-    return `${BASE}/assets/cardart/${CARD_ART_SLUG_ALIASES[rawSlug]}.png?v=${ASSET_SESSION_VERSION}`;
+    return `${BASE}/assets/cardart/${CARD_ART_SLUG_ALIASES[rawSlug]}.webp?v=${ASSET_SESSION_VERSION}`;
   }
   // Strip Fledgling evolution prefixes so art lookup maps to the base creature sprite
   const baseName = (card.name || '').replace(/^(Elder|Greater|God)\s+/i, '');
   const slug = toAssetSlug(baseName);
   const resolvedSlug = CARD_ART_SLUG_ALIASES[slug] || slug;
-  return `${BASE}/assets/cardart/${resolvedSlug}.png?v=${ASSET_SESSION_VERSION}`;
-};
-
-// Targeted offsets for specific sprites that need bespoke positioning
-export const CARD_ART_OFFSETS: Record<string, string> = {
-  'Raven': 'translate-y-1 translate-x-1',
-  'Wild Bull': 'translate-y-1',
-  'Amoeba': '-translate-y-1',
-  'Stoat': 'translate-y-1.5 translate-x-1',
+  return `${BASE}/assets/cardart/${resolvedSlug}.webp?v=${ASSET_SESSION_VERSION}`;
 };
 
 export const getSigilArtUrl = (sigilName: string): string => {
@@ -991,6 +983,21 @@ export function cloneCard(def: CardDef, ouroborosBuffs = 0): CardDef {
   return c;
 }
 
+/** The Mycologist's work: two of a kind sewn into one, with the strength, health and crests of both. */
+export function fuseTwins(a: CardDef, b: CardDef): CardDef {
+  const fused = cloneCard(a);
+  fused.attack = (a.attack || 0) + (b.attack || 0);
+  fused.health = a.health + b.health;
+  fused.sigils = Array.from(new Set([...a.sigils, ...b.sigils]));
+  fused.isMycologistCombined = true;
+  // A Caiman's growth (which sets its size) and the drained health still counting toward the next point
+  for (const key of ['caimanPermHpGained', 'caimanLeechRemainder']) {
+    const both = ((a as any)[key] || 0) + ((b as any)[key] || 0);
+    if (both > 0) (fused as any)[key] = both;
+  }
+  return fused;
+}
+
 export function transformAmorphous(card: CardDef, rng: () => number = Math.random): CardDef {
   if (!card) return card;
   if (card.sigils && card.sigils.includes('Amorphous')) {
@@ -1048,7 +1055,7 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Black Goat': 'Judas',
   'Cat': 'Felis',
   'Skeleton Canine': 'Bone Hound',
-  'Bloodhound': 'Bully',
+  'Bloodhound': 'Talbot',
   'Bullfrog': 'Cane Toad',
   'Cockroach': 'Gokiburi',
   'Coyote': 'Ganywa',
@@ -1062,7 +1069,7 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Geck': 'Gecko',
   'Great White': 'Bull Shark',
   'Grizzly': 'Kodiak',
-  'Hodag': 'Rhinelander',
+  'Hodag': 'Gleaner',
   'Lammergeier': 'Barbatus',
   'Magpie': 'Lark',
   'Mantis': 'Stag Beetle',
@@ -1089,6 +1096,7 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Tadpole': 'Polliwog',
   'The Daus': 'Dogman',
   'Turkey Vulture': 'Condor',
+  'Vertibrae': 'Husk',
   'Warren': 'Coneygree',
   'Wild Bull': 'Friesian',
   'Wolf': 'Lupine',

@@ -24,7 +24,6 @@ import {
   discordGif,
   toAssetSlug,
   getCardArtUrl,
-  CARD_ART_OFFSETS,
   getSigilArtUrl,
   getBackgroundUrl,
   getArenaBackground,
@@ -63,6 +62,7 @@ import {
   BOSS_DIALOGUES,
   generateCardId,
   cloneCard,
+  fuseTwins,
   transformAmorphous,
   applyPlayerTotem
 , getCardDisplayName, getSigilDisplayName , cardMatchesTribe , ITEM_ART_FILES } from '../data/gameData';
@@ -1177,13 +1177,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
 
     const targets = [...mycoSelectedIndices];
 
-    const fused = cloneCard(card1);
-    fused.attack = (card1.attack || 0) + (card2.attack || 0);
-    fused.health = card1.health + card2.health;
-    const sigils = [...card1.sigils];
-    card2.sigils.forEach(s => { if (!sigils.includes(s)) sigils.push(s); });
-    fused.sigils = sigils;
-    fused.isMycologistCombined = true;
+    const fused = fuseTwins(card1, card2);
 
     const nextDeck = masterDeck.filter((_, idx) => !targets.includes(idx));
     nextDeck.push(fused);

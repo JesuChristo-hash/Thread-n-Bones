@@ -678,14 +678,14 @@ export function buildBakedBoardCanvas(
 
   // Sprite props: felled logs, bone ossuaries, and stone ruins
   const propSpots: Array<{ x: number; y: number; asset: string; size: number; alpha: number }> = [
-    { x: 266, y: 318, asset: 'cardart/vertibrae.png', size: 28, alpha: 0.72 },
-    { x: 312, y: 356, asset: 'cardart/stonewall.png', size: 30, alpha: 0.72 },
-    { x: 528, y: 256, asset: 'cardart/felledtree.png', size: 32, alpha: 0.75 },
-    { x: 896, y: 502, asset: 'cardart/vertibrae.png', size: 28, alpha: 0.72 },
-    { x: 836, y: 446, asset: 'cardart/stonewall.png', size: 30, alpha: 0.72 },
-    { x: 642, y: 552, asset: 'cardart/felledtree.png', size: 32, alpha: 0.75 },
-    { x: 185, y: 495, asset: 'cardart/felledtree.png', size: 28, alpha: 0.68 },
-    { x: 1012, y: 325, asset: 'cardart/felledtree.png', size: 28, alpha: 0.68 },
+    { x: 266, y: 318, asset: 'cardart/vertibrae.webp', size: 28, alpha: 0.72 },
+    { x: 312, y: 356, asset: 'cardart/stonewall.webp', size: 30, alpha: 0.72 },
+    { x: 528, y: 256, asset: 'cardart/felledtree.webp', size: 32, alpha: 0.75 },
+    { x: 896, y: 502, asset: 'cardart/vertibrae.webp', size: 28, alpha: 0.72 },
+    { x: 836, y: 446, asset: 'cardart/stonewall.webp', size: 30, alpha: 0.72 },
+    { x: 642, y: 552, asset: 'cardart/felledtree.webp', size: 32, alpha: 0.75 },
+    { x: 185, y: 495, asset: 'cardart/felledtree.webp', size: 28, alpha: 0.68 },
+    { x: 1012, y: 325, asset: 'cardart/felledtree.webp', size: 28, alpha: 0.68 },
   ];
 
   for (const p of propSpots) {

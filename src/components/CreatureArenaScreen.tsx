@@ -1663,7 +1663,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(card)}
                         alt={card.name}
-                        className="w-14 h-14 object-contain [image-rendering:pixelated] shrink-0"
+                        className="w-14 h-14 object-contain shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
@@ -1945,7 +1945,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           data-card-name={eActive.card.name}
                           data-facing-flip={enemyFacingFlip ? 'true' : 'false'}
                           draggable={false}
-                          className={`w-48 h-48 object-contain [image-rendering:pixelated] ${enemyFacingFlip}`}
+                          className={`w-48 h-48 object-contain object-bottom ${enemyFacingFlip}`}
                           style={{
                             filter: 'drop-shadow(0 12px 18px rgba(0,0,0,0.95)) drop-shadow(0 0 8px rgba(220,38,38,0.28))',
                           }}
@@ -2017,7 +2017,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           data-card-name={pActive.card.name}
                           data-facing-flip={playerFacingFlip ? 'true' : 'false'}
                           draggable={false}
-                          className={`w-44 h-44 object-contain [image-rendering:pixelated] ${playerFacingFlip}`}
+                          className={`w-44 h-44 object-contain object-bottom ${playerFacingFlip}`}
                           style={{
                             filter: 'drop-shadow(0 14px 20px rgba(0,0,0,0.96)) drop-shadow(0 0 8px rgba(226,190,125,0.22))',
                           }}
@@ -2338,7 +2338,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         <img
                           src={getCardArtUrl(unit.card)}
                           alt={unit.name}
-                          className={`w-12 h-12 object-contain [image-rendering:pixelated] shrink-0 ${flipRight}`}
+                          className={`w-12 h-12 object-contain shrink-0 ${flipRight}`}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
@@ -2395,7 +2395,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(unit.card)}
                         alt={unit.name}
-                        className={`w-12 h-12 object-contain [image-rendering:pixelated] shrink-0 ${flipLeft}`}
+                        className={`w-12 h-12 object-contain shrink-0 ${flipLeft}`}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
@@ -2483,7 +2483,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     <img
                       src={getCardArtUrl(u.card)}
                       alt={u.name}
-                      className="w-12 h-12 object-contain [image-rendering:pixelated] shrink-0"
+                      className="w-12 h-12 object-contain shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="font-['Cinzel',_serif] text-xs font-bold text-[#fef0c7] truncate">
