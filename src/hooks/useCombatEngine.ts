@@ -477,6 +477,28 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       return 'CONTINUE';
     };
 
+    /** One of the player's own attackers, killed by what it struck */
+    const buryStriker = async (card: CardDef, lane: number, killer: string) => {
+      await animateCardDestroy(true, lane);
+      const bYield = card.sigils.includes('Bone King') ? 4 : 1;
+      currBones += bYield;
+      setBones(currBones);
+      addLog(`Your ${getCardDisplayName(card.name)} perished from ${killer}. (+${bYield} Bones)`);
+
+      if (isCardNamed(card.name, "Ouroboros")) {
+        setOuroborosBuffs(prev => prev + 1);
+        setMasterDeck(prev => prev.map(c => isCardNamed(c.name, "Ouroboros") ? { ...c, attack: (c.attack || 0) + 1, health: (c.health || 0) + 1 } : c));
+      }
+
+      if (card.sigils.includes('Unkillable')) {
+        const m = masterDeck.find(c => c.id === card.id);
+        handAdditions.push(applyPlayerTotem(fromLane(cloneCard(m || card, ouroborosBuffs), lane), activeTotem));
+      }
+
+      currPBoard[lane] = null;
+      setPlayerBoard([...currPBoard]);
+    };
+
     // 1. PLAYER STRIKES
     const shouldSkipPlayerStrikes = forceSkipPlayerStrikes || bossState.skipNextPlayerTurn;
     if (shouldSkipPlayerStrikes) {
@@ -697,8 +719,39 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             triggerHpFlash(false, effectiveEnemyLane);
             setEnemyBoard([...currEBoard]);
 
+            // The Daus Retribution, enemy side: whoever hurts one of its Imps is struck back
+            if (isCardNamed(eCard.name, 'Chime')) {
+              const dausIdx = currEBoard.findIndex(c => !!c && c.health > 0 && isCardNamed(c.name, 'The Daus'));
+              const dausAtk = dausIdx === -1 ? 0 : getCardAttack(currEBoard[dausIdx]!, dausIdx, false, currPBoard, currEBoard);
+              if (dausAtk > 0) {
+                const dausDir: 'left' | 'right' | 'straight' = lane < dausIdx ? 'left' : lane > dausIdx ? 'right' : 'straight';
+                await triggerSigilJitter(false, dausIdx);
+                await animateAttackLunge({
+                  isPlayer: false,
+                  lane: dausIdx,
+                  targetLane: lane,
+                  isAirborne: false,
+                  isDirect: false,
+                  direction: dausDir,
+                });
+                spawnTribeStrikeVfx(true, lane, currEBoard[dausIdx], dausDir, false);
+                await animateCardDamage(true, lane, dausAtk, pCard.health - dausAtk <= 0);
+                pCard.health -= dausAtk;
+                triggerHpFlash(true, lane);
+                setPlayerBoard([...currPBoard]);
+                addLog(`Enemy ${getCardDisplayName('The Daus')} avenged the ${getCardDisplayName('Chime')}, striking your ${getCardDisplayName(pCard.name)} for ${dausAtk}!`);
+                if (pCard.sigils.includes('Bees Within')) {
+                  await triggerSigilJitter(true, lane);
+                  handAdditions.push(applyPlayerTotem(fromLane(cloneCard(TOKEN_BEE), lane), activeTotem));
+                  addLog(`Your ${getCardDisplayName(pCard.name)}'s Swarm Host stirred a ${getCardDisplayName('Bee')} into hand!`);
+                }
+                if (pCard.health <= 0) await buryStriker(pCard, lane, `${getCardDisplayName('The Daus')}'s vengeance`);
+                await sleep(BEAT_MS);
+              }
+            }
+
             // Sharp Quills counterattack from enemy
-            if (eCard.sigils.includes('Sharp Quills')) {
+            if (eCard.sigils.includes('Sharp Quills') && pCard.health > 0) {
               await triggerSigilJitter(false, effectiveEnemyLane);
               spawnSigilBadge(false, effectiveEnemyLane, 'QUILLS', 'blood');
               await animateCardDamage(true, lane, 1, false);
@@ -714,25 +767,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               }
 
               if (pCard.health <= 0) {
-                // Card Destroyed: Upward vertical wipe/dissolve over 0.2s then remove
-                await animateCardDestroy(true, lane);
-                const bYield = pCard.sigils.includes('Bone King') ? 4 : 1;
-                currBones += bYield;
-                setBones(currBones);
-                addLog(`Your ${getCardDisplayName(pCard.name)} perished from Barbed Hide. (+${bYield} Bones)`);
-
-                if (isCardNamed(pCard.name, "Ouroboros")) {
-                  setOuroborosBuffs(prev => prev + 1);
-                  setMasterDeck(prev => prev.map(c => isCardNamed(c.name, "Ouroboros") ? { ...c, attack: (c.attack || 0) + 1, health: (c.health || 0) + 1 } : c));
-                }
-
-                if (pCard.sigils.includes('Unkillable')) {
-                  const m = masterDeck.find(c => c.id === pCard.id);
-                  handAdditions.push(applyPlayerTotem(fromLane(cloneCard(m || pCard, ouroborosBuffs), lane), activeTotem));
-                }
-
-                currPBoard[lane] = null;
-                setPlayerBoard([...currPBoard]);
+                await buryStriker(pCard, lane, 'Barbed Hide');
               }
             }
 
