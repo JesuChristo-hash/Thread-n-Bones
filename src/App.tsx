@@ -9,8 +9,14 @@ import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
 import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
+import StageWings from './components/StageWings';
+import { usePhoneFullscreen } from './hooks/usePhoneFullscreen';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
+import { getCrestSheetUrls } from './components/CrestSocket';
+import { getMerchantUrls } from './components/event/MerchantFigure';
+import { getBossArtUrls } from './components/boss/BossFigure';
+import { makeBossIntro, type BossIntro, type IntroducedBoss } from './components/boss/bossIntros';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
 import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
@@ -50,6 +56,10 @@ import EventScreens from './components/EventScreens';
 import DuelScreen from './components/DuelScreen';
 import { StageOverlays, ViewportPreFpsOverlays, ViewportPostFpsOverlays } from './components/GlobalOverlays';
 import { useEventHandlers } from './hooks/useEventHandlers';
+import { useDuelLessons, type FirstBattle } from './hooks/useDuelLessons';
+import { LENT_POWER } from './utils/firstBattle';
+import { forgetLessons, hasDoneFirstDuel, markFirstBattleDone, markFirstDuelDone } from './utils/lessonFlags';
+import { GlitchCut } from './components/GlitchCut';
 import { useCombatEngine } from './hooks/useCombatEngine';
 import { useDuelInteraction } from './hooks/useDuelInteraction';
 import { useRunProgression } from './hooks/useRunProgression';
@@ -129,7 +139,6 @@ import {
   TOKEN_DAM,
   TOKEN_TAIL,
   TOKEN_VERTIBRAE,
-  getTutorialDialoguePosition,
   TRIBE_EMBROIDERY,
   TOKEN_PELT,
   TOKEN_BEE,
@@ -579,21 +588,15 @@ export default function App() {
   }, [revealWaiting]);
 
   // --- Campaign / Run State ---
-  const [hasCompletedTutorial, setHasCompletedTutorial] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('sacrificial_scales_tutorial_done') === 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [hasCompletedTutorial, setHasCompletedTutorial] = useState<boolean>(hasDoneFirstDuel);
   const [isTutorialGlitching, setIsTutorialGlitching] = useState<boolean>(false);
-  const [tutorialOutro, setTutorialOutro] = useState<{ won: boolean; tip: string } | null>(null);
+  const [tutorialOutro, setTutorialOutro] = useState<{ won: boolean } | null>(null);
   const [isTutorialDuel, setIsTutorialDuel] = useState<boolean>(false);
+  /** The first battle of a first run, while it is being taught (`utils/firstBattle.ts`) */
+  const [firstBattle, setFirstBattle] = useState<FirstBattle | null>(null);
+  const [isWinOwed, setIsWinOwed] = useState<boolean>(false);
+  const [relicsStocked, setRelicsStocked] = useState<number>(0);
   const [dialogueQueue, setDialogueQueue] = useState<string[]>([]);
-  const [dialogueTotalSteps, setDialogueTotalSteps] = useState<number>(1);
-  const [tutorialSacrificeTriggered, setTutorialSacrificeTriggered] = useState<boolean>(false);
-  const [tutorialQueueTriggered, setTutorialQueueTriggered] = useState<boolean>(false);
-  const [tutorialTurn2Triggered, setTutorialTurn2Triggered] = useState<boolean>(false);
   const [duelsCompleted, setDuelsCompleted] = useState<number>(0);
   const [stage, setStage] = useState<number>(1);
   const [level, setLevel] = useState<number>(1);
@@ -897,15 +900,7 @@ export default function App() {
   const [hasDefeatedWeaver, setHasDefeatedWeaver] = useState<boolean>(false);
   const [woodcarverClasses, setWoodcarverClasses] = useState<Tribe[]>([]);
   const [isPhaseTransition, setIsPhaseTransition] = useState<boolean>(false);
-  const [bossIntroBanner, setBossIntroBanner] = useState<{
-    type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten';
-    eyebrow: string;
-    subtitle: string;
-    img: string;
-    silhouette: string;
-    accent: 'crimson' | 'violet' | 'amber' | 'umber';
-  } | null>(null);
-  const bossIntroTimerRef = useRef<number | null>(null);
+  const [bossIntroBanner, setBossIntroBanner] = useState<BossIntro | null>(null);
   const phaseTransitionResolveRef = useRef<(() => void) | null>(null);
 
   const dismissPhaseTransition = useCallback(() => {
@@ -917,45 +912,7 @@ export default function App() {
     }
   }, []);
 
-  const triggerBossIntroBanner = useCallback((bType: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten') => {
-    if (bossIntroTimerRef.current) {
-      window.clearTimeout(bossIntroTimerRef.current);
-      bossIntroTimerRef.current = null;
-    }
-    const base = import.meta.env.BASE_URL || './';
-    const metaMap = {
-      BoneLord: {
-        eyebrow: 'Final Reckoning · Act IV',
-        subtitle: BOSS_DISPLAY_META.BoneLord.glimpse,
-        img: `${base}assets/text/ossifex-final-boss.png`,
-        silhouette: `${base}assets/props/bonelord.png`,
-        accent: 'crimson' as const,
-      },
-      'The Weaver': {
-        eyebrow: 'Act Boss · The Loom',
-        subtitle: BOSS_DISPLAY_META['The Weaver'].glimpse,
-        img: `${base}assets/text/weaver.png`,
-        silhouette: `${base}assets/props/weaver.png`,
-        accent: 'violet' as const,
-      },
-      Zealot: {
-        eyebrow: 'Act Boss · The Steeple',
-        subtitle: BOSS_DISPLAY_META.Zealot.glimpse,
-        img: `${base}assets/text/zealot.png`,
-        silhouette: `${base}assets/props/zealot.png`,
-        accent: 'amber' as const,
-      },
-      'The Begotten': {
-        eyebrow: 'Act Boss · The Rotary Press',
-        subtitle: BOSS_DISPLAY_META['The Begotten'].glimpse,
-        img: `${base}assets/text/begotten.png`,
-        silhouette: `${base}assets/props/begotten.png`,
-        accent: 'umber' as const,
-      },
-    };
-    const m = metaMap[bType];
-    setBossIntroBanner({ type: bType, ...m });
-  }, []);
+  const triggerBossIntroBanner = useCallback((type: IntroducedBoss, always = false) => setBossIntroBanner(makeBossIntro(type, always)), []);
   const [isBloodMoonDropping, setIsBloodMoonDropping] = useState<boolean>(false);
   const [isOverkill, setIsOverkill] = useState<boolean>(false);
   // Non-boss victory: CONTINUE prompt on the board replaces the "Enemy Felled" modal
@@ -2102,6 +2059,9 @@ export default function App() {
         ...Object.values(ALL_CARD_LOOKUP)
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
+        ...getCrestSheetUrls(BASE),
+        ...getMerchantUrls(),
+        ...getBossArtUrls(),
         ...Object.keys(SIGIL_MAPPING).map((s) => getSigilArtUrl(s)),
       ])).filter(Boolean);
 
@@ -2461,6 +2421,7 @@ export default function App() {
     }, 100);
   };
   const [canvasScale, setCanvasScale] = useState(1);
+  usePhoneFullscreen(screen === 'SCRABBLE');
 
   useEffect(() => {
     const updateCanvasSize = () => {
@@ -2871,80 +2832,70 @@ export default function App() {
     });
   };
 
-  const TUTORIAL_WIN_TIPS = [
-    "Win too fast, too often, and the dark will notice.",
-    "Bones left by the fallen are yours to spend. Do not waste them.",
-    "The road between duels holds more than fights: campfires, altars, stranger things.",
-    "Creatures that survive a duel carry their scars and blessings into the next.",
-    "A boss waits at the end of every stage. Arrive with your best.",
-  ];
-  const TUTORIAL_LOSS_TIPS = [
-    "Squirrels are free only for a while. Draw too many and the price is blood.",
-    "Sacrifice is a tool, not a toll. Do not bleed your board dry for one big creature.",
-    "Open lanes are open to them as well. Guard yours, or lose the runnel.",
-    "Watch their back row. What is queued will move in on their turn.",
-    "Here, a loss costs you nothing. Out there, it ends the run.",
-  ];
-  const pickTutorialTip = (pool: string[]) => pool[Math.floor(Math.random() * pool.length)];
+  /** The first duel, or the same again: nothing of a run may lie on its table. A saved run is not touched. */
+  const startFirstDuel = () => {
+    setScreen('DUEL', {
+      via: 'curtains',
+      onSwap: () => {
+        resetRunState();
+        setTutorialOutro(null);
+        dealFirstDuel();
+      },
+    });
+  };
 
-  const endTutorialDuel = () => {
-    setTutorialOutro(null);
-    setBossState(prev => ({ ...prev, activeDialogue: null }));
-    setDialogueQueue([]);
-    setIsTutorialGlitching(true);
-    try {
-      localStorage.setItem('sacrificial_scales_tutorial_done', 'true');
-    } catch (_) {}
+  const finishFirstDuel = () => {
+    markFirstDuelDone();
     setHasCompletedTutorial(true);
-    setTimeout(() => {
-      setIsTutorialDuel(false);
-      setPlayerBoard([null, null, null, null]);
-      setEnemyBoard([null, null, null, null]);
-      setEnemyQueue([null, null, null, null]);
-      setHand([]);
-      setScreen('SPLASH', { via: 'cut' }); // mid-tear: the glitch is the transition
-    }, 550);
-    setTimeout(() => {
-      setIsTutorialGlitching(false);
-    }, 1300);
+  };
+
+  /** Back to the title through the glitch, which has the screen covered when it calls `onCovered` */
+  const endTutorialDuel = () => setIsTutorialGlitching(true);
+  const leaveTutorialDuel = () => {
+    setTutorialOutro(null);
+    setIsTutorialDuel(false);
+    setScreen('SPLASH', { via: 'cut', onSwap: resetRunState });
+  };
+
+  /** What the player's own reading of a line sets going in the first battle */
+  const handleLessonLearned = (id: string) => {
+    if (!firstBattle) return;
+    if (id === 'satchel') {
+      firstBattle.stock.forEach((item, slot) => {
+        window.setTimeout(() => {
+          setRelicsStocked(slot + 1);
+          if (item) triggerSfx('draw');
+        }, 260 * slot);
+      });
+    } else if (id === 'lent') {
+      setHand((prev) => prev.map((c) => (c.name === firstBattle.lead ? { ...c, attack: (c.attack || 0) + LENT_POWER } : c)));
+      triggerSfx('overkill');
+    } else if (id === 'blood') {
+      markFirstBattleDone();
+      setFirstBattle(null);
+      setIsWinOwed(true);
+    }
   };
 
   const handleWinMatch = () => {
     staunchBleed(); // victory closes the wound
+    if (firstBattle) {
+      // The jar is explained while it is still full in view; the win goes on from there (`isWinOwed`)
+      setFirstBattle({ ...firstBattle, isWon: true });
+      setItems(firstBattle.stock);
+      return;
+    }
     if (isTutorialDuel) {
+      finishFirstDuel();
       setEnemyBoard(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
       setEnemyQueue(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
       setTimeout(() => {
         setEnemyBoard([null, null, null, null]);
         setEnemyQueue([null, null, null, null]);
-        setTutorialOutro({ won: true, tip: pickTutorialTip(TUTORIAL_WIN_TIPS) });
+        setTutorialOutro({ won: true });
       }, 450);
       return;
     }
-    if (isTutorialDuel) {
-      setIsTutorialGlitching(true);
-      try {
-        localStorage.setItem('sacrificial_scales_tutorial_done', 'true');
-      } catch (_) {}
-      setHasCompletedTutorial(true);
-
-      // Cut to title screen mid-tear
-      setTimeout(() => {
-        setIsTutorialDuel(false);
-        setPlayerBoard([null, null, null, null]);
-        setEnemyBoard([null, null, null, null]);
-        setEnemyQueue([null, null, null, null]);
-        setHand([]);
-        setScreen('SPLASH', { via: 'cut' });
-      }, 550);
-
-      // Settle distortion after landing on title screen
-      setTimeout(() => {
-        setIsTutorialGlitching(false);
-      }, 1300);
-      return;
-    }
-
     setBossState(prev => ({
       ...prev,
       bgHex: '#0b0f19',
@@ -3146,10 +3097,18 @@ export default function App() {
     }, 450);
   };
 
+  // The win of the first battle, held back while the jar was explained
+  useEffect(() => {
+    if (!isWinOwed) return;
+    setIsWinOwed(false);
+    handleWinMatch();
+  }, [isWinOwed]);
+  useEffect(() => setRelicsStocked(0), [Boolean(firstBattle)]);
+
   const handleLossMatch = () => {
     if (isTutorialDuel) {
       setIsLossSequenceActive(false);
-      setTutorialOutro({ won: false, tip: pickTutorialTip(TUTORIAL_LOSS_TIPS) });
+      setTutorialOutro({ won: false });
       return;
     }
     isForcedDevBossRef.current = false;
@@ -3203,6 +3162,7 @@ export default function App() {
     handleWinMatch,
     isBossMatch,
     isTutorialDuel,
+    isFirstBattle: Boolean(firstBattle),
     masterDeck,
     masterDeckRef,
     ouroborosBuffs,
@@ -3224,7 +3184,6 @@ export default function App() {
     setDamagedQueueLane,
     setDeck,
     setDialogueQueue,
-    setDialogueTotalSteps,
     setDroppingQueueLane,
     setEnemyBoard,
     setEnemyCardsPlayed,
@@ -3253,8 +3212,6 @@ export default function App() {
     setScale,
     setTotalOverkillDamage,
     setTurnNumber,
-    setTutorialQueueTriggered,
-    setTutorialTurn2Triggered,
     spawnSigilBadge,
     spawnTribeStrikeVfx,
     level,
@@ -3270,9 +3227,24 @@ export default function App() {
     triggerSigilJitter,
     triggerSummonWipe,
     turnNumber,
-    tutorialQueueTriggered,
-    tutorialTurn2Triggered,
     woodcarverClasses,
+  });
+
+  const { lessons, mayDoRef } = useDuelLessons({
+    isFirstDuel: isTutorialDuel && screen === 'DUEL' && !tutorialOutro,
+    firstBattle: screen === 'DUEL' ? firstBattle : null,
+    turnNumber,
+    phase,
+    hand,
+    playerBoard,
+    blood,
+    selectedHandIndex,
+    crestOpen: sigilDetailModal?.name ?? null,
+    enemyBoard,
+    items,
+    itemTargetMode,
+    ounces: totalOverkillDamage || 0,
+    onLearned: handleLessonLearned,
   });
 
   const {
@@ -3287,6 +3259,7 @@ export default function App() {
     handleEndTurn,
     handleTalismanPrick,
   } = useDuelInteraction({
+    mayDoRef,
     activeTotem,
     activeVowsRef,
     addLog,
@@ -3301,7 +3274,6 @@ export default function App() {
     blood,
     bones,
     bossIntroBanner,
-    bossIntroTimerRef,
     bossPhase,
     bossState,
     catSacrifices,
@@ -3356,7 +3328,6 @@ export default function App() {
     setCrucifixUsedThisDuel,
     setDeck,
     setDialogueQueue,
-    setDialogueTotalSteps,
     setDieModal,
     setEnemyBoard,
     setEnemyQueue,
@@ -3392,7 +3363,6 @@ export default function App() {
     setShowViewDeck,
     setSigilDetailModal,
     setSquirrelsDrawnThisDuel,
-    setTutorialSacrificeTriggered,
     setZealotParalyzedBanner,
     showAudioSettings,
     showPauseMenu,
@@ -3411,7 +3381,6 @@ export default function App() {
     triggerLateralMove,
     triggerSfx,
     triggerSummonWipe,
-    tutorialSacrificeTriggered,
   });
 
   const {
@@ -3419,7 +3388,7 @@ export default function App() {
     handleResumeMegastructure,
     startNextDuel,
     startNewGamePlus,
-    startTutorialDuel,
+    dealFirstDuel,
     handleSelectLineage,
     executeDraftTrade,
     finalizeDraft,
@@ -3532,7 +3501,6 @@ export default function App() {
     setCurrentStageName,
     setDeck,
     setDialogueQueue,
-    setDialogueTotalSteps,
     setDieModal,
     setDraftFlippingDown,
     setDraftFlippingUp,
@@ -3571,6 +3539,7 @@ export default function App() {
     setIsBossMatch,
     setIsCampfireSafe,
     setIsTutorialDuel,
+    setFirstBattle,
     setItems,
     setItemTargetMode,
     setItemTargetSourceSlot,
@@ -3596,9 +3565,6 @@ export default function App() {
     setTotalOverkillDamage,
     setTotemPieces,
     setTurnNumber,
-    setTutorialQueueTriggered,
-    setTutorialSacrificeTriggered,
-    setTutorialTurn2Triggered,
     setWoodcarverClasses,
     stage,
     startingBones,
@@ -4102,6 +4068,7 @@ export default function App() {
             className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
           />
         )}
+        <StageWings stageRef={gameContainerRef} scale={canvasScale} />
         <div
           id="game-container"
           ref={gameContainerRef}
@@ -4236,7 +4203,7 @@ export default function App() {
             transform: 'translateZ(0)',
             backfaceVisibility: 'hidden',
           }}
-          className={`flex flex-col text-slate-200 overflow-hidden font-sans select-none ${getStageBgClass(stage, isBossMatch)} ${isTutorialGlitching ? 'animate-tutorial-glitch' : ''}`}
+          className={`flex flex-col text-slate-200 overflow-hidden font-sans select-none ${getStageBgClass(stage, isBossMatch)}`}
         >
         {/* =========================================================================
             SPLASH SCREEN
@@ -4263,7 +4230,7 @@ export default function App() {
             setShowDiscordPrompt={setShowDiscordPrompt}
             showDiscordPrompt={showDiscordPrompt}
             unlockedDiscordUrl={unlockedDiscordUrl}
-            startTutorialDuel={startTutorialDuel}
+            startTutorialDuel={startFirstDuel}
             hasCompletedTutorial={hasCompletedTutorial}
             isAscended={isAscendedArchive(archive)}
             liteMode={liteMode}
@@ -4550,6 +4517,12 @@ export default function App() {
             handleDevForce={handleDevForce}
             handleDevJumpAct={handleDevJumpAct}
             handleDevNewHand={handleDevNewHand}
+            playFirstDuel={startFirstDuel}
+            resetLessons={() => {
+              forgetLessons();
+              setHasCompletedTutorial(false);
+              addLog('[DEV] Tutorials and event notes reset.');
+            }}
             handleWinMatch={handleWinMatch}
             staunchBleed={staunchBleed}
             severRun={severRun}
@@ -4668,8 +4641,7 @@ export default function App() {
             bones,
             boneShaking,
             bossIntroBanner,
-            bossIntroTimerRef,
-            bossPhase,
+                    bossPhase,
             bossPhaseBreaking,
             bossState,
             bossTotem,
@@ -4679,13 +4651,16 @@ export default function App() {
             destroyedCard,
             shatteringCards,
             dialogueQueue,
-            dialogueTotalSteps,
             dismissPhaseTransition,
             displayStage,
             droppingQueueLane,
             duelFieldRef,
             duelsCompleted,
             endTutorialDuel,
+            isTaught: isTutorialDuel || Boolean(firstBattle),
+            lessons,
+            relicsShown: firstBattle ? relicsStocked : items.length,
+            startFirstDuel,
             enemyBoard,
             enemyQueue,
             flockNoSquirrelTurns,
@@ -4773,6 +4748,16 @@ export default function App() {
       )}
       </div>
 
+      {isTutorialGlitching && (
+        <GlitchCut
+          liteMode={liteMode}
+          stageRef={screenStageRef}
+          playSfx={triggerSfx}
+          onCovered={leaveTutorialDuel}
+          onDone={() => setIsTutorialGlitching(false)}
+        />
+      )}
+
       <StageOverlays
         ctx={{
           activeTotem,
@@ -4784,7 +4769,6 @@ export default function App() {
           flockSquirrelHealthBonusRef,
           flockWorthySquirrelsRef,
           isAcornActive,
-          isTutorialGlitching,
           items,
           modalAlert,
           ouroborosBuffs,

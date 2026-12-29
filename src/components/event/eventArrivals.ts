@@ -12,10 +12,12 @@ export interface Beat {
   part: string;
   at: number;
   ms: number;
-  /** Transforms on the way. The last step, home, is implied, unless the part fades away to nothing. */
+  /** Transforms on the way. The last step, home, is implied, unless the part fades to nothing or stays `away`. */
   move?: string[] | ((el: HTMLElement) => string[]);
   /** true: from unseen to however visible it is. Numbers: exactly those, ending on the last. */
   fade?: true | number[];
+  /** It ends where `move` ends and is gone from there: for what is unseen at rest and does not fade out */
+  away?: true;
   /** Filters on the way, added to the element's own; home is implied by the last one given */
   light?: string[];
   clip?: string[];
@@ -26,6 +28,8 @@ export interface Beat {
   order?: (a: HTMLElement, b: HTMLElement) => number;
   origin?: string | string[];
   ease?: string;
+  /** How each step of `move` is taken, where the whole is even: a swing slows at both of its ends */
+  stepEase?: string;
 }
 
 export interface Arrival {
@@ -49,6 +53,18 @@ const quake = (at: number, px: number): Beat => ({
   move: [`translateY(${px}px)`, `translate(${-px * 0.6}px, ${-px * 0.7}px)`, `translate(${px * 0.4}px, ${px * 0.4}px)`, `translateY(${-px * 0.2}px)`],
 });
 const head = (at: number): Beat => ({ part: 'head', at, ms: 420, fade: true, move: ['translateY(-9px)'], ease: OUT });
+/** The Merchant comes out of the dark of his own shop */
+const merchant = (ms: number): Beat => ({ part: 'merchant', at: 0, ms, fade: true, light: ['brightness(0.05)', 'brightness(1)'], ease: OUT });
+/** What hangs from a boss at home, still swinging from its last step */
+const hangs = (at: number, from: number): Beat => ({
+  part: 'hang', at, ms: 2200, each: 70, ease: 'linear', stepEase: SWING,
+  move: [1, -0.75, 0.5, -0.3, 0.12].map((k) => `rotate(${(k * from).toFixed(1)}deg)`),
+});
+/** She lets herself down on a thread, in two reaches */
+const descends = (at: number): Beat => ({
+  part: 'host', at, ms: 820, ease: 'linear', stepEase: SWING, origin: '50% -30%',
+  move: ['translateY(-740px) rotate(1.4deg)', 'translateY(-330px) rotate(-1.2deg)', 'translateY(-306px) rotate(-1deg)', 'translateY(8px) rotate(0.5deg)'],
+});
 const words = (at: number): Beat => ({ part: 'words', at, ms: 320, fade: true });
 const tray = (at: number): Beat[] => [
   { part: 'tray', at, ms: 420, fade: true, move: ['translateX(30px)'], ease: OUT },
@@ -68,12 +84,6 @@ const trotIn = (sheep: HTMLElement): string[] => {
   );
 };
 const furthestFirst = (a: HTMLElement, b: HTMLElement) => b.offsetLeft - a.offsetLeft;
-
-/** The Steeple's shutters. The last is hung on its other side, and all of them open away from the viewer. */
-const swingOpen = (panel: HTMLElement): string[] => {
-  const hung = panel.nextElementSibling ? 1 : -1;
-  return [88, 22, -5].map((deg) => `perspective(900px) rotateY(${deg * hung}deg)`);
-};
 
 /** Hairlines drawn outward from the title, and the light coming up over the whole room */
 const rules = (at: number): Beat[] => [
@@ -214,6 +224,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
       { part: 'cloth', at: 160, ms: 440, clip: ['inset(0 0 100% 0)', 'inset(0 0 0% 0)'], ease: 'ease-in-out' },
       { part: 'roll', at: 160, ms: 440, fade: [1, 1, 1, 1, 0], slide: { property: 'top', values: ['0%', '100%'] }, ease: 'ease-in-out' },
       { part: 'choice', at: 580, ms: 260, each: 130, fade: true, move: ['translateY(-34px) rotate(-5deg) scale(1.08)', 'translateY(2px) rotate(1deg) scale(0.99)'], ease: 'ease-in' },
+      descends(40),
       head(360),
       words(860),
     ],
@@ -238,6 +249,8 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
       { part: 'drop', at: 760, ms: 230, fade: [1, 1, 0.9], move: ['translateY(-128px) scale(0.7)', 'translateY(-104px) scale(1)'], ease: FALL },
       { part: 'splat', at: 985, ms: 320, fade: [0.95, 0.6, 0], move: ['scale(0.2)', 'scale(1)', 'scale(1.25)'], ease: 'ease-out' },
       { part: 'slot', at: 900, ms: 320, each: 90, fade: true, move: ['translateY(-14px)'], ease: OUT },
+      { part: 'host', at: 160, ms: 520, fade: [0, 1, 1, 1], move: ['translate(-210px, 0) rotate(-7deg)', 'translate(-96px, -16px) rotate(4deg)', 'translate(-24px, 0) rotate(-3deg)', 'translate(4px, -7px) rotate(2deg)'], origin: '45% 100%', ease: 'ease-out' },
+      hangs(300, 24),
       head(420),
       ...tray(560),
       words(860),
@@ -255,6 +268,8 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
       { part: 'pen', at: 0, ms: 360, fade: true, light: ['brightness(0.2)', 'brightness(1)'], ease: OUT },
       { part: 'sheep', at: 190, ms: 640, each: 46, order: furthestFirst, move: trotIn, ease: 'linear' },
       { part: 'sheep', at: 190, ms: 170, each: 46, order: furthestFirst, fade: true },
+      { part: 'host', at: 60, ms: 780, fade: true, light: ['brightness(0.02)', 'brightness(1)'], ease: OUT },
+      hangs(60, 13),
       head(300),
       words(780),
     ],
@@ -270,17 +285,14 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
   EVENT_CAVE_TRIAL: {
     beats: [
       { part: 'frame', at: 0, ms: 440, fade: true, light: ['brightness(0.25)', 'brightness(1)'], ease: OUT },
-      {
-        part: 'choice', at: 380, ms: 560, each: 150, fade: [0, 1, 1, 1], ease: 'ease-out',
-        move: swingOpen,
-        origin: ['0% 50%', '0% 50%', '100% 50%'],
-      },
+      { part: 'choice', at: 340, ms: 620, each: 170, fade: [0, 1, 1, 1], light: ['brightness(0.04) saturate(0.2)', 'brightness(1.7) saturate(1.3)', 'brightness(1) saturate(1)'], ease: 'ease-out' },
+      { part: 'host', at: 60, ms: 780, fade: true, light: ['brightness(0.02)', 'brightness(1)'], ease: OUT },
+      hangs(60, 13),
       head(180),
       words(900),
     ],
     sounds: [
-      { at: 60, sfx: 'bell', main: true },
-      { at: 380, sfx: 'door_open' },
+      { at: 260, sfx: 'church_bell', main: true },
     ],
     open: 960,
   },
@@ -288,6 +300,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
   // The cloth is whipped off the shelf and each relic is set down
   EVENT_ITEMS: {
     beats: [
+      merchant(620),
       { part: 'frame', at: 0, ms: 360, fade: true, light: ['brightness(0.3)', 'brightness(1)'], ease: OUT },
       {
         part: 'cover', at: 0, ms: 760, fade: [1, 1, 1, 1, 1, 0], ease: 'linear',
@@ -315,6 +328,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
         move: ['translateY(-120px) rotate(5deg)', 'translateY(0) rotate(-7deg)', 'translateY(0) rotate(4.4deg)', 'translateY(0) rotate(-2.4deg)', 'translateY(0) rotate(1deg)'],
       },
       { part: 'cloth', at: 640, ms: 360, fade: true, move: ['translateY(14px)'], ease: OUT },
+      descends(120),
       head(320),
       words(760),
     ],
@@ -330,6 +344,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
   // Three packs slid over the counter, then the wax
   EVENT_COST_BARGAIN: {
     beats: [
+      merchant(620),
       { part: 'choice', at: 60, ms: 420, each: 120, fade: [0, 1, 1], move: ['translate(620px, 24px) rotate(19deg)', 'translate(60px, 3px) rotate(3deg)'], ease: OUT },
       { part: 'seal', at: 600, ms: 150, each: 130, fade: [0, 1], move: ['translateY(-18px) scale(1.75)'], ease: 'ease-in' },
       { part: 'choice', at: 750, ms: 170, each: 130, move: ['translateY(4px)', 'translateY(-1px)'], ease: 'ease-out' },

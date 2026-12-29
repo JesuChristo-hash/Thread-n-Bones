@@ -65,6 +65,25 @@
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.95);
 }
 
+/* Either side of the stage on a screen wider than 16:9 (StageWings.tsx) */
+.stage-wings { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; pointer-events: none; transition: opacity 250ms ease-out; }
+.stage-wings[data-dim] { opacity: 0.12; }
+.stage-wing { position: absolute; top: 0; width: 1280px; height: 720px; overflow: hidden; }
+/* A hair under the stage, or a line of black shows between them at odd sizes */
+.stage-wing-left { right: calc(100% - 1px); }
+.stage-wing-right { left: calc(100% - 1px); }
+.stage-wing-picture { position: absolute; left: 0; right: 0; transform: scaleX(-1); background: center / cover no-repeat; }
+.stage-wing::after { content: ''; position: absolute; inset: 0; }
+.stage-wing-left::after { background: linear-gradient(to left, transparent, rgba(4, 3, 3, 0.7) 130px, rgba(4, 3, 3, 0.96) 260px); }
+.stage-wing-right::after { background: linear-gradient(to right, transparent, rgba(4, 3, 3, 0.7) 130px, rgba(4, 3, 3, 0.96) 260px); }
+/* The title has scenery of its own there: two strips in one picture */
+.stage-wing-left .stage-wing-strip { position: absolute; right: 0; background-position: left; }
+.stage-wing-right .stage-wing-strip { position: absolute; left: 0; background-position: right; }
+.stage-wing-strip { top: 0; height: 100%; background-size: 200% 100%; background-repeat: no-repeat; }
+.stage-wing:has(.stage-wing-strip)::after { background: none; }
+/* Its shadow would draw a black line down the seam */
+.stage-wings + #game-container { box-shadow: none; }
+
 /* Custom Game Animations */
 @keyframes hit-shake {
   0% { transform: translate(0, 0); }
@@ -1288,27 +1307,6 @@ html[data-lite] [data-maze-entry] canvas[data-fps-canvas] { animation: none; }
   100% { height: 54px; opacity: 0.9; }
 }
 
-@keyframes effigyStitchPulse {
-  0%   { transform: scale(1); filter: brightness(1); }
-  45%  { transform: scale(1.06); filter: brightness(1.55) drop-shadow(0 0 24px rgba(234,179,8,0.8)); }
-  100% { transform: scale(1.02); filter: brightness(1.12) drop-shadow(0 0 14px rgba(212,175,55,0.45)); }
-}
-
-@keyframes effigyNeedleBind {
-  0%   { transform: translate(-70px, -110px) rotate(24deg); opacity: 0; }
-  15%  { transform: translate(-24px, -96px) rotate(18deg); opacity: 1; }
-  38%  { transform: translate(34px, -78px) rotate(-14deg); opacity: 1; }
-  62%  { transform: translate(-26px, 16px) rotate(20deg); opacity: 1; }
-  84%  { transform: translate(54px, 34px) rotate(8deg); opacity: 1; }
-  100% { transform: translate(92px, 46px) rotate(0deg); opacity: 0; }
-}
-
-@keyframes effigyRingDraw {
-  0%   { stroke-dashoffset: 240; opacity: 0.2; }
-  25%  { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0.95; }
-}
-
 @keyframes patchThreadDraw {
   0%   { stroke-dashoffset: 260; opacity: 0.3; }
   35%  { opacity: 1; }
@@ -1326,12 +1324,6 @@ html[data-lite] [data-maze-entry] canvas[data-fps-canvas] { animation: none; }
   0%   { transform: scale(1.35); opacity: 0; letter-spacing: 0.4em; }
   65%  { transform: scale(0.97); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes steepleSmokeWisp {
-  0%   { transform: translateY(0px) translateX(0px) scale(0.7); opacity: 0; }
-  30%  { opacity: 0.45; }
-  100% { transform: translateY(-42px) translateX(8px) scale(1.45); opacity: 0; }
 }
 
 /* --- Event Props: Wax Seal Crack & Wild Beasts Deal-In --- */
@@ -1453,6 +1445,14 @@ html[data-lite] [data-maze-entry] canvas[data-fps-canvas] { animation: none; }
   .wx { animation: none !important; opacity: 0.5; }
   .wx-particle, .wx-flash { display: none !important; }
 }
+
+/* First duel: what to press now (components/duel/DuelLesson.tsx) */
+@keyframes lesson-press { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.lesson-press { animation: lesson-press 1.3s steps(8, end) infinite; box-shadow: 0 0 14px rgba(241, 200, 119, 0.55), inset 0 0 10px rgba(241, 200, 119, 0.22); }
+
+/* A Relic dropping into the satchel as the first battle stocks it */
+@keyframes relic-arrive { 0% { transform: translateY(-26px) scale(1.3); opacity: 0; } 60% { transform: translateY(2px) scale(0.96); opacity: 1; } 100% { transform: none; opacity: 1; } }
+.relic-arrive { animation: relic-arrive 260ms ease-in; }
 
 /* =========================================================================
    LITE MODE (html[data-lite], set in App.tsx)
@@ -2630,4 +2630,35 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   .curtains-open .curtain-cloth, .curtains-open .curtain-edge { animation-name: curtain-fade-out !important; }
   .curtains .curtain-stage, .curtains .curtain-boss-seal img { animation: none !important; }
   .curtain-flash { display: none; }
+}
+
+/* The Merchant (event/MerchantFigure.tsx): whole-picture moves only, small and slow */
+@keyframes boss-sway { from { transform: rotate(-2.2deg); } to { transform: rotate(2.2deg); } }
+.boss-sway { animation: boss-sway 4s ease-in-out infinite alternate; }
+/* The Begotten at his press: laughing while it works, then a bow for whatever came out */
+@keyframes boss-jeers { 25% { transform: translateY(-5px) rotate(-2.2deg); } 75% { transform: translateY(-4px) rotate(2.2deg); } }
+@keyframes boss-bows { 34%, 62% { transform: rotate(8deg); } }
+.boss-jeers { animation: boss-jeers 0.36s ease-in-out infinite; }
+.boss-bows { animation: boss-bows 1.5s cubic-bezier(0.4, 0, 0.3, 1); }
+/* The Zealot gives his verdict; the windows' candles burn, or go out */
+@keyframes boss-nods { 40%, 60% { transform: translateY(3px) rotate(1.8deg); } }
+.boss-nods { animation: boss-nods 0.9s ease-in-out; }
+/* The Weaver bent over her work */
+@keyframes boss-sews { 50% { transform: translateY(5px) rotate(-0.7deg); } }
+.boss-sews { animation: boss-sews 0.62s ease-in-out infinite; }
+@keyframes trial-flame { 30% { transform: scale(0.92, 1.08); } 62% { transform: skewX(3deg) scale(1.04, 0.95); } }
+.trial-flame { transform-origin: 50% 100%; animation: trial-flame 1.3s ease-in-out infinite; }
+@keyframes trial-wisp { from { opacity: 0; transform: translateY(8px); } 25% { opacity: 0.6; } to { opacity: 0; transform: translate(5px, -12px); } }
+.trial-wisp { opacity: 0; animation: trial-wisp 2.4s ease-out 2; }
+@media (prefers-reduced-motion: reduce) { .boss-sway, .boss-jeers, .boss-bows, .boss-nods, .boss-sews, .trial-flame, .trial-wisp { animation: none; } }
+@keyframes merchant-breath { 50% { transform: translateY(3px); } }
+@keyframes merchant-lean { from { opacity: 0; transform: translateY(26px); } }
+@keyframes merchant-slide { from { transform: translateY(-560px); } }
+@keyframes merchant-let-go { from, 72% { transform: translateY(58px); } }
+.merchant-sleeps { animation: merchant-breath 5.2s ease-in-out infinite; }
+.merchant-leans { animation: merchant-lean 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+.merchant-slide { animation: merchant-slide 0.85s cubic-bezier(0.22, 0.8, 0.3, 1); }
+.merchant-lets-go { animation: merchant-let-go 1.5s cubic-bezier(0.3, 0, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .merchant-sleeps, .merchant-leans, .merchant-slide, .merchant-lets-go { animation: none; }
 }

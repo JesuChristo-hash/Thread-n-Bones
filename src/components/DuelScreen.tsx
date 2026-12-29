@@ -11,14 +11,20 @@ import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
+import CrestSocket from './CrestSocket';
 import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
-import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, cardMatchesTribe } from '../data/gameData';
+import { DuelLesson } from './duel/DuelLesson';
+import { FirstDuelEnd } from './duel/FirstDuelEnd';
+import type { DuelLessons } from '../hooks/useDuelLessons';
+import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 import { MenuFade } from './MenuFade';
+import { BossEntrance } from './boss/BossEntrance';
+import type { BossIntro } from './boss/bossIntros';
 
 export interface DuelScreenCtx {
   activeAttacker: { isPlayer: boolean; lane: number; targetLane: number; isAirborne: boolean; isDirect: boolean; direction: 'left' | 'right' | 'straight'; } | null;
@@ -39,8 +45,7 @@ export interface DuelScreenCtx {
   blood: number;
   bones: number;
   boneShaking: boolean;
-  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null;
-  bossIntroTimerRef: React.MutableRefObject<number | null>;
+  bossIntroBanner: BossIntro | null;
   bossPhase: number;
   bossPhaseBreaking: number | null;
   bossState: BossCombatState;
@@ -51,7 +56,6 @@ export interface DuelScreenCtx {
   destroyedCard: { isPlayer: boolean; lane: number } | null;
   shatteringCards: ShatterEvent[];
   dialogueQueue: string[];
-  dialogueTotalSteps: number;
   droppingQueueLane: number | null;
   duelFieldRef: React.RefObject<HTMLDivElement | null>;
   duelsCompleted: number;
@@ -77,6 +81,12 @@ export interface DuelScreenCtx {
   isScaleHeavySlam: boolean;
   isTalismanPricked: boolean;
   isTutorialDuel: boolean;
+  /** The first duel or the first battle is being taught */
+  isTaught: boolean;
+  lessons: DuelLessons;
+  /** Relics lie in the satchel up to here; all of them but while the first battle stocks it */
+  relicsShown: number;
+  startFirstDuel: () => void;
   items: (ItemId | null)[];
   itemTargetMode: ItemId | null;
   itemTargetSourceSlot: number | null;
@@ -93,7 +103,7 @@ export interface DuelScreenCtx {
   scale: number;
   scaleRumble: boolean;
   selectedHandIndex: number | null;
-  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null>>;
+  setBossIntroBanner: React.Dispatch<React.SetStateAction<BossIntro | null>>;
   setBossState: React.Dispatch<React.SetStateAction<BossCombatState>>;
   setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
@@ -115,7 +125,7 @@ export interface DuelScreenCtx {
   totalOverkillDamage: number;
   tribeStrikeVfx: TribeStrikeEvent[];
   turnNumber: number;
-  tutorialOutro: { won: boolean; tip: string } | null;
+  tutorialOutro: { won: boolean } | null;
   zealotParalyzedBanner: boolean;
   zeroPowerShakingCard: { isPlayer: boolean; lane: number } | null;
   [key: string]: any;
@@ -139,7 +149,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     bones,
     boneShaking,
     bossIntroBanner,
-    bossIntroTimerRef,
     bossPhase,
     bossPhaseBreaking,
     bossState,
@@ -150,7 +159,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     destroyedCard,
     shatteringCards,
     dialogueQueue,
-    dialogueTotalSteps,
     dismissPhaseTransition,
     displayStage,
     droppingQueueLane,
@@ -190,6 +198,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     isScaleHeavySlam,
     isTalismanPricked,
     isTutorialDuel,
+    isTaught,
+    lessons,
+    relicsShown,
+    startFirstDuel,
     items,
     itemTargetMode,
     itemTargetSourceSlot,
@@ -424,155 +436,14 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             />
           )}
           <MenuFade>{bossIntroBanner && (
-            <div
-              onClick={() => {
-                if (bossIntroTimerRef.current) {
-                  window.clearTimeout(bossIntroTimerRef.current);
-                  bossIntroTimerRef.current = null;
-                }
-                setBossIntroBanner(null);
-              }}
-              className="absolute inset-0 z-[60] flex flex-col items-center justify-center px-0 bg-black/70 backdrop-blur-[2.5px] cursor-pointer select-none animate-menu-fade-in overflow-hidden"
-            >
-              {/* Dramatic Backlit Boss Silhouette Looming Behind the Banner */}
-              <div className="pointer-events-none relative w-full flex flex-col items-center justify-end">
-                <div className="relative flex items-end justify-center w-full -mb-[72px] z-10">
-                  {/* Accent Radial Backlight Halo so dark woodcut edges pop sharply */}
-                  <div
-                    className="pointer-events-none absolute left-1/2 bottom-0 -translate-x-1/2 w-[440px] h-[440px] rounded-full blur-[34px] opacity-85"
-                    style={{
-                      background:
-                        bossIntroBanner.accent === 'crimson'
-                          ? 'radial-gradient(circle at 50% 48%, rgba(220,38,38,0.52) 0%, rgba(127,29,29,0.28) 44%, transparent 74%)'
-                          : bossIntroBanner.accent === 'violet'
-                            ? 'radial-gradient(circle at 50% 48%, rgba(168,85,247,0.5) 0%, rgba(88,28,135,0.28) 44%, transparent 74%)'
-                            : bossIntroBanner.accent === 'umber'
-                              ? 'radial-gradient(circle at 50% 48%, rgba(176,108,68,0.5) 0%, rgba(86,46,34,0.3) 44%, transparent 74%)'
-                              : 'radial-gradient(circle at 50% 48%, rgba(245,158,11,0.48) 0%, rgba(146,64,14,0.28) 44%, transparent 74%)',
-                    }}
-                  />
-                  <div
-                    className="relative z-10 px-10 pt-8"
-                    style={{
-                      WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%)',
-                      maskImage: 'linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%)',
-                    }}
-                  >
-                    <img
-                      src={bossIntroBanner.silhouette}
-                      alt={`${bossIntroBanner.type} silhouette`}
-                      draggable={false}
-                      className="h-[340px] max-w-[760px] w-auto object-contain select-none"
-                      style={{
-                        filter:
-                          bossIntroBanner.accent === 'crimson'
-                            ? 'drop-shadow(0 0 18px rgba(220,38,38,0.75)) drop-shadow(0 0 3px rgba(254,202,202,0.55))'
-                            : bossIntroBanner.accent === 'violet'
-                              ? 'drop-shadow(0 0 18px rgba(168,85,247,0.75)) drop-shadow(0 0 3px rgba(233,213,255,0.55))'
-                              : bossIntroBanner.accent === 'umber'
-                                ? 'drop-shadow(0 0 18px rgba(178,110,70,0.72)) drop-shadow(0 0 3px rgba(240,214,186,0.5))'
-                                : 'drop-shadow(0 0 18px rgba(245,158,11,0.72)) drop-shadow(0 0 3px rgba(254,243,199,0.55))',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Foreground Ritual Nameplate Strip */}
-                <div
-                  className={`w-full max-w-none relative z-20 py-6 sm:py-8 px-6 sm:px-10 text-center border-y shadow-[0_0_80px_rgba(0,0,0,0.95)] ${
-                    bossIntroBanner.accent === 'crimson'
-                      ? 'border-red-600/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,4,5,0.94)_14%,rgba(38,6,8,0.96)_50%,rgba(16,4,5,0.94)_86%,transparent_100%)] shadow-[0_0_90px_rgba(185,28,28,0.55)]'
-                      : bossIntroBanner.accent === 'violet'
-                        ? 'border-purple-500/80 bg-[linear-gradient(90deg,transparent_0%,rgba(14,8,20,0.94)_14%,rgba(32,12,48,0.96)_50%,rgba(14,8,20,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(126,34,206,0.45)]'
-                        : bossIntroBanner.accent === 'umber'
-                          ? 'border-[#9a6342]/85 bg-[linear-gradient(90deg,transparent_0%,rgba(16,10,8,0.94)_14%,rgba(40,24,18,0.96)_50%,rgba(16,10,8,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(150,88,56,0.42)]'
-                          : 'border-amber-600/80 bg-[linear-gradient(90deg,transparent_0%,rgba(18,11,6,0.94)_14%,rgba(38,22,10,0.96)_50%,rgba(18,11,6,0.94)_86%,transparent_100%)] shadow-[0_0_80px_rgba(217,119,6,0.42)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-3.5 mb-2.5">
-                    <span className="h-px w-14 sm:w-24 bg-gradient-to-r from-transparent via-[#c49a5c]/80 to-[#f4d78b]" />
-                    <span
-                      className={`font-mono text-[11.5px] sm:text-[11px] font-bold uppercase tracking-[0.34em] ${
-                        bossIntroBanner.accent === 'crimson'
-                          ? 'text-red-400'
-                          : bossIntroBanner.accent === 'violet'
-                            ? 'text-purple-300'
-                            : bossIntroBanner.accent === 'umber'
-                              ? 'text-[#d3a783]'
-                              : 'text-amber-300'
-                      }`}
-                    >
-                      {bossIntroBanner.eyebrow}
-                    </span>
-                    <span className="h-px w-14 sm:w-24 bg-gradient-to-l from-transparent via-[#c49a5c]/80 to-[#f4d78b]" />
-                  </div>
-
-                  <div className="flex items-center justify-center my-1">
-                    {(() => {
-                      const titleStyle =
-                        bossIntroBanner.accent === 'crimson'
-                          ? {
-                              gradient: 'from-[#fecaca] via-[#ef4444] to-[#7f1d1d]',
-                              glow: 'drop-shadow(0 0 26px rgba(220,38,38,0.85)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                            }
-                          : bossIntroBanner.accent === 'violet'
-                            ? {
-                                gradient: 'from-[#f3e8ff] via-[#c084fc] to-[#581c87]',
-                                glow: 'drop-shadow(0 0 24px rgba(168,85,247,0.82)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                              }
-                            : bossIntroBanner.accent === 'umber'
-                              ? {
-                                  gradient: 'from-[#f3dfca] via-[#b57c55] to-[#4e2b1c]',
-                                  glow: 'drop-shadow(0 0 24px rgba(170,104,66,0.78)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                                }
-                              : {
-                                  gradient: 'from-[#fef3c7] via-[#f59e0b] to-[#92400e]',
-                                  glow: 'drop-shadow(0 0 24px rgba(245,158,11,0.8)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
-                                };
-                      return (
-                        <span className="relative inline-block mx-auto" style={{ filter: titleStyle.glow }}>
-                          <span className="relative inline-block" style={{ isolation: 'isolate' }}>
-                            <img
-                              src={bossIntroBanner.img}
-                              alt={bossIntroBanner.type === 'BoneLord' ? 'The Ossifex' : bossIntroBanner.type}
-                              draggable={false}
-                              className={`block w-auto object-contain ${
-                                bossIntroBanner.type === 'BoneLord'
-                                  ? 'max-h-24 sm:max-h-32'
-                                  : 'max-h-20 sm:max-h-28'
-                              }`}
-                              style={{ filter: 'brightness(1.12) contrast(1.06)' }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${titleStyle.gradient}`}
-                              style={{
-                                mixBlendMode: 'multiply',
-                                WebkitMaskImage: `url("${bossIntroBanner.img}")`,
-                                maskImage: `url("${bossIntroBanner.img}")`,
-                                WebkitMaskSize: '100% 100%',
-                                maskSize: '100% 100%',
-                                WebkitMaskRepeat: 'no-repeat',
-                                maskRepeat: 'no-repeat',
-                                WebkitMaskPosition: 'center',
-                                maskPosition: 'center',
-                              }}
-                            />
-                          </span>
-                        </span>
-                      );
-                    })()}
-                  </div>
-
-                  <p className="mt-2.5 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.1em] text-[#e6d1b0]/90">
-                    {bossIntroBanner.subtitle}
-                  </p>
-                  <div className="mt-2.5 text-[11px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/75">
-                    Click or press Space to face the altar
-                  </div>
-                </div>
-              </div>
-            </div>
+            <BossEntrance
+              key={bossIntroBanner.type}
+              intro={bossIntroBanner}
+              covered={isScreenCovered}
+              lite={liteMode}
+              onClose={() => setBossIntroBanner(null)}
+              triggerSfx={triggerSfx}
+            />
           )}</MenuFade>
 
           {/* Item Activation VFX Overlay (effect-specific GPU-composited feedback for all 8 relics) */}
@@ -663,55 +534,26 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             </div>
           )}</MenuFade>
 
-          {tutorialOutro && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 pointer-events-auto select-none animate-menu-fade-in">
-              <div className="w-[92%] max-w-md p-5 rounded-[3px] border border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center font-mono">
-                <div className="text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold text-amber-700/80">
-                  {tutorialOutro.won ? '+-- THE DUEL IS WON --+' : '+-- THE DUEL IS LOST --+'}
-                </div>
-                <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-4 leading-snug">
-                  "{tutorialOutro.tip}"
-                </p>
-                <button
-                  onClick={endTutorialDuel}
-                  className="bg-[#1e1510] hover:bg-[#2b1e17] active:bg-[#140e0a] border border-[#593d25] rounded-sm shadow-[0_2px_0_#0a0807] transition-all font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-widest text-[#ebd9bf] hover:text-white px-5 py-1 cursor-pointer"
-                >
-                  CONTINUE
-                </button>
-              </div>
-            </div>
-          )}
+          {isTaught && <DuelLesson lessons={lessons} hand={hand.map((c) => c.name)} isCovered={isScreenCovered} />}
+          <MenuFade>{tutorialOutro && <FirstDuelEnd won={tutorialOutro.won} onLeave={endTutorialDuel} onAgain={startFirstDuel} />}</MenuFade>
+
           {/* Dialogue Popup Overlay (Modal backdrop shields table from input during speech) */}
           <MenuFade>{bossState.activeDialogue && (
         <div
-          className={`fixed inset-0 z-50 ${
-            isTutorialDuel
-              ? 'pointer-events-none bg-transparent'
-              : 'bg-black/60 flex items-center justify-center pointer-events-auto'
-          }`}
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center pointer-events-auto"
         >
-          <div
-            className={`pointer-events-auto select-none transition-all duration-300 ${
-              isTutorialDuel
-                ? getTutorialDialoguePosition(bossState.activeDialogue)
-                : 'w-[92%] max-w-md'
-            }`}
-          >
+          <div className="pointer-events-auto select-none transition-all duration-300 w-[92%] max-w-md">
               <div className={`p-4 sm:p-5 rounded-[3px] border flex flex-col items-center text-center font-mono w-full ${
-                bossState.type === 'BoneLord' && !isTutorialDuel
+                bossState.type === 'BoneLord'
                   ? 'border-red-800/90 bg-[radial-gradient(ellipse_at_top,#21080a_0%,#0d0506_75%)] shadow-[0_14px_40px_rgba(0,0,0,0.96),0_0_26px_rgba(185,28,28,0.35)]'
                   : 'border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)]'
               }`}>
                 <div className={`text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold ${
-                  bossState.type === 'BoneLord' && !isTutorialDuel
+                  bossState.type === 'BoneLord'
                     ? 'text-red-400/95'
                     : 'text-amber-700/80'
                 }`}>
-                  {isTutorialDuel
-                    ? `+-- THEMS THE RULES (${dialogueTotalSteps - dialogueQueue.length}/${dialogueTotalSteps}) --+`
-                    : bossState.type === 'BoneLord'
-                      ? '✦ THE OSSIFEX ✦'
-                      : '+-- OCCULT WHISPERS --+'}
+                  {bossState.type === 'BoneLord' ? '✦ THE OSSIFEX ✦' : '+-- OCCULT WHISPERS --+'}
                 </div>
                 <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-3 leading-snug">
                   "{bossState.activeDialogue}"
@@ -774,13 +616,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       setBossState(prev => ({ ...prev, activeDialogue: null }));
                     }
                   }}
-                  className={
-                    isTutorialDuel
-                      ? "bg-[#1e1510] hover:bg-[#2b1e17] active:bg-[#140e0a] border border-[#593d25] rounded-sm shadow-[0_2px_0_#0a0807] transition-all font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-widest text-[#ebd9bf] hover:text-white px-5 py-1 cursor-pointer"
-                      : "bg-[#181310] hover:bg-[#231b16] active:bg-[#120e0b] border border-[#2f241c] rounded-sm shadow-[0_2px_0_#0a0807,inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1px] active:shadow-none transition-all duration-75 font-['Cinzel',_serif] font-bold text-xs uppercase tracking-widest text-[#cfb794] hover:text-[#f3ede2] px-6 py-2 cursor-pointer select-none"
-                  }
+                  className="bg-[#181310] hover:bg-[#231b16] active:bg-[#120e0b] border border-[#2f241c] rounded-sm shadow-[0_2px_0_#0a0807,inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1px] active:shadow-none transition-all duration-75 font-['Cinzel',_serif] font-bold text-xs uppercase tracking-widest text-[#cfb794] hover:text-[#f3ede2] px-6 py-2 cursor-pointer select-none"
                 >
-                  {dialogueQueue.length > 0 ? (isTutorialDuel ? 'NEXT RULE →' : 'CONTINUE') : (isTutorialDuel ? 'BEGIN DUEL' : 'CONTINUE')}
+                  CONTINUE
                 </button>
               </div>
             </div>
@@ -1282,6 +1120,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       </svg>
 
                       <button
+                          data-duel-part="commit"
+                          data-part-below={42}
                           onClick={handleTalismanPrick}
                           disabled={phase !== 'PLAY' || isTalismanPricked}
                           title={phase === 'PLAY' ? "Prick your finger upon the iron dish to seal your assault" : "Awaiting your turn..."}
@@ -1558,7 +1398,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 }}
                               >
                                 {massiveBoss.sigils?.map((sigilName, sIdx) => {
-                                  const artUrl = typeof getSigilArtUrl === 'function' ? getSigilArtUrl(sigilName) : undefined;
                                   return (
                                     <div
                                       key={`moon-sigil-${sIdx}`}
@@ -1570,18 +1409,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                         }}
                                         className="w-1/5 flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 select-none"
                                     >
-                                      {artUrl ? (
-                                        <img
-                                          src={artUrl}
-                                          alt={sigilName}
-                                          className="w-7 h-7 sm:w-8 sm:h-8 object-contain filter contrast-125 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] drop-shadow-[0_0_8px_rgba(0,0,0,0.85)]"
-                                          onError={(e) => {
-                                            (e.currentTarget as HTMLElement).style.display = 'none';
-                                          }}
-                                        />
-                                      ) : (
-                                        <span className="text-sm">👁️</span>
-                                      )}
+                                      <CrestSocket
+                                        sigil={sigilName}
+                                        base={BASE}
+                                        label={getSigilDisplayName(sigilName)}
+                                        className="w-7 h-7 sm:w-8 sm:h-8 shadow-[0_2px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.85)]"
+                                      />
                                     </div>
                                   );
                                 })}
@@ -1637,6 +1470,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                return (
                                  <div
                                    key={`e-queue-slot-${idx}`}
+                                   data-duel-part={`queue:${idx}`}
                                     className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border border-black/70 bg-[#0b0a0c]/48 shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)] overflow-visible ${isDropping ? 'z-40' : card ? 'z-20' : 'z-0'}`}
                                   >
                                     <div
@@ -1713,6 +1547,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                  return (
                                    <div
                                      key={`e-slot-${idx}`}
+                                     data-duel-part={`foe:${idx}`}
                                      onClick={() => {
                                        if (itemTargetMode) {
                                          handleItemTargetLane(idx);
@@ -2237,7 +2072,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     )}
 
     {/* 1. THE BLEEDING STONE RUNNEL (Carved Aged Slate Monolith & Blown-Glass Ampoule) */}
-    <div className="relative shrink-0">
+    <div data-duel-part="runnel" className="relative shrink-0">
     {giftOpening === 'eldritch' && <RiteDrop scale={scale} winTarget={getRequiredScaleWinDamage()} />}
     <BloodRunnelGauge
       scale={scale}
@@ -2261,7 +2096,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       turnNumber={turnNumber}
       stage={actMap?.act ?? stage}
       isTurnOneDanger={turnNumber === 1 && scale >= 4}
-      items={items.map((id) => (id && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
+      items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
+      isStocking={isTaught}
       phase={phase}
       itemTargetSourceSlot={itemTargetSourceSlot}
       onUseItem={handleUseItem}
@@ -2270,7 +2106,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       const displayBloodOz = totalOverkillDamage || 0;
       return (
         <div className="flex flex-col items-center mt-3.5 h-0 overflow-visible">
-          <BloodBankVessel displayBloodOz={displayBloodOz} isOverkill={isOverkill} tier={jarTier} />
+          <div data-duel-part="jar">
+            <BloodBankVessel displayBloodOz={displayBloodOz} isOverkill={isOverkill} tier={jarTier} />
+          </div>
         </div>
       );
     })()}
@@ -2279,12 +2117,13 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
   {/* Lower Flank: Centered Bones Counter directly above lowered S & C Decks */}
   <div className="flex flex-col items-center gap-2.5 w-full relative mt-3 sm:mt-4 translate-y-4 sm:translate-y-5 translate-x-2.5 sm:translate-x-3.5">
-    <div className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
+    <div data-duel-part="bones" className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
       {giftOpening === 'ossuary' && <MarrowFall />}
       <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
     </div>
     <div className="flex items-center justify-center gap-5 w-full min-w-[184px] sm:min-w-[196px] relative font-mono translate-y-3 sm:translate-y-4">
       {/* Squirrel Deck (Physical Stacked Cards — Shaded Crimson w/ Blood Splatter after 13 draws) */}
+      <div data-duel-part="pile:sacrifice">
       <RitualCardDeck
         cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
         glyphSrc={`${BASE}/assets/cardbases/S.png`}
@@ -2310,9 +2149,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
         isSealed={Boolean(flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0)}
         isBloodExhausted={squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT}
       />
+      </div>
 
       {/* Creature Deck (Dynamic Physical Stack Height Based on Remaining Cards) */}
       {deck.length > 0 && (
+        <div data-duel-part="pile:main">
         <RitualCardDeck
           cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
           glyphSrc={`${BASE}/assets/cardbases/C.png`}
@@ -2324,6 +2165,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           title={`Draw Creature from Deck (${deck.length} remaining)`}
           cardCount={deck.length}
         />
+        </div>
       )}
     </div>
 

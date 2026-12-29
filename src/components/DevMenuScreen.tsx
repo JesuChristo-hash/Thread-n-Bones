@@ -60,6 +60,9 @@ export interface DevMenuScreenProps {
   handleDevForce: any;
   handleDevJumpAct: any;
   handleDevNewHand: any;
+  playFirstDuel: () => void;
+  /** Both taught duels and every event's note come again, as for a fresh copy */
+  resetLessons: () => void;
   handleWinMatch: any;
   staunchBleed: () => void;
   severRun: () => void;
@@ -187,6 +190,8 @@ export default function DevMenuScreen({
   handleDevForce,
   handleDevJumpAct,
   handleDevNewHand,
+  playFirstDuel,
+  resetLessons,
   handleWinMatch,
   staunchBleed,
   severRun,
@@ -391,6 +396,8 @@ export default function DevMenuScreen({
       handleWinMatch();
     }
   };
+
+  const [areLessonsReset, setAreLessonsReset] = React.useState(false);
 
   // Playable card list for Deck Editor (includes both Main Deck Pool & Rare cards)
   const alterCardCandidates = useMemo(() => {
@@ -650,6 +657,26 @@ export default function DevMenuScreen({
                   >
                     <Swords className="w-3.5 h-3.5 text-red-400" />
                     <span>Force Combat</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={playFirstDuel}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-[#15121c] hover:bg-[#201b29] border border-[#4a4259]/80 hover:border-[#b2a8be] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#e5dcf0] transition-colors cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-[#bdb3c9]" />
+                    <span>Play Tutorial</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetLessons();
+                      setAreLessonsReset(true);
+                    }}
+                    title="Both tutorials and every event's first note, as for a new player. Progress and any saved run stay."
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-[#15121c] hover:bg-[#201b29] border border-[#4a4259]/80 hover:border-[#b2a8be] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#e5dcf0] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#bdb3c9]" />
+                    <span>{areLessonsReset ? 'Tutorials Reset' : 'Reset Tutorials'}</span>
                   </button>
                 </div>
               </div>

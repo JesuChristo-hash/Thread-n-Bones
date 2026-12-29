@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ScreenState } from '../../data/gameData';
+import { EVENT_NOTES_KEY } from '../../utils/lessonFlags';
 
 /** What a note may need to know to stay true this time round */
 export interface NoteFacts {
@@ -88,7 +89,7 @@ export const getEventNote = (screen: ScreenState, facts: NoteFacts): string[] | 
   EVENT_NOTES[screen]?.(facts) ?? null;
 
 /** Kept by player, not by run */
-const READ_KEY = 'sacrificial_scales_event_notes_read';
+const READ_KEY = EVENT_NOTES_KEY;
 const readNotes = (): string[] => {
   try {
     const saved = JSON.parse(localStorage.getItem(READ_KEY) || '[]');

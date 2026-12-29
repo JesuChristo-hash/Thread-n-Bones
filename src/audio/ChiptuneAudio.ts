@@ -4543,7 +4543,19 @@ export type SoundEffectType =
   | 'slab_drop'
   | 'cloth_drop'
   | 'seal_press'
-  | 'eyes_open';
+  | 'eyes_open'
+  // One stitch of the poppet's seams (components/event/PoppetSewing.tsx) or of the Weaver's name
+  | 'stitch_once'
+  // A boss's entrance (components/boss/bossEntrances.ts)
+  | 'church_bell'
+  | 'brand_burn'
+  | 'candles_out'
+  | 'shears_cut'
+  | 'bone_grip'
+  | 'bones_roll'
+  // The picture breaks and mends (components/GlitchCut.tsx)
+  | 'glitch_break'
+  | 'glitch_mend';
 
 export const playSound = (type: SoundEffectType) => {
   try {
@@ -5541,6 +5553,71 @@ export const playSound = (type: SoundEffectType) => {
       crispNoise(0.5, 'bandpass', 260 * jitter, 720 * jitter, 1.1, 0.42, 0, true, 0.3);
       crispNoise(0.42, 'bandpass', 1300 * jitter, 2100 * jitter, 0.9, 0.07, 0.06, false, 0.26);
       dryTone('sine', 58 * jitter, 47 * jitter, 0.55, 0.42, 0);
+    } else if (type === 'stitch_once') {
+      // The needle through burlap, and its thread drawn after it
+      crispNoise(0.016, 'bandpass', 2300 * jitter, 1250 * jitter, 1.5, 0.5, 0, false, 0.001);
+      crispNoise(0.03, 'bandpass', 500 * jitter, 230 * jitter, 1.6, 0.5, 0.001, true, 0.002);
+      crispNoise(0.09, 'bandpass', 1450 * jitter, 2900 * jitter, 1.5, 0.26, 0.026, false, 0.018);
+    } else if (type === 'church_bell') {
+      // A cracked bronze bell struck once, high up in the steeple: its hum, strike note and the dull clapper
+      ChiptuneAudio.duckMusic?.(0.6, 0.9);
+      const strike = 146;
+      [[0.5, 2.6, 0.5], [1, 1.9, 0.42], [1.19, 1.5, 0.26], [1.51, 1.1, 0.18], [2.01, 0.9, 0.2], [2.74, 0.5, 0.1], [3.76, 0.32, 0.07]].forEach(([ratio, dur, vol]) => {
+        dryTone('sine', strike * ratio, strike * ratio * 0.997, dur, vol, 0);
+        dryTone('sine', strike * ratio * 1.006, strike * ratio * 1.002, dur * 0.8, vol * 0.4, 0);
+      });
+      crispNoise(0.05, 'bandpass', 900 * jitter, 420 * jitter, 1.6, 0.6, 0, true, 0.001);
+      crispNoise(0.5, 'lowpass', 260 * jitter, 90 * jitter, 0.8, 0.35, 0.01, true, 0.01);
+    } else if (type === 'brand_burn') {
+      // Red iron drawn along wood
+      crispNoise(0.62, 'highpass', 3600 * jitter, 5200 * jitter, 0.7, 0.2, 0, false, 0.02);
+      crispNoise(0.5, 'bandpass', 1500 * jitter, 700 * jitter, 0.9, 0.24, 0, true, 0.03);
+      for (let i = 0; i < 9; i++) crispNoise(0.012, 'bandpass', (1700 + (i * 613) % 1900) * jitter, 1200, 3, 0.3, 0.05 + i * 0.062, false, 0.001);
+    } else if (type === 'candles_out') {
+      // One breath, and every flame is gone
+      crispNoise(0.34, 'bandpass', 900 * jitter, 260 * jitter, 0.7, 0.55, 0, true, 0.05);
+      crispNoise(0.3, 'highpass', 2600 * jitter, 1800 * jitter, 0.6, 0.1, 0.02, false, 0.05);
+      dryTone('sine', 74, 48, 0.4, 0.35, 0.05);
+    } else if (type === 'shears_cut') {
+      // Two long blades close on a taut thread
+      crispNoise(0.09, 'bandpass', 3400 * jitter, 5200 * jitter, 3.2, 0.42, 0, false, 0.03);
+      crispNoise(0.02, 'bandpass', 2600 * jitter, 1500 * jitter, 3, 0.7, 0.09, false, 0.001);
+      dryTone('triangle', 2350 * jitter, 2280 * jitter, 0.13, 0.12, 0.092);
+      dryTone('triangle', 320 * jitter, 150 * jitter, 0.09, 0.24, 0.1, 1400);
+    } else if (type === 'bone_grip') {
+      // A hand of bone comes down on a ledge, one finger after another
+      dryTone('sine', 104 * jitter, 46 * jitter, 0.24, 0.9, 0);
+      crispNoise(0.1, 'lowpass', 480 * jitter, 130 * jitter, 0.9, 0.85, 0, true, 0.001);
+      [0, 0.026, 0.05, 0.083].forEach((off, i) => {
+        crispNoise(0.022, 'bandpass', (1050 + i * 240) * jitter, 640 * jitter, 5, 0.6, off, false, 0.001);
+        dryTone('triangle', (430 + i * 70) * jitter, (300 + i * 50) * jitter, 0.035, 0.2, off, 1900);
+      });
+    } else if (type === 'bones_roll') {
+      // Loose bones tumbling over stone, slowing
+      for (let i = 0, off = 0; i < 17; i++, off += 0.022 + i * 0.0036) {
+        const f = (560 + ((i * 397) % 620)) * jitter;
+        crispNoise(0.024, 'bandpass', f * 1.7, f, 5.5, 0.46 - i * 0.014, off, false, 0.001);
+        dryTone('triangle', f, f * 0.78, 0.03, 0.16 - i * 0.005, off, 2100);
+      }
+    } else if (type === 'glitch_break') {
+      // The signal drops out twice, then jams: the same scraps over and over. Times are those of GlitchCut's beats.
+      ChiptuneAudio.duckMusic?.(0.75, 1.1);
+      const scrap = (off: number, dur: number, pitch: number, vol: number) => {
+        crispNoise(dur, 'bandpass', 2600 * pitch, 2500 * pitch, 1.1, vol, off, false, 0.001);
+        dryTone('square', 116 * pitch, 116 * pitch, dur, vol * 0.3, off, 1900);
+        dryTone('sine', 62, 60, dur, vol * 0.8, off);
+      };
+      scrap(0, 0.06, 1, 0.34);
+      scrap(0.2, 0.05, 1.5, 0.4);
+      scrap(0.26, 0.04, 0.75, 0.34);
+      [0.52, 0.58, 0.64, 0.7].forEach((off, i) => scrap(off, 0.045, [1, 1.5, 1, 0.5][i], 0.36 + i * 0.04));
+      for (let i = 0; i < 5; i++) scrap(0.76 + i * 0.09, 0.075, i % 2 ? 0.5 : 0.66, 0.36 - i * 0.045);
+    } else if (type === 'glitch_mend') {
+      // Scraps thinning out, one last tick
+      [0, 0.06, 0.12, 0.29, 0.48].forEach((off, i) => {
+        crispNoise(0.04, 'bandpass', (2600 - i * 240) * jitter, 2100 * jitter, 1.2, 0.3 - i * 0.045, off, false, 0.001);
+        dryTone('square', 116 * [1, 0.5, 1.5, 1, 1][i], 100, 0.04, 0.08 - i * 0.012, off, 1700);
+      });
     }
   } catch {
     // Audio context may require user gesture

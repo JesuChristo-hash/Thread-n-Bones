@@ -11,6 +11,8 @@ export type TitleWord = 'thread' | 'amp' | 'bones';
 
 export const HALF_W = 640;
 export const HALF_H = 360;
+/** How much of the crypt is painted beyond each side of the stage, for screens wider than it */
+export const WING_W = 220;
 
 /** Size of each word's picture, in cells of CELL pixels (rows are 35 high), with PAD round it */
 export const WORDS: Record<TitleWord, { cols: number; rows: number }> = {

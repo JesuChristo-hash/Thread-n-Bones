@@ -41,7 +41,8 @@ void main(){
   vec2 p=world(); vec2 face=rLord.xy+vec2(0.,-.08)*rLord.zw;
   float fogA=fbm(p*.0042+vec2(time*.018,time*.006)), fogB=fbm(p*.0075+vec2(-time*.03,2.+time*.01));
   // crypt, thrown out of focus and cooled
-  vec3 b=raw(back,at(rBack,p),.9).rgb; float lum=dot(b,vec3(.3,.59,.11)); float warm=smoothstep(.03,.25,b.r-b.b);
+  // beside the stage the wall goes dark before its picture ends
+  vec3 b=raw(back,at(rBack,p),.9).rgb*(1.-smoothstep(640.,max(641.,rBack.z*.5+rBack.x*sign(p.x)),abs(p.x))); float lum=dot(b,vec3(.3,.59,.11)); float warm=smoothstep(.03,.25,b.r-b.b);
   vec3 cold=mix(vec3(.50,.66,.74),vec3(.95,.72,.44),gold)*lum*.92;
   vec3 c=mix(cold,b*vec3(1.5,.86,.5)*(.85+.3*vn(vec2(time*5.,floor(p.x*.02)))),warm*.85);
   // light falling in from above, behind his head
@@ -156,7 +157,7 @@ void main(){vec2 uv=gl_FragCoord.xy/res; vec3 s=vec3(0); float w[5]=float[](.227
   for(int i=-4;i<5;i++){vec3 c=texture(src,uv+dir*float(i)).rgb; if(cut>0.){float m=max(c.r,max(c.g,c.b)); c*=smoothstep(cut,1.,m);} s+=c*w[abs(i)];} o=vec4(s,1);}`,
 
   finish: HEAD + `uniform sampler2D src, glowA, glowB; uniform float fade; out vec4 o;
-void main(){vec2 uv=gl_FragCoord.xy/res, d=uv-.5; vec2 ca=d*dot(d,d)*.0045;
+void main(){vec2 uv=gl_FragCoord.xy/res, d=(uv-.5)*half_/vec2(640.,360.); vec2 ca=d*dot(d,d)*.0045;
   vec3 c=vec3(texture(src,uv+ca).r,texture(src,uv).g,texture(src,uv-ca).b); c+=texture(glowA,uv).rgb*.42+texture(glowB,uv).rgb*.62;
   vec2 v=d*vec2(1.05,1.); c*=1.-smoothstep(.16,.92,dot(v,v)*2.1)*.86;
   c=1.-exp(-c*1.42); c=mix(c,c*c*(3.-2.*c),.55); c+=vec3(.006,.010,.012)*(1.-c);
