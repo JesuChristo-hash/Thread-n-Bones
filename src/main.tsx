@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import DesktopUpdater from './components/DesktopUpdater.tsx';
 import './index.css';
 
 // Guard against stale hashed chunk 404s if a new build is deployed while the tab idles.
@@ -93,5 +94,6 @@ class AppErrorBoundary extends React.Component<
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
     <App />
+    <DesktopUpdater />
   </AppErrorBoundary>
 );

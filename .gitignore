@@ -6,3 +6,9 @@ pack.txt
 
 # Full-size card art masters (about 550 MB); scripts/build-card-art.mjs makes the files the game loads.
 new card_art/
+
+# Local untracked title art drafts
+new title_art/
+
+# Tauri Rust build artifacts
+src-tauri/target/

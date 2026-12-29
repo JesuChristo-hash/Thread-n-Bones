@@ -25,6 +25,8 @@ interface ArchiveModalProps {
   archive: PersistentArchive;
   onClose: () => void;
   isMainMenu?: boolean;
+  /** What the title goes back to when the soundtrack player lets go */
+  playTitleMusic: (fadeTime?: number) => void;
   canvasScale?: number;
 }
 
@@ -55,7 +57,7 @@ const LINEAGE_LIST = [
 export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   initialTab,
   archive,
-  onClose, canvasScale = 1, isMainMenu = false
+  onClose, canvasScale = 1, isMainMenu = false, playTitleMusic
 }) => {
   const [activeTab, setActiveTab] = useState<'COMPENDIUM' | 'LEDGER'>(initialTab);
   const [subTab, setSubTab] = useState<'CARDS' | 'SIGILS'>('CARDS');
@@ -79,6 +81,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   const soundtrackTracks = useMemo<SoundtrackEntry[]>(() => {
     const rawBase = import.meta.env.BASE_URL || './'; const base = rawBase.endsWith('/') ? rawBase : rawBase + '/';
     return [
+      { id: 'title', icon: 'bonelord', title: 'The Flooded Tomb', subtitle: 'Main Menu', src: `${base}assets/audio/tomb_ambient.ogg` },
       { id: 'map', icon: 'map', title: 'Ink & Mire', subtitle: 'Overworld Map', src: `${base}assets/audio/map_theme.ogg` },
       { id: 'duel', icon: 'duel', title: 'Scales of Blood', subtitle: 'Ritual Duel', src: `${base}assets/audio/duel_theme.ogg` },
       { id: 'zealot', icon: 'zealot', title: 'Pyre of the Faithful', subtitle: 'The Zealot', src: `${base}assets/audio/boss_zealot.ogg` },
@@ -644,7 +647,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     ChiptuneAudio.stopAll?.(0.15);
                     ChiptuneAudio.stop(0.15);
                   }}
-                  onRestoreBgm={() => (isAscendedArchive(archive) ? ChiptuneAudio.playVelvetTide?.(0.8) : ChiptuneAudio.playMenu(0.8))}
+                  onRestoreBgm={() => playTitleMusic(0.8)}
                 />
               </div>
             </div>

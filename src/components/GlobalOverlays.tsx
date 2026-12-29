@@ -707,7 +707,9 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
     totalOverkillDamage,
     totemPieces,
     triggerSfx,
+    playTitleMusic,
     cancelPortraitScrabbleHold,
+    endPortraitScrabbleHold,
     startPortraitScrabbleHold,
   } = ctx;
 
@@ -720,6 +722,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
           canvasScale={canvasScale}
           isMainMenu={['TITLE', 'MENU', 'SPLASH', 'START'].includes(screen)}
           onClose={() => setArchiveModalTab(null)}
+          playTitleMusic={playTitleMusic}
         />
       )}</MenuFade>
 
@@ -947,7 +950,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
         {/* Mobile Orientation Blocker (Secret 4s Hold Bone & Tile Entry) */}
       <div
         onPointerDown={startPortraitScrabbleHold}
-        onPointerUp={cancelPortraitScrabbleHold}
+        onPointerUp={endPortraitScrabbleHold}
         onPointerLeave={cancelPortraitScrabbleHold}
         onPointerCancel={cancelPortraitScrabbleHold}
         onContextMenu={(e) => e.preventDefault()}

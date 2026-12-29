@@ -1,9 +1,9 @@
 /**
  * The sounds of the title's threads, made on the spot and played through the game's own effects volume.
  *
- * The menu's tune is a dirge in D minor, the key of the title music. Every pluck plays the next note, whichever line
- * is picked, so the player winds it like a music box: 48 bars of six notes before it comes round again. The Ascended
- * music is in F sharp minor, so there the tune goes up four semitones.
+ * The menu's tune is a dirge in D minor, the key of the title music (`tomb_ambient`). Every pluck plays the next note, whichever line
+ * is picked, so the player winds it like a music box: 48 bars of six notes before it comes round again. Velvet
+ * Tide, the Ascended music, is in F sharp minor, so over it the tune goes up four semitones (`ascended` below).
  */
 import { ChiptuneAudio } from '../../audio/ChiptuneAudio';
 
@@ -85,6 +85,10 @@ export const playNextNote = (ascended: boolean) => {
   pluck(pitch(bar[k + 1]) * up, k ? 0.28 : 0.34);
   step = (step + 1) % LENGTH;
 };
+
+/** How long a note lasts when the tune plays by itself: six of them fill one bar of Velvet Tide (measured), and the
+ * title's own music has no beat to keep to */
+export const noteMs = (ascended: boolean) => (ascended ? 267 : 352);
 
 /** The chord the menu opens on */
 export const playArrival = (ascended: boolean) =>

@@ -1,0 +1,86 @@
+name: Desktop Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check signing secret
+        id: check_secret
+        shell: pwsh
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if ($env:HAS_KEY -ne 'true') {
+            Write-Host "::notice::TAURI_SIGNING_PRIVATE_KEY secret is not configured yet. Skipping desktop release build."
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Checkout repository
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        if: steps.check_secret.outputs.enabled == 'true'
+        run: npm ci
+
+      - name: Stamp desktop version
+        if: steps.check_secret.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $version = "0.1.${{ github.run_number }}"
+          $confPath = "src-tauri/tauri.conf.json"
+          $conf = Get-Content -Raw $confPath | ConvertFrom-Json
+          $conf.version = $version
+          $conf | ConvertTo-Json -Depth 10 | Set-Content -Path $confPath -Encoding UTF8
+
+          $cargoPath = "src-tauri/Cargo.toml"
+          $cargo = Get-Content -Raw $cargoPath
+          $cargo = $cargo -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$version`""
+          Set-Content -Path $cargoPath -Value $cargo -NoNewline -Encoding UTF8
+
+      - name: Build and release Windows installer
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        with:
+          tagName: desktop-v0.1.${{ github.run_number }}
+          releaseName: Thread & Bones v0.1.${{ github.run_number }}
+          releaseBody: Automatic Windows desktop build from ${{ github.sha }}.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

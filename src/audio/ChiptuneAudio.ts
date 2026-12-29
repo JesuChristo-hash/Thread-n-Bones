@@ -95,6 +95,7 @@ export interface ChiptuneAudioType {
   playFinalBoss: (fadeTime?: number) => void;
   playFinalBossPhase3: (fadeTime?: number) => void;
   playMenu: (fadeTime?: number) => void;
+  playTitle: (fadeTime?: number) => void;
   playGameOver: (fadeTime?: number) => void;
   playVictory: (fadeTime?: number) => void;
 }
@@ -249,7 +250,7 @@ export const ChiptuneAudio: any = {
         sampleBus.gain.setValueAtTime(this.musicVolume * MUSIC_HEADROOM, now);
         sampleBus.connect(this.musicDuckFilter || this.ctx.destination);
         this.sampleMusicGain = sampleBus;
-        // Only the menu/map theme up front; every other track fetches itself when first played
+        // Only the map theme up front; every other track fetches itself when first played
         void this.loadSampleBuffer('assets/audio/map_theme.ogg');
       }
       if (this.ctx && !this.sfxBus) {
@@ -2674,7 +2675,10 @@ export const ChiptuneAudio: any = {
 
     const state = this as unknown as { __txToken?: number; __pendingTrack?: string | null };
     if (state.__pendingTrack === trackName) return;
-    if (this.currentTrack === trackName && !state.__pendingTrack) return;
+    // Whatever was still loading has been overtaken, also when the answer is "stay with what is playing"
+    state.__txToken = (state.__txToken || 0) + 1;
+    state.__pendingTrack = null;
+    if (this.currentTrack === trackName) return;
 
     const playDecoded = (buf: AudioBuffer | null) => {
       if (buf) {
@@ -4252,6 +4256,18 @@ export const ChiptuneAudio: any = {
         } else if (inBar === 2 || inBar === 6) {
           this.playBoneClick(bonePan, 0.09, when, 2550);
         }
+      });
+    }, fadeTime);
+  },
+
+  // =========================================================================
+  // THE TITLE — a flooded tomb (scripts/build-title-music.mjs). Nowhere else but on the main menu.
+  // =========================================================================
+  playTitle(fadeTime = 1.8) {
+    this.transitionToSample('title', 'assets/audio/tomb_ambient.ogg', (inst: TrackInstance) => {
+      [73.42, 110.0].forEach((freq) => this.playSwell(freq, inst.bus, 9, 0.09));
+      this.scheduleLoop(inst, 1.15, 16, (step: number, when: number) => {
+        if (step % 8 === 0) this.playSwell(step ? 77.78 : 73.42, inst.bus, 9, 0.09, when);
       });
     }, fadeTime);
   },

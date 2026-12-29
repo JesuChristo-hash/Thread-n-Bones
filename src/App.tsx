@@ -63,7 +63,8 @@ import {
   normalizeSeed,
   type VowId,
 } from './utils/seededRng';
-import { hasDevAccess } from './utils/devAccess';
+import { hasDesktopDevKey, hasDevAccess } from './utils/devAccess';
+import { isDesktopApp, openInBrowser } from './utils/desktopRuntime';
 import {
   ALL_BLOOD_PACT_IDS,
   BLOOD_PACTS,
@@ -436,7 +437,10 @@ export default function App() {
   const devTapTimerRef = useRef<number | null>(null);
 
   // Read once at load so `?dev=1` is remembered even if the menu is not opened on that visit
-  const [devAccess] = useState<boolean>(hasDevAccess);
+  const [devAccess, setDevAccess] = useState<boolean>(hasDevAccess);
+  useEffect(() => {
+    void hasDesktopDevKey().then((has) => has && setDevAccess(true));
+  }, []);
   const handleSecretDevTap = () => {
     if (!devAccess) return;
     if (devTapTimerRef.current) clearTimeout(devTapTimerRef.current);
@@ -450,7 +454,12 @@ export default function App() {
     }
   };
   const handleDiscordClick = (e: React.MouseEvent) => {
-    if (unlockedDiscordUrl) return;
+    if (unlockedDiscordUrl) {
+      if (!isDesktopApp()) return; // the link itself does it
+      e.preventDefault();
+      openInBrowser(unlockedDiscordUrl);
+      return;
+    }
     e.preventDefault();
     setShowDiscordPrompt(true);
   };
@@ -463,7 +472,7 @@ export default function App() {
       sessionStorage.setItem('sacrificial_discord_unlocked', url);
       setShowDiscordPrompt(false);
       setDiscordError(false);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      openInBrowser(url);
     } else {
       setDiscordError(true);
       setDiscordInput('');
@@ -825,8 +834,22 @@ export default function App() {
       const saved = localStorage.getItem('thread_bones_lite_mode');
       if (saved !== null) return saved === 'true';
     } catch {}
-    return true;
+    return !isDesktopApp();
   });
+  // The title has its own music. Once Ascended it plays Velvet Tide instead, unless the player has turned that off.
+  const [ascendedMusic, setAscendedMusic] = useState<boolean>(() => {
+    try { return localStorage.getItem('thread_bones_ascended_music') !== 'false'; } catch { return true; }
+  });
+  const toggleAscendedMusic = () => {
+    const next = !ascendedMusic;
+    setAscendedMusic(next);
+    try { localStorage.setItem('thread_bones_ascended_music', String(next)); } catch {}
+  };
+  const titleIsVelvet = ascendedMusic && isAscendedArchive(archive);
+  const playTitleMusic = useCallback(
+    (fadeTime = 1.4) => (titleIsVelvet ? ChiptuneAudio.playVelvetTide?.(fadeTime) : ChiptuneAudio.playTitle(fadeTime)),
+    [titleIsVelvet]
+  );
   // The stylesheet's Lite Mode rules hang on this
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute('data-lite', liteMode);
@@ -2369,16 +2392,14 @@ export default function App() {
       } else if (ChiptuneAudio.currentTrack !== 'dungeon') {
         ChiptuneAudio.playDungeon?.(1.4);
       }
-    } else if (screen === 'SPLASH' && isAscendedArchive(archive)) {
-      if (ChiptuneAudio.currentTrack !== 'velvet-tide') {
-        ChiptuneAudio.playVelvetTide?.(1.4);
-      }
+    } else if (screen === 'SPLASH') {
+      playTitleMusic();
     } else {
       if (ChiptuneAudio.currentTrack !== 'cabin') {
         ChiptuneAudio.playCabin();
       }
     }
-  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, isLossSequenceActive, dungeonSession?.mode]);
+  }, [screen, audioEnabled, playTitleMusic, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, isLossSequenceActive, dungeonSession?.mode]);
 
   // Every duel deals its opening hand afresh; the Seeker's search is only a pause within one
   useEffect(() => {
@@ -2397,14 +2418,8 @@ export default function App() {
         if (ev instanceof KeyboardEvent && ev.altKey && ev.shiftKey && ev.key.toLowerCase() === 't') {
           return;
         }
-        if (isAscendedArchive(archive)) {
-          if (ChiptuneAudio.currentTrack !== 'velvet-tide') {
-            ChiptuneAudio.playVelvetTide?.(1.4);
-          }
-        } else if (ChiptuneAudio.currentTrack !== 'cabin') {
-          ChiptuneAudio.playCabin();
-        }
-        ChiptuneAudio.setOverlayDuck?.(true);
+        playTitleMusic();
+        ChiptuneAudio.setOverlayDuck?.(titleIsVelvet);
       } catch {}
     };
     window.addEventListener('pointerdown', unlockMenuAudio, { once: true });
@@ -2413,17 +2428,18 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockMenuAudio);
       window.removeEventListener('keydown', unlockMenuAudio);
     };
-  }, [audioEnabled, screen, archive]);
+  }, [audioEnabled, screen, playTitleMusic, titleIsVelvet]);
 
   const [showViewDeck, setShowViewDeck] = useState<boolean>(false);
   const deckOnScreen = useLingering(showViewDeck);
 
-  // Gently sweep music bus low-pass down (~900 Hz) while Pause or Deck overlay is open
+  // Gently sweep music bus low-pass down (~900 Hz) while Pause or Deck overlay is open. The title's own music is made
+  // for its place and is heard whole.
   useEffect(() => {
     const shouldDuck = Boolean(showPauseMenu || showViewDeck || screen === 'SPLASH' || screen === 'VIEW_DECK' || screen === 'DEV_MENU' || screen === 'EVENT_HOARDER_SEARCH');
-    ChiptuneAudio.setOverlayDuck?.(shouldDuck);
+    ChiptuneAudio.setOverlayDuck?.(shouldDuck && (screen !== 'SPLASH' || titleIsVelvet));
     document.documentElement.setAttribute('data-wx-pause', shouldDuck ? '1' : '0');
-  }, [showPauseMenu, showViewDeck, screen]);
+  }, [showPauseMenu, showViewDeck, screen, titleIsVelvet]);
 
   // Cleanup audio nodes on unmount
   useEffect(() => {
@@ -3977,7 +3993,7 @@ export default function App() {
       if (portraitHoldRafRef.current !== null) {
         window.cancelAnimationFrame(portraitHoldRafRef.current);
       }
-      portraitHoldStartRef.current = performance.now();
+      portraitHoldStartRef.current = e.timeStamp;
       setPortraitHoldGlow(0);
 
       const step = (now: number) => {
@@ -4001,6 +4017,13 @@ export default function App() {
         portraitHoldRafRef.current = window.requestAnimationFrame(step);
       };
       portraitHoldRafRef.current = window.requestAnimationFrame(step);
+    };
+
+    // Judged by when the finger came down and went up: a slow machine may draw no frame in time
+    const endPortraitScrabbleHold = (e: React.PointerEvent) => {
+      const isDone = portraitHoldStartRef.current !== null && e.timeStamp - portraitHoldStartRef.current >= 4000;
+      cancelPortraitScrabbleHold();
+      if (isDone) setScreen('SCRABBLE');
     };
 
     // First child of both roots, so it keeps running while one replaces the other
@@ -4230,6 +4253,8 @@ export default function App() {
             isAscended={isAscendedArchive(archive)}
             liteMode={liteMode}
             toggleLiteMode={toggleLiteMode}
+            ascendedMusic={ascendedMusic}
+            toggleAscendedMusic={toggleAscendedMusic}
             musicVol={musicVol}
             setMusicVol={setMusicVol}
             sfxVol={sfxVol}
@@ -4999,7 +5024,9 @@ export default function App() {
           totalOverkillDamage,
           totemPieces,
           triggerSfx,
+          playTitleMusic,
           cancelPortraitScrabbleHold,
+          endPortraitScrabbleHold,
           startPortraitScrabbleHold,
         }}
       />

@@ -4,12 +4,12 @@ import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
 import { ShakyText } from './ShakyText';
 import { MenuFade } from './MenuFade';
 import { RitualReliquaryShell } from './BattleFlankUI';
-import GameSettings from './GameSettings';
+import GameSettings, { SettingSwitch } from './GameSettings';
 import { isBrowserKey } from '../hooks/useScreenTransition';
 import TitleBackdrop from './title/TitleBackdrop';
 import { MENU, menuRow, wordBox, type StageBox, type TitlePhase } from './title/titleLayout';
 import type { TitleScene } from './title/titleScene';
-import { playArrival, playChoice, playNextNote, playSealed, playThreadsCut } from './title/titleTune';
+import { noteMs, playArrival, playChoice, playNextNote, playSealed, playThreadsCut } from './title/titleTune';
 
 export interface SplashScreenProps {
   discordGif: any;
@@ -39,6 +39,9 @@ export interface SplashScreenProps {
   /** Lite Mode: the title is a still picture */
   liteMode?: boolean;
   toggleLiteMode: () => void;
+  /** Velvet Tide on the Ascended title, rather than the title's own music */
+  ascendedMusic: boolean;
+  toggleAscendedMusic: () => void;
   musicVol: number;
   setMusicVol: (volume: number) => void;
   sfxVol: number;
@@ -93,6 +96,8 @@ export default function SplashScreen({
   onResumeMegastructure,
   liteMode = false,
   toggleLiteMode,
+  ascendedMusic,
+  toggleAscendedMusic,
   musicVol,
   setMusicVol,
   sfxVol,
@@ -107,6 +112,8 @@ export default function SplashScreen({
   }, [phase]);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const sceneRef = React.useRef<TitleScene | null>(null);
+  /** The threads' tune is in the key and the time of the music under it */
+  const isVelvet = isAscended && ascendedMusic;
   const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
   const optionsRef = React.useRef<HTMLDivElement>(null);
   /** The threads are cut and the next screen is on its way */
@@ -144,7 +151,7 @@ export default function SplashScreen({
     }
     ampHoldTriggeredRef.current = false;
     ampWasLongPressRef.current = false;
-    ampHoldStartRef.current = performance.now();
+    ampHoldStartRef.current = e.timeStamp;
     setAmpHoldGlow(0);
 
     const step = (now: number) => {
@@ -167,6 +174,17 @@ export default function SplashScreen({
     };
     ampHoldRafRef.current = window.requestAnimationFrame(step);
   }, [triggerSecretBoneStud]);
+  // Every hold is judged by when the finger came down and went up: a slow machine may draw no frame in time
+  const endAmpHold = (e: React.PointerEvent) => {
+    const isDone = ampHoldStartRef.current !== null && e.timeStamp - ampHoldStartRef.current >= 4000;
+    if (isDone) {
+      ampHoldTriggeredRef.current = true;
+      ampWasLongPressRef.current = true;
+      setAmpHoldGlow(1);
+    }
+    cancelAmpHold();
+    if (isDone) triggerSecretBoneStud();
+  };
 
   React.useEffect(() => {
     return () => {
@@ -227,7 +245,7 @@ export default function SplashScreen({
     }
     scrabbleHoldTriggeredRef.current = false;
     scrabbleWasLongPressRef.current = false;
-    scrabbleHoldStartRef.current = performance.now();
+    scrabbleHoldStartRef.current = e.timeStamp;
     setScrabbleHoldGlow(0);
 
     const step = (now: number) => {
@@ -250,6 +268,18 @@ export default function SplashScreen({
     };
     scrabbleHoldRafRef.current = window.requestAnimationFrame(step);
   }, [triggerSecretScrabble]);
+
+  // Judged by when the finger came down and went up: a slow machine may draw no frame in time
+  const endScrabbleHold = (e: React.PointerEvent) => {
+    const isDone = scrabbleHoldStartRef.current !== null && e.timeStamp - scrabbleHoldStartRef.current >= 4000;
+    if (isDone) {
+      scrabbleHoldTriggeredRef.current = true;
+      scrabbleWasLongPressRef.current = true;
+      setScrabbleHoldGlow(0);
+    }
+    cancelScrabbleHold();
+    if (isDone) triggerSecretScrabble();
+  };
 
   React.useEffect(() => {
     if (!showDiscordPrompt) cancelScrabbleHold();
@@ -287,7 +317,7 @@ export default function SplashScreen({
       ChiptuneAudio.init();
       const ctx: AudioContext | null = ChiptuneAudio.ctx;
       const awake = ctx && ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
-      void awake.then(() => playArrival(isAscended)).catch(() => {});
+      void awake.then(() => playArrival(isVelvet)).catch(() => {});
     } catch {}
   };
   /** Any key or click: past his arrival, then into the menu */
@@ -404,18 +434,18 @@ export default function SplashScreen({
   const choose = (row: number) => {
     if (row === pick || isLeaving) return;
     setChoice({ row, quiet: false });
-    playNextNote(isAscended);
+    playNextNote(isVelvet);
   };
   const openDoor = (row: number) => {
     const door = doors[row];
     if (!door || !isRitualReady || isLeaving) return;
     if (door.sealed) {
       sceneRef.current?.tug(row, 3);
-      playSealed(isAscended);
+      playSealed(isVelvet);
       return;
     }
     sceneRef.current?.tug(row, 4);
-    playChoice(isAscended);
+    playChoice(isVelvet);
     door.open();
   };
 
@@ -430,6 +460,37 @@ export default function SplashScreen({
     if (!el || el === document.activeElement) return;
     el.focus({ preventScroll: true });
   };
+
+  // A held arrow walks the lines at the tune's own tempo, not at the keyboard's repeat rate. A tap answers at once.
+  const heldRef = React.useRef<{ key: string; timer: number } | null>(null);
+  const lastStepRef = React.useRef(0);
+  const isArchiveOpen = () => !!document.querySelector('[data-archive-modal="true"][role="dialog"]:not([inert])');
+  const letGo = () => {
+    if (heldRef.current) window.clearInterval(heldRef.current.timer);
+    heldRef.current = null;
+  };
+  const stepLine = (key: string) => {
+    const buttons = rowButtons();
+    if (phase !== 'menu' || isLeaving || isOptionsOpen || showDiscordPrompt || !buttons.length || isArchiveOpen()) return letGo();
+    moveFocusTo(buttons[(pick + (key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]);
+  };
+  const stepLineRef = React.useRef(stepLine);
+  stepLineRef.current = stepLine;
+  React.useEffect(() => {
+    const onRelease = (e: KeyboardEvent) => e.key === heldRef.current?.key && letGo();
+    const onOther = (e: KeyboardEvent) => e.key !== heldRef.current?.key && letGo();
+    window.addEventListener('keyup', onRelease, true);
+    window.addEventListener('keydown', onOther, true);
+    window.addEventListener('pointerdown', letGo, true);
+    window.addEventListener('blur', letGo);
+    return () => {
+      letGo();
+      window.removeEventListener('keyup', onRelease, true);
+      window.removeEventListener('keydown', onOther, true);
+      window.removeEventListener('pointerdown', letGo, true);
+      window.removeEventListener('blur', letGo);
+    };
+  }, []);
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -446,13 +507,21 @@ export default function SplashScreen({
         if (e.key === 'Escape') closeDiscordPrompt();
         return;
       }
-      if (document.querySelector('[data-archive-modal="true"][role="dialog"]:not([inert])')) return;
+      if (isArchiveOpen()) return;
 
       if (phase !== 'menu') {
         if (e.key === 'Tab') return;
         e.preventDefault();
         if (!e.repeat) moveOn();
         return;
+      }
+
+      if (e.key === 'Tab' || isOptionsOpen) {
+        if (e.repeat && ['Tab', 'ArrowUp', 'ArrowDown'].includes(e.key) && performance.now() - lastStepRef.current < noteMs(isVelvet)) {
+          e.preventDefault();
+          return;
+        }
+        lastStepRef.current = performance.now();
       }
 
       const active = document.activeElement as HTMLElement | null;
@@ -476,7 +545,11 @@ export default function SplashScreen({
       const isIdle = !active || active === document.body;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        moveFocusTo(buttons[(pick + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]);
+        if (e.repeat) return; // the timer below keeps the beat
+        const { key } = e;
+        letGo();
+        stepLine(key);
+        heldRef.current = { key, timer: window.setInterval(() => stepLineRef.current(key), noteMs(isVelvet)) };
       } else if ((e.key === 'Enter' || e.key === ' ') && isIdle && !e.repeat) {
         e.preventDefault();
         buttons[pick]?.focus({ preventScroll: true });
@@ -568,7 +641,7 @@ export default function SplashScreen({
               role="presentation"
               data-secret="ampersand"
               onPointerDown={startAmpHold}
-              onPointerUp={cancelAmpHold}
+              onPointerUp={endAmpHold}
               onPointerLeave={cancelAmpHold}
               onPointerCancel={cancelAmpHold}
               onContextMenu={(e) => e.preventDefault()}
@@ -716,7 +789,16 @@ export default function SplashScreen({
                liteMode={liteMode}
                toggleLiteMode={toggleLiteMode}
                setAudioEnabled={setAudioEnabled}
-             />
+             >
+               {isAscended && (
+                 <SettingSwitch
+                   label="Ascended Music"
+                   note={ascendedMusic ? 'Velvet Tide on this menu' : 'The Flooded Tomb on this menu'}
+                   on={ascendedMusic}
+                   onToggle={toggleAscendedMusic}
+                 />
+               )}
+             </GameSettings>
              <button type="button" onClick={() => setIsOptionsOpen(false)} className="self-center px-6 py-1.5 text-[17px] font-bold text-[#ded2bb] hover:text-[#fff6e2]">
                Back
              </button>
@@ -798,7 +880,7 @@ export default function SplashScreen({
                <button
                 type="submit"
                 onPointerDown={startScrabbleHold}
-                onPointerUp={cancelScrabbleHold}
+                onPointerUp={endScrabbleHold}
                 onPointerLeave={cancelScrabbleHold}
                 onPointerCancel={cancelScrabbleHold}
                 onContextMenu={(e) => e.preventDefault()}

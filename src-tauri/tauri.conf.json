@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Thread & Bones",
+  "version": "0.1.0",
+  "identifier": "com.myfriendsaretulpas.threadnbones",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Thread & Bones",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 960,
+        "minHeight": 540,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#070504",
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --force-high-performance-gpu"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGNDBFNjkxNUM2NUY1RTQKUldUazlXVmNrZVpBL3d5L1RGZ3JDUFRtb0Y3VWZwZ0I4WWRPT0JtOXZVWG03NEwyUDZkWS9UL24K",
+      "endpoints": [
+        "https://github.com/JesuChristo-hash/Thread-n-Bones/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}
