@@ -131,6 +131,28 @@ export const SHOT_GAP = 0.28;
 export const DOOR_CHEW_TIME = 6;
 export const DOOR_ROT_MULT = 0.25;
 
+// --- Ash-race rules (?howdah&race prototype) -----------------------------------------------
+export const RACE_START_LEAD = 60;
+export const RACE_WARN_LEAD = 35;
+export const RACE_CHOKE_LEAD = 25;
+/** Lead lost per second with ruined legs (60 -> 0 in ~34.3s). */
+export const RACE_DRAG_RATE = 1.75;
+/** Weapon charge speed multiplier while a beast's legs are ruined in race mode. */
+export const RACE_RUINED_LEGS_CHARGE_MULT = 0.5;
+export const RACE_EXTRA_PULSE_GAIN = 0.55;
+export const RACE_CREW_GAIN = 0.38;
+export const RACE_GAP_FREE = 10;
+export const RACE_AIM_PER_GAP = 0.0042;
+export const RACE_MAX_AIM_PENALTY = 0.26;
+/** Blood drained per second at 0 lead (40 -> 0 in ~22.9s). */
+export const RACE_ASH_BLOOD_DRAIN = 1.75;
+export const SPUR_BLOOD_COST = 3;
+export const SPUR_DURATION = 5;
+export const SPUR_GAIN = 3.2;
+export const SPUR_COOLDOWN = 11;
+/** Marrow salvaged when the ash claims a foe instead of you (no graft). */
+export const RACE_ASH_KILL_MARROW = 18;
+
 export interface WeaponDef {
   name: string;
   pulse: number;
@@ -223,6 +245,14 @@ export const ORGANS: Record<OrganId, { name: string; role: string; does: string 
   maw: { name: 'Maw', role: 'Devours Crew', does: `Feed a crew member here for +${FEED_BLOOD} blood and a weapon frenzy.` },
   throat: { name: 'Throat', role: 'Passageway', does: 'Passageway connecting chambers.' },
 };
+
+/** Mode-aware organ explanation quoting active constants. */
+export function getOrganDoes(id: OrganId, isRace = false): string {
+  if (isRace && id === 'legs') {
+    return `Holds stride (+${Math.round(DODGE_PER_LEG * 100)}% dodge/pulse, +${Math.round(DODGE_CREW * 100)}% crewed). Ruined legs drag toward the ash and slow weapon charge by ${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%.`;
+  }
+  return ORGANS[id].does;
+}
 
 export const TRADES: Record<Trade, { name: string; does: string; colour: string }> = {
   butcher: { name: 'Butcher', does: 'Kills ticks twice as fast', colour: '#d9584a' },

@@ -4,7 +4,7 @@
  * tincture satchel, and localStorage persistence.
  */
 import {
-  CREW_HP, DODGE_PER_LEG, FOE_ROSTER, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB, YOUR_BEAST,
+  CREW_HP, DODGE_PER_LEG, FOE_ROSTER, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB, RACE_ASH_KILL_MARROW, YOUR_BEAST,
 } from './howdahDefs';
 import type { BeastDef, OrganId } from './howdahDefs';
 import type { Beast, Fight } from './howdahEngine';
@@ -14,6 +14,7 @@ import { ROAD_EVENTS, pickRoadEvent } from './howdahEvents';
 import type { RoadEvent } from './howdahEvents';
 
 export const HOWDAH_SAVE_KEY = 'howdah_run_v1';
+export const HOWDAH_RACE_SAVE_KEY = 'howdah_run_race_v1';
 export const STARTING_MARROW = 15;
 export const GRAFT_BUTCHER_MARROW = 22;
 
@@ -407,6 +408,35 @@ export function skipRunGraft(run: RunState): RunState {
   };
 }
 
+/** Victory when the ash swallows the foe: advances stage with small salvage marrow and NO graft. */
+export function recordAshVictory(run: RunState, fight: Fight): RunState {
+  const carried = carryBeastFromFight(fight.you);
+  const nextStage = Math.min(FOE_ROSTER.length - 1, run.stage + 1);
+  const route = run.route.map((col) =>
+    col.map((node) => (node.id === run.activeNodeId ? { ...node, cleared: true } : node)),
+  );
+  return {
+    ...run,
+    stage: nextStage,
+    phase: 'route',
+    beast: carried,
+    marrow: run.marrow + RACE_ASH_KILL_MARROW,
+    lastMarrowGain: RACE_ASH_KILL_MARROW,
+    route,
+    graftOfferIds: [],
+    lastFoeName: fight.foe.name,
+    roadTitle: '',
+    eventOutcome: '',
+    stats: {
+      time: run.stats.time + fight.time,
+      loosed: run.stats.loosed + fight.stats.loosed,
+      landed: run.stats.landed + fight.stats.landed,
+      taken: run.stats.taken + fight.stats.taken,
+      crewLost: run.stats.crewLost + fight.stats.crewLost,
+    },
+  };
+}
+
 export function recordEventChoice(
   run: RunState,
   eventId: string,
@@ -644,28 +674,28 @@ export function deserializeRunState(raw: string | null): RunState | null {
   }
 }
 
-export function saveRunState(run: RunState): void {
+export function saveRunState(run: RunState, key: string = HOWDAH_SAVE_KEY): void {
   if (typeof window === 'undefined' || !('localStorage' in window)) return;
   try {
-    window.localStorage.setItem(HOWDAH_SAVE_KEY, serializeRunState(run));
+    window.localStorage.setItem(key, serializeRunState(run));
   } catch {
     // Ignore storage quota / private-mode errors
   }
 }
 
-export function loadRunState(): RunState | null {
+export function loadRunState(key: string = HOWDAH_SAVE_KEY): RunState | null {
   if (typeof window === 'undefined' || !('localStorage' in window)) return null;
   try {
-    return deserializeRunState(window.localStorage.getItem(HOWDAH_SAVE_KEY));
+    return deserializeRunState(window.localStorage.getItem(key));
   } catch {
     return null;
   }
 }
 
-export function clearRunState(): void {
+export function clearRunState(key: string = HOWDAH_SAVE_KEY): void {
   if (typeof window === 'undefined' || !('localStorage' in window)) return;
   try {
-    window.localStorage.removeItem(HOWDAH_SAVE_KEY);
+    window.localStorage.removeItem(key);
   } catch {
     // Ignore storage errors
   }

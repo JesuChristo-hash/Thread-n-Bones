@@ -4,13 +4,16 @@
  * With a skill named, only that bot plays, so the four can run side by side.
  */
 import {
-  BREATH_CHOKE, CHOKE_HURT, DOOR_CHEW_TIME, FEED_BLOOD, FOE_BEAST, FOE_SOVEREIGN, ROT_START, FOE_ROSTER,
+  BREATH_CHOKE, CHOKE_HURT, DOOR_CHEW_TIME, FEED_BLOOD, FOE_BEAST, FOE_HARE, FOE_SOVEREIGN, ROT_START, FOE_ROSTER,
+  RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD,
+  SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, getOrganDoes,
   SCAB_REGROW, TICK_CHEW, TICK_HP, WEAPONS, YOUR_BEAST,
 } from '../src/utils/howdah/howdahDefs';
 import type { OrganId } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getDoor, getDoorChew, getFeedRefusal,
-  getHitChance, getMaxScab, getRoom, getSparePulse, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, stepFight,
+  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getDodge, getDoor, getDoorChew, getFeedRefusal,
+  getGaitLabel, getGapAimPenalty, getHitChance, getInnateLegPulse, getLeadGap, getMaxScab, getPulseRefusal, getRoom, getSparePulse,
+  getSpurRefusal, getStride, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, spurBeast, stepFight,
   toggleAllValves, toggleDoor, toggleVent, toggleWeapon, useTincture,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
@@ -31,7 +34,7 @@ import type { AshWeather } from '../src/utils/howdah/howdahRun';
 import {
   applyCampAction, applyRunGraft, buyRunService, createFreshRun, deserializeRunState, enterLegFight, getActiveNode,
   getActiveRoadEvent, getLegFightSpec, getOrganUpgradeCost, getReachableNodeIds, getServiceDisabledReason,
-  getStageWeather, isAwaitingLegFight, openRouteMap, recordEventChoice, recordFightVictory, selectRouteNode,
+  getStageWeather, isAwaitingLegFight, openRouteMap, recordAshVictory, recordEventChoice, recordFightVictory, selectRouteNode,
   serializeRunState, skipRunGraft, upgradeRunOrgan,
 } from '../src/utils/howdah/howdahRun';
 
@@ -418,6 +421,119 @@ for (const foeDef of FOE_ROSTER) {
   if (routeErr) console.log(`    ${routeErr}`);
   ok(`routes: all ${paths.length} crossings fight all 6 beasts in order, reload-safe`, !routeErr && paths.length === 24 && uniquePaths === 24);
 }
+// Ash-race prototype rules (?howdah&race)
+{
+  let allHold = true;
+  for (const def of FOE_ROSTER) {
+    const s = createFight(1, YOUR_BEAST, def, 'ash_clear', true);
+    s.foe.thinkAt = 999;
+    // Keep default combat weapons ON and fed, holding fire so pulse allocation is tested verbatim
+    for (const b of [s.you, s.foe]) {
+      b.holdFire = true;
+      for (const w of b.weapons) w.charge = -999;
+      for (const c of b.crew) if (c.room === 'legs') { c.room = 'throat'; c.dest = 'throat'; c.path = []; }
+    }
+    run(s, 10);
+    if (Math.abs(s.you.lead - RACE_START_LEAD) > 0.01 || Math.abs(s.foe.lead - RACE_START_LEAD) > 0.01) allHold = false;
+  }
+  ok('race: healthy uncrewed normal gait holds lead with default weapons ON for Mother Tallow and every foe', allHold);
+
+  const drag = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  drag.you.weapons.forEach((w) => { w.on = false; });
+  drag.foe.weapons.forEach((w) => { w.on = false; });
+  drag.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  getRoom(drag.you, 'legs').hp = 0;
+  let dragTime = 0;
+  while (drag.you.lead > 0 && dragTime < 80) { stepFight(drag); dragTime += 0.05; }
+  ok(`race: ruined legs drag from 60 to 0 in 31-37s (${dragTime.toFixed(1)}s)`, dragTime >= 31 && dragTime <= 37 && getGaitLabel(drag.you) === 'drag');
+
+  // Ruined legs halve weapon charge in race mode only (for both beasts) and Legs text quotes it
+  const rcIntact = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  const rcRuined = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  for (const s2 of [rcIntact, rcRuined]) {
+    s2.foe.thinkAt = 999;
+    s2.you.holdFire = true;
+    s2.foe.holdFire = true;
+    s2.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+    s2.foe.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  }
+  getRoom(rcRuined.you, 'legs').hp = 0;
+  getRoom(rcRuined.foe, 'legs').hp = 0;
+  run(rcIntact, 5);
+  run(rcRuined, 5);
+  const stdIntact = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', false);
+  const stdRuined = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', false);
+  for (const s2 of [stdIntact, stdRuined]) {
+    s2.foe.thinkAt = 999; s2.you.holdFire = true; s2.foe.holdFire = true;
+    s2.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  }
+  getRoom(stdRuined.you, 'legs').hp = 0;
+  run(stdIntact, 5);
+  run(stdRuined, 5);
+  const youRatio = rcRuined.you.weapons[0].charge / rcIntact.you.weapons[0].charge;
+  const foeRatio = rcRuined.foe.weapons[0].charge / rcIntact.foe.weapons[0].charge;
+  const pctSlow = `${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%`;
+  ok(
+    `race: ruined legs slow weapon charge to ${RACE_RUINED_LEGS_CHARGE_MULT}x for both beasts (you ${youRatio.toFixed(2)}x, foe ${foeRatio.toFixed(2)}x) and Legs text quotes ${pctSlow}`,
+    Math.abs(youRatio - RACE_RUINED_LEGS_CHARGE_MULT) < 0.02
+      && Math.abs(foeRatio - RACE_RUINED_LEGS_CHARGE_MULT) < 0.02
+      && Math.abs(stdRuined.you.weapons[0].charge - stdIntact.you.weapons[0].charge) < 0.001
+      && getOrganDoes('legs', true).includes(pctSlow),
+  );
+
+  const choke = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  choke.you.weapons.forEach((w) => { w.on = false; });
+  choke.foe.weapons.forEach((w) => { w.on = false; });
+  choke.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  choke.you.lead = 15;
+  run(choke, 3);
+  const breathDrained = choke.you.breath < 90;
+  const burn = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  burn.you.weapons.forEach((w) => { w.on = false; });
+  burn.foe.weapons.forEach((w) => { w.on = false; });
+  burn.you.lead = 0;
+  burn.foe.lead = 80;
+  getRoom(burn.you, 'legs').hp = 0;
+  burn.you.crew.forEach((c) => { c.hp = 10000; c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  run(burn, 35);
+  ok(`race: <25 drains breath; 0 lead burns 40 blood in 20-25s (${burn.time.toFixed(1)}s)`, breathDrained && burn.outcome === 'lost' && burn.you.ashKilled && burn.time >= 20 && burn.time <= 25);
+
+  const lvl = createFight(1, YOUR_BEAST, FOE_HARE, 'ash_clear', true);
+  const far = createFight(1, YOUR_BEAST, FOE_HARE, 'ash_clear', true);
+  far.you.lead = 82; far.foe.lead = 22;
+  const baseHit = getHitChance(lvl.you, lvl.foe, true);
+  const pen = getGapAimPenalty(far.you, far.foe, true);
+  ok('race: distance gap spoils aim equally for both sides', getLeadGap(lvl.you, lvl.foe) === 0 && pen > 0.2 && Math.abs(getHitChance(far.you, far.foe, true) - (baseHit - pen)) < 0.001 && Math.abs(getGapAimPenalty(far.foe, far.you, true) - pen) < 0.001);
+
+  const sp = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  sp.you.weapons.forEach((w) => { w.on = false; });
+  sp.foe.weapons.forEach((w) => { w.on = false; });
+  const blood0 = sp.you.blood;
+  const stride0 = getStride(sp.you);
+  const spErr = spurBeast(sp, sp.you);
+  const bloodAfterSpur = sp.you.blood;
+  const cdRefusal = getSpurRefusal(sp.you, true);
+  run(sp, SPUR_DURATION + 0.1);
+  const afterSpur = sp.you.lead;
+  run(sp, SPUR_COOLDOWN);
+  sp.you.blood = SPUR_BLOOD_COST;
+  const lowRefusal = getSpurRefusal(sp.you, true);
+  ok('race: spur pays blood, boosts stride, obeys cooldown and low-blood limit', spErr === '' && bloodAfterSpur === blood0 - SPUR_BLOOD_COST && afterSpur > RACE_START_LEAD + stride0 + 10 && cdRefusal !== '' && lowRefusal !== '');
+
+  const ak = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true);
+  ak.you.weapons.forEach((w) => { w.on = false; });
+  ak.foe.weapons.forEach((w) => { w.on = false; });
+  ak.foe.lead = 0; getRoom(ak.foe, 'legs').hp = 0; ak.foe.blood = 1;
+  run(ak, 2);
+  const ashRun = recordAshVictory(createFreshRun(1), ak);
+  ok('race: ash kill yields small marrow and no graft', ak.outcome === 'won' && ak.wonByAsh && ashRun.stage === 1 && ashRun.graftOfferIds.length === 0 && ashRun.marrow === createFreshRun(1).marrow + RACE_ASH_KILL_MARROW);
+
+  // Check innate leg pulse stays constant after carrying a beast with 0 leg pulse wanted
+  const carriedDef = cloneBeastDef(YOUR_BEAST);
+  carriedDef.want.legs = 0;
+  const cf = createFight(1, carriedDef, FOE_BEAST, 'ash_clear', true);
+  ok('race: innate leg pulse uses starting baseline even if carried want.legs is 0', getInnateLegPulse(cf.you) === YOUR_BEAST.want.legs);
+}
 
 // --- Bots -----------------------------------------------------------------------------------
 type Skill = 'asleep' | 'newcomer' | 'careless' | 'expert';
@@ -450,6 +566,237 @@ function play(seed: number, skill: Skill, yours?: BeastDef, theirs?: BeastDef, w
   }
   return s;
 }
+// --- Race Bots (?howdah&race) ----------------------------------------------------------------
+type AimPolicy = 'normal' | 'legs-first' | 'never-legs';
+interface RacePlayResult {
+  s: Fight;
+  dippedLow: { you: boolean; foe: boolean };
+  recoveredLow: { you: boolean; foe: boolean };
+}
+function playRace(seed: number, skill: Skill, yours?: BeastDef, theirs?: BeastDef, weather?: AshWeather, aimPolicy: AimPolicy = 'normal'): RacePlayResult {
+  const s = createFight(seed, yours, theirs, weather, true);
+  const foeHas = (id: OrganId) => s.foe.rooms.some((r) => r.id === id);
+  const there = s.foe.rooms.filter((r) => r.maxHp > 0).map((r) => r.id);
+  const you = s.you;
+  const hash = (n: number) => { let h = Math.imul(seed * 7919 + n, 2654435761); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+  if (skill === 'asleep') you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
+  const dippedLow = { you: false, foe: false };
+  const maxAfterLow = { you: 0, foe: 0 };
+  const track = () => {
+    for (const side of ['you', 'foe'] as const) {
+      if (s[side].lead < RACE_CHOKE_LEAD) dippedLow[side] = true;
+      if (dippedLow[side] && s[side].lead > maxAfterLow[side]) maxAfterLow[side] = s[side].lead;
+    }
+  };
+  let n = 0;
+  while (!s.outcome && s.time < 900) {
+    stepFight(s); n++; track();
+    const every = skill === 'expert' ? 12 : skill === 'careless' ? 60 : 160;
+    if (skill === 'asleep' || n % every !== 1) continue;
+    commandCrew(you, true);
+    if (skill === 'newcomer') {
+      you.weapons.forEach((w, i) => { if (!w.target || hash(n + i) < 0.1) aimWeapon(you, i, there[Math.floor(hash(n * 3 + i) * there.length)]); });
+      continue;
+    }
+    const stdAim: OrganId = foeHas('scab') && getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
+    const aim: OrganId = aimPolicy === 'legs-first'
+      ? (foeHas('scab') && getRoom(s.foe, 'scab').hp > 1
+        ? 'scab'
+        : foeHas('legs') && getRoom(s.foe, 'legs').hp > 0 ? 'legs' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart')
+      : aimPolicy === 'never-legs'
+        ? stdAim
+        : skill === 'careless'
+          ? stdAim
+          : (foeHas('scab') && getRoom(s.foe, 'scab').hp > 1
+            ? 'scab'
+            : foeHas('legs') && getRoom(s.foe, 'legs').hp > 0 && (getDodge(s.foe) >= 0.25 || s.foe.lead < 34)
+              ? 'legs'
+              : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart');
+    you.weapons.forEach((_, i) => aimWeapon(you, i, aim));
+    if (skill === 'careless') {
+      if (you.lead < 21 && you.blood > 10 && !getSpurRefusal(you, true)) spurBeast(s, you);
+      continue;
+    }
+    const legs = getRoom(you, 'legs');
+    const baseLegs = getInnateLegPulse(you);
+    if (you.lead < 36 || (legs.hp < legs.maxHp && you.lead < 42)) {
+      const wantLegs = Math.min(legs.hp, Math.min(legs.maxHp, you.lead < RACE_CHOKE_LEAD ? baseLegs + 1 : baseLegs));
+      while (you.want.legs < wantLegs) {
+        if (getSparePulse(you) < 1 && you.want.crop > 0) changePulse(you, 'crop', -1);
+        else if (getSparePulse(you) < 1 && you.lead < 28 && legs.pulse < wantLegs && you.weapons[2]?.on) toggleWeapon(you, 2);
+        else if (getSparePulse(you) < 1 && you.lead < RACE_CHOKE_LEAD && you.want.scab > 0) changePulse(you, 'scab', -1);
+        if (changePulse(you, 'legs', 1)) break;
+      }
+      if (you.lead < RACE_CHOKE_LEAD) {
+        while (legs.pulse < wantLegs && you.want.scab > 0) changePulse(you, 'scab', -1);
+      }
+      if (you.lead < 22 && you.blood > 9 && !getSpurRefusal(you, true)) spurBeast(s, you);
+    }
+    if (you.lead >= 36 && you.weapons[2] && !you.weapons[2].on && you.crew.length) {
+      if (you.lead >= 46) {
+        const minLegs = Math.max(1, baseLegs - 1);
+        while (getSparePulse(you) < 2 && you.want.legs > minLegs) changePulse(you, 'legs', -1);
+      }
+      toggleWeapon(you, 2);
+    }
+    if (getSparePulse(you) > 0) {
+      if (you.lead >= 40 && you.want.scab < Math.min(getRoom(you, 'scab').hp, 2)) changePulse(you, 'scab', 1);
+      else if (you.crew.some((c) => c.hp < 60)) changePulse(you, 'crop', 1);
+      else if (you.lead < Math.min(68, s.foe.lead + 8)) changePulse(you, 'legs', 1);
+      else if (!getPulseRefusal(you, 'scab')) changePulse(you, 'scab', 1);
+      else changePulse(you, 'crop', 1);
+    }
+    you.holdFire = s.foe.scab > 0 && !(isCharged(you.weapons[0]) && (isCharged(you.weapons[1]) || !you.weapons[1].fed));
+    if (you.blood < 7 && you.crew.length > 2 && !you.crew.some((c) => c.fated)) feedCrew(you, you.crew.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
+    if (isBlind(you) && you.crew.length) orderCrew(you, you.crew[0].id, 'eye');
+  }
+  return {
+    s,
+    dippedLow,
+    recoveredLow: {
+      you: dippedLow.you && (maxAfterLow.you >= RACE_CHOKE_LEAD + 5 || (s.outcome === 'won')),
+      foe: dippedLow.foe && (maxAfterLow.foe >= RACE_CHOKE_LEAD + 5 || (s.outcome === 'lost')),
+    },
+  };
+}
+
+function runRaceSeries(runs: number, skill: Skill, aimPolicy: AimPolicy = 'normal') {
+  const met = FOE_ROSTER.map(() => 0), beat = FOE_ROSTER.map(() => 0), secs = FOE_ROSTER.map(() => 0), blood = FOE_ROSTER.map(() => 0);
+  const ashYou = FOE_ROSTER.map(() => 0), ashFoe = FOE_ROSTER.map(() => 0);
+  const lowYou = FOE_ROSTER.map(() => 0), recYou = FOE_ROSTER.map(() => 0);
+  const lowFoe = FOE_ROSTER.map(() => 0), recFoe = FOE_ROSTER.map(() => 0);
+  let cleared = 0, stuck = 0, grafts = 0;
+  for (let i = 1; i <= runs; i++) {
+    let r = createFreshRun(i);
+    const roll = createSeededRng(`howdah-race-run-${i}`);
+    for (let guard = 0; guard < 12; guard++) {
+      r = enterLegFight(r);
+      const spec = getLegFightSpec(r);
+      const stage = spec.stage;
+      const res = playRace(i * 100 + stage, skill, r.beast, spec.foe, spec.weather, aimPolicy);
+      const f = res.s;
+      met[stage]++; secs[stage] += f.time;
+      if (!f.outcome) stuck++;
+      if (res.dippedLow.you) { lowYou[stage]++; if (res.recoveredLow.you) recYou[stage]++; }
+      if (res.dippedLow.foe) { lowFoe[stage]++; if (res.recoveredLow.foe) recFoe[stage]++; }
+      if (f.outcome === 'lost' && f.you.ashKilled) ashYou[stage]++;
+      if (f.outcome === 'won' && f.wonByAsh) ashFoe[stage]++;
+      if (f.outcome !== 'won') break;
+      beat[stage]++; blood[stage] += f.you.blood / f.you.maxBlood;
+      if (stage === FOE_ROSTER.length - 1) { cleared++; break; }
+      if (f.wonByAsh) {
+        r = recordAshVictory(r, f);
+      } else {
+        r = recordFightVictory(r, f, roll);
+        const offers = r.graftOfferIds;
+        if (offers.length) { r = applyRunGraft(r, offers[Math.floor(roll() * offers.length)]); grafts++; }
+        else r = skipRunGraft(r);
+      }
+      const roads = [...getReachableNodeIds(r)];
+      r = selectRouteNode(r, roads[Math.floor(roll() * roads.length)]);
+      if (r.phase === 'camp') { r = applyCampAction(r, getActiveNode(r)?.kind === 'shrine' ? 'shrine_blood' : 'surgeon_mend'); r = openRouteMap(r); }
+      else if (r.phase === 'event') { r = recordEventChoice(r, 'bot', '', r.beast, ''); r = openRouteMap(r); }
+      if (skill !== 'newcomer') {
+        for (const id of ['patch_hull', 'tend_crew'] as const) for (let k = 0; k < 3 && !getServiceDisabledReason(r, id); k++) r = buyRunService(r, id);
+        for (const o of ['heart', 'gut', 'scab', 'legs'] as const) { const c = getOrganUpgradeCost(r.beast, o); if (c !== null && c <= r.marrow) r = upgradeRunOrgan(r, o); }
+      }
+    }
+  }
+  const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
+  const totMet = sum(met);
+  return { cleared, rate: cleared / runs, stuck, grafts, met, beat, secs, blood, ashYou, ashFoe, lowYou, recYou, lowFoe, recFoe, totMet };
+}
+
+if (process.argv[3] === 'race') {
+  const fights = Number(process.argv[2] ?? 300);
+  console.log(`\nRACE (?howdah&race) — First fight vs The Gaunt, ${fights} fights each`);
+  for (const skill of ['asleep', 'newcomer', 'careless', 'expert'] as Skill[]) {
+    let won = 0, secs = 0, stuck = 0, ashY = 0, ashF = 0, lY = 0, rY = 0, lF = 0, rF = 0;
+    for (let i = 1; i <= fights; i++) {
+      const res = playRace(i, skill);
+      const s = res.s;
+      if (!s.outcome) stuck++;
+      if (s.outcome === 'won') { won++; if (s.wonByAsh) ashF++; } else if (s.you.ashKilled) ashY++;
+      if (res.dippedLow.you) { lY++; if (res.recoveredLow.you) rY++; }
+      if (res.dippedLow.foe) { lF++; if (res.recoveredLow.foe) rF++; }
+      secs += s.time;
+    }
+    console.log(`  ${skill.padEnd(9)} won ${String(Math.round(100 * won / fights)).padStart(3)}%  ${Math.round(secs / fights)}s  ashYou ${Math.round(100 * ashY / fights)}% ashFoe ${Math.round(100 * ashF / fights)}%  recYou ${lY ? Math.round(100 * rY / lY) : '-'}%(${rY}/${lY}) recFoe ${lF ? Math.round(100 * rF / lF) : '-'}%(${rF}/${lF})`);
+    ok(`race ${skill}: every fight ends`, stuck === 0);
+    const rate = won / fights;
+    if (skill === 'asleep') ok(`race asleep vs Gaunt <= 33% (${Math.round(rate * 100)}%)`, rate <= 0.33);
+    else if (skill === 'newcomer') ok(`race newcomer vs Gaunt 15-45% (${Math.round(rate * 100)}%)`, rate >= 0.15 && rate <= 0.45);
+    else if (skill === 'careless') ok(`race careless vs Gaunt 58-82% (${Math.round(rate * 100)}%)`, rate >= 0.58 && rate <= 0.82);
+    else if (skill === 'expert') ok(`race expert vs Gaunt >= 90% (${Math.round(rate * 100)}%)`, rate >= 0.90);
+  }
+  console.log(`\nRACE — Single fights vs each beast (base Mother Tallow), ${fights} each`);
+  for (const foeDef of FOE_ROSTER) {
+    for (const skill of ['careless', 'expert'] as Skill[]) {
+      let won = 0, stuck = 0, ashY = 0, ashF = 0, lY = 0, rY = 0, lF = 0, rF = 0;
+      for (let i = 1; i <= fights; i++) {
+        const res = playRace(i, skill, YOUR_BEAST, foeDef);
+        const s = res.s;
+        if (!s.outcome) stuck++;
+        if (s.outcome === 'won') { won++; if (s.wonByAsh) ashF++; } else if (s.you.ashKilled) ashY++;
+        if (res.dippedLow.you) { lY++; if (res.recoveredLow.you) rY++; }
+        if (res.dippedLow.foe) { lF++; if (res.recoveredLow.foe) rF++; }
+      }
+      console.log(`  ${foeDef.name.padEnd(18)} ${skill.padEnd(8)} won ${String(Math.round(100 * won / fights)).padStart(3)}%  ashY ${Math.round(100 * ashY / fights)}% ashF ${Math.round(100 * ashF / fights)}%  recY ${lY ? Math.round(100 * rY / lY) : '-'}%(${rY}/${lY}) recF ${lF ? Math.round(100 * rF / lF) : '-'}%(${rF}/${lF})`);
+      ok(`race ${foeDef.name} ${skill}: ends`, stuck === 0);
+    }
+  }
+  console.log(bad ? `\n${bad} failed` : '\nAll good');
+  process.exit(bad ? 1 : 0);
+}
+
+if (process.argv[3]?.startsWith('race-run-')) {
+  const skill = process.argv[3].slice(9) as Skill;
+  const runs = Number(process.argv[2]);
+  const res = runRaceSeries(runs, skill);
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  console.log(`\nRACE whole runs, ${skill}: ${res.cleared} of ${runs} cleared (${Math.round(100 * res.rate)}%) · grafts ${res.grafts}`);
+  FOE_ROSTER.forEach((f, k) => {
+    console.log(`  ${k + 1} ${f.name.padEnd(18)} met ${String(res.met[k]).padStart(4)}  beaten ${Math.round(100 * res.beat[k] / Math.max(1, res.met[k]))}%  ${Math.round(res.secs[k] / Math.max(1, res.met[k]))}s  blood ${Math.round(100 * res.blood[k] / Math.max(1, res.beat[k]))}%  ashY ${res.ashYou[k]} ashF ${res.ashFoe[k]}  recY ${res.lowYou[k] ? Math.round(100 * res.recYou[k] / res.lowYou[k]) : '-'}% recF ${res.lowFoe[k] ? Math.round(100 * res.recFoe[k] / res.lowFoe[k]) : '-'}%`);
+  });
+  const totLY = sum(res.lowYou), totRY = sum(res.recYou), totLF = sum(res.lowFoe), totRF = sum(res.recFoe);
+  const totAsh = sum(res.ashYou) + sum(res.ashFoe);
+  const ashRate = totAsh / Math.max(1, res.totMet);
+  console.log(`  Total ash kills: you ${sum(res.ashYou)} (${Math.round(100 * sum(res.ashYou) / Math.max(1, res.totMet))}%), foe ${sum(res.ashFoe)} (${Math.round(100 * sum(res.ashFoe) / Math.max(1, res.totMet))}%) · combined ${Math.round(100 * ashRate)}%`);
+  console.log(`  <25 lead recovery: you ${totLY ? Math.round(100 * totRY / totLY) : '-'}% (${totRY}/${totLY}), foe ${totLF ? Math.round(100 * totRF / totLF) : '-'}% (${totRF}/${totLF})`);
+  ok('every race fight ends', res.stuck === 0);
+  if (skill === 'careless') ok(`race-run-careless 5-20% cleared (${Math.round(100 * res.rate)}%)`, res.rate >= 0.05 && res.rate <= 0.20);
+  if (skill === 'expert') {
+    ok(`race-run-expert 50-75% cleared (${Math.round(100 * res.rate)}%)`, res.rate >= 0.50 && res.rate <= 0.75);
+    ok(`race-run-expert escapes <25 lead > 50% (${totLY ? Math.round(100 * totRY / totLY) : 0}%)`, totLY > 0 && totRY / totLY > 0.5);
+  }
+  ok(`race-run-${skill} ash finishes 5-15% (${Math.round(100 * ashRate)}%)`, ashRate >= 0.05 && ashRate <= 0.15);
+  console.log(bad ? `\n${bad} failed` : '\nAll good');
+  process.exit(bad ? 1 : 0);
+}
+
+if (process.argv[3] === 'race-arms') {
+  const runs = Number(process.argv[2] ?? 300);
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  console.log(`\nRACE strategy arms (${runs} whole runs each): legs-first (scab,legs,gut,heart) vs never-legs (scab,gut,heart)`);
+  for (const skill of ['careless', 'expert'] as Skill[]) {
+    const lf = runRaceSeries(runs, skill, 'legs-first');
+    const nl = runRaceSeries(runs, skill, 'never-legs');
+    const lfAshPct = Math.round(100 * (sum(lf.ashYou) + sum(lf.ashFoe)) / Math.max(1, lf.totMet));
+    const nlAshPct = Math.round(100 * (sum(nl.ashYou) + sum(nl.ashFoe)) / Math.max(1, nl.totMet));
+    console.log(`  ${skill.padEnd(8)} legs-first: ${lf.cleared}/${runs} (${Math.round(100 * lf.rate)}%) · grafts ${lf.grafts} · ashF ${sum(lf.ashFoe)} · ashY ${sum(lf.ashYou)} (${lfAshPct}% ash)`);
+    console.log(`  ${skill.padEnd(8)} never-legs: ${nl.cleared}/${runs} (${Math.round(100 * nl.rate)}%) · grafts ${nl.grafts} · ashF ${sum(nl.ashFoe)} · ashY ${sum(nl.ashYou)} (${nlAshPct}% ash)`);
+    ok(`race-arms ${skill}: every fight ends`, lf.stuck === 0 && nl.stuck === 0);
+    if (skill === 'expert') {
+      ok(
+        `race-arms expert: legs-first clears 50%-100% of never-legs (${lf.cleared} vs ${nl.cleared})`,
+        nl.cleared > 0 && lf.cleared * 2 >= nl.cleared && lf.cleared <= nl.cleared,
+      );
+    }
+  }
+  console.log(bad ? `\n${bad} failed` : '\nAll good');
+  process.exit(bad ? 1 : 0);
+}
+
 // --- Whole runs: npx tsx scripts/check-howdah.ts <runs> run-<skill>
 // Every stage fought in turn with blood, crew and grafts carried over; grafts and roads are picked at random,
 // marrow goes on repairs, then on organs. Events pay their marrow but their choices are not played.

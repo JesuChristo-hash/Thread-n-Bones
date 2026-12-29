@@ -1,25 +1,34 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
-import { BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS, TRADES, WEAPONS, MASTERY_STATIONS, MASTERY_XP_RANK1, MASTERY_XP_RANK2, MasteryStation } from '../utils/howdah/howdahDefs';
+import {
+  BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS,
+  RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD, RACE_WARN_LEAD,
+  SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
+  TRADES, WEAPONS, MASTERY_STATIONS, MASTERY_XP_RANK1, MASTERY_XP_RANK2, MasteryStation, getOrganDoes,
+} from '../utils/howdah/howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, WeaponId } from '../utils/howdah/howdahDefs';
 import {
   FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
-  getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getWant, getWeaponRefusal,
-  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
+  getGaitLabel, getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getSpurRefusal,
+  getStride, getWant, getWeaponRefusal,
+  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, spurBeast, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
   useTincture, getCrewMasteryRank, getStationMasteryRank, isMasteryStation, orderCrewGroup, returnToStations, saveStations, closeAllVents, getVents, isVentOpen, toggleVent } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
 import { GRAFTS } from '../utils/howdah/howdahGrafts';
 import type { GraftId } from '../utils/howdah/howdahGrafts';
 import type { EventChoice, RoadEvent } from '../utils/howdah/howdahEvents';
 import {
+  HOWDAH_RACE_SAVE_KEY, HOWDAH_SAVE_KEY,
   WEATHER_PROFILES, applyCampAction, applyRunGraft, clearRunState, consumeTincture, createFreshRun, enterLegFight, getActiveNode,
   getActiveRoadEvent, getLegFightSpec, getStageWeather, isAwaitingLegFight,
-  loadRunState, openRouteMap, recordEventChoice, recordFightVictory, resolveGraftOffers, saveRunState,
+  loadRunState, openRouteMap, recordAshVictory, recordEventChoice, recordFightVictory, resolveGraftOffers, saveRunState,
   selectRouteNode, skipRunGraft, GRAFT_BUTCHER_MARROW, SERVICE_SPECS, UPGRADE_ORGANS, UPGRADE_SPECS, buyRunService, calcVictoryMarrow, getOrganUpgradeCost, getReachableNodeIds, getServiceDisabledReason, upgradeRunOrgan, RunNodeKind, ServiceId, UpgradeOrgan } from '../utils/howdah/howdahRun';
 import type { CampAction, RouteNode, RunState, TinctureId } from '../utils/howdah/howdahRun';
 import { CELL, FIELD_H, FIELD_W, LEFT, TOP, drawFight, getRoomRect, paintBackdrop, paintBody } from './howdah/howdahDraw';
 import type { Picture } from './howdah/howdahDraw';
+import { MAX_LEAD_SLIDE_RATE, drawRaceFight, hitTestRacePoint } from './howdah/howdahRaceDraw';
+import type { RaceHit } from './howdah/howdahRaceDraw';
 import { COLLAPSE_DURATION, HowdahAnim } from './howdah/howdahAnim';
 import { getCrewSprite, getOrganSprite, getShotSprite, getUiIcon, shotKindFor } from './howdah/howdahSprites';
 import type { OrganState, UiIconKind } from './howdah/howdahSprites';
@@ -131,7 +140,7 @@ const Bar = ({
       </div>
     ))}
     <div className="absolute inset-0 flex items-center justify-between px-2 text-[11px] font-semibold text-white [text-shadow:0_1px_2px_#000]">
-      <span className="truncate">{label}{sub ? <span className="ml-1.5 text-[10.5px] font-normal text-[#f2dfc0]">{sub}</span> : null}</span>
+      <span className="truncate">{label}{sub ? <span className="ml-1 text-[9.5px] font-semibold tracking-[-0.01em] text-[#ffd8a8]">{sub}</span> : null}</span>
       <span className="tabular-nums ml-2 shrink-0">{Math.ceil(value)}/{max}</span>
     </div>
   </div>
@@ -212,19 +221,70 @@ const BeastStrip = ({ b, marrow }: { b: BeastDef; marrow?: number }) => {
   );
 };
 
+/** Populates the worst-case crowded room (?howdah&race&crowded) for readability verification. */
+function applyCrowdedStressState(f: Fight) {
+  f.you.lead = 18;
+  f.foe.lead = 21;
+  f.you.breath = 44;
+  f.you.breathSynced = 44;
+  f.foe.breath = 52;
+  f.foe.breathSynced = 52;
+  const yh = getRoom(f.you, 'heart');
+  yh.hp = 2; yh.rot = 68; yh.wound = 100; yh.air = 18;
+  f.you.crew[0] = { ...f.you.crew[0], room: 'heart', dest: 'heart', path: [], x: 3.5, y: 1.72, hp: 72, task: 'fight' };
+  f.you.crew[1] = { ...f.you.crew[1], room: 'heart', dest: 'heart', path: [], x: 4.0, y: 1.72, hp: 84, task: 'staunch' };
+  f.you.crew[2] = { ...f.you.crew[2], room: 'heart', dest: 'heart', path: [], x: 4.5, y: 1.72, hp: 56, task: 'burn' };
+  f.you.crew[3] = {
+    ...f.you.crew[3], room: 'throat', dest: 'heart', x: 5.8, y: 1.5, hp: 90, task: 'walk',
+    path: [{ x: 5.0, y: 1.5, room: 'heart' }, { x: 4.2, y: 1.72, room: 'heart' }],
+  };
+  f.you.ticks.push(
+    { id: 9101, hp: 32, room: 'heart', x: 4.3, y: 1.42, chew: 0, path: [], lunge: 0 },
+    { id: 9102, hp: 40, room: 'heart', x: 4.7, y: 1.42, chew: 0, path: [], lunge: 0 },
+  );
+  const fh = getRoom(f.foe, 'heart');
+  fh.hp = 2; fh.rot = 62; fh.wound = 100; fh.air = 19;
+  f.foe.crew.forEach((c, idx) => {
+    f.foe.crew[idx] = { ...c, room: 'heart', dest: 'heart', path: [], x: 2.5 + idx * 0.4, y: 1.72, hp: 64 + idx * 10, task: 'fight' };
+  });
+  f.foe.ticks.push(
+    { id: 9201, hp: 28, room: 'heart', x: 3.3, y: 1.42, chew: 0, path: [], lunge: 0 },
+    { id: 9202, hp: 40, room: 'heart', x: 3.7, y: 1.42, chew: 0, path: [], lunge: 0 },
+  );
+  if (f.foe.weapons[1]) {
+    f.foe.weapons[1].on = true;
+    f.foe.weapons[1].fed = true;
+    f.foe.weapons[1].target = 'heart';
+    f.foe.weapons[1].charge = WEAPONS[f.foe.weapons[1].id].charge * 0.9;
+  }
+  if (f.you.weapons[0]) f.you.weapons[0].target = 'heart';
+  f.log.push({ id: 9300, at: 0, text: 'Ash smoke floods Mother Tallow’s lungs!', tone: 'bad' });
+}
+
 export default function HowdahScreen({ onExit }: { onExit: () => void }) {
-  const [initialSaved] = useState<RunState | null>(() => loadRunState());
+  const [raceFlags] = useState(() => {
+    if (typeof window === 'undefined') return { race: false, crowded: false };
+    const q = new URLSearchParams(window.location.search);
+    const race = q.has('race');
+    return { race, crowded: race && q.has('crowded') };
+  });
+  const raceMode = raceFlags.race;
+  const crowdedMode = raceFlags.crowded;
+  const saveKey = raceMode ? HOWDAH_RACE_SAVE_KEY : HOWDAH_SAVE_KEY;
+
+  const [initialSaved] = useState<RunState | null>(() => (crowdedMode ? null : loadRunState(saveKey)));
   const [savedRun, setSavedRun] = useState<RunState | null>(initialSaved);
   const [run, setRun] = useState<RunState>(() => initialSaved ?? createFreshRun());
-  const [phase, setPhase] = useState<ScreenPhase>('brief');
+  const [phase, setPhase] = useState<ScreenPhase>(crowdedMode ? 'fight' : 'brief');
   const [roadEvent, setRoadEvent] = useState<RoadEvent | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(crowdedMode);
   const [collapseDone, setCollapseDone] = useState(false);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<number[]>(() => (crowdedMode ? [0] : []));
   const [aiming, setAiming] = useState<number | null>(null);
   const [hover, setHover] = useState<Picture['hover']>(null);
   const [hoverDoor, setHoverDoor] = useState<string | null>(null);
   const [hoverVent, setHoverVent] = useState<OrganId | null>(null);
+  const [raceHover, setRaceHover] = useState<RaceHit>(null);
   const [hubTab, setHubTab] = useState<'map' | 'bay'>('map');
   const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
   const [hoverExtra, setHoverExtra] = useState<
@@ -233,6 +293,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     | { kind: 'tincture'; id: TinctureId }
     | { kind: 'valves' }
     | { kind: 'vents' }
+    | { kind: 'spur' }
     | { kind: 'stations'; mode: 'save' | 'return' }
     | null
   >(null);
@@ -249,8 +310,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const fight = useRef<Fight>(null as unknown as Fight);
   if (!fight.current) {
     const spec = getLegFightSpec(run);
-    fight.current = createFight(run.seed, run.beast, spec.foe, spec.weather);
+    fight.current = createFight(run.seed, run.beast, spec.foe, spec.weather, raceMode);
+    if (crowdedMode) applyCrowdedStressState(fight.current);
   }
+  const raceDisplayLeadRef = useRef<Record<Side, number>>({ you: fight.current.you.lead, foe: fight.current.foe.lead });
+  const raceScrollRef = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<HowdahAnim | null>(null);
   if (!animRef.current) {
@@ -264,8 +328,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const s = fight.current;
   const { you, foe } = s;
   const showVents = hoverExtra?.kind === 'vents';
-  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, showVents, stage: run.stage });
-  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, showVents, stage: run.stage };
+  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover, showVents, stage: run.stage, raceMode });
+  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover, showVents, stage: run.stage, raceMode };
 
   const applyWeatherForRun = useCallback((r: RunState) => {
     const kind = getStageWeather(r);
@@ -311,6 +375,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       if (paintedFight !== f) {
         bodies = { you: paintBody(f.you, currentScale), foe: paintBody(f.foe, currentScale) };
         paintedFight = f;
+        raceDisplayLeadRef.current = { you: f.you.lead, foe: f.foe.lead };
         wasOver = false;
         collapseSent = false;
         collapseTimer = 0;
@@ -346,7 +411,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         playSound(f.outcome === 'won' ? 'victory' : 'defeat');
         if (!still) anim.triggerShake(0.95);
         if (f.outcome === 'lost' || ui.stage >= FOE_ROSTER.length - 1) {
-          clearRunState();
+          clearRunState(saveKey);
           setSavedRun(null);
         }
       }
@@ -358,25 +423,53 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           setCollapseDone(true);
         }
       }
-      drawFight(g, f, {
-        now: now / 1000,
-        still: still || ui.phase !== 'fight' || (ui.paused && !collapsing) || (Boolean(f.outcome) && ui.collapseDone),
-        paused: ui.paused && ui.phase === 'fight' && !f.outcome,
-        anim,
-        selected: ui.selected,
-        aiming: ui.aiming,
-        hover: ui.hover,
-        hoverDoor: ui.hoverDoor,
-        hoverVent: ui.hoverVent,
-        showVents: ui.showVents,
-        backdrop,
-        bodies,
-      });
+      if (ui.raceMode) {
+        // Nothing slides while paused; otherwise cap display slide so rooms never jump out from under the mouse
+        if (ui.phase === 'fight' && !ui.paused && !f.outcome) {
+          const maxStep = MAX_LEAD_SLIDE_RATE * dt;
+          for (const side of ['you', 'foe'] as const) {
+            const cur = raceDisplayLeadRef.current[side];
+            const tgt = f[side].lead;
+            const diff = tgt - cur;
+            raceDisplayLeadRef.current[side] = Math.abs(diff) <= maxStep ? tgt : cur + Math.sign(diff) * maxStep;
+          }
+          if (!still) {
+            raceScrollRef.current += dt * (44 + getRoom(f.you, 'legs').pulse * 12);
+          }
+        }
+        drawRaceFight(g, f, {
+          now: now / 1000,
+          still: still || ui.phase !== 'fight' || (ui.paused && !collapsing),
+          paused: ui.paused && ui.phase === 'fight' && !f.outcome,
+          scrollDist: raceScrollRef.current,
+          leads: raceDisplayLeadRef.current,
+          selected: ui.selected,
+          aiming: ui.aiming,
+          hover: ui.raceHover,
+          showVents: ui.showVents,
+          weather: f.weather,
+        });
+      } else {
+        drawFight(g, f, {
+          now: now / 1000,
+          still: still || ui.phase !== 'fight' || (ui.paused && !collapsing) || (Boolean(f.outcome) && ui.collapseDone),
+          paused: ui.paused && ui.phase === 'fight' && !f.outcome,
+          anim,
+          selected: ui.selected,
+          aiming: ui.aiming,
+          hover: ui.hover,
+          hoverDoor: ui.hoverDoor,
+          hoverVent: ui.hoverVent,
+          showVents: ui.showVents,
+          backdrop,
+          bodies,
+        });
+      }
       if (now - hudAt > 100) { hudAt = now; refresh(); }
     };
     raf = window.requestAnimationFrame(frame);
     return () => { window.cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
-  }, [refresh]);
+  }, [refresh, saveKey]);
 
   useEffect(() => {
     const hold = () => { if (document.hidden || !document.hasFocus()) setPaused(true); };
@@ -405,28 +498,35 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     refresh();
   }, [refresh, refuse]);
   const flipHold = useCallback(() => { fight.current.you.holdFire = !fight.current.you.holdFire; playSound('flip'); refresh(); }, [refresh]);
+  const fireSpur = useCallback(() => {
+    if (!raceMode || phase !== 'fight' || fight.current.outcome) return;
+    if (refuse(spurBeast(fight.current, fight.current.you))) return;
+    playSound('heavy_hit');
+    refresh();
+  }, [phase, raceMode, refresh, refuse]);
 
   const launchStage = useCallback((nextRun: RunState) => {
     const seeded = enterLegFight(nextRun);
     const spec = getLegFightSpec(seeded);
-    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), seeded.beast, spec.foe, spec.weather);
+    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), seeded.beast, spec.foe, spec.weather, raceMode);
+    raceDisplayLeadRef.current = { you: RACE_START_LEAD, foe: RACE_START_LEAD };
     applyWeatherForRun(seeded);
     setRun(seeded);
-    saveRunState(seeded);
+    saveRunState(seeded, saveKey);
     setSavedRun(seeded);
     setCollapseDone(false);
-    setSelected([]); setAiming(null); setHoverDoor(null); setHoverVent(null); setHoverExtra(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
+    setSelected([]); setAiming(null); setHoverDoor(null); setHoverVent(null); setRaceHover(null); setHoverExtra(null); setFeedAsk(null); setLeaveAsk(false); setNotice(null); setPaused(false);
     setPhase('fight');
     playSound('bell');
     refresh();
-  }, [applyWeatherForRun, refresh]);
+  }, [applyWeatherForRun, raceMode, refresh, saveKey]);
 
   const startFreshRun = useCallback(() => {
-    clearRunState();
+    clearRunState(saveKey);
     setSavedRun(null);
     setRoadEvent(null);
     launchStage(createFreshRun());
-  }, [launchStage]);
+  }, [launchStage, saveKey]);
 
   const resumeSavedRun = useCallback(() => {
     if (!savedRun) return;
@@ -434,14 +534,14 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     setRun(savedRun);
     const spec = getLegFightSpec(savedRun);
     if (savedRun.phase === 'graft') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather, raceMode);
       setPhase('graft');
       playSound('play');
       refresh();
       return;
     }
     if (savedRun.phase === 'event') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather, raceMode);
       setRoadEvent(getActiveRoadEvent(savedRun));
       setPhase('event');
       playSound('play');
@@ -449,33 +549,45 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       return;
     }
     if (savedRun.phase === 'event_result' || savedRun.phase === 'route' || savedRun.phase === 'camp') {
-      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather);
+      fight.current = createFight(savedRun.seed, savedRun.beast, spec.foe, spec.weather, raceMode);
       setPhase(savedRun.phase);
       playSound('play');
       refresh();
       return;
     }
     launchStage(savedRun);
-  }, [applyWeatherForRun, launchStage, refresh, savedRun]);
+  }, [applyWeatherForRun, launchStage, raceMode, refresh, savedRun]);
 
   const openHarvest = useCallback(() => {
     const next = recordFightVictory(run, fight.current, Math.random);
     setRun(next);
-    saveRunState(next);
+    saveRunState(next, saveKey);
     setSavedRun(next);
     setSelected([]); setAiming(null); setFeedAsk(null);
     playSound('play');
     setPhase('graft');
-  }, [run]);
+  }, [run, saveKey]);
+
+  const continueFromAshVictory = useCallback(() => {
+    const next = recordAshVictory(run, fight.current);
+    setRun(next);
+    saveRunState(next, saveKey);
+    setSavedRun(next);
+    setSelected([]); setAiming(null); setFeedAsk(null);
+    setHubTab('map');
+    setPreviewNodeId(null);
+    playSound('flip');
+    setPhase('route');
+  }, [run, saveKey]);
 
   const openHub = useCallback((nextRun: RunState, tab: 'map' | 'bay' = 'map') => {
     setRun(nextRun);
-    saveRunState(nextRun);
+    saveRunState(nextRun, saveKey);
     setSavedRun(nextRun);
     setHubTab(tab);
     setPreviewNodeId(null);
     setPhase('route');
-  }, []);
+  }, [saveKey]);
 
   const chooseGraft = useCallback((id: GraftId) => {
     playSound('play');
@@ -493,20 +605,20 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     if (run.marrow < cost) { refuse(`Need ${cost} Marrow`); return; }
     const next = upgradeRunOrgan(run, organ);
     setRun(next);
-    saveRunState(next);
+    saveRunState(next, saveKey);
     setSavedRun(next);
     playSound('armor');
-  }, [refuse, run]);
+  }, [refuse, run, saveKey]);
 
   const handleBuyService = useCallback((id: ServiceId) => {
     const no = getServiceDisabledReason(run, id);
     if (refuse(no)) return;
     const next = buyRunService(run, id);
     setRun(next);
-    saveRunState(next);
+    saveRunState(next, saveKey);
     setSavedRun(next);
     playSound('play');
-  }, [refuse, run]);
+  }, [refuse, run, saveKey]);
 
   const chooseEvent = useCallback((choice: EventChoice) => {
     if (!roadEvent) return;
@@ -515,11 +627,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     const res = choice.apply(run.beast, Math.random);
     const next = recordEventChoice(run, roadEvent.id, roadEvent.title, res.beast, res.outcome);
     setRun(next);
-    saveRunState(next);
+    saveRunState(next, saveKey);
     setSavedRun(next);
     playSound('flip');
     setPhase('event_result');
-  }, [refuse, roadEvent, run]);
+  }, [refuse, roadEvent, run, saveKey]);
 
   const pickRouteBranch = useCallback((nodeId: string) => {
     const chosen = selectRouteNode(run, nodeId);
@@ -527,7 +639,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     if (chosen.phase === 'event') {
       const ev = getActiveRoadEvent(chosen);
       setRun(chosen);
-      saveRunState(chosen);
+      saveRunState(chosen, saveKey);
       setSavedRun(chosen);
       setRoadEvent(ev);
       playSound('flip');
@@ -536,23 +648,23 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     }
     if (chosen.phase === 'camp') {
       setRun(chosen);
-      saveRunState(chosen);
+      saveRunState(chosen, saveKey);
       setSavedRun(chosen);
       playSound('play');
       setPhase('camp');
       return;
     }
     launchStage(chosen);
-  }, [launchStage, run]);
+  }, [launchStage, run, saveKey]);
 
   const pickCampAction = useCallback((action: CampAction) => {
     const next = applyCampAction(run, action);
     setRun(next);
-    saveRunState(next);
+    saveRunState(next, saveKey);
     setSavedRun(next);
     playSound('play');
     setPhase('event_result');
-  }, [run]);
+  }, [run, saveKey]);
 
   const clickYours = (id: OrganId, at: { x: number; y: number }, opts?: { additive?: boolean; forceOrder?: boolean }) => {
     if (justDraggedRef.current) { justDraggedRef.current = false; return; }
@@ -567,13 +679,68 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     playSound('pawn_land'); setFeedAsk(null); refresh();
   };
 
+  const onBattlefieldPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!raceMode || phase !== 'fight') return;
+    const el = battlefieldRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * FIELD_W;
+    const y = ((e.clientY - rect.top) / rect.height) * FIELD_H;
+    const hit = hitTestRacePoint(fight.current, raceDisplayLeadRef.current, x, y);
+    setRaceHover(hit);
+    if (!hit) { clearHovers(); return; }
+    if (hit.kind === 'room') inspectOrgan(hit.side, hit.room);
+    else if (hit.kind === 'door') inspectDoor(hit.key);
+    else if (hit.kind === 'vent') inspectVent(hit.room);
+    else if (hit.kind === 'crew') inspectExtra({ kind: 'crew', id: hit.id });
+  };
+
   const onBattlefieldPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || phase !== 'fight' || Boolean(s.outcome) || aiming !== null) return;
+    if (phase !== 'fight') return;
     const el = battlefieldRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const x0 = ((e.clientX - rect.left) / rect.width) * FIELD_W;
     const y0 = ((e.clientY - rect.top) / rect.height) * FIELD_H;
+
+    // Race mode handles clicks on pointerdown using the exact rendered positions at press time
+    if (raceMode) {
+      if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
+      const hit = hitTestRacePoint(fight.current, raceDisplayLeadRef.current, x0, y0, { forceRoomOrder: e.button === 2 });
+      if (!hit) return;
+      e.preventDefault();
+      if (hit.kind === 'vent') {
+        if (s.outcome) return;
+        const nowOpen = toggleVent(you, hit.room);
+        playSound(nowOpen ? 'flip' : 'armor');
+        refresh();
+        return;
+      }
+      if (hit.kind === 'door') {
+        const nowClosed = toggleDoor(you, hit.a, hit.b);
+        playSound(nowClosed ? 'armor' : 'flip');
+        refresh();
+        return;
+      }
+      if (hit.kind === 'crew' && e.button === 0) {
+        pickCrew(hit.id, e.shiftKey);
+        return;
+      }
+      if (hit.kind === 'room') {
+        if (hit.side === 'you') {
+          if (selected.length === 0) { refuse('Select crew (click token, F1–F5) then click a chamber'); return; }
+          orderCrewGroup(you, selected, hit.room);
+          playSound('pawn_land'); setFeedAsk(null); refresh();
+        } else {
+          if (aiming === null) { refuse('Pick a weapon first, then a part of the other beast'); return; }
+          aimWeapon(you, aiming, hit.room);
+          playSound('flip'); setAiming(null); refresh();
+        }
+      }
+      return;
+    }
+
+    if (e.button !== 0 || Boolean(s.outcome) || aiming !== null) return;
     if (x0 > FIELD_W * 0.54) return;
     dragOriginRef.current = { x: x0, y: y0, additive: e.shiftKey };
 
@@ -682,6 +849,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       else if (slot >= 0 && slot < fight.current.you.weapons.length) { take(); pickWeapon(slot); }
       else if (who >= 0) { take(); pickCrew(who, e.shiftKey); }
       else if (key === 'f') { take(); flipHold(); }
+      else if (raceMode && key === 's') { take(); fireSpur(); }
       else if (key === 'd') {
         take();
         const sealed = toggleAllValves(fight.current.you);
@@ -702,7 +870,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [flipHold, pickCrew, pickWeapon, refresh, resumeSavedRun, savedRun, startFreshRun]);
+  }, [fireSpur, flipHold, pickCrew, pickWeapon, raceMode, refresh, resumeSavedRun, savedRun, startFreshRun]);
 
   const selectedCrew = you.crew.filter((c) => selected.includes(c.id));
   const anyOffStation = you.crew.some((c) => c.dest !== c.station || c.room !== c.station || c.fated);
@@ -808,6 +976,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             <div className="flex flex-wrap items-center gap-1">
               <span className={`px-1.5 py-[1px] text-[9px] font-bold border ${tag.cls}`}>{tag.text}</span>
               {def.wound ? <span className="px-1.5 py-[1px] text-[9px] font-bold border bg-[#4a1210] border-[#e3493b] text-[#ffaba0]">{Math.round(def.wound * 100)}% BLEED</span> : null}
+              {raceMode && getRoom(you, 'legs').hp <= 0 ? (
+                <span className="px-1.5 py-[1px] text-[9px] font-bold border bg-[#4a1210] border-[#e3493b] text-[#ffaba0]">
+                  LEGS RUINED · −{Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}% SPD
+                </span>
+              ) : null}
               <span className="px-1.5 py-[1px] text-[9px] font-bold border bg-[#1c120e] border-[#5c3e2b] text-[#d6c6ac]">TGT: {targetText}</span>
             </div>
             <p className="text-[10.5px] leading-[1.28] text-[#d6c6ac]">{def.blurb}</p>
@@ -930,6 +1103,22 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       );
     }
 
+    if (hoverExtra?.kind === 'spur') {
+      const no = getSpurRefusal(you, raceMode);
+      return (
+        <div className="h-full flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <b className="text-[11.5px] text-[#ffe2a0]">Spur</b>
+            <span className="text-[10px] font-bold tabular-nums text-[#ff9c8a]">−{SPUR_BLOOD_COST} Blood</span>
+          </div>
+          <p className="text-[10.5px] leading-[1.3] text-[#d6c6ac]">
+            Pay {SPUR_BLOOD_COST} blood for {SPUR_DURATION}s of +{SPUR_GAIN.toFixed(1)} lead/s stride away from the ash wall. {SPUR_COOLDOWN}s cooldown.
+          </p>
+          <div className="text-[9.5px] text-[#9e8b74]">{no || 'Click button or press S (works while paused)'}</div>
+        </div>
+      );
+    }
+
     if (hoverExtra?.kind === 'vents') {
       return (
         <div className="h-full flex flex-col justify-between">
@@ -1008,10 +1197,13 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           pills.push({ text: `${Math.round(b.breath)}% BREATH`, cls: 'bg-[#11242b] border-[#4b8ca3] text-[#9ee3f7]' });
         } else if (r.id === 'legs') {
           pills.push({ text: `${Math.round(getDodge(b) * 100)}% DODGE`, cls: 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
+          if (raceMode && r.hp <= 0) {
+            pills.push({ text: `CHARGE −${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%`, cls: 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' });
+          }
         } else if (r.id === 'crop') {
           pills.push({ text: r.pulse > 0 ? 'HEALING' : 'OFF', cls: r.pulse > 0 ? 'bg-[#173014] border-[#6ab85e] text-[#b4f5a8]' : 'bg-[#1c120e] border-[#5c3e2b] text-[#9e8b74]' });
         } else if (r.id === 'eye') {
-          pills.push({ text: isBlind(b) ? 'BLINDED' : `${Math.round(getHitChance(b, other) * 100)}% AIM`, cls: isBlind(b) ? 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' : 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
+          pills.push({ text: isBlind(b) ? 'BLINDED' : `${Math.round(getHitChance(b, other, raceMode) * 100)}% AIM`, cls: isBlind(b) ? 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' : 'bg-[#2a1f12] border-[#ba8332] text-[#ffe2a0]' });
         } else if (r.id === 'maw') {
           pills.push({ text: `+${getFeedBlood(b)} BLOOD`, cls: 'bg-[#4a1210] border-[#e3493b] text-[#ffaba0]' });
         }
@@ -1060,7 +1252,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </div>
           )}
           <p className="text-[10.5px] leading-[1.28] text-[#d6c6ac]">
-            {hidden ? 'Eye ruined — mend your Eye to inspect enemy chambers.' : organ.does}
+            {hidden ? 'Eye ruined — mend your Eye to inspect enemy chambers.' : getOrganDoes(r.id, raceMode)}
           </p>
         </div>
       );
@@ -1129,6 +1321,21 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
   const weaponSlots = Array.from({ length: Math.max(4, you.weapons.length) }, (_, i) => i);
 
+  const youGait = raceMode ? getGaitLabel(you) : 'gallop';
+  const foeGait = raceMode ? getGaitLabel(foe) : 'gallop';
+  const youRaceBadge = raceMode
+    ? you.lead <= 0 ? { text: 'ASH BURN!', cls: 'text-[#ffaba0] font-black' }
+      : you.lead < RACE_CHOKE_LEAD ? { text: 'CHOKING', cls: 'text-[#ff8a7a] font-black' }
+        : you.lead < RACE_WARN_LEAD && getStride(you) < -0.1 ? { text: 'SLIPPING', cls: 'text-[#ffd099] font-black' }
+          : you.spur > 0 ? { text: `SPUR ${Math.ceil(you.spur)}s`, cls: 'text-[#fff2b8] font-black' }
+            : { text: youGait.toUpperCase(), cls: youGait === 'drag' ? 'text-[#ff8a7a]' : youGait === 'limp' ? 'text-[#ffd099]' : 'text-[#9be894]' }
+    : null;
+  const foeRaceBadge = raceMode
+    ? foe.lead <= 0 ? { text: 'ASH·NO GRAFT', cls: 'text-[#ffaba0] font-black' }
+      : foe.lead < RACE_CHOKE_LEAD ? { text: 'SLIPPING: KILL IT FOR THE GRAFT', cls: 'text-[#ffd099] font-black' }
+        : { text: foeGait.toUpperCase(), cls: foeGait === 'drag' ? 'text-[#ff8a7a]' : foeGait === 'limp' ? 'text-[#ffd099]' : 'text-[#d6c6ac]' }
+    : null;
+
   return (
     <div
       className="absolute inset-0 bg-[#0c0908] text-[#eadfc8] select-none overflow-hidden"
@@ -1138,7 +1345,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       <div className="pointer-events-none absolute top-0 inset-x-0 z-10 h-[50px] px-2.5 py-1 bg-gradient-to-b from-[#110b09]/95 via-[#110b09]/85 to-transparent flex items-start justify-between gap-3">
         {/* TOP-LEFT: Mother Tallow Plaque */}
         <div className="pointer-events-auto w-[360px] shrink-0 bg-[#0b0706]/92 border border-[#6e4a30] px-2 py-1 flex flex-col gap-1">
-            <Bar value={you.blood} max={you.maxBlood} colour="#b82920" label={you.name} />
+            <Bar value={you.blood} max={you.maxBlood} colour="#b82920" label={you.name} sub={youRaceBadge ? `· ${youRaceBadge.text}` : undefined} />
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.04em] tabular-nums">
               <div
                 className="flex items-center gap-1 cursor-help"
@@ -1176,7 +1383,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                 onPointerEnter={() => inspectOrgan('you', 'eye')}
                 onPointerLeave={clearHovers}
               >
-                AIM <b className={isBlind(you) ? 'text-[#ff7a6e]' : 'text-[#ffe2a0]'}>{isBlind(you) ? 'BLIND' : `${Math.round(getHitChance(you, foe) * 100)}%`}</b>
+                AIM <b className={isBlind(you) ? 'text-[#ff7a6e]' : 'text-[#ffe2a0]'}>{isBlind(you) ? 'BLIND' : `${Math.round(getHitChance(you, foe, raceMode) * 100)}%`}</b>
               </span>
               <span
                 className={`cursor-help ${you.breath < BREATH_CHOKE ? 'text-[#ff7a6e]' : you.breath < rotStarvePct ? 'text-[#ebc25b]' : 'text-[#7dc4d9]'}`}
@@ -1263,7 +1470,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
         {/* TOP-RIGHT: Symmetric Enemy Plaque */}
         <div className="pointer-events-auto w-[360px] shrink-0 bg-[#0b0706]/92 border border-[#6e4a30] px-2 py-1 flex flex-col gap-1">
-            <Bar value={foe.blood} max={foe.maxBlood} colour="#a6241d" label={foe.name} />
+            <Bar value={foe.blood} max={foe.maxBlood} colour="#a6241d" label={foe.name} sub={foeRaceBadge ? `· ${foeRaceBadge.text}` : undefined} />
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tracking-[0.04em] tabular-nums">
               <div
                 className="flex items-center gap-1 cursor-help"
@@ -1311,13 +1518,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       {/* === FULL-BLEED NATIVE 2X PIXEL BATTLEFIELD (1280 x 720) === */}
       <div
         ref={battlefieldRef}
+        onPointerMove={onBattlefieldPointerMove}
+        onPointerLeave={() => { if (raceMode) { setRaceHover(null); clearHovers(); } }}
         onPointerDown={onBattlefieldPointerDown}
+        onContextMenu={(e) => { if (raceMode) e.preventDefault(); }}
         className="absolute inset-0"
         style={{ width: FIELD_W, height: FIELD_H }}
       >
           <canvas ref={canvasRef} className="absolute inset-0" style={{ width: FIELD_W, height: FIELD_H }} />
-          {rooms('you', you)}
-          {getVents(you).map((v) => {
+          {!raceMode && rooms('you', you)}
+          {!raceMode && getVents(you).map((v) => {
             const open = isVentOpen(you, v.room);
             const w = v.upright ? 20 : 38;
             const h = v.upright ? 38 : 20;
@@ -1342,7 +1552,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               />
             );
           })}
-          {getDoors(you).map((d) => {
+          {!raceMode && getDoors(you).map((d) => {
             const closed = isDoorClosed(you, d.a, d.b);
             const w = d.upright ? 18 : 34;
             const h = d.upright ? 34 : 18;
@@ -1366,7 +1576,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               />
             );
           })}
-          {rooms('foe', foe)}
+          {!raceMode && rooms('foe', foe)}
           {dragBox && (
             <div
               className="pointer-events-none absolute z-[8] border border-[#ffe2a0] bg-[#ebc25b]/15"
@@ -1637,20 +1847,47 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
           {/* COL 3: ORDNANCE & TINCTURES (436px) */}
           <div className="w-[436px] shrink-0 border-r border-[#3d281c] p-2 flex flex-col gap-1.5">
-            {/* Hold Fire + Tincture Bar */}
+            {/* Hold Fire + Spur (race) + Tincture Bar */}
             <div className="h-[28px] shrink-0 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={flipHold}
                 aria-pressed={you.holdFire}
-                className={`${BTN} w-[144px] h-full shrink-0 px-2 text-[10px] font-extrabold uppercase tracking-[0.06em] ${
+                className={`${BTN} ${raceMode ? 'w-[108px]' : 'w-[144px]'} h-full shrink-0 px-1.5 text-[10px] font-extrabold uppercase tracking-[0.05em] ${
                   you.holdFire
                     ? (readyCount > 0 && readyCount === fedCount ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#ba8332] text-[#151210] border-[#ffe2a0]')
                     : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be] hover:border-[#d6a458]'
                 }`}
               >
-                {you.holdFire ? `Hold (${readyCount}/${fedCount}) · F` : 'Hold Fire · F'}
+                {you.holdFire ? `Hold (${readyCount}/${fedCount}) · F` : raceMode ? 'Hold · F' : 'Hold Fire · F'}
               </button>
+              {raceMode && (() => {
+                const spurNo = getSpurRefusal(you, true);
+                const spurLabel = you.spur > 0
+                  ? `Spur ${Math.ceil(you.spur)}s`
+                  : you.spurCooldown > 0
+                    ? `Spur ${Math.ceil(you.spurCooldown)}s`
+                    : `Spur −${SPUR_BLOOD_COST} · S`;
+                return (
+                  <button
+                    type="button"
+                    disabled={phase !== 'fight' || Boolean(s.outcome)}
+                    aria-disabled={Boolean(spurNo)}
+                    onPointerEnter={() => inspectExtra({ kind: 'spur' })}
+                    onPointerLeave={clearHovers}
+                    onClick={fireSpur}
+                    className={`${BTN} w-[112px] h-full shrink-0 px-1.5 text-[10px] font-extrabold uppercase tracking-[0.04em] ${
+                      you.spur > 0
+                        ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]'
+                        : spurNo
+                          ? 'bg-[#170e0c] border-[#4a3224] text-[#8f7d68] opacity-65'
+                          : 'bg-[#5c1812] border-[#ff8a7a] text-[#fff2b8] hover:bg-[#80221a]'
+                    }`}
+                  >
+                    {spurLabel}
+                  </button>
+                );
+              })()}
 
               <div className="flex-1 h-full flex items-center gap-1.5 min-w-0">
                 {run.tinctures.length > 0 ? (
@@ -1755,6 +1992,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                         <span className="flex items-center gap-1 shrink-0">
                           <PixelImg cv={shotCv} w={Math.min(14, shotCv.width * 2)} h={Math.min(12, shotCv.height * 2)} />
                           <span className={`px-1 py-[1px] text-[8.5px] font-bold border whitespace-nowrap ${tag.cls}`}>{tag.text}</span>
+                          {raceMode && w.on && getRoom(you, 'legs').hp <= 0 && (
+                            <span className="px-1 py-[1px] text-[8px] font-extrabold border bg-[#4a1210] border-[#e3493b] text-[#ffaba0] whitespace-nowrap">
+                              −{Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}% SPD
+                            </span>
+                          )}
                         </span>
                         <span className={`text-[10.5px] font-semibold whitespace-nowrap ${ready ? 'text-[#fff2b8]' : w.target ? 'text-[#e3d5b5]' : 'text-[#ff8a7a]'}`}>
                           {!w.on ? 'Off' : !w.fed ? 'No Pulse' : !w.target ? 'Aim' : ORGANS[w.target].name}
@@ -1831,6 +2073,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   <li><b className="text-[#ebc25b]">Pulse:</b> left-click organ stacks at bottom-left to feed pulse, right-click to pull it back.</li>
                   <li><b className="text-[#ebc25b]">Valves:</b> click chamber seams or press D to seal valves against ticks and rot.</li>
                   <li><b className="text-[#ebc25b]">Pause:</b> Space, at any time. All orders work while paused, and every chamber label reveals itself.</li>
+                  {raceMode && (
+                    <li><b className="text-[#ff8a7a]">Race:</b> both beasts flee the ash wall. Keep legs running or press <b>S</b> to Spur (−{SPUR_BLOOD_COST} blood); ash kills drop {RACE_ASH_KILL_MARROW} Marrow and no graft.</li>
+                  )}
                 </ul>
                 {savedRun && (
                   <div className="mb-4 px-3 py-2 bg-[#1a110d] border border-[#ba8332]/75 text-[12.5px] text-[#e6d5b8] flex items-center justify-between gap-4">
@@ -1863,17 +2108,26 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             {fightOver && s.outcome === 'won' && !isFinalStage && (
               <>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-[#ba8332] mb-0.5">Fight {stage + 1} of {FOE_ROSTER.length} Cleared</div>
-                <h1 className={`${HEAD} text-[30px] mb-1 text-[#fff2b8]`}>{foe.name} is down</h1>
-                <p className="text-[15px] text-[#d8c9ae] mb-4">{s.ending}</p>
+                <h1 className={`${HEAD} text-[30px] mb-1 text-[#fff2b8]`}>{s.wonByAsh ? `${foe.name} lost to the ash` : `${foe.name} is down`}</h1>
+                <p className="text-[15px] text-[#d8c9ae] mb-4">
+                  {s.ending}
+                  {s.wonByAsh ? ` Nothing is left to graft — only ${RACE_ASH_KILL_MARROW} Marrow salvaged.` : ''}
+                </p>
                 <dl className="grid grid-cols-2 gap-y-1 text-[14px] mb-5 tabular-nums bg-[#0c0807]/80 border border-[#4a3224] px-3.5 py-2.5">
                   <dt className="text-[#b8a88f]">Fight time</dt><dd>{Math.floor(fightSecs / 60)}:{String(fightSecs % 60).padStart(2, '0')}</dd>
                   <dt className="text-[#b8a88f]">Your shots that hit</dt><dd>{s.stats.landed} of {s.stats.loosed}</dd>
                   <dt className="text-[#b8a88f]">Blood remaining</dt><dd>{Math.ceil(you.blood)} / {you.maxBlood}</dd>
                   <dt className="text-[#b8a88f]">Crew lost</dt><dd>{s.stats.crewLost}</dd>
-                  <dt className="text-[#ebc25b] font-semibold">Marrow harvested</dt><dd className="text-[#fff2b8] font-bold">+{calcVictoryMarrow(run, s)} ◆</dd>
+                  <dt className="text-[#ebc25b] font-semibold">Marrow harvested</dt><dd className="text-[#fff2b8] font-bold">+{s.wonByAsh ? RACE_ASH_KILL_MARROW : calcVictoryMarrow(run, s)} ◆</dd>
                 </dl>
                 <div className="flex gap-3">
-                  <button type="button" onClick={openHarvest} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>Harvest an organ</button>
+                  {s.wonByAsh ? (
+                    <button type="button" onClick={continueFromAshVictory} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#5c3e2b] border-[#ebc25b] hover:bg-[#7a5436] text-white`}>
+                      Continue Crossing (+{RACE_ASH_KILL_MARROW} ◆, No Graft)
+                    </button>
+                  ) : (
+                    <button type="button" onClick={openHarvest} className={`${BTN} flex-1 h-11 text-[15px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>Harvest an organ</button>
+                  )}
                   <button type="button" onClick={onExit} className={`${BTN} w-[150px] h-11 text-[15px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}>Leave</button>
                 </div>
               </>

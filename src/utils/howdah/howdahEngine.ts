@@ -7,9 +7,15 @@ import {
   AIM_CREW, BLIND_STRAY, BREATH_CHOKE, BREATH_GAIN, BREATH_LOSS, BREATH_ROT_STARVES, BURN_RATE,
   CHOKE_HURT, CREW_HASTE, CREW_HP, CREW_HURT, CREW_SPEED, CROP_HEAL, DODGE_CREW, DODGE_PER_LEG,
   DOOR_CHEW_TIME, DOOR_ROT_MULT, DROVER_SPEED, FEED_BLOOD, FEED_FRENZY, FOE_BEAST, FRENZY_RATE,
-  HEART_CREW_PULSE, MEND_TIME, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB, ROT_BITE, ROT_GROWTH,
-  ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE, SCAB_REGROW, SHOT_FLIGHT,
-  SHOT_GAP, STAUNCH_RATE, TICK_CHEW, TICK_HP, TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST, MASTERY_AIM_PER_RANK, MASTERY_DODGE_PER_RANK, MASTERY_HASTE_PER_RANK, MASTERY_XP_RANK1, MASTERY_XP_RANK2, AIR_EQUALIZE, VENT_DRAIN, VENT_ROT_SNUFF } from './howdahDefs';
+  HEART_CREW_PULSE, MEND_TIME, ORGANS, PULSE_PER_HEART, PULSE_PER_SCAB,
+  RACE_AIM_PER_GAP, RACE_ASH_BLOOD_DRAIN, RACE_CHOKE_LEAD, RACE_CREW_GAIN, RACE_DRAG_RATE,
+  RACE_EXTRA_PULSE_GAIN, RACE_GAP_FREE, RACE_MAX_AIM_PENALTY, RACE_RUINED_LEGS_CHARGE_MULT,
+  RACE_START_LEAD, RACE_WARN_LEAD,
+  ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE,
+  SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
+  STAUNCH_RATE, TICK_CHEW, TICK_HP, TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
+  MASTERY_AIM_PER_RANK, MASTERY_DODGE_PER_RANK, MASTERY_HASTE_PER_RANK, MASTERY_XP_RANK1, MASTERY_XP_RANK2,
+  AIR_EQUALIZE, VENT_DRAIN, VENT_ROT_SNUFF } from './howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, Trade, WeaponId, MasteryStation } from './howdahDefs';
 
 export const FIXED_DT = 0.05;
@@ -55,6 +61,12 @@ export interface Beast {
   /** Next moment its own mind gives orders (the foe, and bots). */
   thinkAt: number;
   hasFed: boolean;
+  /** Ash-race state (unused unless Fight.race is true). */
+  lead: number;
+  spur: number;
+  spurCooldown: number;
+  ashStage: 0 | 1 | 2 | 3;
+  ashKilled: boolean;
 }
 export interface Shot { id: number; from: Side; weapon: WeaponId; target: OrganId; t: number; aim: number }
 export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead';
@@ -67,6 +79,8 @@ export interface Fight {
   rng: number; time: number; nextId: number;
   you: Beast; foe: Beast;
   weather: FightWeather;
+  race: boolean;
+  wonByAsh: boolean;
   bossPhase: number;
   shots: Shot[]; fx: Fx[]; log: LogLine[];
   /** Sounds asked for since the screen last emptied the list. */
@@ -239,6 +253,7 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     weapons: def.weapons.map((id, i) => ({ id, on: def.weaponsOn[i], fed: false, charge: 0, target: null, queued: 0, gap: 0 })),
     doorsClosed: {}, doorChew: {}, ventsOpen: {},
     holdFire: false, thinkAt: 0, hasFed: false,
+    lead: RACE_START_LEAD, spur: 0, spurCooldown: 0, ashStage: 0, ashKilled: false,
   };
   b.crew = def.crew.map((c, i) => {
     const room = getRoom(b, def.crewStart[i] ?? 'heart');
@@ -260,19 +275,31 @@ function makeBeast(side: Side, def: BeastDef): Beast {
   return b;
 }
 
+function toRaceFoeDef(def: BeastDef): BeastDef {
+  if (def.name === 'The Gaunt') {
+    return {
+      ...def,
+      rooms: def.rooms.map((r) => (r.id === 'heart' ? { ...r, hp: 5 } : r)),
+    };
+  }
+  return def;
+}
+
 export function createFight(
   seed: number,
   you: BeastDef = YOUR_BEAST,
   foe: BeastDef = FOE_BEAST,
   weather: FightWeather = 'ash_clear',
+  race = false,
 ): Fight {
   const s: Fight = {
-    rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', foe),
-    weather, bossPhase: 0,
+    rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', race ? toRaceFoeDef(foe) : foe),
+    weather, race, wonByAsh: false, bossPhase: 0,
     shots: [], fx: [], log: [], cues: [], outcome: null, ending: '',
     stats: { loosed: 0, landed: 0, taken: 0, crewLost: 0 },
   };
-  say(s, `${s.foe.name} turns its head. It has your scent.`);
+  if (race) balanceFoeRacePulse(s.foe, true);
+  say(s, race ? `${s.foe.name} pulls alongside you ahead of the ash.` : `${s.foe.name} turns its head. It has your scent.`);
   return s;
 }
 
@@ -315,8 +342,78 @@ export const getFeedBlood = (b: Beast): number => FEED_BLOOD + (b.def.mods?.feed
 export const getFeedFrenzy = (b: Beast): number => FEED_FRENZY + (b.def.mods?.feedFrenzyBonus ?? 0);
 export const getScabRegrow = (b: Beast): number => SCAB_REGROW * (b.def.mods?.scabRegrowMult ?? 1);
 export const getRotStarvesAt = (b: Beast): number => b.def.mods?.rotStarvesAt ?? BREATH_ROT_STARVES;
-export const getHitChance = (from: Beast, at: Beast): number =>
-  Math.max(0.1, Math.min(1, 1 - getDodge(at) + (isCrewed(from, 'eye') ? AIM_CREW + getStationMasteryRank(from, 'eye') * MASTERY_AIM_PER_RANK + (from.def.mods?.aimCrewBonus ?? 0) : 0)));
+/** Baseline leg pulse required to hold lead against the ash (uses starting want for your beast). */
+export const getInnateLegPulse = (b: Beast): number => {
+  const legs = getRoom(b, 'legs');
+  const raw = b.side === 'you' ? YOUR_BEAST.want.legs : b.def.want.legs;
+  return Math.max(1, Math.min(legs.maxHp, raw || 1));
+};
+export const getStride = (b: Beast): number => {
+  const legs = getRoom(b, 'legs');
+  const base = getInnateLegPulse(b);
+  let stride = 0;
+  if (legs.hp <= 0) {
+    stride = -RACE_DRAG_RATE;
+  } else {
+    if (legs.pulse <= base) stride = -RACE_DRAG_RATE * (1 - legs.pulse / base);
+    else stride = (legs.pulse - base) * RACE_EXTRA_PULSE_GAIN;
+    if (legs.pulse > 0 && legs.hp < legs.maxHp) {
+      stride = Math.max(-RACE_DRAG_RATE, stride - 0.25 * (1 - legs.hp / legs.maxHp));
+    }
+    if (legs.pulse > 0 && isCrewed(b, 'legs')) {
+      stride += RACE_CREW_GAIN + getStationMasteryRank(b, 'legs') * 0.08;
+    }
+  }
+  if (b.spur > 0) stride += SPUR_GAIN;
+  return stride;
+};
+export const getGaitLabel = (b: Beast): 'gallop' | 'labour' | 'limp' | 'drag' => {
+  const legs = getRoom(b, 'legs');
+  if ((legs.hp <= 0 || legs.pulse <= 0) && b.spur <= 0) return 'drag';
+  const stride = getStride(b);
+  if (b.spur > 0 || stride >= -0.05) return legs.hp < legs.maxHp && b.spur <= 0 ? 'labour' : 'gallop';
+  return stride > -0.85 ? 'limp' : 'drag';
+};
+export const getLeadGap = (a: Beast, b: Beast): number => Math.abs(a.lead - b.lead);
+export const getGapAimPenalty = (a: Beast, b: Beast, isRace = false): number => {
+  if (!isRace) return 0;
+  const gap = Math.abs(a.lead - b.lead);
+  return gap <= RACE_GAP_FREE ? 0 : Math.min(RACE_MAX_AIM_PENALTY, (gap - RACE_GAP_FREE) * RACE_AIM_PER_GAP);
+};
+export const getHitChance = (from: Beast, at: Beast, isRace = false): number =>
+  Math.max(
+    0.1,
+    Math.min(
+      1,
+      1 - getDodge(at) - getGapAimPenalty(from, at, isRace)
+      + (isCrewed(from, 'eye') ? AIM_CREW + getStationMasteryRank(from, 'eye') * MASTERY_AIM_PER_RANK + (from.def.mods?.aimCrewBonus ?? 0) : 0),
+    ),
+  );
+export const getSpurRefusal = (b: Beast, isRace = true): string => {
+  if (!isRace) return 'Not in a race';
+  if (b.spur > 0) return 'Already spurring';
+  if (b.spurCooldown > 0) return `Spur ready in ${Math.ceil(b.spurCooldown)}s`;
+  if (b.blood <= SPUR_BLOOD_COST) return `Needs over ${SPUR_BLOOD_COST} blood`;
+  return '';
+};
+export function spurBeast(s: Fight, b: Beast): string {
+  if (s.outcome) return 'The fight is already over';
+  const no = getSpurRefusal(b, s.race);
+  if (no) return no;
+  b.blood -= SPUR_BLOOD_COST;
+  b.spur = SPUR_DURATION;
+  b.spurCooldown = SPUR_COOLDOWN;
+  s.cues.push('hit');
+  show(s, 'feed', b.side, 'legs', 'SPUR');
+  say(
+    s,
+    b.side === 'you'
+      ? `You spur ${b.name} (-${SPUR_BLOOD_COST} blood). She surges ahead.`
+      : `${b.name} spurs its flanks and surges ahead.`,
+    b.side === 'you' ? 'plain' : 'bad',
+  );
+  return '';
+}
 export const getGutWant = (b: Beast): number => b.weapons.reduce((n, w) => n + (w.on ? WEAPONS[w.id].pulse : 0), 0);
 export const getWant = (b: Beast, id: PulseOrgan): number => (id === 'gut' ? getGutWant(b) : b.want[id]);
 export const getSparePulse = (b: Beast): number => b.pulseMax - b.pulseUsed;
@@ -461,6 +558,7 @@ export function useTincture(s: Fight, kind: TinctureKind): string {
   s.cues.push('heavy');
   show(s, 'heavy', 'foe', 'gut', '-2');
   say(s, 'Ash-Bile splashes across the foe’s gut!', 'good');
+  if (s.race && s.foe.blood <= 0) s.foe.ashKilled = false;
   judge(s);
   return '';
 }
@@ -475,6 +573,7 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
   for (const b of [s.you, s.foe]) {
     sharePulse(b);
     stepBody(s, b, dt);
+    if (s.race) stepRace(s, b, dt);
     stepCrew(s, b, dt);
     stepTicks(s, b, dt);
     stepWeapons(s, b, dt);
@@ -570,6 +669,67 @@ function stepBody(s: Fight, b: Beast, dt: number) {
 }
 
 const ownWord = (b: Beast): string => (b.side === 'you' ? 'your' : 'its');
+
+function stepRace(s: Fight, b: Beast, dt: number) {
+  b.spur = Math.max(0, b.spur - dt);
+  b.spurCooldown = Math.max(0, b.spurCooldown - dt);
+  const stride = getStride(b);
+  b.lead = Math.max(0, Math.min(100, b.lead + stride * dt));
+
+  if (b.lead <= 0) {
+    if (b.ashStage < 3) {
+      b.ashStage = 3;
+      say(
+        s,
+        b.side === 'you'
+          ? `The ash wall has ${b.name}! Her hide is burning!`
+          : `The ash wall engulfs ${b.name} — kill it now or lose the graft!`,
+        'bad',
+      );
+    }
+  } else if (b.lead < RACE_CHOKE_LEAD) {
+    if (b.ashStage < 2) {
+      b.ashStage = 2;
+      say(
+        s,
+        b.side === 'you'
+          ? `Ash smoke floods ${b.name}'s lungs!`
+          : `${b.name} slips into the ash smoke — finish it before the wall takes it!`,
+        b.side === 'you' ? 'bad' : 'plain',
+      );
+    }
+  } else if (b.lead < RACE_WARN_LEAD && stride < -0.1) {
+    if (b.ashStage < 1) {
+      b.ashStage = 1;
+      say(
+        s,
+        b.side === 'you' ? `${b.name} is losing ground toward the ash.` : `${b.name} is losing stride.`,
+        'plain',
+      );
+    }
+  }
+
+  if (b.ashStage === 3 && b.lead >= 4) b.ashStage = 2;
+  if (b.ashStage === 2 && b.lead >= RACE_CHOKE_LEAD + 4) b.ashStage = 1;
+  if (b.ashStage === 1 && b.lead >= RACE_WARN_LEAD + 4) b.ashStage = 0;
+
+  if (b.lead < RACE_CHOKE_LEAD) {
+    const depth = (RACE_CHOKE_LEAD - b.lead) / RACE_CHOKE_LEAD;
+    const drain = (7.2 + 4.8 * depth) * dt;
+    let sum = 0;
+    for (const r of b.rooms) {
+      r.air = Math.max(0, Math.min(100, r.air - drain));
+      sum += r.air;
+    }
+    b.breath = sum / Math.max(1, b.rooms.length);
+    b.breathSynced = b.breath;
+  }
+
+  if (b.lead <= 0) {
+    b.blood -= RACE_ASH_BLOOD_DRAIN * dt;
+    if (b.blood <= 0) b.ashKilled = true;
+  }
+}
 
 const isMany = (id: OrganId): boolean => id === 'lungs' || id === 'legs';
 
@@ -705,12 +865,19 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
   }
 }
 
-function stepWeapons(s: Fight, b: Beast, dt: number) {
+/** Pure reader for weapon charge rate multiplier (also used by screen timers). */
+export function getWeaponChargeRate(s: Fight, b: Beast): number {
   const mods = b.def.mods;
   const rotBoost = mods?.rotChargeBonus && b.rooms.some((r) => r.rot > 0) ? 1 + mods.rotChargeBonus : 1;
   const weatherCharge = s.weather === 'blood_eclipse' ? 1.15 : s.weather === 'cinder_squall' ? 1.1 : 1;
   const gutHaste = isCrewed(b, 'gut') ? 1 + CREW_HASTE + getStationMasteryRank(b, 'gut') * MASTERY_HASTE_PER_RANK : 1;
-  const rate = (b.frenzy > 0 ? FRENZY_RATE : 1) * gutHaste * rotBoost * weatherCharge;
+  const legsMult = s.race && getRoom(b, 'legs').hp <= 0 ? RACE_RUINED_LEGS_CHARGE_MULT : 1;
+  return (b.frenzy > 0 ? FRENZY_RATE : 1) * gutHaste * rotBoost * weatherCharge * legsMult;
+}
+
+function stepWeapons(s: Fight, b: Beast, dt: number) {
+  const mods = b.def.mods;
+  const rate = getWeaponChargeRate(s, b);
   const strayChance = mods?.blindStray ?? BLIND_STRAY;
   const aimVal = AIM_CREW + getStationMasteryRank(b, 'eye') * MASTERY_AIM_PER_RANK + (mods?.aimCrewBonus ?? 0);
   for (const w of b.weapons) {
@@ -750,7 +917,7 @@ function landShot(s: Fight, shot: Shot) {
   const at = shot.from === 'you' ? s.foe : s.you;
   const def = WEAPONS[shot.weapon];
   const r = getRoom(at, shot.target);
-  const chance = Math.max(0.1, Math.min(1, 1 - getDodge(at) + shot.aim));
+  const chance = Math.max(0.1, Math.min(1, 1 - getDodge(at) - (s.race ? getGapAimPenalty(from, at, true) : 0) + shot.aim));
   if (rand(s) >= chance) { grantStationXp(at, 'legs', 2.5); s.cues.push('miss'); show(s, 'miss', at.side, r.id, 'missed'); return; }
   grantStationXp(from, 'eye', 1);
   if (at.scab > 0 && !def.pierce) {
@@ -763,6 +930,7 @@ function landShot(s: Fight, shot: Shot) {
   if (shot.from === 'you') s.stats.landed++; else s.stats.taken++;
   if (def.damage > 0) {
     at.blood -= def.damage;
+    if (s.race && at.blood <= 0) at.ashKilled = false;
     hurtOrgan(s, at, r, def.damage);
     for (const c of at.crew) if (c.room === r.id) c.hp -= def.damage * 8;
     s.cues.push(def.damage > 1 ? 'heavy' : 'hit');
@@ -803,18 +971,45 @@ function clearDead(s: Fight, b: Beast) {
 
 function judge(s: Fight) {
   const { you, foe } = s;
+  if (s.race) {
+    if (!you.crew.length && you.lead < RACE_CHOKE_LEAD) you.ashKilled = true;
+    if (!foe.crew.length && foe.lead < RACE_CHOKE_LEAD) foe.ashKilled = true;
+  }
   // When both fall together the pilgrim's beast falls too: a dead beast carries nobody home
-  if (you.blood <= 0) { s.outcome = 'lost'; s.ending = `${you.name} folds at the knees and does not get up.`; }
-  else if (!you.crew.length) { s.outcome = 'lost'; s.ending = `Nobody is left to drive ${you.name}. It wanders off into the ash.`; }
-  else if (foe.blood <= 0) { s.outcome = 'won'; s.ending = `${foe.name} goes down in its own shadow.`; }
-  else if (!foe.crew.length) { s.outcome = 'won'; s.ending = `${foe.name} has no one left to drive it. It lies down and waits.`; }
+  if (you.blood <= 0) {
+    s.outcome = 'lost';
+    s.ending = s.race && you.ashKilled
+      ? `${you.name} slips into the burning ash and does not come out.`
+      : `${you.name} folds at the knees and does not get up.`;
+  } else if (!you.crew.length) {
+    s.outcome = 'lost';
+    s.ending = s.race && you.ashKilled
+      ? `Nobody is left to drive ${you.name}. She slows and the ash takes her.`
+      : `Nobody is left to drive ${you.name}. It wanders off into the ash.`;
+  } else if (foe.blood <= 0) {
+    s.outcome = 'won';
+    if (s.race && foe.ashKilled) {
+      s.wonByAsh = true;
+      s.ending = `The ash wall swallows ${foe.name}. Nothing is left to butcher.`;
+    } else {
+      s.ending = `${foe.name} goes down in its own shadow.`;
+    }
+  } else if (!foe.crew.length) {
+    s.outcome = 'won';
+    if (s.race && foe.ashKilled) {
+      s.wonByAsh = true;
+      s.ending = `Nobody is left aboard ${foe.name}. The ash wall claims it whole.`;
+    } else {
+      s.ending = `${foe.name} has no one left to drive it. It lies down and waits.`;
+    }
+  }
   if (you.blood < 0) you.blood = 0;
   if (foe.blood < 0) foe.blood = 0;
 }
 
 // --- A mind for a beast: the foe always, and the bots that test the balance ------------------
 /** Sends hands where they are needed, and the rest to work the organs that matter. */
-export function commandCrew(b: Beast) {
+export function commandCrew(b: Beast, isRace = false) {
   const free = b.crew.filter((c) => !c.fated);
   const hurt = findRoom(b, 'crop');
   for (const c of [...free]) {
@@ -827,7 +1022,13 @@ export function commandCrew(b: Beast) {
     if (here) return 100 + here;
     if (r.rot > 0) return 80 + r.rot / 10;
     if (r.wound > 0) return 70;
-    if (r.hp < r.maxHp) return (r.id === 'heart' || r.id === 'lungs' ? 60 : r.id === 'gut' || r.id === 'scab' ? 50 : 40) - r.hp;
+    if (r.hp < r.maxHp) {
+      const base = (r.id === 'heart' || r.id === 'lungs' ? 60 : r.id === 'gut' || r.id === 'scab' ? 50 : 40) - r.hp;
+      if (isRace && r.id === 'legs' && b.lead < 42) {
+        return Math.max(base, b.lead < RACE_CHOKE_LEAD ? 96 : 86);
+      }
+      return base;
+    }
     return 0;
   };
   const jobs = b.rooms.map((r) => ({ id: r.id, need: need(r), room: r })).filter((j) => j.need > 0).sort((p, q) => q.need - p.need);
@@ -844,20 +1045,51 @@ export function commandCrew(b: Beast) {
     else if (j.need >= 80) send(j.id, (c) => c.trade === 'stoker');
     else send(j.id, (c) => c.trade === 'suturer');
   }
-  for (const id of ['heart', 'gut', 'legs', 'eye'] as OrganId[]) send(id);
+  const stations: OrganId[] = isRace && b.lead < 45 ? ['heart', 'legs', 'gut', 'eye'] : ['heart', 'gut', 'legs', 'eye'];
+  for (const id of stations) send(id);
 }
 
 const FOE_AIMS: OrganId[] = ['heart', 'gut', 'gut', 'scab', 'scab', 'lungs', 'legs', 'crop', 'eye', 'throat'];
 
+function balanceFoeRacePulse(b: Beast, allowScabBorrow: boolean) {
+  const legs = getRoom(b, 'legs');
+  const scab = findRoom(b, 'scab');
+  const base = getInnateLegPulse(b);
+  const wantLegs = Math.min(legs.hp, Math.min(legs.maxHp, b.lead < RACE_CHOKE_LEAD ? base + 1 : base));
+  while (b.want.legs < wantLegs) {
+    if (getSparePulse(b) < 1 && allowScabBorrow && b.want.scab > 0) changePulse(b, 'scab', -1);
+    else if (getSparePulse(b) < 1 && b.want.crop > 0) changePulse(b, 'crop', -1);
+    if (changePulse(b, 'legs', 1)) break;
+  }
+  while ((allowScabBorrow || legs.pulse < base) && legs.pulse < wantLegs && b.want.scab > 0) {
+    changePulse(b, 'scab', -1);
+  }
+  if (b.lead > 46) {
+    while (b.want.legs > base) changePulse(b, 'legs', -1);
+    if (scab) {
+      while (b.want.scab < Math.min(scab.hp, b.def.want.scab) && getSparePulse(b) > 0) {
+        if (changePulse(b, 'scab', 1)) break;
+      }
+    }
+  }
+  b.scab = Math.min(b.scab, getMaxScab(b));
+}
+
 function thinkFor(s: Fight, b: Beast) {
   b.thinkAt = s.time + 1.2;
-  commandCrew(b);
+  commandCrew(b, s.race);
   const prey = b.side === 'you' ? s.foe : s.you;
   for (const w of b.weapons) {
     if (w.queued > 0) continue;
     if (!w.target || rand(s) < 0.15) {
       const aims = FOE_AIMS.filter((id) => findRoom(prey, id));
       w.target = pick(s, aims);
+    }
+  }
+  if (s.race) {
+    balanceFoeRacePulse(b, b.lead < 28);
+    if (b.lead < 20 && b.blood > Math.max(8, b.maxBlood * 0.25) && !getSpurRefusal(b, true)) {
+      spurBeast(s, b);
     }
   }
   if (!b.hasFed && b.blood < b.maxBlood * 0.3 && b.crew.length > 1) {
