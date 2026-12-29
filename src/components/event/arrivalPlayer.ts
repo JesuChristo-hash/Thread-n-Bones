@@ -55,24 +55,24 @@ export const buildArrival = (root: HTMLElement, arrival: Arrival, plain: boolean
     const els = partsOf(root, beat);
     const each = SHARED_STAGGER.has(beat.part) ? (beat.each ?? 0) / Math.max(1, els.length) : beat.each ?? 0;
     els.forEach((el, i) => {
-      const timing: KeyframeAnimationOptions = { delay: beat.at + i * each, duration: beat.ms, easing: beat.ease ?? 'ease-out' };
+      const timing: KeyframeAnimationOptions = {
+        delay: beat.at + i * each, duration: beat.ms, easing: beat.ease ?? 'ease-out',
+        // The stage is home until it is shaken; waiting quakes would hold it off centre
+        ...(beat.part === 'stage' ? { fill: 'none' as const } : {}),
+      };
       if (beat.move) {
         const steps = typeof beat.move === 'function' ? beat.move(el) : beat.move;
         // What fades to nothing has no home to come back to
-        const leaves = Array.isArray(beat.fade) && beat.fade[beat.fade.length - 1] === 0;
+        const leaves = beat.away || (Array.isArray(beat.fade) && beat.fade[beat.fade.length - 1] === 0);
         const origin = Array.isArray(beat.origin) ? beat.origin[i % beat.origin.length] : beat.origin;
         // Added to whatever transform the element already has, which may itself be running
         add(el, (leaves ? steps : [...steps, 'none']).map((transform) => ({ transform, ...(origin ? { transformOrigin: origin } : {}), ...(beat.stepEase ? { easing: beat.stepEase } : {}) })), { ...timing, composite: 'add' });
       }
       if (beat.fade === true) add(el, [{ opacity: 0, offset: 0 }], timing);
       else if (beat.fade) {
-        const steps: Keyframe[] = beat.fade.map((opacity) => ({ opacity }));
         // Scenery stays unseen until its own moment
-        if (beat.fade[0] > 0 && timing.delay && getComputedStyle(el).opacity === '0') {
-          steps.unshift({ opacity: 0, offset: 0 });
-          steps[1].offset = 0.001;
-        }
-        add(el, steps, timing);
+        const waits = beat.fade[0] > 0 && getComputedStyle(el).opacity === '0';
+        add(el, beat.fade.map((opacity) => ({ opacity })), waits ? { ...timing, fill: 'none' } : timing);
       }
       if (beat.light) add(el, beat.light.map((filter) => ({ filter })), { ...timing, composite: 'add' });
       if (beat.clip) add(el, beat.clip.map((clipPath) => ({ clipPath })), timing);

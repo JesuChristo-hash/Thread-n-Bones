@@ -12,10 +12,12 @@ export interface Beat {
   part: string;
   at: number;
   ms: number;
-  /** Transforms on the way. The last step, home, is implied, unless the part fades away to nothing. */
+  /** Transforms on the way. The last step, home, is implied, unless the part fades to nothing or stays `away`. */
   move?: string[] | ((el: HTMLElement) => string[]);
   /** true: from unseen to however visible it is. Numbers: exactly those, ending on the last. */
   fade?: true | number[];
+  /** It ends where `move` ends and is gone from there: for what is unseen at rest and does not fade out */
+  away?: true;
   /** Filters on the way, added to the element's own; home is implied by the last one given */
   light?: string[];
   clip?: string[];

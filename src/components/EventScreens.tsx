@@ -29,6 +29,7 @@ import { useEventArrival } from './event/useEventArrival';
 import { BossHost } from './boss/BossFigure';
 import { TrialWindow, WitnessCandle } from './event/TrialWindow';
 import { PoppetSewing } from './event/PoppetSewing';
+import { FONT_LIP, FontBlood } from './event/FontBlood';
 import { MerchantAtCounter, MerchantPicture, MerchantStanding } from './event/MerchantFigure';
 import { EventNote } from './event/EventNote';
 import { getEventNote, useEventNote } from './event/eventNotes';
@@ -1411,40 +1412,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               className="pointer-events-none relative z-10 w-full h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.96)]"
                             />
 
-                            {/* Boiling Blood Pool Synced Directly Inside the Stone Basin Rim */}
-                            <svg
-                              data-arrive="pool"
-                              viewBox="0 0 240 60"
-                              preserveAspectRatio="none"
-                              className="pointer-events-none absolute left-[19.5%] top-[2.6%] w-[61%] h-[11.2%] z-20 overflow-visible"
-                            >
-                              <defs>
-                                <radialGradient id="boilingBloodPool" cx="50%" cy="52%" r="54%">
-                                  <stop
-                                    offset="0%"
-                                    stopColor={isAnimating ? '#fca5a5' : isPerilous ? '#f97316' : '#dc2626'}
-                                  />
-                                  <stop
-                                    offset="58%"
-                                    stopColor={isPerilous ? '#b91c1c' : '#991b1b'}
-                                  />
-                                  <stop offset="100%" stopColor="#3b0708" />
-                                </radialGradient>
-                              </defs>
-                              {/* Crimson liquid surface fill */}
-                              <ellipse
-                                cx="120"
-                                cy="31"
-                                rx="114"
-                                ry="25"
-                                fill="url(#boilingBloodPool)"
-                                className={isPerilous || isAnimating ? 'animate-pulse' : ''}
-                              />
-                              {/* Inner blood meniscus & shimmering ripples */}
-                              <ellipse cx="120" cy="31" rx="112" ry="23" fill="none" stroke="#ef4444" strokeWidth="1.6" opacity="0.55" />
-                              <ellipse cx="104" cy="29" rx="46" ry="8" fill="none" stroke="#fca5a5" strokeWidth="1.2" opacity="0.5" />
-                              <ellipse cx="144" cy="34" rx="28" ry="5" fill="none" stroke="#fecaca" strokeWidth="1" opacity="0.38" />
-                            </svg>
+                            <FontBlood boiling={isAnimating} perilous={isPerilous} />
 
                             {/* Clip Viewport: Terminates Flush at the Blood Pool Surface so Sinking Cards Submerge Cleanly */}
                             <div data-arrive="slot" className="absolute left-1/2 -translate-x-1/2 bottom-[90.4%] z-30 w-[96px] h-[82px] lg:w-[196px] lg:h-[156px] overflow-hidden flex items-start justify-center pt-0.5 lg:pt-1">
@@ -1505,7 +1473,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               aria-hidden="true"
                               draggable={false}
                               className="pointer-events-none absolute inset-0 z-[35] w-full h-full object-contain"
-                              style={{ clipPath: 'inset(12.2% 0 0 0)' }}
+                              style={{ clipPath: FONT_LIP }}
                             />
 
                             {/* Rising Steam / Blood Bubbles from the Basin */}

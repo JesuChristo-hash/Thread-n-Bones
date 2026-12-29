@@ -35,14 +35,15 @@ const roll = (letter: HTMLElement): string[] => {
   return [1, 0.55, 0.22, 0.05].map((k, i) => `translate(${side * far * k}px, ${[0, -26, 0, -7][i]}px) rotate(${side * 400 * k}deg)`);
 };
 
-/** The press comes down on the sheet and goes up again */
-const slam = (at: number): Beat => ({
-  part: 'platen', at, ms: 460, fade: [1, 1, 1, 1, 1, 1], ease: 'linear',
-  move: ['translateY(-760px)', 'translateY(0px)', 'translateY(0px)', 'translateY(-60px)', 'translateY(-420px)', 'translateY(-760px)'],
-});
-/** From the top of a slam to the platen meeting the paper */
-const HIT = 92;
-const SLAMS = [560, 1140, 1720];
+/** From the top of a slam to the platen meeting the paper, and from one of its steps to the next */
+const HIT = 96;
+const SLAM = [-760, 0, 0, -60, -420, -760];
+const SLAMS = [0, 1, 2].map((n) => 560 + n * SLAM.length * HIT);
+/** The press comes down on the sheet and goes up again. All its slams are one beat: a second one, waiting, would hide the first. */
+const slams = (at: number, times: number): Beat => {
+  const steps = Array.from({ length: times }, () => SLAM).flat();
+  return { part: 'platen', at, ms: (steps.length - 1) * HIT, fade: [1, 1], away: true, ease: 'linear', move: steps.map((y) => `translateY(${y}px)`) };
+};
 
 export const ENTRANCES: Record<BossName, { full: Arrival; brief: Arrival }> = {
   // Threads shoot across the dark and pull tight, she climbs down them, and her needle sews her name
@@ -64,11 +65,11 @@ export const ENTRANCES: Record<BossName, { full: Arrival; brief: Arrival }> = {
         { part: 'letter', at: 2420, ms: 150, each: 125, clip: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'], ease: 'linear' },
         { part: 'seam', at: 2420, ms: 1150, clip: ['inset(-6px 100% -6px 0)', 'inset(-6px 0 -6px 0)'], ease: 'linear' },
         {
-          part: 'needle', at: 2400, ms: 1190, fade: [1, 1], ease: 'linear',
+          part: 'needle', at: 2400, ms: 1190, fade: [1, 1], away: true, ease: 'linear',
           move: Array.from({ length: 19 }, (_, i) => `translate(${(i / 18) * 830}px, ${i % 2 ? 58 : -30}px) rotate(${i % 2 ? 16 : -10}deg)`),
         },
-        // The thread is cut: the needle's end of it springs back, the rest drops
-        { part: 'cut', at: 3590, ms: 420, fade: [1, 1, 0], move: ['none', 'translateY(60px) rotate(14deg)', 'translateY(300px) rotate(38deg)'], origin: '0% 0%', ease: FALL },
+        // The thread is cut, and the needle falls from where its last stitch left it
+        { part: 'cut', at: 3590, ms: 420, fade: [1, 1, 0], move: ['translateY(-30px) rotate(-10deg)', 'translateY(60px) rotate(14deg)', 'translateY(300px) rotate(38deg)'], ease: FALL },
         ...words(3560),
       ],
       sounds: [
@@ -145,7 +146,7 @@ export const ENTRANCES: Record<BossName, { full: Arrival; brief: Arrival }> = {
       beats: [
         { part: 'room', at: 200, ms: 600, fade: true },
         { part: 'sheet', at: 300, ms: 260, move: ['translateY(-620px) rotate(5deg)', 'translateY(6px)'], ease: 'ease-in' },
-        ...SLAMS.map(slam),
+        slams(SLAMS[0], SLAMS.length),
         ...SLAMS.map((at, i) => quake(at + HIT, [4, 6, 9][i])),
         { part: 'print1', at: SLAMS[0] + HIT, ms: SLAMS[1] - SLAMS[0], fade: [1, 1, 0.9], ease: 'linear' },
         { part: 'print2', at: SLAMS[1] + HIT, ms: SLAMS[2] - SLAMS[1], fade: [1, 1, 0.9], ease: 'linear' },
@@ -178,7 +179,7 @@ export const ENTRANCES: Record<BossName, { full: Arrival; brief: Arrival }> = {
     brief: {
       beats: [
         { part: 'room', at: 200, ms: 400, fade: true },
-        slam(400),
+        slams(400, 1),
         quake(400 + HIT, 7),
         { part: 'ghost', at: 400 + HIT, ms: 40, fade: true },
         { part: 'boss', at: 400 + HIT, ms: 40, fade: true },
