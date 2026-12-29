@@ -158,6 +158,23 @@ export const BODY_BPM_MIN = 40;
 export const BODY_BPM_NORMAL = 75;
 export const BODY_BPM_MAX = 150;
 export const BODY_LITRES_PER_BLOOD = 12;
+/** Maximum fraction of total clamped-organ capacity cardiac output can feed at once. */
+export const BODY_VENOUS_RETURN_CAP = 0.75;
+/** Safe continuous BPM ceiling; beating faster builds heart strain. */
+export const BODY_STRAIN_BPM = 92;
+/** Strain gained per second per BPM above BODY_STRAIN_BPM (150 BPM falters ~9s, tears ~15s). */
+export const BODY_STRAIN_GAIN = 0.115;
+/** Strain cooled per second at or below BODY_STRAIN_BPM (base + per BPM below). */
+export const BODY_STRAIN_BASE_COOL = 2.4;
+export const BODY_STRAIN_COOL = 0.22;
+/** Strain threshold where the heart falters (uneven beat and lost flow). */
+export const BODY_FALTER_STRAIN = 60;
+/** Flow multiplier applied during falter spasms. */
+export const BODY_FALTER_FLOW_MULT = 0.62;
+/** Seconds a collapsed crewmember survives at 0 HP waiting to be dragged to the Crop. */
+export const BODY_COLLAPSE_TIME = 20;
+/** HP restored when a collapsed crewmember is dragged into the Crop. */
+export const BODY_REVIVE_HP = 28;
 /** Metabolic breath burned per second at normal heart rate (scales linearly with BPM). */
 export const BODY_HEART_BREATH_COST = 3.2;
 /** Residual fraction of wound bleeding that still oozes when an organ's vessel clamp is pinched shut. */

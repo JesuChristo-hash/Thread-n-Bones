@@ -11,8 +11,10 @@ import {
   RACE_AIM_PER_GAP, RACE_ASH_BLOOD_DRAIN, RACE_CHOKE_LEAD, RACE_CREW_GAIN, RACE_DRAG_RATE,
   RACE_EXTRA_PULSE_GAIN, RACE_GAP_FREE, RACE_MAX_AIM_PENALTY, RACE_RUINED_LEGS_CHARGE_MULT,
   RACE_START_LEAD, RACE_WARN_LEAD,
-  BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_CLAMP_BLEED_FLOOR, BODY_HEART_BREATH_COST,
-  BODY_LITRES_PER_BLOOD, BODY_VESSEL_DELAY,
+  BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_CLAMP_BLEED_FLOOR, BODY_COLLAPSE_TIME,
+  BODY_FALTER_FLOW_MULT, BODY_FALTER_STRAIN, BODY_HEART_BREATH_COST, BODY_LITRES_PER_BLOOD,
+  BODY_REVIVE_HP, BODY_STRAIN_BASE_COOL, BODY_STRAIN_BPM, BODY_STRAIN_COOL, BODY_STRAIN_GAIN,
+  BODY_VENOUS_RETURN_CAP, BODY_VESSEL_DELAY,
   ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE,
   SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
   STAUNCH_RATE, TICK_CHEW, TICK_HP, TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
@@ -36,7 +38,7 @@ export interface Room {
   /** Per-room oxygen pressure (0 to 100). */
   air: number;
 }
-export type CrewTask = 'walk' | 'fight' | 'burn' | 'staunch' | 'mend' | 'crew' | 'heal' | 'idle' | 'fated';
+export type CrewTask = 'walk' | 'fight' | 'burn' | 'staunch' | 'mend' | 'crew' | 'heal' | 'idle' | 'fated' | 'collapsed' | 'rescue';
 export interface Crew {
   id: number; name: string; trade: Trade; hp: number;
   x: number; y: number; room: OrganId; dest: OrganId;
@@ -44,6 +46,12 @@ export interface Crew {
   task: CrewTask;
   /** Walking to the maw to be eaten. Any other order calls it off. */
   fated: boolean;
+  /** Body mode only: > 0 means collapsed on the floor with this many seconds left before death. */
+  collapsed: number;
+  /** Crew id currently dragging this collapsed crewmate to the Crop. */
+  carriedBy: number | null;
+  /** Collapsed crew id this standing crewmate is heading to grab or carrying to the Crop. */
+  rescuingId: number | null;
   mastery: Record<MasteryStation, number>;
   station: OrganId;
 }
@@ -71,6 +79,8 @@ export interface Beast {
   ashKilled: boolean;
   /** Vascular flow state (used only when Fight.body is true). */
   heartRate: number;
+  heartStrain: number;
+  heartFaltering: boolean;
   flowOut: number;
   clamps: Record<PulseOrgan, number>;
   organFill: Record<PulseOrgan, number>;
@@ -80,7 +90,7 @@ export interface Shot { id: number; from: Side; weapon: WeaponId; target: OrganI
 export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead';
 export interface Fx { id: number; kind: FxKind; side: Side; room: OrganId; t: number; text: string }
 export interface LogLine { id: number; at: number; text: string; tone: 'good' | 'bad' | 'plain' }
-export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended';
+export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended' | 'falter';
 export type FightWeather = 'ash_clear' | 'cinder_squall' | 'spore_drift' | 'blood_eclipse';
 export type TinctureKind = 'salve' | 'bellows_oil' | 'ash_bile';
 export interface Fight {
@@ -263,7 +273,7 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     doorsClosed: {}, doorChew: {}, ventsOpen: {},
     holdFire: false, thinkAt: 0, hasFed: false,
     lead: RACE_START_LEAD, spur: 0, spurCooldown: 0, ashStage: 0, ashKilled: false,
-    heartRate: BODY_BPM_NORMAL, flowOut: 0,
+    heartRate: BODY_BPM_NORMAL, heartStrain: 0, heartFaltering: false, flowOut: 0,
     clamps: { lungs: 0.5, scab: 0.5, gut: 0.6, legs: 0.5, crop: 0 },
     organFill: { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 },
     vesselWave: { lungs: [], scab: [], gut: [], legs: [], crop: [] },
@@ -274,6 +284,7 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     return {
       id: i, name: c.name, trade: c.trade, hp: Math.max(1, Math.min(CREW_HP, c.hp ?? CREW_HP)),
       ...getSlot(room, i, 0.72), room: room.id, dest: room.id, path: [], task: 'idle', fated: false,
+      collapsed: 0, carriedBy: null, rescuingId: null,
       mastery: {
         eye: c.mastery?.eye ?? 0,
         gut: c.mastery?.gut ?? 0,
@@ -301,11 +312,27 @@ function toRaceFoeDef(def: BeastDef): BeastDef {
 export const isPulseOrgan = (id: OrganId): id is PulseOrgan =>
   id === 'lungs' || id === 'scab' || id === 'gut' || id === 'legs' || id === 'crop';
 
+export function getHeartDrive(bpm: number): number {
+  const clamped = Math.max(BODY_BPM_MIN, Math.min(BODY_BPM_MAX, bpm));
+  if (clamped <= BODY_BPM_NORMAL) {
+    return 0.46 + 0.32 * ((clamped - BODY_BPM_MIN) / (BODY_BPM_NORMAL - BODY_BPM_MIN));
+  }
+  return 0.78 + 0.54 * Math.pow((clamped - BODY_BPM_NORMAL) / (BODY_BPM_MAX - BODY_BPM_NORMAL), 0.78);
+}
+
+export function getBodyMaxFlow(b: Beast, faltering = b.heartFaltering): number {
+  const rawCap = getRoom(b, 'heart').hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
+  const intactBed = PULSE_ORDER.reduce((sum, id) => sum + Math.max(0, findRoom(b, id)?.hp ?? 0), 0);
+  const baseFlow = Math.min(rawCap * getHeartDrive(b.heartRate), intactBed * BODY_VENOUS_RETURN_CAP);
+  return faltering ? baseFlow * BODY_FALTER_FLOW_MULT : baseFlow;
+}
+
 function initBodyFlow(b: Beast) {
   b.heartRate = BODY_BPM_NORMAL;
+  b.heartStrain = 0;
+  b.heartFaltering = false;
   const baseGutWant = b.def.weapons.reduce((n, w, i) => n + (b.def.weaponsOn[i] ? WEAPONS[w].pulse : 0), 0);
-  const rawCap = getRoom(b, 'heart').hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
-  b.flowOut = rawCap;
+  b.flowOut = getBodyMaxFlow(b, false);
   b.pulseMax = Math.round(b.flowOut);
   const ask: Record<PulseOrgan, number> = { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 };
   for (const id of PULSE_ORDER) {
@@ -345,11 +372,44 @@ function applyBodyWeaponFeed(b: Beast) {
   }
 }
 
-function stepBodyFlow(b: Beast, dt: number) {
+function stepBodyFlow(s: Fight, b: Beast, dt: number) {
   const heart = getRoom(b, 'heart');
-  const rawCap = heart.hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
-  const drive = b.heartRate / BODY_BPM_NORMAL;
-  b.flowOut = rawCap * drive;
+  const prevStrain = b.heartStrain;
+  if (heart.hp <= 0) {
+    b.heartStrain = 0;
+    b.heartFaltering = false;
+  } else if (b.heartRate > BODY_STRAIN_BPM) {
+    b.heartStrain += (b.heartRate - BODY_STRAIN_BPM) * BODY_STRAIN_GAIN * dt;
+  } else {
+    const cool = BODY_STRAIN_BASE_COOL + (BODY_STRAIN_BPM - b.heartRate) * BODY_STRAIN_COOL;
+    b.heartStrain = Math.max(0, b.heartStrain - cool * dt);
+  }
+  if (prevStrain < BODY_FALTER_STRAIN && b.heartStrain >= BODY_FALTER_STRAIN) {
+    s.cues.push('falter');
+    say(
+      s,
+      b.side === 'you'
+        ? `${b.name}'s heart strains and skips beats — ease her pace!`
+        : `${b.name}'s heart stumbles under the strain.`,
+      toneFor(b.side),
+    );
+  }
+  if (b.heartStrain >= 100 && heart.hp > 0) {
+    b.heartStrain = 66;
+    b.blood -= 1.5;
+    hurtOrgan(s, b, heart, 1);
+    s.cues.push('heavy', 'falter');
+    show(s, 'heavy', b.side, 'heart', 'STRAIN');
+    say(s, `${b.name}'s heart tears under the strain!`, toneFor(b.side));
+  }
+  if (heart.hp > 0 && b.heartStrain >= BODY_FALTER_STRAIN) {
+    const wave = Math.sin(s.time * 5.6 + (b.side === 'you' ? 0 : 1.9));
+    b.heartFaltering = wave > 0.08;
+  } else {
+    b.heartFaltering = false;
+  }
+
+  b.flowOut = getBodyMaxFlow(b, b.heartFaltering);
   b.pulseMax = Math.round(b.flowOut);
 
   const ask: Record<PulseOrgan, number> = { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 };
@@ -437,12 +497,12 @@ export function describeBodyOrgan(s: Fight, b: Beast, id: OrganId): string {
     ? (r.hp <= 0 ? `${name}: dead. Failed.` : `${name}: ${cond}. ${r.hp} more hit${r.hp === 1 ? '' : 's'} and ${many ? 'they fail' : 'it fails'}.`)
     : `${name}: ${cond}.`;
   let detail = '';
-  if (id === 'heart') detail = `${Math.round(b.heartRate)} BPM (${b.flowOut.toFixed(1)} flow). Faster pumps more, bleeds wounds faster, and burns more breath.`;
+  if (id === 'heart') detail = `${Math.round(b.heartRate)} BPM (${b.flowOut.toFixed(1)} flow) · ${Math.round(b.heartStrain)}% strain${b.heartFaltering ? ' FALTERING' : ''} (safe ≤ ${BODY_STRAIN_BPM} BPM; falters at ${BODY_FALTER_STRAIN}%).`;
   else if (id === 'lungs') detail = `${Math.round(b.breath)}% O₂ (${getBodyBreathDelta(s, b) >= 0 ? '+' : ''}${getBodyBreathDelta(s, b).toFixed(1)}/s). Below ${BREATH_CHOKE}% crew choke.`;
   else if (id === 'legs') detail = `${Math.round(getDodge(b) * 100)}% dodge. Ruined legs drag toward the ash and slow weapon charge by ${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%.`;
   else if (id === 'scab') detail = `${b.scab}/${getMaxScab(b)} hide plates (regrows every ${getScabRegrow(b).toFixed(1)}s).`;
   else if (id === 'gut') detail = `Flow ${b.organFill.gut.toFixed(1)} feeds ${b.weapons.filter((w) => w.fed).length}/${b.weapons.length} sacs.`;
-  else if (id === 'crop') detail = r.pulse > 0 ? 'Healing crew standing inside.' : 'Dry — open its clamp to heal crew.';
+  else if (id === 'crop') detail = `${r.pulse > 0 ? 'Healing crew inside.' : 'Dry — open its clamp to heal.'} Drag collapsed crew here within ${BODY_COLLAPSE_TIME}s to save them.`;
   else if (id === 'eye') detail = r.hp <= 0 ? 'Ruined — foe organs hidden and shots stray.' : `Crewed aim +${Math.round(AIM_CREW * 100)}%.`;
   else if (id === 'maw') detail = `Feed crew here for +${getFeedBlood(b) * BODY_LITRES_PER_BLOOD} L blood and frenzy.`;
   else detail = 'Passageway linking chambers.';
@@ -486,7 +546,7 @@ export function createFight(
 export const getMaxScab = (b: Beast): number => Math.floor(getRoom(b, 'scab').pulse / PULSE_PER_SCAB);
 /** Someone fit to work the organ: standing in it, unharried. */
 export const isCrewed = (b: Beast, id: OrganId): boolean =>
-  getRoom(b, id).hp > 0 && b.crew.some((c) => c.room === id && c.task === 'crew');
+  getRoom(b, id).hp > 0 && b.crew.some((c) => c.collapsed <= 0 && c.room === id && c.task === 'crew');
 export const isMasteryStation = (id: OrganId): id is MasteryStation =>
   id === 'eye' || id === 'gut' || id === 'scab' || id === 'legs';
 export const getCrewMasteryRank = (c: Crew, id: MasteryStation): 0 | 1 | 2 => {
@@ -497,7 +557,7 @@ export const getStationMasteryRank = (b: Beast, id: OrganId): 0 | 1 | 2 => {
   if (!isMasteryStation(id) || getRoom(b, id).hp <= 0) return 0;
   let best: 0 | 1 | 2 = 0;
   for (const c of b.crew) {
-    if (c.room === id && c.task === 'crew') {
+    if (c.collapsed <= 0 && c.room === id && c.task === 'crew') {
       const r = getCrewMasteryRank(c, id);
       if (r > best) best = r;
     }
@@ -506,7 +566,7 @@ export const getStationMasteryRank = (b: Beast, id: OrganId): 0 | 1 | 2 => {
 };
 const grantStationXp = (b: Beast, id: MasteryStation, xp: number) => {
   for (const c of b.crew) {
-    if (c.room === id && c.task === 'crew') {
+    if (c.collapsed <= 0 && c.room === id && c.task === 'crew') {
       c.mastery[id] = Math.min(MASTERY_XP_RANK2, c.mastery[id] + xp);
     }
   }
@@ -623,7 +683,14 @@ function sharePulse(b: Beast) {
 export function orderCrew(b: Beast, crewId: number, to: OrganId) {
   const c = b.crew.find((k) => k.id === crewId);
   const room = findRoom(b, to);
-  if (!c || !room) return;
+  if (!c || !room || c.collapsed > 0) return;
+  if (c.rescuingId !== null) {
+    const victim = b.crew.find((k) => k.id === c.rescuingId);
+    if (to !== 'crop' || !victim || victim.carriedBy !== c.id) {
+      if (victim && victim.carriedBy === c.id) victim.carriedBy = null;
+      c.rescuingId = null;
+    }
+  }
   c.fated = false;
   c.dest = to;
   const taken = b.crew.filter((k) => k !== c && k.dest === to);
@@ -641,6 +708,38 @@ export function orderCrew(b: Beast, crewId: number, to: OrganId) {
     c.path.push({ ...door, room: route[i] });
   }
   c.path.push({ ...slot, room: to });
+}
+
+export function orderRescueCrew(b: Beast, victimId: number, preferredRescuerId?: number): string {
+  const victim = b.crew.find((k) => k.id === victimId);
+  if (!victim || victim.collapsed <= 0) return 'They are already standing';
+  if (!findRoom(b, 'crop')) return 'No crop aboard to revive them';
+  const standing = b.crew.filter((k) => k.id !== victimId && k.collapsed <= 0 && !k.fated);
+  if (!standing.length) return 'Nobody else is conscious to carry them';
+  const vRoom = getRoom(b, victim.room);
+  const pickRescuer =
+    (preferredRescuerId !== undefined ? standing.find((k) => k.id === preferredRescuerId) : undefined)
+    ?? standing.reduce((best, k) => {
+      const db = Math.hypot(best.x - vRoom.x - vRoom.w / 2, best.y - vRoom.y - 0.5);
+      const dk = Math.hypot(k.x - vRoom.x - vRoom.w / 2, k.y - vRoom.y - 0.5);
+      return dk < db ? k : best;
+    });
+  for (const k of b.crew) {
+    if (k.id !== pickRescuer.id && k.rescuingId === victim.id) k.rescuingId = null;
+  }
+  if (pickRescuer.rescuingId !== null && pickRescuer.rescuingId !== victim.id) {
+    const oldV = b.crew.find((k) => k.id === pickRescuer.rescuingId);
+    if (oldV && oldV.carriedBy === pickRescuer.id) oldV.carriedBy = null;
+  }
+  pickRescuer.rescuingId = victim.id;
+  if (pickRescuer.room === victim.room && !pickRescuer.path.length) {
+    victim.carriedBy = pickRescuer.id;
+    orderCrew(b, pickRescuer.id, 'crop');
+  } else {
+    orderCrew(b, pickRescuer.id, victim.room);
+    pickRescuer.rescuingId = victim.id;
+  }
+  return '';
 }
 
 export function orderCrewGroup(b: Beast, crewIds: readonly number[], to: OrganId) {
@@ -695,8 +794,10 @@ export const aimWeapon = (b: Beast, slot: number, target: OrganId | null) => { b
 
 /** Why this one cannot be fed to the beast, or ''. */
 export function getFeedRefusal(b: Beast, crewId: number): string {
-  if (!b.crew.some((c) => c.id === crewId)) return 'Nobody to feed';
-  if (b.crew.length < 2) return 'Somebody has to drive';
+  const c = b.crew.find((k) => k.id === crewId);
+  if (!c) return 'Nobody to feed';
+  if (c.collapsed > 0) return 'Collapsed crew cannot walk to the maw';
+  if (b.crew.filter((k) => k.collapsed <= 0).length < 2) return 'Somebody has to drive';
   return '';
 }
 export function feedCrew(b: Beast, crewId: number): string {
@@ -750,7 +851,7 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
   s.time += dt;
   if (s.time >= s.foe.thinkAt) thinkFor(s, s.foe);
   for (const b of [s.you, s.foe]) {
-    if (s.body) stepBodyFlow(b, dt);
+    if (s.body) stepBodyFlow(s, b, dt);
     else sharePulse(b);
     stepBody(s, b, dt);
     if (s.race) stepRace(s, b, dt);
@@ -924,6 +1025,8 @@ function hurtOrgan(s: Fight, b: Beast, r: Room, by: number) {
 
 /** What someone standing in a room turns to first. */
 function chooseTask(b: Beast, c: Crew): CrewTask {
+  if (c.collapsed > 0) return 'collapsed';
+  if (c.rescuingId !== null) return 'rescue';
   if (c.path.length) return c.fated ? 'fated' : 'walk';
   const r = getRoom(b, c.room);
   if (b.ticks.some((t) => t.room === r.id)) return 'fight';
@@ -934,14 +1037,85 @@ function chooseTask(b: Beast, c: Crew): CrewTask {
   return r.maxHp > 0 && r.id !== 'crop' ? 'crew' : 'idle';
 }
 
+function reviveInCrop(s: Fight, b: Beast, c: Crew) {
+  if (c.carriedBy !== null) {
+    const carrier = b.crew.find((k) => k.id === c.carriedBy);
+    if (carrier && carrier.rescuingId === c.id) carrier.rescuingId = null;
+  }
+  c.collapsed = 0;
+  c.carriedBy = null;
+  c.hp = BODY_REVIVE_HP;
+  c.path = [];
+  c.dest = 'crop';
+  c.room = 'crop';
+  c.task = 'heal';
+  s.cues.push('mended');
+  show(s, 'feed', b.side, 'crop', 'SAVED');
+  say(
+    s,
+    b.side === 'you'
+      ? `${c.name} is dragged into the crop and draws breath!`
+      : `${b.name} drags a fallen hand into its crop.`,
+    b.side === 'you' ? 'good' : 'bad',
+  );
+}
+
 function stepCrew(s: Fight, b: Beast, dt: number) {
+  const hasCrop = Boolean(findRoom(b, 'crop'));
   for (const c of b.crew) {
-    let walk = CREW_SPEED * (c.trade === 'drover' ? DROVER_SPEED : 1) * dt;
+    if (c.collapsed <= 0 && c.task !== 'collapsed') continue;
+    if (c.carriedBy !== null) {
+      const carrier = b.crew.find((k) => k.id === c.carriedBy && k.collapsed <= 0 && k.rescuingId === c.id);
+      if (!carrier) c.carriedBy = null;
+    }
+    c.collapsed = Math.max(0, c.collapsed - dt * (c.carriedBy !== null ? 0.65 : 1));
+    c.task = 'collapsed';
+    if (hasCrop && c.room === 'crop') {
+      const helped = c.carriedBy !== null || b.crew.some((k) => k.id !== c.id && k.collapsed <= 0 && k.task !== 'collapsed' && k.room === 'crop' && !k.path.length);
+      if (helped) reviveInCrop(s, b, c);
+    }
+  }
+
+  for (const c of b.crew) {
+    if (c.collapsed > 0 || c.task === 'collapsed') continue;
+    let carrying: Crew | undefined;
+    if (c.rescuingId !== null) {
+      const victim = b.crew.find((k) => k.id === c.rescuingId && k.collapsed > 0);
+      if (!victim || !hasCrop) {
+        c.rescuingId = null;
+      } else if (victim.carriedBy === c.id) {
+        carrying = victim;
+      } else if (victim.carriedBy === null && c.room === victim.room && !c.path.length) {
+        victim.carriedBy = c.id;
+        carrying = victim;
+        orderCrew(b, c.id, 'crop');
+        c.rescuingId = victim.id;
+      }
+    }
+    let walk = CREW_SPEED * (c.trade === 'drover' ? DROVER_SPEED : 1) * (carrying ? 0.82 : 1) * dt;
     while (walk > 0 && c.path.length) {
       const next = c.path[0];
       const d = Math.hypot(next.x - c.x, next.y - c.y);
       if (d <= walk) { c.x = next.x; c.y = next.y; c.room = next.room; c.path.shift(); walk -= d; }
       else { c.x += ((next.x - c.x) / d) * walk; c.y += ((next.y - c.y) / d) * walk; walk = 0; }
+    }
+    if (carrying) {
+      carrying.x = c.x - 0.16;
+      carrying.y = c.y + 0.05;
+      carrying.room = c.room;
+      if (c.room === 'crop' && !c.path.length) {
+        reviveInCrop(s, b, carrying);
+        carrying = undefined;
+      }
+    } else if (hasCrop && !c.fated && !c.path.length && c.rescuingId === null) {
+      const fallen = b.crew.find((k) => k.collapsed > 0 && k.carriedBy === null && k.room === c.room && !b.crew.some((o) => o.rescuingId === k.id));
+      if (fallen && c.room !== 'crop') {
+        fallen.carriedBy = c.id;
+        c.rescuingId = fallen.id;
+        carrying = fallen;
+        orderCrew(b, c.id, 'crop');
+        c.rescuingId = fallen.id;
+      }
     }
     c.task = chooseTask(b, c);
     const r = getRoom(b, c.room);
@@ -965,7 +1139,7 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
     if (r.rot > 0 && c.trade !== 'stoker') c.hp -= ROT_HURT * dt;
     if (r.air < BREATH_CHOKE) c.hp -= CHOKE_HURT * dt;
   }
-  const meal = b.crew.find((c) => c.fated && !c.path.length && c.room === 'maw');
+  const meal = b.crew.find((c) => c.collapsed <= 0 && c.fated && !c.path.length && c.room === 'maw');
   if (meal) swallow(s, b, meal);
 }
 
@@ -994,7 +1168,7 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
           if (next.room !== t.room && isDoorClosed(b, t.room, next.room)) {
             t.x = next.x;
             t.y = next.y;
-            const victim = b.crew.find((c) => c.room === t.room && !c.path.length);
+            const victim = b.crew.find((c) => c.collapsed <= 0 && c.room === t.room && !c.path.length);
             if (victim) {
               victim.hp -= TICK_HURT * dt;
               if (t.lunge <= 0) t.lunge = 1;
@@ -1020,7 +1194,7 @@ function stepTicks(s: Fight, b: Beast, dt: number) {
       }
       continue;
     }
-    const victim = b.crew.find((c) => c.room === t.room && !c.path.length);
+    const victim = b.crew.find((c) => c.collapsed <= 0 && c.room === t.room && !c.path.length);
     if (victim) {
       victim.hp -= TICK_HURT * dt;
       if (t.lunge <= 0) t.lunge = 1;
@@ -1142,6 +1316,42 @@ function landShot(s: Fight, shot: Shot) {
 
 function clearDead(s: Fight, b: Beast) {
   b.ticks = b.ticks.filter((t) => t.hp > 0);
+  if (s.body) {
+    for (const c of b.crew) {
+      if (c.hp <= 0 && c.task !== 'collapsed' && c.collapsed <= 0) {
+        if (c.rescuingId !== null) {
+          const carried = b.crew.find((k) => k.id === c.rescuingId);
+          if (carried && carried.carriedBy === c.id) carried.carriedBy = null;
+          c.rescuingId = null;
+        }
+        c.hp = 0;
+        c.collapsed = BODY_COLLAPSE_TIME;
+        c.carriedBy = null;
+        c.fated = false;
+        c.path = [];
+        c.dest = c.room;
+        c.task = 'collapsed';
+        s.cues.push('hit');
+        show(s, 'heavy', b.side, c.room, 'DOWN!');
+        say(
+          s,
+          b.side === 'you'
+            ? `${c.name} collapses! Drag them to the crop within ${BODY_COLLAPSE_TIME}s.`
+            : `One of ${b.name}'s crew collapses.`,
+          toneFor(b.side),
+        );
+      }
+    }
+    const dead = b.crew.filter((c) => c.hp <= 0 && c.task === 'collapsed' && c.collapsed <= 0.0001);
+    for (const c of dead) {
+      if (b.side === 'you') { s.stats.crewLost++; say(s, `${c.name} is dead.`, 'bad'); }
+      else say(s, `One of ${b.name}'s crew is dead.`, 'good');
+      s.cues.push('dead');
+      show(s, 'dead', b.side, c.room, '');
+    }
+    b.crew = b.crew.filter((c) => !dead.includes(c));
+    return;
+  }
   for (const c of b.crew) {
     if (c.hp > 0) continue;
     if (b.side === 'you') { s.stats.crewLost++; say(s, `${c.name} is dead.`, 'bad'); } else say(s, `One of ${b.name}'s crew is dead.`, 'good');
@@ -1153,9 +1363,11 @@ function clearDead(s: Fight, b: Beast) {
 
 function judge(s: Fight) {
   const { you, foe } = s;
+  const youDrivers = s.body ? you.crew.filter((c) => c.collapsed <= 0).length : you.crew.length;
+  const foeDrivers = s.body ? foe.crew.filter((c) => c.collapsed <= 0).length : foe.crew.length;
   if (s.race) {
-    if (!you.crew.length && you.lead < RACE_CHOKE_LEAD) you.ashKilled = true;
-    if (!foe.crew.length && foe.lead < RACE_CHOKE_LEAD) foe.ashKilled = true;
+    if (!youDrivers && you.lead < RACE_CHOKE_LEAD) you.ashKilled = true;
+    if (!foeDrivers && foe.lead < RACE_CHOKE_LEAD) foe.ashKilled = true;
   }
   // When both fall together the pilgrim's beast falls too: a dead beast carries nobody home
   if (you.blood <= 0) {
@@ -1163,7 +1375,7 @@ function judge(s: Fight) {
     s.ending = s.race && you.ashKilled
       ? `${you.name} slips into the burning ash and does not come out.`
       : `${you.name} folds at the knees and does not get up.`;
-  } else if (!you.crew.length) {
+  } else if (!youDrivers) {
     s.outcome = 'lost';
     s.ending = s.race && you.ashKilled
       ? `Nobody is left to drive ${you.name}. She slows and the ash takes her.`
@@ -1176,7 +1388,7 @@ function judge(s: Fight) {
     } else {
       s.ending = `${foe.name} goes down in its own shadow.`;
     }
-  } else if (!foe.crew.length) {
+  } else if (!foeDrivers) {
     s.outcome = 'won';
     if (s.race && foe.ashKilled) {
       s.wonByAsh = true;
@@ -1191,9 +1403,23 @@ function judge(s: Fight) {
 
 // --- A mind for a beast: the foe always, and the bots that test the balance ------------------
 /** Sends hands where they are needed, and the rest to work the organs that matter. */
-export function commandCrew(b: Beast, isRace = false) {
-  const free = b.crew.filter((c) => !c.fated);
+export function commandCrew(b: Beast, isRace = false, isBody = false) {
+  const free = b.crew.filter((c) => !c.fated && c.collapsed <= 0 && c.rescuingId === null);
   const hurt = findRoom(b, 'crop');
+  if (isBody && hurt) {
+    const collapsed = b.crew.filter((c) => c.collapsed > 0 && c.carriedBy === null && !b.crew.some((o) => o.rescuingId === c.id));
+    for (const v of collapsed) {
+      if (!free.length) break;
+      const vRoom = getRoom(b, v.room);
+      const rescuer = free.reduce((best, k) => {
+        const db = Math.hypot(best.x - vRoom.x - vRoom.w / 2, best.y - vRoom.y - 0.5);
+        const dk = Math.hypot(k.x - vRoom.x - vRoom.w / 2, k.y - vRoom.y - 0.5);
+        return dk < db ? k : best;
+      });
+      free.splice(free.indexOf(rescuer), 1);
+      orderRescueCrew(b, v.id, rescuer.id);
+    }
+  }
   for (const c of [...free]) {
     if (!hurt || c.hp > (c.dest === 'crop' ? 80 : 30)) continue;
     if (c.dest !== 'crop') orderCrew(b, c.id, 'crop');
@@ -1266,20 +1492,24 @@ function thinkBodyFor(b: Beast) {
   const bleedingRooms = b.rooms.filter((r) => r.wound > 0).length;
 
   setVesselClamp(b, 'lungs', b.breath < 55 || lungs.hp <= 1 ? 1 : 0.5);
-  if (crop) setVesselClamp(b, 'crop', b.crew.some((c) => c.hp < 55) ? 1 : 0);
-  setVesselClamp(b, 'legs', b.lead < 32 ? 1 : legs.hp < legs.maxHp ? 0.75 : 0.5);
-  if (scab) setVesselClamp(b, 'scab', scab.wound > 0 && b.blood < b.maxBlood * 0.55 ? 0.35 : 1);
-  if (gut) setVesselClamp(b, 'gut', gut.wound > 0 && b.blood < b.maxBlood * 0.4 ? 0.75 : 1);
+  if (crop) setVesselClamp(b, 'crop', b.crew.some((c) => c.collapsed <= 0 && c.hp < 55 && c.room === 'crop') ? 1 : 0);
+  setVesselClamp(b, 'legs', b.lead < 32 ? 1 : legs.hp < legs.maxHp ? 0.75 : 0.45);
+  if (scab) {
+    const lowBloodBleed = scab.wound > 0 && b.blood < b.maxBlood * 0.55;
+    setVesselClamp(b, 'scab', lowBloodBleed ? 0.2 : b.scab >= getMaxScab(b) ? 0.55 : 0.9);
+  }
+  if (gut) setVesselClamp(b, 'gut', gut.wound > 0 && b.blood < b.maxBlood * 0.35 ? 0.65 : 1);
 
-  if (b.lead < 26) setHeartRate(b, 112);
+  if (b.heartStrain >= 46) setHeartRate(b, 74);
+  else if (b.lead < 26 && b.heartStrain < 50) setHeartRate(b, 114);
   else if (bleedingRooms >= 2 || b.breath < 40) setHeartRate(b, 64);
-  else if (b.blood > b.maxBlood * 0.65 && b.breath > 65) setHeartRate(b, 88);
-  else setHeartRate(b, 76);
+  else if (b.blood > b.maxBlood * 0.65 && b.breath > 52 && b.heartStrain < 38) setHeartRate(b, 108);
+  else setHeartRate(b, 80);
 }
 
 function thinkFor(s: Fight, b: Beast) {
   b.thinkAt = s.time + 1.2;
-  commandCrew(b, s.race);
+  commandCrew(b, s.race, s.body);
   const prey = b.side === 'you' ? s.foe : s.you;
   for (const w of b.weapons) {
     if (w.queued > 0) continue;
@@ -1298,8 +1528,9 @@ function thinkFor(s: Fight, b: Beast) {
       spurBeast(s, b);
     }
   }
-  if (!b.hasFed && b.blood < b.maxBlood * 0.3 && b.crew.length > 1) {
-    const last = b.crew.reduce((p, c) => (c.hp < p.hp ? c : p));
-    if (!b.crew.some((c) => c.fated)) feedCrew(b, last.id);
+  const standing = b.crew.filter((c) => c.collapsed <= 0);
+  if (!b.hasFed && b.blood < b.maxBlood * 0.3 && standing.length > 1) {
+    const last = standing.reduce((p, c) => (c.hp < p.hp ? c : p));
+    if (!standing.some((c) => c.fated)) feedCrew(b, last.id);
   }
 }

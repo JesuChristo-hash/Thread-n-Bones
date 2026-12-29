@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
 import {
-  BODY_BPM_MAX, BODY_BPM_MIN, BODY_LITRES_PER_BLOOD,
+  BODY_BPM_MAX, BODY_BPM_MIN, BODY_COLLAPSE_TIME, BODY_FALTER_STRAIN, BODY_LITRES_PER_BLOOD, BODY_STRAIN_BPM,
   BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS,
   RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD, RACE_WARN_LEAD,
   SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
@@ -13,7 +13,7 @@ import {
   FIXED_DT, aimWeapon, changePulse, createFight, cycleVesselClamp, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
   getGaitLabel, getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getSpurRefusal,
   getStride, getWant, getWeaponRefusal,
-  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, setHeartRate, setVesselClamp, spurBeast, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
+  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, orderRescueCrew, setHeartRate, setVesselClamp, spurBeast, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
   useTincture, getCrewMasteryRank, getStationMasteryRank, isMasteryStation, orderCrewGroup, returnToStations, saveStations, closeAllVents, getVents, isVentOpen, toggleVent } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
 import { GRAFTS } from '../utils/howdah/howdahGrafts';
@@ -38,7 +38,7 @@ import type { OrganState, UiIconKind } from './howdah/howdahSprites';
 
 const CUE_SOUNDS: Record<SoundCue, SoundEffectType> = {
   shoot: 'bone', hit: 'hit', heavy: 'heavy_hit', scab: 'armor', miss: 'flip', ticks: 'needle_stitch',
-  feed: 'cauldron_devour', dead: 'sacrifice', mended: 'play',
+  feed: 'cauldron_devour', dead: 'sacrifice', mended: 'play', falter: 'talisman_prick',
 };
 const PULSE_ROWS: PulseOrgan[] = ['lungs', 'gut', 'scab', 'legs', 'crop'];
 const SLOT_KEYS = ['1', '2', '3', '4'];
@@ -112,8 +112,10 @@ const TASK_META: Record<Crew['task'], { group: string; label: string; sym: strin
   crew:    { group: 'Manning', label: 'Manning station',             sym: '◆', colour: '#ebc25b' },
   heal:    { group: 'Healing', label: 'Healing in Crop',             sym: '+', colour: '#9be894' },
   fated:   { group: 'Maw',     label: 'Marching to Maw',             sym: '×', colour: '#ff3b30', icon: 'skull' },
-  walk:    { group: 'Moving',  label: 'Moving chambers',             sym: '→', colour: '#f2cf88' },
-  idle:    { group: 'Idle',    label: 'Standing by',                 sym: '·', colour: '#7a695c' },
+  walk:      { group: 'Moving',    label: 'Moving chambers',             sym: '→', colour: '#f2cf88' },
+  rescue:    { group: 'Rescue',    label: 'Dragging fallen crew to Crop', sym: '✚', colour: '#ffe2a0', icon: 'mend' },
+  collapsed: { group: 'Collapsed', label: 'Collapsed — drag to Crop',    sym: '!', colour: '#ff473d', icon: 'bleed' },
+  idle:      { group: 'Idle',      label: 'Standing by',                 sym: '·', colour: '#7a695c' },
 };
 
 const PixelImg = ({ cv, w, h, alt = '', className = '' }: { cv: HTMLCanvasElement; w: number; h: number; alt?: string; className?: string }) => (
@@ -282,7 +284,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const [run, setRun] = useState<RunState>(() => initialSaved ?? createFreshRun());
   const [phase, setPhase] = useState<ScreenPhase>(crowdedMode || bodyMode ? 'fight' : 'brief');
   const [roadEvent, setRoadEvent] = useState<RoadEvent | null>(null);
-  const [paused, setPaused] = useState(crowdedMode);
+  const [paused, setPaused] = useState(crowdedMode || (bodyMode && !modeFlags.nolabels));
+  const [bodyIntroOpen, setBodyIntroOpen] = useState(bodyMode && !modeFlags.nolabels);
   const [collapseDone, setCollapseDone] = useState(false);
   const [selected, setSelected] = useState<number[]>(() => (crowdedMode ? [0] : []));
   const [aiming, setAiming] = useState<number | null>(null);
@@ -334,6 +337,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const ecgPhaseRef = useRef(0);
   const bodyBeatRef = useRef(0.4);
   const bodyBleedSndRef = useRef(1.5);
+  const bodyBeatToggleRef = useRef(false);
+  const bodyAimMissUntilRef = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<HowdahAnim | null>(null);
   if (!animRef.current) {
@@ -348,12 +353,12 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const { you, foe } = s;
   const showVents = hoverExtra?.kind === 'vents';
   const live = useRef({
-    phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
+    phase, paused, bodyIntroOpen, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
     bodyHover, hideLabels, bodyAimDragTo, bodyClampDrag, bodyHeartDragBpm, feedAsk,
     showVents, stage: run.stage, raceMode, bodyMode,
   });
   live.current = {
-    phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
+    phase, paused, bodyIntroOpen, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
     bodyHover, hideLabels, bodyAimDragTo, bodyClampDrag, bodyHeartDragBpm, feedAsk,
     showVents, stage: run.stage, raceMode, bodyMode,
   };
@@ -465,11 +470,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           }
           if (!still) raceScrollRef.current += dt * (44 + getRoom(f.you, 'legs').pulse * 12);
 
-          // Procedural heartbeat & wound-bleed cues respecting ChiptuneAudio mute/volume
+          // Procedural heartbeat (irregular & warning-toned under strain/falter) & wound-bleed cues
           bodyBeatRef.current -= dt;
           if (bodyBeatRef.current <= 0) {
-            bodyBeatRef.current = 60 / Math.max(BODY_BPM_MIN, f.you.heartRate);
-            playSound(f.you.heartRate >= 120 || f.you.blood <= 12 ? 'gut_punch' : 'pawn_land');
+            const strained = f.you.heartStrain >= BODY_FALTER_STRAIN || f.you.heartFaltering;
+            const basePeriod = 60 / Math.max(BODY_BPM_MIN, f.you.heartRate);
+            bodyBeatToggleRef.current = !bodyBeatToggleRef.current;
+            bodyBeatRef.current = strained ? basePeriod * (bodyBeatToggleRef.current ? 0.62 : 1.48) : basePeriod;
+            if (strained && bodyBeatToggleRef.current) playSound('talisman_prick');
+            else if (f.you.heartStrain >= 35 || f.you.heartRate >= 115 || f.you.blood <= 12) playSound('gut_punch');
+            else playSound('pawn_land');
           }
           if (f.you.rooms.some((r) => r.wound > 0)) {
             bodyBleedSndRef.current -= dt;
@@ -479,6 +489,8 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             }
           }
         }
+        const missLeft = bodyAimMissUntilRef.current - now;
+        const aimMissPulse = missLeft > 0 ? Math.min(1, missLeft / 450) : 0;
         drawBodyFight(g, f, {
           now: now / 1000,
           still: still || ui.phase !== 'fight' || (ui.paused && !collapsing),
@@ -493,10 +505,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           heartDragBpm: ui.bodyHeartDragBpm,
           clampDrag: ui.bodyClampDrag,
           aimDragTo: ui.bodyAimDragTo,
+          aimMissPulse,
           feedAsk: ui.feedAsk,
         });
 
-        // Scrolling ECG heartbeat trace in the bottom strip
+        // Scrolling ECG heartbeat trace in the bottom strip (irregular/dropped beats under strain)
         const ecgCv = ecgRef.current;
         const eg = ecgCv?.getContext('2d');
         if (ecgCv && eg) {
@@ -504,21 +517,23 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           if (ecgSamplesRef.current.length !== ew) {
             ecgSamplesRef.current = new Array(ew).fill(0);
           }
+          const strained = f.you.heartStrain >= BODY_FALTER_STRAIN || f.you.heartFaltering;
           if (!ui.paused && !f.outcome && !still) {
             const bps = f.you.heartRate / 60;
-            const amp = Math.max(0.15, f.you.blood / Math.max(1, f.you.maxBlood));
+            const amp = Math.max(0.15, f.you.blood / Math.max(1, f.you.maxBlood)) * (strained ? 1.12 : 1);
             for (let k = 0; k < 2; k++) {
-              ecgPhaseRef.current = (ecgPhaseRef.current + (dt * 0.5) * bps) % 1;
+              const rateMod = strained ? (Math.sin(now * 0.011) > 0.25 ? 0.38 : 1.35) : 1;
+              ecgPhaseRef.current = (ecgPhaseRef.current + (dt * 0.5) * bps * rateMod) % 1;
               const ph = ecgPhaseRef.current;
               let v = 0;
-              if (f.you.blood > 0) {
+              if (f.you.blood > 0 && !(f.you.heartFaltering && ph > 0.14 && ph < 0.22 && Math.sin(now * 0.008) > 0.15)) {
                 if (ph > 0.08 && ph < 0.14) v = -0.22 * amp;
                 else if (ph >= 0.14 && ph < 0.19) v = 0.96 * amp;
                 else if (ph >= 0.19 && ph < 0.25) v = -0.38 * amp;
                 else if (ph > 0.34 && ph < 0.44) v = 0.28 * amp;
               }
               ecgSamplesRef.current.shift();
-              ecgSamplesRef.current.push(v);
+              ecgSamplesRef.current.push(Math.max(-1, Math.min(1, v)));
             }
           } else if (still) {
             // Static representative wave for Lite Mode / reduced motion
@@ -541,7 +556,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           eg.strokeStyle = '#241714';
           eg.lineWidth = 1;
           eg.beginPath(); eg.moveTo(0, eh * 0.62); eg.lineTo(ew, eh * 0.62); eg.stroke();
-          eg.strokeStyle = f.you.breath < BREATH_CHOKE ? '#6eb2ff' : f.you.blood < 12 ? '#ffd099' : '#ff4c40';
+          eg.strokeStyle = strained ? '#ff7ab3' : f.you.breath < BREATH_CHOKE ? '#6eb2ff' : f.you.blood < 12 ? '#ffd099' : '#ff4c40';
           eg.lineWidth = 1.8;
           eg.beginPath();
           for (let x = 0; x < ew; x++) {
@@ -636,7 +651,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const restartBodyFight = useCallback(() => {
     fight.current = createFight(Math.floor(Math.random() * 0xffffffff), YOUR_BEAST, FOE_ROSTER[0], 'ash_clear', true, true);
     raceDisplayLeadRef.current = { you: RACE_START_LEAD, foe: RACE_START_LEAD };
+    bodyAimMissUntilRef.current = 0;
+    bodyBeatToggleRef.current = false;
     setCollapseDone(false);
+    setBodyIntroOpen(false);
     setSelected([]); setAiming(null); setBodyHover(null); setFeedAsk(null); setPaused(false);
     setBodyAimDragTo(null); setBodyClampDrag(null); setBodyHeartDragBpm(null);
     playSound('bell');
@@ -983,7 +1001,12 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       }
       if (key === 'enter' || e.repeat) return;
       const slot = ['1', '2', '3', '4'].indexOf(key), who = ['f1', 'f2', 'f3', 'f4', 'f5'].indexOf(key);
-      if (key === ' ') { take(); (document.activeElement as HTMLElement | null)?.blur?.(); setPaused((p) => !p); }
+      if (key === ' ') {
+        take();
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        if (live.current.bodyIntroOpen) { setBodyIntroOpen(false); setPaused(false); }
+        else setPaused((p) => !p);
+      }
       else if (bodyMode && key === 'arrowup') { take(); setHeartRate(fight.current.you, fight.current.you.heartRate + (e.shiftKey ? 15 : 5)); refresh(); }
       else if (bodyMode && key === 'arrowdown') { take(); setHeartRate(fight.current.you, fight.current.you.heartRate - (e.shiftKey ? 15 : 5)); refresh(); }
       else if (bodyMode && key === 'h') { take(); setHideLabels((h) => !h); }
@@ -1485,6 +1508,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         y: ((e.clientY - rect.top) / rect.height) * BODY_FIELD_H,
       };
     };
+    const missLeft = bodyAimMissUntilRef.current - performance.now();
     const makePic = () => ({
       now: performance.now() / 1000,
       still: false,
@@ -1499,8 +1523,25 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       heartDragBpm: bodyHeartDragBpm,
       clampDrag: bodyClampDrag,
       aimDragTo: bodyAimDragTo,
+      aimMissPulse: missLeft > 0 ? Math.min(1, missLeft / 450) : 0,
       feedAsk,
     });
+    const triggerAimMiss = () => {
+      bodyAimMissUntilRef.current = performance.now() + 2200;
+      refuse(`Aim missed — click one of ${foe.name}'s glowing organs to aim`);
+    };
+    const rescueCollapsed = (victimId: number) => {
+      const preferred = selected.find((id) => {
+        const k = you.crew.find((c) => c.id === id);
+        return Boolean(k && k.collapsed <= 0);
+      });
+      const no = orderRescueCrew(you, victimId, preferred);
+      if (refuse(no)) return;
+      const v = you.crew.find((c) => c.id === victimId);
+      setNotice({ text: `Sending help to drag ${v?.name ?? 'crew'} to the Crop`, until: performance.now() + 2200 });
+      playSound('pawn_land');
+      refresh();
+    };
     const onBodyMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       const pt = toBodyPt(e, e.currentTarget);
       setBodyHover(hitTestBodyPoint(fight.current, makePic(), pt.x, pt.y));
@@ -1510,7 +1551,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       const pt = toBodyPt(e, cv);
       const hit = hitTestBodyPoint(fight.current, makePic(), pt.x, pt.y);
       if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
-      if (!hit) return;
+      if (!hit) {
+        if (aiming !== null) triggerAimMiss();
+        return;
+      }
       e.preventDefault();
 
       if (hit.kind === 'clamp' && e.button === 0) {
@@ -1563,9 +1607,12 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           window.removeEventListener('pointermove', onMv);
           window.removeEventListener('pointerup', onUp);
           setBodyHeartDragBpm(null);
-          if (!moved && selected.length > 0) {
-            orderCrewGroup(you, selected, 'heart');
-            playSound('pawn_land'); setFeedAsk(null); refresh();
+          if (!moved) {
+            if (aiming !== null) triggerAimMiss();
+            else if (selected.length > 0) {
+              orderCrewGroup(you, selected, 'heart');
+              playSound('pawn_land'); setFeedAsk(null); refresh();
+            }
           }
         };
         window.addEventListener('pointermove', onMv);
@@ -1599,7 +1646,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           if (drop && ((drop.kind === 'organ' && drop.side === 'foe') || (drop.kind === 'weapon' && drop.side === 'foe') || drop.kind === 'foe_silhouette')) {
             const target = drop.kind === 'organ' ? drop.room : 'gut';
             aimWeapon(you, slot, target);
+            bodyAimMissUntilRef.current = 0;
             playSound('flip'); setAiming(null); refresh();
+          } else {
+            triggerAimMiss();
           }
         };
         window.addEventListener('pointermove', onMv);
@@ -1616,9 +1666,12 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         playSound(nowClosed ? 'armor' : 'flip'); refresh(); return;
       }
       if (hit.kind === 'crew' && e.button === 0) {
+        const clickedCrew = you.crew.find((c) => c.id === hit.id);
+        if (clickedCrew && clickedCrew.collapsed > 0) { rescueCollapsed(clickedCrew.id); return; }
         pickCrew(hit.id, e.shiftKey); return;
       }
       if (hit.kind === 'organ' && hit.side === 'you') {
+        if (aiming !== null) { triggerAimMiss(); return; }
         if (selected.length === 0) { refuse('Select a crew face first, then click an organ'); return; }
         if (hit.room === 'maw' && selected.length === 1) {
           askFeed(selected[0]); return;
@@ -1630,6 +1683,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         if (aiming === null) { refuse('Click a weapon sac first (or 1–3), then an enemy organ'); return; }
         const target = hit.kind === 'organ' ? hit.room : 'gut';
         aimWeapon(you, aiming, target);
+        bodyAimMissUntilRef.current = 0;
         playSound('flip'); setAiming(null); refresh();
       }
     };
@@ -1643,8 +1697,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     const spurNo = getSpurRefusal(you, true);
     const bloodLitres = Math.ceil(you.blood * BODY_LITRES_PER_BLOOD);
     const maxLitres = you.maxBlood * BODY_LITRES_PER_BLOOD;
-    const bloodPct = Math.max(0, Math.min(100, (you.blood / Math.max(1, you.maxBlood)) * 100));
-    const breathPct = Math.max(0, Math.min(100, you.breath));
+    const noticeLive = notice && notice.until > performance.now();
+    const strained = you.heartStrain >= BODY_FALTER_STRAIN || you.heartFaltering;
+    const feedTarget = feedAsk !== null ? you.crew.find((c) => c.id === feedAsk) : null;
 
     return (
       <div
@@ -1661,6 +1716,62 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             onWheel={onBodyWheel}
             className="block w-full h-full cursor-pointer"
           />
+
+          {/* Aim-miss / status toast pill */}
+          {noticeLive && !hideLabels && !bodyIntroOpen && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 bg-[#1a0e0c]/95 border border-[#ebc25b] text-[12.5px] font-bold text-[#fff2b8] shadow-lg">
+              {notice.text}
+            </div>
+          )}
+
+          {/* Maw sacrifice confirm */}
+          {feedTarget && !hideLabels && !bodyIntroOpen && (
+            <div className="absolute top-3 right-3 z-20 w-[300px] bg-[#1a0c0b]/95 border border-[#e3493b] px-4 py-3 shadow-xl">
+              <div className="text-[12px] font-bold text-[#ffaba0] mb-2">
+                Feed {feedTarget.name} to the Maw for +{getFeedBlood(you) * BODY_LITRES_PER_BLOOD} L?
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { feedCrew(you, feedTarget.id); setFeedAsk(null); refresh(); }} className={`${BTN} flex-1 h-8 text-[11.5px] font-bold bg-[#8f1d16] border-[#ff8a7a] text-white`}>
+                  Feed {feedTarget.name}
+                </button>
+                <button type="button" onClick={() => setFeedAsk(null)} className={`${BTN} px-3 h-8 text-[11.5px] bg-black/40 border-[#6e4a30]`}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Start-paused instruction card */}
+          {bodyIntroOpen && !hideLabels && !s.outcome && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
+              <div className="w-[460px] bg-[#140d0b]/96 border border-[#ba8332] px-6 py-5 shadow-2xl">
+                <h1 className={`${HEAD} text-[20px] text-[#fff2b8] mb-2`}>Her Body Is the Controls</h1>
+                <ul className="space-y-1.5 text-[12.5px] leading-[1.35] text-[#dfd1b8] mb-4">
+                  <li><b className="text-[#ffaba0]">Drag her Heart</b> (or ↑/↓) to set her pace. Even top speed cannot feed everything — above {BODY_STRAIN_BPM} BPM strain builds until it falters and tears.</li>
+                  <li><b className="text-[#ffe2a0]">Click or drag a Clamp</b> on an artery to ration blood and slow bleeding wounds.</li>
+                  <li><b className="text-[#ebc25b]">Click a Belly Sac</b> (or 1–3), then click one of <b>{foe.name}’s</b> organs to aim.</li>
+                  <li><b className="text-[#9be894]">Space</b> pauses and unpauses at any time. Every order works while paused.</li>
+                </ul>
+                <div className="flex gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => { setBodyIntroOpen(false); setPaused(false); playSound('bell'); }}
+                    className={`${BTN} flex-1 h-10 text-[13px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}
+                  >
+                    Begin Fight (Space)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setBodyIntroOpen(false); setPaused(true); playSound('flip'); }}
+                    className={`${BTN} w-[150px] h-10 text-[12.5px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}
+                  >
+                    Stay Paused
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {s.outcome && collapseDone && !hideLabels && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55">
               <div className="w-[440px] bg-[#140d0b] border border-[#ba8332] px-6 py-5 shadow-2xl">
@@ -1687,44 +1798,61 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           <div className="flex items-center gap-1.5 shrink-0">
             {you.def.crew.map((def, i) => {
               const alive = you.crew.find((c) => c.id === i);
-              const sel = Boolean(alive && selected.includes(i));
+              const collapsed = Boolean(alive && alive.collapsed > 0);
+              const sel = Boolean(alive && !collapsed && selected.includes(i));
               const hpPct = alive ? Math.max(0, Math.min(1, alive.hp / CREW_HP)) : 0;
               return (
                 <button
                   key={i}
                   type="button"
                   disabled={!alive}
-                  title={hideLabels ? undefined : `${def.name} (${TRADES[def.trade].name}) · F${i + 1}`}
-                  onClick={() => alive && pickCrew(i, false)}
-                  className={`${BTN} relative w-[46px] h-[54px] flex flex-col items-center justify-center bg-[#18100d] ${
-                    !alive ? 'opacity-30 border-[#2e1e17]' : sel ? 'border-[#fff2b8] bg-[#362218]' : 'border-[#5c3e2b] hover:border-[#ebc25b]'
+                  title={hideLabels ? undefined : collapsed ? `${def.name} is collapsed (${Math.ceil(alive!.collapsed)}s)! Click to rescue to Crop.` : `${def.name} (${TRADES[def.trade].name}) · F${i + 1}`}
+                  onClick={() => {
+                    if (!alive) return;
+                    if (collapsed) rescueCollapsed(i);
+                    else pickCrew(i, false);
+                  }}
+                  className={`${BTN} relative w-[48px] h-[54px] flex flex-col items-center justify-center bg-[#18100d] ${
+                    !alive ? 'opacity-30 border-[#2e1e17]'
+                      : collapsed ? 'border-[#ff473d] bg-[#361110]'
+                        : sel ? 'border-[#fff2b8] bg-[#362218]'
+                          : 'border-[#5c3e2b] hover:border-[#ebc25b]'
                   }`}
                 >
-                  <PixelImg cv={getCrewSprite(def.trade, 0, 'you')} w={22} h={26} />
-                  {!hideLabels && <span className="text-[9px] font-bold text-[#e3d5b5] leading-none mt-0.5 truncate max-w-[42px]">{def.name}</span>}
+                  <PixelImg cv={getCrewSprite(def.trade, 0, 'you')} w={22} h={26} className={collapsed ? 'rotate-90 opacity-80' : ''} />
+                  {!hideLabels && (
+                    <span className={`text-[8.5px] font-bold leading-none mt-0.5 truncate max-w-[44px] ${collapsed ? 'text-[#ff8a7a]' : 'text-[#e3d5b5]'}`}>
+                      {collapsed ? `${Math.ceil(alive!.collapsed)}s` : def.name}
+                    </span>
+                  )}
                   <span className="absolute inset-x-0.5 bottom-0.5 h-[3px] bg-[#0a0605]">
-                    <span className="block h-full" style={{ width: `${Math.round(hpPct * 100)}%`, background: hpPct > 0.5 ? '#9be894' : hpPct > 0.25 ? '#ebc25b' : '#e3493b' }} />
+                    <span className="block h-full" style={{ width: `${Math.round((collapsed ? (alive!.collapsed / BODY_COLLAPSE_TIME) : hpPct) * 100)}%`, background: collapsed ? '#ff473d' : hpPct > 0.5 ? '#9be894' : hpPct > 0.25 ? '#ebc25b' : '#e3493b' }} />
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Live ECG Heartbeat Trace + Heart Rate Controls */}
+          {/* Live ECG Heartbeat Trace + Heart Rate & Strain Controls */}
           <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-[#3d281c]">
-            <canvas ref={ecgRef} width={156} height={48} className="border border-[#3d281c] bg-[#090605] shrink-0" />
-            <div className="flex flex-col items-center justify-center w-[74px] shrink-0">
+            <canvas ref={ecgRef} width={152} height={48} className="border border-[#3d281c] bg-[#090605] shrink-0" />
+            <div className="flex flex-col items-center justify-center w-[94px] shrink-0">
               {!hideLabels && (
-                <span className={`text-[14px] font-black tabular-nums leading-none mb-1 ${you.heartRate >= 120 ? 'text-[#ff8a66]' : 'text-[#fff2b8]'}`}>
-                  {Math.round(you.heartRate)} <span className="text-[9px] font-bold text-[#b89660]">BPM</span>
-                </span>
+                <div className="flex flex-col items-center leading-none mb-1">
+                  <span className={`text-[13.5px] font-black tabular-nums ${strained ? 'text-[#ff6e9c]' : you.heartRate > BODY_STRAIN_BPM ? 'text-[#ff9f66]' : 'text-[#fff2b8]'}`}>
+                    {Math.round(you.heartRate)} <span className="text-[8.5px] font-bold text-[#b89660]">BPM</span>
+                  </span>
+                  <span className={`text-[8.5px] font-extrabold tabular-nums mt-0.5 ${strained ? 'text-[#ff6a5c]' : you.heartStrain >= 20 ? 'text-[#ffd099]' : 'text-[#8f7d68]'}`}>
+                    {you.heartFaltering ? 'FALTER!' : `STR ${Math.round(you.heartStrain)}%`}
+                  </span>
+                </div>
               )}
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   aria-label="Slow heart rate"
                   onClick={() => { setHeartRate(you, you.heartRate - 10); refresh(); }}
-                  className={`${BTN} w-7 h-6 text-[13px] font-bold bg-[#1a100d] border-[#6e4a30] hover:border-[#ebc25b] flex items-center justify-center`}
+                  className={`${BTN} w-7 h-5 text-[13px] font-bold bg-[#1a100d] border-[#6e4a30] hover:border-[#ebc25b] flex items-center justify-center`}
                 >
                   {hideLabels ? <span className="block w-2.5 h-[2px] bg-[#eadfc8]" /> : '−'}
                 </button>
@@ -1732,7 +1860,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                   type="button"
                   aria-label="Raise heart rate"
                   onClick={() => { setHeartRate(you, you.heartRate + 10); refresh(); }}
-                  className={`${BTN} w-7 h-6 text-[13px] font-bold bg-[#2c1512] border-[#a64035] hover:border-[#ff8a7a] flex items-center justify-center`}
+                  className={`${BTN} w-7 h-5 text-[13px] font-bold bg-[#2c1512] border-[#a64035] hover:border-[#ff8a7a] flex items-center justify-center`}
                 >
                   {hideLabels ? <span className="relative block w-2.5 h-2.5"><span className="absolute inset-x-0 top-1 h-[2px] bg-[#ffaba0]" /><span className="absolute inset-y-0 left-1 w-[2px] bg-[#ffaba0]" /></span> : '+'}
                 </button>
@@ -1740,30 +1868,26 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </div>
           </div>
 
-          {/* Blood in Litres + Oxygen Vials */}
-          <div className="flex items-center gap-2.5 flex-1 min-w-0 pl-2 border-l border-[#3d281c]">
-            <div className="flex-1 min-w-[110px]">
-              {!hideLabels && (
-                <div className="flex justify-between text-[10px] font-bold tabular-nums mb-1 text-[#ffaba0]">
-                  <span>BLOOD</span>
-                  <span>{bloodLitres} / {maxLitres} L</span>
+          {/* Plain Numeric Readings (no bars — body colour & ECG carry the rest) */}
+          <div className="flex items-center gap-5 flex-1 min-w-0 pl-3 border-l border-[#3d281c]">
+            {!hideLabels ? (
+              <>
+                <div className="shrink-0">
+                  <div className="text-[9px] font-bold tracking-[0.08em] text-[#b8867a]">BLOOD</div>
+                  <div className={`text-[18px] font-black tabular-nums leading-none ${you.blood < you.maxBlood * 0.35 ? 'text-[#ff8a7a]' : 'text-[#f2d6ce]'}`}>
+                    {bloodLitres} <span className="text-[11px] font-bold text-[#9c786e]">/ {maxLitres} L</span>
+                  </div>
                 </div>
-              )}
-              <div className="h-[14px] w-full bg-[#120908] border border-[#6e2a24] overflow-hidden">
-                <div className="h-full bg-[#b82920]" style={{ width: `${bloodPct}%` }} />
-              </div>
-            </div>
-            <div className="flex-1 min-w-[100px]">
-              {!hideLabels && (
-                <div className="flex justify-between text-[10px] font-bold tabular-nums mb-1 text-[#9ee3f7]">
-                  <span>O₂</span>
-                  <span>{Math.ceil(you.breath)}%</span>
+                <div className="shrink-0">
+                  <div className="text-[9px] font-bold tracking-[0.08em] text-[#78a6b8]">O₂</div>
+                  <div className={`text-[18px] font-black tabular-nums leading-none ${you.breath < BREATH_CHOKE ? 'text-[#ff8a7a]' : 'text-[#9ee3f7]'}`}>
+                    {Math.ceil(you.breath)}%
+                  </div>
                 </div>
-              )}
-              <div className="h-[14px] w-full bg-[#091216] border border-[#3a6878] overflow-hidden">
-                <div className="h-full" style={{ width: `${breathPct}%`, background: you.breath < BREATH_CHOKE ? '#e3493b' : '#4b8ca3' }} />
-              </div>
-            </div>
+              </>
+            ) : (
+              <div className="flex-1" />
+            )}
           </div>
 
           {/* Compact Action Controls */}
@@ -1790,10 +1914,18 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
             </button>
             <button
               type="button"
-              onClick={() => setPaused((p) => !p)}
+              onClick={() => { if (bodyIntroOpen) { setBodyIntroOpen(false); setPaused(false); } else setPaused((p) => !p); }}
               className={`${BTN} h-[42px] px-2.5 text-[10.5px] font-extrabold uppercase ${paused ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be]'}`}
             >
               {hideLabels ? <span className="inline-block w-2.5 h-3 border-x-2 border-[#fff2b8]" /> : paused ? 'Paused' : 'Pause'}
+            </button>
+            <button
+              type="button"
+              aria-label="Help"
+              onClick={() => { setBodyIntroOpen((o) => !o); setPaused(true); }}
+              className={`${BTN} h-[42px] w-8 text-[12px] font-bold bg-[#1a100d] border-[#6e4a30] text-[#e6d8be] flex items-center justify-center`}
+            >
+              {hideLabels ? <span className="inline-block w-2 h-2 rounded-full border border-[#e6d8be]" /> : '?'}
             </button>
             <button
               type="button"

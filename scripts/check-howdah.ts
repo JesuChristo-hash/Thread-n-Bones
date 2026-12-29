@@ -4,22 +4,24 @@
  * With a skill named, only that bot plays, so the four can run side by side.
  */
 import {
-  BREATH_CHOKE, CHOKE_HURT, DOOR_CHEW_TIME, FEED_BLOOD, FOE_BEAST, FOE_HARE, FOE_SOVEREIGN, ROT_START, FOE_ROSTER,
+  BODY_BPM_MAX, BODY_COLLAPSE_TIME, BODY_FALTER_STRAIN, BREATH_CHOKE, CHOKE_HURT, DOOR_CHEW_TIME, FEED_BLOOD,
+  FOE_BEAST, FOE_HARE, FOE_HIVE_SOW, FOE_SOVEREIGN, ROT_START, FOE_ROSTER,
   RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD,
   SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, getOrganDoes,
   SCAB_REGROW, TICK_CHEW, TICK_HP, WEAPONS, YOUR_BEAST,
 } from '../src/utils/howdah/howdahDefs';
-import type { OrganId } from '../src/utils/howdah/howdahDefs';
+import type { OrganId, PulseOrgan } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getBodyBreathDelta, getBodyWoundDrainRate,
+  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getBodyBreathDelta, getBodyMaxFlow, getBodyWoundDrainRate,
   getDodge, getDoor, getDoorChew, getFeedRefusal,
   getGaitLabel, getGapAimPenalty, getHitChance, getInnateLegPulse, getLeadGap, getMaxScab, getPulseRefusal, getRoom, getSparePulse,
-  getSpurRefusal, getStride, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, setHeartRate, setVesselClamp, spurBeast, stepFight,
+  getSpurRefusal, getStride, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, orderRescueCrew, setHeartRate, setVesselClamp, spurBeast, stepFight,
   toggleAllValves, toggleDoor, toggleVent, toggleWeapon, useTincture,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
 import { GRAFT_LIST, applyGraft, cloneBeastDef } from '../src/utils/howdah/howdahGrafts';
 import { ROAD_EVENTS } from '../src/utils/howdah/howdahEvents';
+import { getBodyOrganCenter, hitTestBodyPoint } from '../src/components/howdah/howdahBodyDraw';
 
 // For trying numbers out: TUNE='{"blood":36,"want":{"scab":4}}' changes the foe for this run only
 if (process.env.TUNE) {
@@ -553,6 +555,7 @@ for (const foeDef of FOE_ROSTER) {
     getRoom(s2.you, 'scab').wound = 100;
     getRoom(s2.foe, 'scab').wound = 100;
     setVesselClamp(s2.you, 'scab', 1); setVesselClamp(s2.foe, 'scab', 1);
+    setVesselClamp(s2.you, 'lungs', 1); setVesselClamp(s2.foe, 'lungs', 1);
   }
   setHeartRate(slow.you, 45); setHeartRate(mid.you, 75); setHeartRate(fast.you, 135);
   setHeartRate(slow.foe, 45); setHeartRate(mid.foe, 75); setHeartRate(fast.foe, 135);
@@ -599,6 +602,81 @@ for (const foeDef of FOE_ROSTER) {
     'body: clamp cuts organ flow to 0 and reduces wound bleeding',
     getRoom(cl.you, 'scab').pulse === 0 && bleedPinched < bleedOpen * 0.5,
   );
+
+  // Scarcity: even at BODY_BPM_MAX with all clamps open, flow never feeds every clamped organ fully
+  const PULSE_IDS: PulseOrgan[] = ['lungs', 'scab', 'gut', 'legs', 'crop'];
+  let scarceAll = true;
+  for (const def of [YOUR_BEAST, ...FOE_ROSTER]) {
+    const sf = createFight(1, YOUR_BEAST, def, 'ash_clear', true, true);
+    const b = def === YOUR_BEAST ? sf.you : sf.foe;
+    setHeartRate(b, BODY_BPM_MAX);
+    for (const id of PULSE_IDS) setVesselClamp(b, id, 1);
+    const totalAsk = PULSE_IDS.reduce((sum, id) => sum + (b.rooms.find((r) => r.id === id)?.hp ?? 0), 0);
+    const maxFlow = getBodyMaxFlow(b, false);
+    if (maxFlow >= totalAsk) scarceAll = false;
+  }
+  ok('body: at 150 BPM with all clamps open, flow never feeds every organ fully (all beasts)', scarceAll);
+
+  // Heart strain: redlining builds strain, falters, and damages heart; slowing cools strain
+  const st = createFight(2, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  st.foe.thinkAt = 999; st.you.holdFire = true; st.foe.holdFire = true;
+  st.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  const hp0 = getRoom(st.you, 'heart').hp;
+  setHeartRate(st.you, BODY_BPM_MAX);
+  let sawFalter = false;
+  for (let i = 0; i < 20 * 24 && getRoom(st.you, 'heart').hp === hp0; i++) {
+    stepFight(st);
+    if (st.you.heartFaltering) sawFalter = true;
+  }
+  const torn = getRoom(st.you, 'heart').hp < hp0;
+  const strainHot = st.you.heartStrain;
+  setHeartRate(st.you, 65);
+  run(st, 8);
+  ok(
+    `body: 150 BPM builds strain, falters (${sawFalter}), tears heart (${hp0}->${getRoom(st.you, 'heart').hp}); 65 BPM cools (${strainHot.toFixed(0)}->${st.you.heartStrain.toFixed(0)})`,
+    sawFalter && torn && st.you.heartStrain < strainHot,
+  );
+
+  // Crew collapse & Crop rescue (body mode only, both beasts)
+  for (const side of ['you', 'foe'] as const) {
+    const cr = createFight(3, YOUR_BEAST, FOE_HIVE_SOW, 'ash_clear', true, true);
+    cr.foe.thinkAt = 999; cr.you.holdFire = true; cr.foe.holdFire = true;
+    const b = cr[side];
+    const victim = b.crew[0];
+    victim.room = 'gut'; victim.dest = 'gut'; victim.path = []; victim.hp = 0;
+    const rescuer = b.crew[1];
+    rescuer.room = 'heart'; rescuer.dest = 'heart'; rescuer.path = [];
+    stepFight(cr);
+    const didCollapse = b.crew.some((c) => c.id === victim.id && c.collapsed > 0);
+    const err = orderRescueCrew(b, victim.id, rescuer.id);
+    run(cr, 14);
+    const saved = b.crew.some((c) => c.id === victim.id && c.collapsed === 0 && c.hp > 0);
+    ok(`body: ${side} crew collapse at 0 HP and revive when dragged to Crop`, didCollapse && err === '' && saved);
+  }
+  const bleeder = createFight(4, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  bleeder.foe.thinkAt = 999; bleeder.you.holdFire = true; bleeder.foe.holdFire = true;
+  bleeder.you.crew.forEach((c) => { c.room = 'throat'; c.dest = 'throat'; c.path = []; });
+  bleeder.you.crew[0].room = 'eye'; bleeder.you.crew[0].dest = 'eye'; bleeder.you.crew[0].hp = 0;
+  stepFight(bleeder);
+  const id0 = bleeder.you.crew[0].id;
+  run(bleeder, BODY_COLLAPSE_TIME + 1);
+  ok('body: unrescued collapsed crew die after 20s', !bleeder.you.crew.some((c) => c.id === id0));
+
+  // Hit-test geometry: every organ center resolves to that organ (or a crew figure inside it), never stolen by door/vent
+  const gf = createFight(5, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  const pic = {
+    now: 0, still: true, paused: true, scrollDist: 0, youLead: RACE_START_LEAD, foeLead: RACE_START_LEAD,
+    selected: [], aiming: null, hover: null, hideLabels: false, heartDragBpm: null, clampDrag: null,
+    aimDragTo: null, aimMissPulse: 0, feedAsk: null,
+  };
+  gf.you.crew = []; // verify bare organ centers directly
+  let organsClear = true;
+  for (const r of gf.you.rooms) {
+    const c = getBodyOrganCenter('you', r.id, RACE_START_LEAD, RACE_START_LEAD);
+    const hit = hitTestBodyPoint(gf, pic, c.x, c.y);
+    if (!hit || hit.kind !== 'organ' || hit.side !== 'you' || hit.room !== r.id) organsClear = false;
+  }
+  ok('body: all 9 organ centers hit their own organ while paused (never stolen by airways)', organsClear);
 }
 
 // --- Bots -----------------------------------------------------------------------------------
@@ -773,56 +851,121 @@ function runRaceSeries(runs: number, skill: Skill, aimPolicy: AimPolicy = 'norma
   return { cleared, rate: cleared / runs, stuck, grafts, met, beat, secs, blood, ashYou, ashFoe, lowYou, recYou, lowFoe, recFoe, totMet };
 }
 
-if (process.argv[3] === 'body') {
-  const fights = Number(process.argv[2] ?? 300);
-  const playBody = (seed: number, skill: 'asleep' | 'expert') => {
-    const s = createFight(seed, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+if (process.argv[3] === 'body' || process.argv[3] === 'body-arms') {
+  const fights = Number(process.argv[2] ?? (process.argv[3] === 'body-arms' ? 150 : 300));
+  type BodyArm = 'asleep' | 'f75_untouched' | 'f75_open' | 'f110_untouched' | 'f110_open' | 'f150_untouched' | 'f150_open' | 'active';
+  const PULSE_IDS: PulseOrgan[] = ['lungs', 'scab', 'gut', 'legs', 'crop'];
+
+  const playBodyArm = (seed: number, foeDef: BeastDef, arm: BodyArm) => {
+    const s = createFight(seed, YOUR_BEAST, foeDef, 'ash_clear', true, true);
     const you = s.you;
-    if (skill === 'asleep') you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
+    const foeHas = (id: OrganId) => s.foe.rooms.some((r) => r.id === id);
+    if (arm === 'asleep') {
+      you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
+    } else if (arm.startsWith('f')) {
+      const bpm = Number(arm.slice(1).split('_')[0]);
+      setHeartRate(you, bpm);
+      if (arm.endsWith('_open')) for (const id of PULSE_IDS) setVesselClamp(you, id, 1);
+    }
     let n = 0;
     while (!s.outcome && s.time < 900) {
       stepFight(s); n++;
-      if (skill === 'asleep' || n % 12 !== 1) continue;
-      commandCrew(you, true);
-      const aim: OrganId = getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
+      if (arm === 'asleep' || n % 12 !== 1) continue;
+      commandCrew(you, true, true);
+      const aim: OrganId = foeHas('scab') && getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
       you.weapons.forEach((_, i) => aimWeapon(you, i, aim));
+      if (arm !== 'active') continue;
+
+      // Active body doctor: rations clamps strictly, pulses heart under strain threshold, holds salvo vs scab
       const wounds = you.rooms.filter((r) => r.wound > 0).length;
-      setVesselClamp(you, 'gut', 1);
-      setVesselClamp(you, 'crop', you.crew.some((c) => c.hp < 60) ? 1 : 0);
-      setVesselClamp(you, 'lungs', you.breath < 65 || you.heartRate >= 105 ? 1 : 0.5);
-      setVesselClamp(you, 'legs', you.lead < 36 ? 1 : getRoom(you, 'legs').hp < getRoom(you, 'legs').maxHp ? 0.8 : 0.5);
-      setVesselClamp(you, 'scab', getRoom(you, 'scab').wound > 0 && you.blood < 26 ? 0.2 : 1);
-      if (you.lead < 26) {
-        setHeartRate(you, 130);
+      const needCrop = you.crew.some((c) => c.collapsed <= 0 && c.hp < 55 && c.room === 'crop');
+      const needLegs = you.lead < 36 || getRoom(you, 'legs').hp < getRoom(you, 'legs').maxHp;
+      const needLungs = you.breath < 62 || getRoom(you, 'lungs').hp <= 1;
+      const scabR = getRoom(you, 'scab');
+      const gutR = getRoom(you, 'gut');
+      const scabFull = you.scab >= getMaxScab(you);
+
+      setVesselClamp(you, 'gut', gutR.wound > 0 && you.blood < 14 ? 0.65 : 1);
+      setVesselClamp(you, 'crop', needCrop ? 1 : 0);
+      setVesselClamp(you, 'lungs', needLungs ? 1 : 0.5);
+      setVesselClamp(you, 'legs', you.lead < 28 ? 1 : needLegs ? 0.75 : 0.45);
+      setVesselClamp(you, 'scab', scabR.wound > 0 && you.blood < 26 ? 0.1 : scabFull ? 0.45 : 0.9);
+
+      if (you.heartStrain >= 48 || you.heartFaltering) {
+        setHeartRate(you, 68);
+      } else if (you.lead < 26) {
+        setHeartRate(you, 118);
         if (you.lead < 20 && you.blood > 9 && !getSpurRefusal(you, true)) spurBeast(s, you);
       } else if (wounds >= 2 || you.breath < 38) {
-        setHeartRate(you, 60);
+        setHeartRate(you, 66);
+      } else if (you.blood > 16 && you.breath > 52 && you.heartStrain < 40) {
+        setHeartRate(you, 114);
       } else {
-        setHeartRate(you, you.blood > 20 && you.breath > 55 ? 120 : 88);
+        setHeartRate(you, 86);
       }
+
       you.holdFire = s.foe.scab > 0 && !(isCharged(you.weapons[0]) && (isCharged(you.weapons[1]) || !you.weapons[1].fed));
-      if (you.blood < 7 && you.crew.length > 2 && !you.crew.some((c) => c.fated)) {
-        feedCrew(you, you.crew.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
+      const standing = you.crew.filter((c) => c.collapsed <= 0);
+      if (you.blood < 8 && standing.length > 2 && !standing.some((c) => c.fated)) {
+        feedCrew(you, standing.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
       }
-      if (isBlind(you) && you.crew.length) orderCrew(you, you.crew[0].id, 'eye');
+      if (isBlind(you) && standing.length) orderCrew(you, standing[0].id, 'eye');
     }
     return s;
   };
-  console.log(`\nBODY (?howdah&body) — Mother Tallow vs The Gaunt, ${fights} fights each`);
-  for (const skill of ['asleep', 'expert'] as const) {
-    let won = 0, secs = 0, stuck = 0, ashY = 0, ashF = 0;
-    for (let i = 1; i <= fights; i++) {
-      const s = playBody(i, skill);
-      if (!s.outcome) stuck++;
-      if (s.outcome === 'won') { won++; if (s.wonByAsh) ashF++; }
-      else if (s.you.ashKilled) ashY++;
-      secs += s.time;
+
+  if (process.argv[3] === 'body') {
+    console.log(`\nBODY (?howdah&body) — Mother Tallow vs The Gaunt, ${fights} fights each`);
+    for (const arm of ['asleep', 'active'] as const) {
+      let won = 0, secs = 0, stuck = 0, ashY = 0, ashF = 0;
+      for (let i = 1; i <= fights; i++) {
+        const s = playBodyArm(i, FOE_BEAST, arm);
+        if (!s.outcome) stuck++;
+        if (s.outcome === 'won') { won++; if (s.wonByAsh) ashF++; }
+        else if (s.you.ashKilled) ashY++;
+        secs += s.time;
+      }
+      const rate = won / fights;
+      console.log(`  ${arm.padEnd(9)} won ${String(Math.round(rate * 100)).padStart(3)}%  ${Math.round(secs / fights)}s  ashYou ${Math.round(100 * ashY / fights)}% ashFoe ${Math.round(100 * ashF / fights)}%`);
+      ok(`body ${arm}: every fight ends`, stuck === 0);
+      if (arm === 'asleep') ok(`body asleep < 33% (${Math.round(rate * 100)}%)`, rate < 0.33);
+      if (arm === 'active') ok(`body active vs Gaunt 85-97% (${Math.round(rate * 100)}%)`, rate >= 0.85 && rate <= 0.97);
     }
-    const rate = won / fights;
-    console.log(`  ${skill.padEnd(9)} won ${String(Math.round(rate * 100)).padStart(3)}%  ${Math.round(secs / fights)}s  ashYou ${Math.round(100 * ashY / fights)}% ashFoe ${Math.round(100 * ashF / fights)}%`);
-    ok(`body ${skill}: every fight ends`, stuck === 0);
-    if (skill === 'asleep') ok(`body asleep < 33% (${Math.round(rate * 100)}%)`, rate < 0.33);
-    if (skill === 'expert') ok(`body expert >= 85% (${Math.round(rate * 100)}%)`, rate >= 0.85);
+  } else {
+    const arms: BodyArm[] = ['f75_untouched', 'f75_open', 'f110_untouched', 'f110_open', 'f150_untouched', 'f150_open', 'active'];
+    console.log(`\nBODY ARMS (?howdah&body) — ${fights} fights per arm per beast`);
+    const header = 'Beast'.padEnd(20) + arms.map((a) => a.replace('untouched', 'unt').replace('open', 'opn').padStart(9)).join('');
+    console.log(header);
+    const table: Record<string, Record<BodyArm, number>> = {};
+    for (const foeDef of FOE_ROSTER) {
+      table[foeDef.name] = {} as Record<BodyArm, number>;
+      let row = foeDef.name.padEnd(20);
+      for (const arm of arms) {
+        let won = 0, stuck = 0;
+        for (let i = 1; i <= fights; i++) {
+          const s = playBodyArm(i, foeDef, arm);
+          if (!s.outcome) stuck++;
+          if (s.outcome === 'won') won++;
+        }
+        const pct = Math.round((100 * won) / fights);
+        table[foeDef.name][arm] = won / fights;
+        row += `${pct}%`.padStart(9);
+        ok(`body-arms ${foeDef.name} ${arm}: ends`, stuck === 0);
+      }
+      console.log(row);
+    }
+    const gRate = table['The Gaunt'].active;
+    ok(`body-arms active vs Gaunt 85-97% (${Math.round(gRate * 100)}%)`, gRate >= 0.85 && gRate <= 0.97);
+    for (const hardName of ['The Hive-Sow', 'The Sump', 'The Pale Sovereign']) {
+      const act = table[hardName].active;
+      const fixedArms = arms.slice(0, -1);
+      const maxFixed = Math.max(...fixedArms.map((a) => table[hardName][a]));
+      const bestArm = fixedArms.find((a) => table[hardName][a] === maxFixed)!;
+      ok(
+        `body-arms ${hardName}: max fixed (${bestArm} ${Math.round(maxFixed * 100)}%) <= 2/3 of active (${Math.round(act * 100)}%)`,
+        act > 0 && maxFixed <= (act * 2) / 3 + 0.005,
+      );
+    }
   }
   console.log(bad ? `\n${bad} failed` : '\nAll good');
   process.exit(bad ? 1 : 0);
