@@ -11,12 +11,14 @@ import {
   RACE_AIM_PER_GAP, RACE_ASH_BLOOD_DRAIN, RACE_CHOKE_LEAD, RACE_CREW_GAIN, RACE_DRAG_RATE,
   RACE_EXTRA_PULSE_GAIN, RACE_GAP_FREE, RACE_MAX_AIM_PENALTY, RACE_RUINED_LEGS_CHARGE_MULT,
   RACE_START_LEAD, RACE_WARN_LEAD,
+  BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_CLAMP_BLEED_FLOOR, BODY_HEART_BREATH_COST,
+  BODY_LITRES_PER_BLOOD, BODY_VESSEL_DELAY,
   ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE,
   SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
   STAUNCH_RATE, TICK_CHEW, TICK_HP, TICK_HURT, TRADE_BONUS, WEAPONS, WOUND_DRAIN, YOUR_BEAST,
   MASTERY_AIM_PER_RANK, MASTERY_DODGE_PER_RANK, MASTERY_HASTE_PER_RANK, MASTERY_XP_RANK1, MASTERY_XP_RANK2,
   AIR_EQUALIZE, VENT_DRAIN, VENT_ROT_SNUFF } from './howdahDefs';
-import type { BeastDef, OrganId, PulseOrgan, Side, Trade, WeaponId, MasteryStation } from './howdahDefs';
+import type { BeastDef, OrganCondition, OrganId, PulseOrgan, Side, Trade, WeaponId, MasteryStation } from './howdahDefs';
 
 export const FIXED_DT = 0.05;
 
@@ -67,6 +69,12 @@ export interface Beast {
   spurCooldown: number;
   ashStage: 0 | 1 | 2 | 3;
   ashKilled: boolean;
+  /** Vascular flow state (used only when Fight.body is true). */
+  heartRate: number;
+  flowOut: number;
+  clamps: Record<PulseOrgan, number>;
+  organFill: Record<PulseOrgan, number>;
+  vesselWave: Record<PulseOrgan, number[]>;
 }
 export interface Shot { id: number; from: Side; weapon: WeaponId; target: OrganId; t: number; aim: number }
 export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead';
@@ -80,6 +88,7 @@ export interface Fight {
   you: Beast; foe: Beast;
   weather: FightWeather;
   race: boolean;
+  body: boolean;
   wonByAsh: boolean;
   bossPhase: number;
   shots: Shot[]; fx: Fx[]; log: LogLine[];
@@ -254,6 +263,10 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     doorsClosed: {}, doorChew: {}, ventsOpen: {},
     holdFire: false, thinkAt: 0, hasFed: false,
     lead: RACE_START_LEAD, spur: 0, spurCooldown: 0, ashStage: 0, ashKilled: false,
+    heartRate: BODY_BPM_NORMAL, flowOut: 0,
+    clamps: { lungs: 0.5, scab: 0.5, gut: 0.6, legs: 0.5, crop: 0 },
+    organFill: { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 },
+    vesselWave: { lungs: [], scab: [], gut: [], legs: [], crop: [] },
   };
   b.crew = def.crew.map((c, i) => {
     const room = getRoom(b, def.crewStart[i] ?? 'heart');
@@ -285,21 +298,187 @@ function toRaceFoeDef(def: BeastDef): BeastDef {
   return def;
 }
 
+export const isPulseOrgan = (id: OrganId): id is PulseOrgan =>
+  id === 'lungs' || id === 'scab' || id === 'gut' || id === 'legs' || id === 'crop';
+
+function initBodyFlow(b: Beast) {
+  b.heartRate = BODY_BPM_NORMAL;
+  const baseGutWant = b.def.weapons.reduce((n, w, i) => n + (b.def.weaponsOn[i] ? WEAPONS[w].pulse : 0), 0);
+  const rawCap = getRoom(b, 'heart').hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
+  b.flowOut = rawCap;
+  b.pulseMax = Math.round(b.flowOut);
+  const ask: Record<PulseOrgan, number> = { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 };
+  for (const id of PULSE_ORDER) {
+    const r = findRoom(b, id);
+    if (!r || r.maxHp <= 0) { b.clamps[id] = 0; continue; }
+    const baseWant = id === 'gut' ? baseGutWant : b.def.want[id];
+    b.clamps[id] = Math.max(0, Math.min(1, baseWant / r.maxHp));
+    ask[id] = r.hp * b.clamps[id];
+  }
+  const totalAsk = PULSE_ORDER.reduce((sum, id) => sum + ask[id], 0);
+  const split = totalAsk > 0 ? Math.min(1, b.flowOut / totalAsk) : 0;
+  for (const id of PULSE_ORDER) {
+    const r = findRoom(b, id);
+    const len = Math.max(1, Math.round(BODY_VESSEL_DELAY[id] / FIXED_DT));
+    const eq = r ? Math.min(r.hp, ask[id] * split) : 0;
+    b.vesselWave[id] = Array.from({ length: len }, () => eq);
+    b.organFill[id] = eq;
+    if (r) r.pulse = Math.max(0, Math.min(r.hp, Math.round(eq)));
+  }
+  for (const w of b.weapons) w.on = true;
+  applyBodyWeaponFeed(b);
+  b.scab = getMaxScab(b);
+}
+
+function applyBodyWeaponFeed(b: Beast) {
+  let used = 0;
+  for (const id of PULSE_ORDER) {
+    const r = findRoom(b, id);
+    if (r) used += r.pulse;
+  }
+  b.pulseUsed = used;
+  let gut = findRoom(b, 'gut')?.pulse ?? 0;
+  for (const w of b.weapons) {
+    const cost = WEAPONS[w.id].pulse;
+    w.fed = w.on && cost <= gut;
+    if (w.fed) gut -= cost;
+  }
+}
+
+function stepBodyFlow(b: Beast, dt: number) {
+  const heart = getRoom(b, 'heart');
+  const rawCap = heart.hp * PULSE_PER_HEART + (isCrewed(b, 'heart') ? HEART_CREW_PULSE : 0);
+  const drive = b.heartRate / BODY_BPM_NORMAL;
+  b.flowOut = rawCap * drive;
+  b.pulseMax = Math.round(b.flowOut);
+
+  const ask: Record<PulseOrgan, number> = { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 };
+  for (const id of PULSE_ORDER) {
+    const r = findRoom(b, id);
+    if (!r || r.hp <= 0) { ask[id] = 0; continue; }
+    ask[id] = r.hp * b.clamps[id];
+  }
+  const totalAsk = PULSE_ORDER.reduce((sum, id) => sum + ask[id], 0);
+  const split = totalAsk > 0 ? Math.min(1, b.flowOut / totalAsk) : 0;
+
+  for (const id of PULSE_ORDER) {
+    const r = findRoom(b, id);
+    const inflow = ask[id] * split;
+    const wave = b.vesselWave[id];
+    const targetLen = Math.max(1, Math.round(BODY_VESSEL_DELAY[id] / FIXED_DT));
+    if (wave.length !== targetLen) {
+      b.vesselWave[id] = Array.from({ length: targetLen }, () => inflow);
+    }
+    b.vesselWave[id].push(inflow);
+    const arriving = b.vesselWave[id].shift() ?? inflow;
+    const target = r && r.hp > 0 ? Math.min(r.hp, arriving) : 0;
+    const blend = Math.min(1, dt / 0.32);
+    b.organFill[id] += (target - b.organFill[id]) * blend;
+    if (b.organFill[id] < 0.001) b.organFill[id] = 0;
+    if (r) r.pulse = Math.max(0, Math.min(r.hp, Math.round(b.organFill[id])));
+  }
+  applyBodyWeaponFeed(b);
+}
+
+export function setHeartRate(b: Beast, bpm: number): void {
+  b.heartRate = Math.max(BODY_BPM_MIN, Math.min(BODY_BPM_MAX, Math.round(bpm)));
+}
+
+export function setVesselClamp(b: Beast, id: PulseOrgan, open: number): void {
+  if (!findRoom(b, id)) return;
+  b.clamps[id] = Math.max(0, Math.min(1, open));
+}
+
+export function cycleVesselClamp(b: Beast, id: PulseOrgan): number {
+  const cur = b.clamps[id];
+  const next = cur > 0.75 ? 0.5 : cur > 0.2 ? 0 : 1;
+  setVesselClamp(b, id, next);
+  return next;
+}
+
+export function getBodyBreathDelta(s: Fight, b: Beast): number {
+  const mods = b.def.mods;
+  const lungs = getRoom(b, 'lungs');
+  const haste = isCrewed(b, 'lungs') ? 1 + CREW_HASTE : 1;
+  const weatherBreath = s.weather === 'cinder_squall' ? 1.25 : 1;
+  const breathLoss = BREATH_LOSS * (mods?.breathLossMult ?? 1) * weatherBreath;
+  const drive = b.heartRate / BODY_BPM_NORMAL;
+  const lungsSupply = lungs.pulse > 0 ? BREATH_GAIN * (0.65 + 0.35 * lungs.pulse) * haste : -breathLoss;
+  return lungsSupply - BODY_HEART_BREATH_COST * drive;
+}
+
+export function getBodyWoundDrainRate(s: Fight, b: Beast, r: Room): number {
+  const mods = b.def.mods;
+  const base = WOUND_DRAIN * (mods?.woundDrainMult ?? 1) * (s.weather === 'blood_eclipse' ? 1.3 : 1);
+  const clamp = isPulseOrgan(r.id) ? b.clamps[r.id] : 1;
+  const clampFactor = BODY_CLAMP_BLEED_FLOOR + (1 - BODY_CLAMP_BLEED_FLOOR) * clamp;
+  const rateFactor = 0.4 + 0.85 * (b.heartRate / BODY_BPM_NORMAL);
+  return base * rateFactor * clampFactor;
+}
+
+export function getOrganCondition(r: Room): OrganCondition {
+  if (r.maxHp <= 0) {
+    return r.rot >= 50 || r.wound > 0 ? 'torn' : r.rot > 0 ? 'bruised' : 'healthy';
+  }
+  if (r.hp <= 0) return 'dead';
+  const frac = r.hp / r.maxHp;
+  if (frac >= 0.99 && r.wound <= 0 && r.rot < 25) return 'healthy';
+  if (frac >= 0.66) return 'bruised';
+  if (frac >= 0.34) return 'torn';
+  return 'mangled';
+}
+
+export function describeBodyOrgan(s: Fight, b: Beast, id: OrganId): string {
+  const r = getRoom(b, id);
+  const name = ORGANS[id].name;
+  const cond = getOrganCondition(r);
+  const many = id === 'lungs' || id === 'legs';
+  const head = r.maxHp > 0
+    ? (r.hp <= 0 ? `${name}: dead. Failed.` : `${name}: ${cond}. ${r.hp} more hit${r.hp === 1 ? '' : 's'} and ${many ? 'they fail' : 'it fails'}.`)
+    : `${name}: ${cond}.`;
+  let detail = '';
+  if (id === 'heart') detail = `${Math.round(b.heartRate)} BPM (${b.flowOut.toFixed(1)} flow). Faster pumps more, bleeds wounds faster, and burns more breath.`;
+  else if (id === 'lungs') detail = `${Math.round(b.breath)}% O₂ (${getBodyBreathDelta(s, b) >= 0 ? '+' : ''}${getBodyBreathDelta(s, b).toFixed(1)}/s). Below ${BREATH_CHOKE}% crew choke.`;
+  else if (id === 'legs') detail = `${Math.round(getDodge(b) * 100)}% dodge. Ruined legs drag toward the ash and slow weapon charge by ${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%.`;
+  else if (id === 'scab') detail = `${b.scab}/${getMaxScab(b)} hide plates (regrows every ${getScabRegrow(b).toFixed(1)}s).`;
+  else if (id === 'gut') detail = `Flow ${b.organFill.gut.toFixed(1)} feeds ${b.weapons.filter((w) => w.fed).length}/${b.weapons.length} sacs.`;
+  else if (id === 'crop') detail = r.pulse > 0 ? 'Healing crew standing inside.' : 'Dry — open its clamp to heal crew.';
+  else if (id === 'eye') detail = r.hp <= 0 ? 'Ruined — foe organs hidden and shots stray.' : `Crewed aim +${Math.round(AIM_CREW * 100)}%.`;
+  else if (id === 'maw') detail = `Feed crew here for +${getFeedBlood(b) * BODY_LITRES_PER_BLOOD} L blood and frenzy.`;
+  else detail = 'Passageway linking chambers.';
+  const flags: string[] = [];
+  if (r.wound > 0) flags.push(`Bleeds ${(getBodyWoundDrainRate(s, b, r) * BODY_LITRES_PER_BLOOD).toFixed(1)} L/s`);
+  if (r.rot > 0) flags.push(`Rot ${Math.ceil(r.rot)}%`);
+  if (b.ticks.some((t) => t.room === r.id)) flags.push(`${b.ticks.filter((t) => t.room === r.id).length} tick${b.ticks.filter((t) => t.room === r.id).length > 1 ? 's' : ''}`);
+  return `${head} ${detail}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
+}
+
+export function describeVesselClamp(b: Beast, id: PulseOrgan): string {
+  return `${ORGANS[id].name} clamp: ${Math.round(b.clamps[id] * 100)}% open (${BODY_VESSEL_DELAY[id].toFixed(2)}s travel). Pinching cuts wound bleeding by ${Math.round((1 - BODY_CLAMP_BLEED_FLOOR) * 100)}%.`;
+}
+
 export function createFight(
   seed: number,
   you: BeastDef = YOUR_BEAST,
   foe: BeastDef = FOE_BEAST,
   weather: FightWeather = 'ash_clear',
   race = false,
+  body = false,
 ): Fight {
+  const useRace = race || body;
   const s: Fight = {
-    rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', race ? toRaceFoeDef(foe) : foe),
-    weather, race, wonByAsh: false, bossPhase: 0,
+    rng: seed >>> 0, time: 0, nextId: 1, you: makeBeast('you', you), foe: makeBeast('foe', useRace ? toRaceFoeDef(foe) : foe),
+    weather, race: useRace, body, wonByAsh: false, bossPhase: 0,
     shots: [], fx: [], log: [], cues: [], outcome: null, ending: '',
     stats: { loosed: 0, landed: 0, taken: 0, crewLost: 0 },
   };
-  if (race) balanceFoeRacePulse(s.foe, true);
-  say(s, race ? `${s.foe.name} pulls alongside you ahead of the ash.` : `${s.foe.name} turns its head. It has your scent.`);
+  if (body) {
+    initBodyFlow(s.you);
+    initBodyFlow(s.foe);
+  } else if (useRace) {
+    balanceFoeRacePulse(s.foe, true);
+  }
+  say(s, useRace ? `${s.foe.name} pulls alongside you ahead of the ash.` : `${s.foe.name} turns its head. It has your scent.`);
   return s;
 }
 
@@ -571,7 +750,8 @@ export function stepFight(s: Fight, dt: number = FIXED_DT) {
   s.time += dt;
   if (s.time >= s.foe.thinkAt) thinkFor(s, s.foe);
   for (const b of [s.you, s.foe]) {
-    sharePulse(b);
+    if (s.body) stepBodyFlow(b, dt);
+    else sharePulse(b);
     stepBody(s, b, dt);
     if (s.race) stepRace(s, b, dt);
     stepCrew(s, b, dt);
@@ -607,7 +787,9 @@ function stepBody(s: Fight, b: Beast, dt: number) {
     const synced = Math.max(0, Math.min(100, b.breath));
     for (const r of b.rooms) r.air = synced;
   }
-  const baseAirDelta = dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -breathLoss);
+  const baseAirDelta = s.body
+    ? dt * getBodyBreathDelta(s, b)
+    : dt * (lungs.pulse > 0 ? BREATH_GAIN * haste('lungs') : -breathLoss);
   for (const r of b.rooms) {
     r.air += baseAirDelta;
     if (isVentOpen(b, r.id)) r.air -= VENT_DRAIN * dt;
@@ -648,7 +830,7 @@ function stepBody(s: Fight, b: Beast, dt: number) {
   const rotGrow = ROT_GROWTH * (s.weather === 'spore_drift' ? 1.35 : 1);
 
   for (const r of b.rooms) {
-    if (r.wound > 0) b.blood -= woundDrain * dt;
+    if (r.wound > 0) b.blood -= (s.body ? getBodyWoundDrainRate(s, b, r) : woundDrain) * dt;
     if (r.rot <= 0) continue;
     const rotDelta = r.air < rotStarves ? -(ROT_STARVE + (isVentOpen(b, r.id) ? VENT_ROT_SNUFF : 0)) : rotGrow;
     r.rot = Math.max(0, Math.min(100, r.rot + dt * rotDelta));
@@ -1075,6 +1257,26 @@ function balanceFoeRacePulse(b: Beast, allowScabBorrow: boolean) {
   b.scab = Math.min(b.scab, getMaxScab(b));
 }
 
+function thinkBodyFor(b: Beast) {
+  const lungs = getRoom(b, 'lungs');
+  const scab = findRoom(b, 'scab');
+  const gut = findRoom(b, 'gut');
+  const legs = getRoom(b, 'legs');
+  const crop = findRoom(b, 'crop');
+  const bleedingRooms = b.rooms.filter((r) => r.wound > 0).length;
+
+  setVesselClamp(b, 'lungs', b.breath < 55 || lungs.hp <= 1 ? 1 : 0.5);
+  if (crop) setVesselClamp(b, 'crop', b.crew.some((c) => c.hp < 55) ? 1 : 0);
+  setVesselClamp(b, 'legs', b.lead < 32 ? 1 : legs.hp < legs.maxHp ? 0.75 : 0.5);
+  if (scab) setVesselClamp(b, 'scab', scab.wound > 0 && b.blood < b.maxBlood * 0.55 ? 0.35 : 1);
+  if (gut) setVesselClamp(b, 'gut', gut.wound > 0 && b.blood < b.maxBlood * 0.4 ? 0.75 : 1);
+
+  if (b.lead < 26) setHeartRate(b, 112);
+  else if (bleedingRooms >= 2 || b.breath < 40) setHeartRate(b, 64);
+  else if (b.blood > b.maxBlood * 0.65 && b.breath > 65) setHeartRate(b, 88);
+  else setHeartRate(b, 76);
+}
+
 function thinkFor(s: Fight, b: Beast) {
   b.thinkAt = s.time + 1.2;
   commandCrew(b, s.race);
@@ -1086,8 +1288,12 @@ function thinkFor(s: Fight, b: Beast) {
       w.target = pick(s, aims);
     }
   }
-  if (s.race) {
+  if (s.body) {
+    thinkBodyFor(b);
+  } else if (s.race) {
     balanceFoeRacePulse(b, b.lead < 28);
+  }
+  if (s.race) {
     if (b.lead < 20 && b.blood > Math.max(8, b.maxBlood * 0.25) && !getSpurRefusal(b, true)) {
       spurBeast(s, b);
     }

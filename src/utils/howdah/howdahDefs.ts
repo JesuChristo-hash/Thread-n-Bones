@@ -153,6 +153,25 @@ export const SPUR_COOLDOWN = 11;
 /** Marrow salvaged when the ash claims a foe instead of you (no graft). */
 export const RACE_ASH_KILL_MARROW = 18;
 
+// --- Body-as-UI vascular prototype (?howdah&body) ------------------------------------------
+export const BODY_BPM_MIN = 40;
+export const BODY_BPM_NORMAL = 75;
+export const BODY_BPM_MAX = 150;
+export const BODY_LITRES_PER_BLOOD = 12;
+/** Metabolic breath burned per second at normal heart rate (scales linearly with BPM). */
+export const BODY_HEART_BREATH_COST = 3.2;
+/** Residual fraction of wound bleeding that still oozes when an organ's vessel clamp is pinched shut. */
+export const BODY_CLAMP_BLEED_FLOOR = 0.2;
+/** Arterial travel time in seconds from the heart to each clamped organ (near -> far). */
+export const BODY_VESSEL_DELAY: Record<PulseOrgan, number> = {
+  lungs: 0.25,
+  crop: 0.55,
+  gut: 0.95,
+  scab: 1.45,
+  legs: 1.95,
+};
+export type OrganCondition = 'healthy' | 'bruised' | 'torn' | 'mangled' | 'dead';
+
 export interface WeaponDef {
   name: string;
   pulse: number;

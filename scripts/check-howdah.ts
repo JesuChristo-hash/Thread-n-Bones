@@ -11,9 +11,10 @@ import {
 } from '../src/utils/howdah/howdahDefs';
 import type { OrganId } from '../src/utils/howdah/howdahDefs';
 import {
-  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getDodge, getDoor, getDoorChew, getFeedRefusal,
+  aimWeapon, changePulse, closeAllVents, commandCrew, createFight, feedCrew, getBodyBreathDelta, getBodyWoundDrainRate,
+  getDodge, getDoor, getDoorChew, getFeedRefusal,
   getGaitLabel, getGapAimPenalty, getHitChance, getInnateLegPulse, getLeadGap, getMaxScab, getPulseRefusal, getRoom, getSparePulse,
-  getSpurRefusal, getStride, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, spurBeast, stepFight,
+  getSpurRefusal, getStride, isBlind, isCharged, isDoorClosed, isVentOpen, orderCrew, setHeartRate, setVesselClamp, spurBeast, stepFight,
   toggleAllValves, toggleDoor, toggleVent, toggleWeapon, useTincture,
 } from '../src/utils/howdah/howdahEngine';
 import type { Fight } from '../src/utils/howdah/howdahEngine';
@@ -535,6 +536,71 @@ for (const foeDef of FOE_ROSTER) {
   ok('race: innate leg pulse uses starting baseline even if carried want.legs is 0', getInnateLegPulse(cf.you) === YOUR_BEAST.want.legs);
 }
 
+// Body-as-UI vascular prototype rules (?howdah&body)
+{
+  const a = createFight(99, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  const b = createFight(99, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  setHeartRate(a.you, 110); setHeartRate(b.you, 110);
+  setVesselClamp(a.you, 'gut', 1); setVesselClamp(b.you, 'gut', 1);
+  run(a, 15); run(b, 15);
+  ok('body: same seed and heart/clamp orders give the same fight', JSON.stringify(a) === JSON.stringify(b));
+
+  const slow = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  const mid = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  const fast = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  for (const s2 of [slow, mid, fast]) {
+    s2.foe.thinkAt = 999; s2.you.holdFire = true; s2.foe.holdFire = true;
+    getRoom(s2.you, 'scab').wound = 100;
+    getRoom(s2.foe, 'scab').wound = 100;
+    setVesselClamp(s2.you, 'scab', 1); setVesselClamp(s2.foe, 'scab', 1);
+  }
+  setHeartRate(slow.you, 45); setHeartRate(mid.you, 75); setHeartRate(fast.you, 135);
+  setHeartRate(slow.foe, 45); setHeartRate(mid.foe, 75); setHeartRate(fast.foe, 135);
+  run(slow, 3); run(mid, 3); run(fast, 3);
+  ok(
+    'body: both beasts obey same flow rules — faster heart raises flow, wound bleeding, and breath use',
+    fast.you.flowOut > mid.you.flowOut && mid.you.flowOut > slow.you.flowOut
+      && fast.foe.flowOut > mid.foe.flowOut && mid.foe.flowOut > slow.foe.flowOut
+      && getBodyWoundDrainRate(fast, fast.you, getRoom(fast.you, 'scab')) > getBodyWoundDrainRate(slow, slow.you, getRoom(slow.you, 'scab'))
+      && getBodyWoundDrainRate(fast, fast.foe, getRoom(fast.foe, 'scab')) > getBodyWoundDrainRate(slow, slow.foe, getRoom(slow.foe, 'scab'))
+      && getBodyBreathDelta(fast, fast.you) < getBodyBreathDelta(slow, slow.you)
+      && getBodyBreathDelta(fast, fast.foe) < getBodyBreathDelta(slow, slow.foe),
+  );
+
+  // Traveling blood delay: near lungs reacts much sooner than far legs
+  const dly = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  dly.foe.thinkAt = 999; dly.you.holdFire = true; dly.foe.holdFire = true;
+  setHeartRate(dly.you, 45);
+  run(dly, 4);
+  const lungs0 = dly.you.organFill.lungs;
+  const legs0 = dly.you.organFill.legs;
+  setVesselClamp(dly.you, 'lungs', 1);
+  setVesselClamp(dly.you, 'legs', 1);
+  setHeartRate(dly.you, 145);
+  run(dly, 0.7);
+  const lungsEarly = dly.you.organFill.lungs > lungs0 + 0.25;
+  const legsStillFlat = Math.abs(dly.you.organFill.legs - legs0) < 0.08;
+  run(dly, 2.2);
+  const legsLate = dly.you.organFill.legs > legs0 + 0.25;
+  ok(
+    `body: far legs respond later than near lungs (early lungs ${lungs0.toFixed(2)}->${dly.you.organFill.lungs.toFixed(2)}, legs late ${legs0.toFixed(2)}->${dly.you.organFill.legs.toFixed(2)})`,
+    lungsEarly && legsStillFlat && legsLate,
+  );
+
+  // Clamp cuts flow and slows wound bleeding
+  const cl = createFight(1, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+  cl.foe.thinkAt = 999; cl.you.holdFire = true; cl.foe.holdFire = true;
+  getRoom(cl.you, 'scab').wound = 100;
+  const bleedOpen = getBodyWoundDrainRate(cl, cl.you, getRoom(cl.you, 'scab'));
+  setVesselClamp(cl.you, 'scab', 0);
+  const bleedPinched = getBodyWoundDrainRate(cl, cl.you, getRoom(cl.you, 'scab'));
+  run(cl, 4);
+  ok(
+    'body: clamp cuts organ flow to 0 and reduces wound bleeding',
+    getRoom(cl.you, 'scab').pulse === 0 && bleedPinched < bleedOpen * 0.5,
+  );
+}
+
 // --- Bots -----------------------------------------------------------------------------------
 type Skill = 'asleep' | 'newcomer' | 'careless' | 'expert';
 function play(seed: number, skill: Skill, yours?: BeastDef, theirs?: BeastDef, weather?: AshWeather) {
@@ -705,6 +771,61 @@ function runRaceSeries(runs: number, skill: Skill, aimPolicy: AimPolicy = 'norma
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
   const totMet = sum(met);
   return { cleared, rate: cleared / runs, stuck, grafts, met, beat, secs, blood, ashYou, ashFoe, lowYou, recYou, lowFoe, recFoe, totMet };
+}
+
+if (process.argv[3] === 'body') {
+  const fights = Number(process.argv[2] ?? 300);
+  const playBody = (seed: number, skill: 'asleep' | 'expert') => {
+    const s = createFight(seed, YOUR_BEAST, FOE_BEAST, 'ash_clear', true, true);
+    const you = s.you;
+    if (skill === 'asleep') you.weapons.forEach((_, i) => aimWeapon(you, i, 'gut'));
+    let n = 0;
+    while (!s.outcome && s.time < 900) {
+      stepFight(s); n++;
+      if (skill === 'asleep' || n % 12 !== 1) continue;
+      commandCrew(you, true);
+      const aim: OrganId = getRoom(s.foe, 'scab').hp > 1 ? 'scab' : getRoom(s.foe, 'gut').hp > 0 ? 'gut' : 'heart';
+      you.weapons.forEach((_, i) => aimWeapon(you, i, aim));
+      const wounds = you.rooms.filter((r) => r.wound > 0).length;
+      setVesselClamp(you, 'gut', 1);
+      setVesselClamp(you, 'crop', you.crew.some((c) => c.hp < 60) ? 1 : 0);
+      setVesselClamp(you, 'lungs', you.breath < 65 || you.heartRate >= 105 ? 1 : 0.5);
+      setVesselClamp(you, 'legs', you.lead < 36 ? 1 : getRoom(you, 'legs').hp < getRoom(you, 'legs').maxHp ? 0.8 : 0.5);
+      setVesselClamp(you, 'scab', getRoom(you, 'scab').wound > 0 && you.blood < 26 ? 0.2 : 1);
+      if (you.lead < 26) {
+        setHeartRate(you, 130);
+        if (you.lead < 20 && you.blood > 9 && !getSpurRefusal(you, true)) spurBeast(s, you);
+      } else if (wounds >= 2 || you.breath < 38) {
+        setHeartRate(you, 60);
+      } else {
+        setHeartRate(you, you.blood > 20 && you.breath > 55 ? 120 : 88);
+      }
+      you.holdFire = s.foe.scab > 0 && !(isCharged(you.weapons[0]) && (isCharged(you.weapons[1]) || !you.weapons[1].fed));
+      if (you.blood < 7 && you.crew.length > 2 && !you.crew.some((c) => c.fated)) {
+        feedCrew(you, you.crew.reduce((p, c) => (c.hp < p.hp ? c : p)).id);
+      }
+      if (isBlind(you) && you.crew.length) orderCrew(you, you.crew[0].id, 'eye');
+    }
+    return s;
+  };
+  console.log(`\nBODY (?howdah&body) — Mother Tallow vs The Gaunt, ${fights} fights each`);
+  for (const skill of ['asleep', 'expert'] as const) {
+    let won = 0, secs = 0, stuck = 0, ashY = 0, ashF = 0;
+    for (let i = 1; i <= fights; i++) {
+      const s = playBody(i, skill);
+      if (!s.outcome) stuck++;
+      if (s.outcome === 'won') { won++; if (s.wonByAsh) ashF++; }
+      else if (s.you.ashKilled) ashY++;
+      secs += s.time;
+    }
+    const rate = won / fights;
+    console.log(`  ${skill.padEnd(9)} won ${String(Math.round(rate * 100)).padStart(3)}%  ${Math.round(secs / fights)}s  ashYou ${Math.round(100 * ashY / fights)}% ashFoe ${Math.round(100 * ashF / fights)}%`);
+    ok(`body ${skill}: every fight ends`, stuck === 0);
+    if (skill === 'asleep') ok(`body asleep < 33% (${Math.round(rate * 100)}%)`, rate < 0.33);
+    if (skill === 'expert') ok(`body expert >= 85% (${Math.round(rate * 100)}%)`, rate >= 0.85);
+  }
+  console.log(bad ? `\n${bad} failed` : '\nAll good');
+  process.exit(bad ? 1 : 0);
 }
 
 if (process.argv[3] === 'race') {

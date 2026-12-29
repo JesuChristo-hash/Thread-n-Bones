@@ -2,17 +2,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
 import {
+  BODY_BPM_MAX, BODY_BPM_MIN, BODY_LITRES_PER_BLOOD,
   BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS,
   RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD, RACE_WARN_LEAD,
   SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
-  TRADES, WEAPONS, MASTERY_STATIONS, MASTERY_XP_RANK1, MASTERY_XP_RANK2, MasteryStation, getOrganDoes,
+  TRADES, WEAPONS, YOUR_BEAST, MASTERY_STATIONS, MASTERY_XP_RANK1, MASTERY_XP_RANK2, MasteryStation, getOrganDoes,
 } from '../utils/howdah/howdahDefs';
 import type { BeastDef, OrganId, PulseOrgan, Side, WeaponId } from '../utils/howdah/howdahDefs';
 import {
-  FIXED_DT, aimWeapon, changePulse, createFight, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
+  FIXED_DT, aimWeapon, changePulse, createFight, cycleVesselClamp, feedCrew, getDodge, getDoors, getFeedBlood, getFeedRefusal,
   getGaitLabel, getHitChance, getMaxScab, getPulseRefusal, getRoom, getRotStarvesAt, getSparePulse, getSpurRefusal,
   getStride, getWant, getWeaponRefusal,
-  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, spurBeast, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
+  isBlind, isCharged, isCrewed, isDoorClosed, orderCrew, setHeartRate, setVesselClamp, spurBeast, stepFight, toggleAllValves, toggleDoor, toggleWeapon,
   useTincture, getCrewMasteryRank, getStationMasteryRank, isMasteryStation, orderCrewGroup, returnToStations, saveStations, closeAllVents, getVents, isVentOpen, toggleVent } from '../utils/howdah/howdahEngine';
 import type { Beast, Crew, Fight, SoundCue } from '../utils/howdah/howdahEngine';
 import { GRAFTS } from '../utils/howdah/howdahGrafts';
@@ -29,6 +30,8 @@ import { CELL, FIELD_H, FIELD_W, LEFT, TOP, drawFight, getRoomRect, paintBackdro
 import type { Picture } from './howdah/howdahDraw';
 import { MAX_LEAD_SLIDE_RATE, drawRaceFight, hitTestRacePoint } from './howdah/howdahRaceDraw';
 import type { RaceHit } from './howdah/howdahRaceDraw';
+import { BODY_FIELD_H, BODY_FIELD_W, drawBodyFight, hitTestBodyPoint } from './howdah/howdahBodyDraw';
+import type { BodyHit } from './howdah/howdahBodyDraw';
 import { COLLAPSE_DURATION, HowdahAnim } from './howdah/howdahAnim';
 import { getCrewSprite, getOrganSprite, getShotSprite, getUiIcon, shotKindFor } from './howdah/howdahSprites';
 import type { OrganState, UiIconKind } from './howdah/howdahSprites';
@@ -262,20 +265,22 @@ function applyCrowdedStressState(f: Fight) {
 }
 
 export default function HowdahScreen({ onExit }: { onExit: () => void }) {
-  const [raceFlags] = useState(() => {
-    if (typeof window === 'undefined') return { race: false, crowded: false };
+  const [modeFlags] = useState(() => {
+    if (typeof window === 'undefined') return { race: false, crowded: false, body: false, nolabels: false };
     const q = new URLSearchParams(window.location.search);
-    const race = q.has('race');
-    return { race, crowded: race && q.has('crowded') };
+    const body = q.has('body');
+    const race = !body && q.has('race');
+    return { race, crowded: race && q.has('crowded'), body, nolabels: body && (q.has('nolabels') || q.has('clean')) };
   });
-  const raceMode = raceFlags.race;
-  const crowdedMode = raceFlags.crowded;
+  const bodyMode = modeFlags.body;
+  const raceMode = modeFlags.race;
+  const crowdedMode = modeFlags.crowded;
   const saveKey = raceMode ? HOWDAH_RACE_SAVE_KEY : HOWDAH_SAVE_KEY;
 
-  const [initialSaved] = useState<RunState | null>(() => (crowdedMode ? null : loadRunState(saveKey)));
+  const [initialSaved] = useState<RunState | null>(() => (crowdedMode || bodyMode ? null : loadRunState(saveKey)));
   const [savedRun, setSavedRun] = useState<RunState | null>(initialSaved);
   const [run, setRun] = useState<RunState>(() => initialSaved ?? createFreshRun());
-  const [phase, setPhase] = useState<ScreenPhase>(crowdedMode ? 'fight' : 'brief');
+  const [phase, setPhase] = useState<ScreenPhase>(crowdedMode || bodyMode ? 'fight' : 'brief');
   const [roadEvent, setRoadEvent] = useState<RoadEvent | null>(null);
   const [paused, setPaused] = useState(crowdedMode);
   const [collapseDone, setCollapseDone] = useState(false);
@@ -285,6 +290,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const [hoverDoor, setHoverDoor] = useState<string | null>(null);
   const [hoverVent, setHoverVent] = useState<OrganId | null>(null);
   const [raceHover, setRaceHover] = useState<RaceHit>(null);
+  const [bodyHover, setBodyHover] = useState<BodyHit>(null);
+  const [hideLabels, setHideLabels] = useState<boolean>(modeFlags.nolabels);
+  const [bodyAimDragTo, setBodyAimDragTo] = useState<{ x: number; y: number } | null>(null);
+  const [bodyClampDrag, setBodyClampDrag] = useState<PulseOrgan | null>(null);
+  const [bodyHeartDragBpm, setBodyHeartDragBpm] = useState<number | null>(null);
   const [hubTab, setHubTab] = useState<'map' | 'bay'>('map');
   const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
   const [hoverExtra, setHoverExtra] = useState<
@@ -309,12 +319,21 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
 
   const fight = useRef<Fight>(null as unknown as Fight);
   if (!fight.current) {
-    const spec = getLegFightSpec(run);
-    fight.current = createFight(run.seed, run.beast, spec.foe, spec.weather, raceMode);
-    if (crowdedMode) applyCrowdedStressState(fight.current);
+    if (bodyMode) {
+      fight.current = createFight(run.seed, YOUR_BEAST, FOE_ROSTER[0], 'ash_clear', true, true);
+    } else {
+      const spec = getLegFightSpec(run);
+      fight.current = createFight(run.seed, run.beast, spec.foe, spec.weather, raceMode);
+      if (crowdedMode) applyCrowdedStressState(fight.current);
+    }
   }
   const raceDisplayLeadRef = useRef<Record<Side, number>>({ you: fight.current.you.lead, foe: fight.current.foe.lead });
   const raceScrollRef = useRef(0);
+  const ecgRef = useRef<HTMLCanvasElement>(null);
+  const ecgSamplesRef = useRef<number[]>([]);
+  const ecgPhaseRef = useRef(0);
+  const bodyBeatRef = useRef(0.4);
+  const bodyBleedSndRef = useRef(1.5);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<HowdahAnim | null>(null);
   if (!animRef.current) {
@@ -328,8 +347,16 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const s = fight.current;
   const { you, foe } = s;
   const showVents = hoverExtra?.kind === 'vents';
-  const live = useRef({ phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover, showVents, stage: run.stage, raceMode });
-  live.current = { phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover, showVents, stage: run.stage, raceMode };
+  const live = useRef({
+    phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
+    bodyHover, hideLabels, bodyAimDragTo, bodyClampDrag, bodyHeartDragBpm, feedAsk,
+    showVents, stage: run.stage, raceMode, bodyMode,
+  });
+  live.current = {
+    phase, paused, collapseDone, selected, aiming, hover, hoverDoor, hoverVent, raceHover,
+    bodyHover, hideLabels, bodyAimDragTo, bodyClampDrag, bodyHeartDragBpm, feedAsk,
+    showVents, stage: run.stage, raceMode, bodyMode,
+  };
 
   const applyWeatherForRun = useCallback((r: RunState) => {
     const kind = getStageWeather(r);
@@ -353,9 +380,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     let backdrop: HTMLCanvasElement, bodies: Picture['bodies'];
     let paintedFight: Fight | null = null, currentScale = 1;
     const fit = () => {
-      const shown = (cv.getBoundingClientRect().width / FIELD_W) * (window.devicePixelRatio || 1);
+      const fw = live.current.bodyMode ? BODY_FIELD_W : FIELD_W;
+      const fh = live.current.bodyMode ? BODY_FIELD_H : FIELD_H;
+      const shown = (cv.getBoundingClientRect().width / fw) * (window.devicePixelRatio || 1);
       currentScale = lite ? 1 : Math.max(1, Math.min(2, shown));
-      cv.width = Math.round(FIELD_W * currentScale); cv.height = Math.round(FIELD_H * currentScale);
+      cv.width = Math.round(fw * currentScale); cv.height = Math.round(fh * currentScale);
       g.setTransform(currentScale, 0, 0, currentScale, 0, 0);
       backdrop = paintBackdrop(currentScale);
       bodies = { you: paintBody(fight.current.you, currentScale), foe: paintBody(fight.current.foe, currentScale) };
@@ -411,8 +440,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
         playSound(f.outcome === 'won' ? 'victory' : 'defeat');
         if (!still) anim.triggerShake(0.95);
         if (f.outcome === 'lost' || ui.stage >= FOE_ROSTER.length - 1) {
-          clearRunState(saveKey);
-          setSavedRun(null);
+          if (!ui.bodyMode) {
+            clearRunState(saveKey);
+            setSavedRun(null);
+          }
         }
       }
       const collapsing = ui.phase === 'fight' && Boolean(f.outcome) && !ui.collapseDone;
@@ -423,7 +454,104 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           setCollapseDone(true);
         }
       }
-      if (ui.raceMode) {
+      if (ui.bodyMode) {
+        if (ui.phase === 'fight' && !ui.paused && !f.outcome) {
+          const maxStep = MAX_LEAD_SLIDE_RATE * dt;
+          for (const side of ['you', 'foe'] as const) {
+            const cur = raceDisplayLeadRef.current[side];
+            const tgt = f[side].lead;
+            const diff = tgt - cur;
+            raceDisplayLeadRef.current[side] = Math.abs(diff) <= maxStep ? tgt : cur + Math.sign(diff) * maxStep;
+          }
+          if (!still) raceScrollRef.current += dt * (44 + getRoom(f.you, 'legs').pulse * 12);
+
+          // Procedural heartbeat & wound-bleed cues respecting ChiptuneAudio mute/volume
+          bodyBeatRef.current -= dt;
+          if (bodyBeatRef.current <= 0) {
+            bodyBeatRef.current = 60 / Math.max(BODY_BPM_MIN, f.you.heartRate);
+            playSound(f.you.heartRate >= 120 || f.you.blood <= 12 ? 'gut_punch' : 'pawn_land');
+          }
+          if (f.you.rooms.some((r) => r.wound > 0)) {
+            bodyBleedSndRef.current -= dt;
+            if (bodyBleedSndRef.current <= 0) {
+              bodyBleedSndRef.current = Math.max(1.2, 3.8 * (75 / Math.max(BODY_BPM_MIN, f.you.heartRate)));
+              playSound('blood_drain');
+            }
+          }
+        }
+        drawBodyFight(g, f, {
+          now: now / 1000,
+          still: still || ui.phase !== 'fight' || (ui.paused && !collapsing),
+          paused: ui.paused && ui.phase === 'fight' && !f.outcome,
+          scrollDist: raceScrollRef.current,
+          youLead: raceDisplayLeadRef.current.you,
+          foeLead: raceDisplayLeadRef.current.foe,
+          selected: ui.selected,
+          aiming: ui.aiming,
+          hover: ui.bodyHover,
+          hideLabels: ui.hideLabels,
+          heartDragBpm: ui.bodyHeartDragBpm,
+          clampDrag: ui.bodyClampDrag,
+          aimDragTo: ui.bodyAimDragTo,
+          feedAsk: ui.feedAsk,
+        });
+
+        // Scrolling ECG heartbeat trace in the bottom strip
+        const ecgCv = ecgRef.current;
+        const eg = ecgCv?.getContext('2d');
+        if (ecgCv && eg) {
+          const ew = ecgCv.width, eh = ecgCv.height;
+          if (ecgSamplesRef.current.length !== ew) {
+            ecgSamplesRef.current = new Array(ew).fill(0);
+          }
+          if (!ui.paused && !f.outcome && !still) {
+            const bps = f.you.heartRate / 60;
+            const amp = Math.max(0.15, f.you.blood / Math.max(1, f.you.maxBlood));
+            for (let k = 0; k < 2; k++) {
+              ecgPhaseRef.current = (ecgPhaseRef.current + (dt * 0.5) * bps) % 1;
+              const ph = ecgPhaseRef.current;
+              let v = 0;
+              if (f.you.blood > 0) {
+                if (ph > 0.08 && ph < 0.14) v = -0.22 * amp;
+                else if (ph >= 0.14 && ph < 0.19) v = 0.96 * amp;
+                else if (ph >= 0.19 && ph < 0.25) v = -0.38 * amp;
+                else if (ph > 0.34 && ph < 0.44) v = 0.28 * amp;
+              }
+              ecgSamplesRef.current.shift();
+              ecgSamplesRef.current.push(v);
+            }
+          } else if (still) {
+            // Static representative wave for Lite Mode / reduced motion
+            const amp = Math.max(0.15, f.you.blood / Math.max(1, f.you.maxBlood));
+            const cycles = Math.max(1.5, f.you.heartRate / 38);
+            for (let x = 0; x < ew; x++) {
+              const ph = ((x / ew) * cycles) % 1;
+              let v = 0;
+              if (f.you.blood > 0) {
+                if (ph > 0.12 && ph < 0.18) v = -0.22 * amp;
+                else if (ph >= 0.18 && ph < 0.23) v = 0.92 * amp;
+                else if (ph >= 0.23 && ph < 0.29) v = -0.36 * amp;
+                else if (ph > 0.38 && ph < 0.48) v = 0.26 * amp;
+              }
+              ecgSamplesRef.current[x] = v;
+            }
+          }
+          eg.fillStyle = '#090605';
+          eg.fillRect(0, 0, ew, eh);
+          eg.strokeStyle = '#241714';
+          eg.lineWidth = 1;
+          eg.beginPath(); eg.moveTo(0, eh * 0.62); eg.lineTo(ew, eh * 0.62); eg.stroke();
+          eg.strokeStyle = f.you.breath < BREATH_CHOKE ? '#6eb2ff' : f.you.blood < 12 ? '#ffd099' : '#ff4c40';
+          eg.lineWidth = 1.8;
+          eg.beginPath();
+          for (let x = 0; x < ew; x++) {
+            const y = eh * 0.62 - ecgSamplesRef.current[x] * (eh * 0.5);
+            if (x === 0) eg.moveTo(x, y);
+            else eg.lineTo(x, y);
+          }
+          eg.stroke();
+        }
+      } else if (ui.raceMode) {
         // Nothing slides while paused; otherwise cap display slide so rooms never jump out from under the mouse
         if (ui.phase === 'fight' && !ui.paused && !f.outcome) {
           const maxStep = MAX_LEAD_SLIDE_RATE * dt;
@@ -499,11 +627,21 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   }, [refresh, refuse]);
   const flipHold = useCallback(() => { fight.current.you.holdFire = !fight.current.you.holdFire; playSound('flip'); refresh(); }, [refresh]);
   const fireSpur = useCallback(() => {
-    if (!raceMode || phase !== 'fight' || fight.current.outcome) return;
+    if ((!raceMode && !bodyMode) || phase !== 'fight' || fight.current.outcome) return;
     if (refuse(spurBeast(fight.current, fight.current.you))) return;
     playSound('heavy_hit');
     refresh();
-  }, [phase, raceMode, refresh, refuse]);
+  }, [bodyMode, phase, raceMode, refresh, refuse]);
+
+  const restartBodyFight = useCallback(() => {
+    fight.current = createFight(Math.floor(Math.random() * 0xffffffff), YOUR_BEAST, FOE_ROSTER[0], 'ash_clear', true, true);
+    raceDisplayLeadRef.current = { you: RACE_START_LEAD, foe: RACE_START_LEAD };
+    setCollapseDone(false);
+    setSelected([]); setAiming(null); setBodyHover(null); setFeedAsk(null); setPaused(false);
+    setBodyAimDragTo(null); setBodyClampDrag(null); setBodyHeartDragBpm(null);
+    playSound('bell');
+    refresh();
+  }, [refresh]);
 
   const launchStage = useCallback((nextRun: RunState) => {
     const seeded = enterLegFight(nextRun);
@@ -846,10 +984,13 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       if (key === 'enter' || e.repeat) return;
       const slot = ['1', '2', '3', '4'].indexOf(key), who = ['f1', 'f2', 'f3', 'f4', 'f5'].indexOf(key);
       if (key === ' ') { take(); (document.activeElement as HTMLElement | null)?.blur?.(); setPaused((p) => !p); }
+      else if (bodyMode && key === 'arrowup') { take(); setHeartRate(fight.current.you, fight.current.you.heartRate + (e.shiftKey ? 15 : 5)); refresh(); }
+      else if (bodyMode && key === 'arrowdown') { take(); setHeartRate(fight.current.you, fight.current.you.heartRate - (e.shiftKey ? 15 : 5)); refresh(); }
+      else if (bodyMode && key === 'h') { take(); setHideLabels((h) => !h); }
       else if (slot >= 0 && slot < fight.current.you.weapons.length) { take(); pickWeapon(slot); }
       else if (who >= 0) { take(); pickCrew(who, e.shiftKey); }
       else if (key === 'f') { take(); flipHold(); }
-      else if (raceMode && key === 's') { take(); fireSpur(); }
+      else if ((raceMode || bodyMode) && key === 's') { take(); fireSpur(); }
       else if (key === 'd') {
         take();
         const sealed = toggleAllValves(fight.current.you);
@@ -870,7 +1011,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [fireSpur, flipHold, pickCrew, pickWeapon, raceMode, refresh, resumeSavedRun, savedRun, startFreshRun]);
+  }, [bodyMode, fireSpur, flipHold, pickCrew, pickWeapon, raceMode, refresh, resumeSavedRun, savedRun, startFreshRun]);
 
   const selectedCrew = you.crew.filter((c) => selected.includes(c.id));
   const anyOffStation = you.crew.some((c) => c.dest !== c.station || c.room !== c.station || c.fated);
@@ -1335,6 +1476,345 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       : foe.lead < RACE_CHOKE_LEAD ? { text: 'SLIPPING: KILL IT FOR THE GRAFT', cls: 'text-[#ffd099] font-black' }
         : { text: foeGait.toUpperCase(), cls: foeGait === 'drag' ? 'text-[#ff8a7a]' : foeGait === 'limp' ? 'text-[#ffd099]' : 'text-[#d6c6ac]' }
     : null;
+
+  if (bodyMode) {
+    const toBodyPt = (e: { clientX: number; clientY: number }, el: HTMLElement) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * BODY_FIELD_W,
+        y: ((e.clientY - rect.top) / rect.height) * BODY_FIELD_H,
+      };
+    };
+    const makePic = () => ({
+      now: performance.now() / 1000,
+      still: false,
+      paused,
+      scrollDist: raceScrollRef.current,
+      youLead: raceDisplayLeadRef.current.you,
+      foeLead: raceDisplayLeadRef.current.foe,
+      selected,
+      aiming,
+      hover: bodyHover,
+      hideLabels,
+      heartDragBpm: bodyHeartDragBpm,
+      clampDrag: bodyClampDrag,
+      aimDragTo: bodyAimDragTo,
+      feedAsk,
+    });
+    const onBodyMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const pt = toBodyPt(e, e.currentTarget);
+      setBodyHover(hitTestBodyPoint(fight.current, makePic(), pt.x, pt.y));
+    };
+    const onBodyDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const cv = e.currentTarget;
+      const pt = toBodyPt(e, cv);
+      const hit = hitTestBodyPoint(fight.current, makePic(), pt.x, pt.y);
+      if (s.outcome && !collapseDone) { setCollapseDone(true); return; }
+      if (!hit) return;
+      e.preventDefault();
+
+      if (hit.kind === 'clamp' && e.button === 0) {
+        const id = hit.id;
+        const startY = e.clientY;
+        const startOpen = you.clamps[id];
+        let moved = false;
+        setBodyClampDrag(id);
+        const onMv = (ev: PointerEvent) => {
+          const dy = ev.clientY - startY;
+          if (Math.abs(dy) >= 5) moved = true;
+          if (moved) {
+            setVesselClamp(you, id, startOpen - dy / 70);
+            refresh();
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMv);
+          window.removeEventListener('pointerup', onUp);
+          setBodyClampDrag(null);
+          if (!moved) {
+            cycleVesselClamp(you, id);
+            playSound('flip');
+            refresh();
+          } else {
+            playSound('armor');
+          }
+        };
+        window.addEventListener('pointermove', onMv);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+
+      if (hit.kind === 'organ' && hit.side === 'you' && hit.room === 'heart' && e.button === 0) {
+        const startY = e.clientY;
+        const startBpm = you.heartRate;
+        let moved = false;
+        setBodyHeartDragBpm(startBpm);
+        const onMv = (ev: PointerEvent) => {
+          const dy = ev.clientY - startY;
+          if (Math.abs(dy) >= 5) moved = true;
+          if (moved) {
+            const next = Math.max(BODY_BPM_MIN, Math.min(BODY_BPM_MAX, Math.round(startBpm - dy * 1.1)));
+            setHeartRate(you, next);
+            setBodyHeartDragBpm(next);
+            refresh();
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMv);
+          window.removeEventListener('pointerup', onUp);
+          setBodyHeartDragBpm(null);
+          if (!moved && selected.length > 0) {
+            orderCrewGroup(you, selected, 'heart');
+            playSound('pawn_land'); setFeedAsk(null); refresh();
+          }
+        };
+        window.addEventListener('pointermove', onMv);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+
+      if (hit.kind === 'weapon' && hit.side === 'you') {
+        if (e.button === 2) {
+          if (you.weapons[hit.slot]) you.weapons[hit.slot].target = null;
+          if (aiming === hit.slot) setAiming(null);
+          playSound('flip'); refresh();
+          return;
+        }
+        const slot = hit.slot;
+        setSelected([]); setFeedAsk(null); setAiming(slot);
+        setBodyAimDragTo(pt);
+        let moved = false;
+        const onMv = (ev: PointerEvent) => {
+          const p2 = toBodyPt(ev, cv);
+          if (Math.hypot(p2.x - pt.x, p2.y - pt.y) >= 12) moved = true;
+          setBodyAimDragTo(p2);
+        };
+        const onUp = (ev: PointerEvent) => {
+          window.removeEventListener('pointermove', onMv);
+          window.removeEventListener('pointerup', onUp);
+          setBodyAimDragTo(null);
+          if (!moved) return;
+          const p2 = toBodyPt(ev, cv);
+          const drop = hitTestBodyPoint(fight.current, makePic(), p2.x, p2.y);
+          if (drop && ((drop.kind === 'organ' && drop.side === 'foe') || (drop.kind === 'weapon' && drop.side === 'foe') || drop.kind === 'foe_silhouette')) {
+            const target = drop.kind === 'organ' ? drop.room : 'gut';
+            aimWeapon(you, slot, target);
+            playSound('flip'); setAiming(null); refresh();
+          }
+        };
+        window.addEventListener('pointermove', onMv);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+
+      if (hit.kind === 'vent') {
+        const nowOpen = toggleVent(you, hit.room);
+        playSound(nowOpen ? 'flip' : 'armor'); refresh(); return;
+      }
+      if (hit.kind === 'door') {
+        const nowClosed = toggleDoor(you, hit.a, hit.b);
+        playSound(nowClosed ? 'armor' : 'flip'); refresh(); return;
+      }
+      if (hit.kind === 'crew' && e.button === 0) {
+        pickCrew(hit.id, e.shiftKey); return;
+      }
+      if (hit.kind === 'organ' && hit.side === 'you') {
+        if (selected.length === 0) { refuse('Select a crew face first, then click an organ'); return; }
+        if (hit.room === 'maw' && selected.length === 1) {
+          askFeed(selected[0]); return;
+        }
+        orderCrewGroup(you, selected, hit.room);
+        playSound('pawn_land'); setFeedAsk(null); refresh(); return;
+      }
+      if ((hit.kind === 'organ' && hit.side === 'foe') || (hit.kind === 'weapon' && hit.side === 'foe') || hit.kind === 'foe_silhouette') {
+        if (aiming === null) { refuse('Click a weapon sac first (or 1–3), then an enemy organ'); return; }
+        const target = hit.kind === 'organ' ? hit.room : 'gut';
+        aimWeapon(you, aiming, target);
+        playSound('flip'); setAiming(null); refresh();
+      }
+    };
+    const onBodyWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+      if (bodyHover?.kind === 'organ' && bodyHover.side === 'you' && bodyHover.room === 'heart') {
+        e.preventDefault();
+        setHeartRate(you, you.heartRate + (e.deltaY < 0 ? 5 : -5));
+        refresh();
+      }
+    };
+    const spurNo = getSpurRefusal(you, true);
+    const bloodLitres = Math.ceil(you.blood * BODY_LITRES_PER_BLOOD);
+    const maxLitres = you.maxBlood * BODY_LITRES_PER_BLOOD;
+    const bloodPct = Math.max(0, Math.min(100, (you.blood / Math.max(1, you.maxBlood)) * 100));
+    const breathPct = Math.max(0, Math.min(100, you.breath));
+
+    return (
+      <div
+        className="absolute inset-0 bg-[#0c0908] text-[#eadfc8] select-none overflow-hidden flex flex-col"
+        style={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}
+      >
+        <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-[#130c0b]">
+          <canvas
+            ref={canvasRef}
+            onPointerMove={onBodyMove}
+            onPointerLeave={() => setBodyHover(null)}
+            onPointerDown={onBodyDown}
+            onContextMenu={(e) => e.preventDefault()}
+            onWheel={onBodyWheel}
+            className="block w-full h-full cursor-pointer"
+          />
+          {s.outcome && collapseDone && !hideLabels && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55">
+              <div className="w-[440px] bg-[#140d0b] border border-[#ba8332] px-6 py-5 shadow-2xl">
+                <h1 className={`${HEAD} text-[26px] mb-1 ${s.outcome === 'won' ? 'text-[#fff2b8]' : 'text-[#ff8a7a]'}`}>
+                  {s.outcome === 'won' ? (s.wonByAsh ? 'The Gaunt lost to the ash' : 'The Gaunt is down') : 'Mother Tallow falls'}
+                </h1>
+                <p className="text-[14px] text-[#d8c9ae] mb-4">{s.ending}</p>
+                <div className="flex gap-2.5">
+                  <button type="button" onClick={restartBodyFight} className={`${BTN} flex-1 h-10 text-[13px] font-bold bg-[#8f1d16] border-[#ff8a7a] hover:bg-[#ad2b24] text-white`}>
+                    Fight Again
+                  </button>
+                  <button type="button" onClick={onExit} className={`${BTN} w-[110px] h-10 text-[13px] bg-black/40 border-[#6e4a30] hover:border-[#ebc25b]`}>
+                    Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* === COMPACT <= 80px BOTTOM STRIP (76px exact at 1280x720) === */}
+        <div className="h-[76px] shrink-0 w-full bg-[#0e0908] border-t border-[#4a3224] px-3 flex items-center gap-3">
+          {/* Crew Faces */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {you.def.crew.map((def, i) => {
+              const alive = you.crew.find((c) => c.id === i);
+              const sel = Boolean(alive && selected.includes(i));
+              const hpPct = alive ? Math.max(0, Math.min(1, alive.hp / CREW_HP)) : 0;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={!alive}
+                  title={hideLabels ? undefined : `${def.name} (${TRADES[def.trade].name}) · F${i + 1}`}
+                  onClick={() => alive && pickCrew(i, false)}
+                  className={`${BTN} relative w-[46px] h-[54px] flex flex-col items-center justify-center bg-[#18100d] ${
+                    !alive ? 'opacity-30 border-[#2e1e17]' : sel ? 'border-[#fff2b8] bg-[#362218]' : 'border-[#5c3e2b] hover:border-[#ebc25b]'
+                  }`}
+                >
+                  <PixelImg cv={getCrewSprite(def.trade, 0, 'you')} w={22} h={26} />
+                  {!hideLabels && <span className="text-[9px] font-bold text-[#e3d5b5] leading-none mt-0.5 truncate max-w-[42px]">{def.name}</span>}
+                  <span className="absolute inset-x-0.5 bottom-0.5 h-[3px] bg-[#0a0605]">
+                    <span className="block h-full" style={{ width: `${Math.round(hpPct * 100)}%`, background: hpPct > 0.5 ? '#9be894' : hpPct > 0.25 ? '#ebc25b' : '#e3493b' }} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Live ECG Heartbeat Trace + Heart Rate Controls */}
+          <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-[#3d281c]">
+            <canvas ref={ecgRef} width={156} height={48} className="border border-[#3d281c] bg-[#090605] shrink-0" />
+            <div className="flex flex-col items-center justify-center w-[74px] shrink-0">
+              {!hideLabels && (
+                <span className={`text-[14px] font-black tabular-nums leading-none mb-1 ${you.heartRate >= 120 ? 'text-[#ff8a66]' : 'text-[#fff2b8]'}`}>
+                  {Math.round(you.heartRate)} <span className="text-[9px] font-bold text-[#b89660]">BPM</span>
+                </span>
+              )}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Slow heart rate"
+                  onClick={() => { setHeartRate(you, you.heartRate - 10); refresh(); }}
+                  className={`${BTN} w-7 h-6 text-[13px] font-bold bg-[#1a100d] border-[#6e4a30] hover:border-[#ebc25b] flex items-center justify-center`}
+                >
+                  {hideLabels ? <span className="block w-2.5 h-[2px] bg-[#eadfc8]" /> : '−'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Raise heart rate"
+                  onClick={() => { setHeartRate(you, you.heartRate + 10); refresh(); }}
+                  className={`${BTN} w-7 h-6 text-[13px] font-bold bg-[#2c1512] border-[#a64035] hover:border-[#ff8a7a] flex items-center justify-center`}
+                >
+                  {hideLabels ? <span className="relative block w-2.5 h-2.5"><span className="absolute inset-x-0 top-1 h-[2px] bg-[#ffaba0]" /><span className="absolute inset-y-0 left-1 w-[2px] bg-[#ffaba0]" /></span> : '+'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Blood in Litres + Oxygen Vials */}
+          <div className="flex items-center gap-2.5 flex-1 min-w-0 pl-2 border-l border-[#3d281c]">
+            <div className="flex-1 min-w-[110px]">
+              {!hideLabels && (
+                <div className="flex justify-between text-[10px] font-bold tabular-nums mb-1 text-[#ffaba0]">
+                  <span>BLOOD</span>
+                  <span>{bloodLitres} / {maxLitres} L</span>
+                </div>
+              )}
+              <div className="h-[14px] w-full bg-[#120908] border border-[#6e2a24] overflow-hidden">
+                <div className="h-full bg-[#b82920]" style={{ width: `${bloodPct}%` }} />
+              </div>
+            </div>
+            <div className="flex-1 min-w-[100px]">
+              {!hideLabels && (
+                <div className="flex justify-between text-[10px] font-bold tabular-nums mb-1 text-[#9ee3f7]">
+                  <span>O₂</span>
+                  <span>{Math.ceil(you.breath)}%</span>
+                </div>
+              )}
+              <div className="h-[14px] w-full bg-[#091216] border border-[#3a6878] overflow-hidden">
+                <div className="h-full" style={{ width: `${breathPct}%`, background: you.breath < BREATH_CHOKE ? '#e3493b' : '#4b8ca3' }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Action Controls */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={Boolean(s.outcome)}
+              onClick={fireSpur}
+              className={`${BTN} h-[42px] px-2.5 text-[10.5px] font-extrabold uppercase ${
+                you.spur > 0 ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]'
+                  : spurNo ? 'bg-[#170e0c] border-[#4a3224] text-[#7a695c] opacity-65'
+                    : 'bg-[#5c1812] border-[#ff8a7a] text-[#fff2b8] hover:bg-[#80221a]'
+              }`}
+            >
+              {hideLabels ? <span className="inline-block w-3 h-3 rounded-full bg-[#ff6a5c]" /> : you.spur > 0 ? `Spur ${Math.ceil(you.spur)}s` : you.spurCooldown > 0 ? `Spur ${Math.ceil(you.spurCooldown)}s` : `Spur −${SPUR_BLOOD_COST * BODY_LITRES_PER_BLOOD}L`}
+            </button>
+            <button
+              type="button"
+              aria-pressed={you.holdFire}
+              onClick={flipHold}
+              className={`${BTN} h-[42px] px-2.5 text-[10.5px] font-extrabold uppercase ${you.holdFire ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be]'}`}
+            >
+              {hideLabels ? <span className="inline-block w-3 h-3 border-2 border-[#ebc25b]" /> : you.holdFire ? 'Hold On' : 'Hold'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaused((p) => !p)}
+              className={`${BTN} h-[42px] px-2.5 text-[10.5px] font-extrabold uppercase ${paused ? 'bg-[#ebc25b] text-[#151210] border-[#fff2b8]' : 'bg-[#1a100d] border-[#6e4a30] text-[#e6d8be]'}`}
+            >
+              {hideLabels ? <span className="inline-block w-2.5 h-3 border-x-2 border-[#fff2b8]" /> : paused ? 'Paused' : 'Pause'}
+            </button>
+            <button
+              type="button"
+              aria-label="Toggle labels"
+              onClick={() => setHideLabels((h) => !h)}
+              className={`${BTN} h-[42px] px-2 text-[10px] font-bold uppercase ${hideLabels ? 'bg-[#2a2210] border-[#ebc25b]' : 'bg-[#1a100d] border-[#6e4a30] text-[#b8a58c]'}`}
+            >
+              {hideLabels ? <span className="inline-block w-3 h-2 rounded-full border border-[#ebc25b]" /> : 'Text · H'}
+            </button>
+            <button
+              type="button"
+              onClick={onExit}
+              className={`${BTN} h-[42px] px-2.5 text-[10px] font-bold uppercase bg-[#1a100d] border-[#6e4a30] text-[#b8a58c]`}
+            >
+              {hideLabels ? <span className="inline-block w-2.5 h-2.5 rotate-45 border border-[#b8a58c]" /> : 'Leave'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
