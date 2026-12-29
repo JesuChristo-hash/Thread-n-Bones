@@ -11,11 +11,12 @@ import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
+import CrestSocket from './CrestSocket';
 import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
-import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, cardMatchesTribe } from '../data/gameData';
+import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 import { MenuFade } from './MenuFade';
@@ -1558,7 +1559,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 }}
                               >
                                 {massiveBoss.sigils?.map((sigilName, sIdx) => {
-                                  const artUrl = typeof getSigilArtUrl === 'function' ? getSigilArtUrl(sigilName) : undefined;
                                   return (
                                     <div
                                       key={`moon-sigil-${sIdx}`}
@@ -1570,18 +1570,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                         }}
                                         className="w-1/5 flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 select-none"
                                     >
-                                      {artUrl ? (
-                                        <img
-                                          src={artUrl}
-                                          alt={sigilName}
-                                          className="w-7 h-7 sm:w-8 sm:h-8 object-contain filter contrast-125 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] drop-shadow-[0_0_8px_rgba(0,0,0,0.85)]"
-                                          onError={(e) => {
-                                            (e.currentTarget as HTMLElement).style.display = 'none';
-                                          }}
-                                        />
-                                      ) : (
-                                        <span className="text-sm">👁️</span>
-                                      )}
+                                      <CrestSocket
+                                        sigil={sigilName}
+                                        base={BASE}
+                                        label={getSigilDisplayName(sigilName)}
+                                        className="w-7 h-7 sm:w-8 sm:h-8 shadow-[0_2px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.85)]"
+                                      />
                                     </div>
                                   );
                                 })}

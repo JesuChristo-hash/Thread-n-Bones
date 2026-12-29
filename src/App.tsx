@@ -11,6 +11,7 @@ import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
+import { getCrestSheetUrls } from './components/CrestSocket';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
 import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
@@ -2102,6 +2103,7 @@ export default function App() {
         ...Object.values(ALL_CARD_LOOKUP)
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
+        ...getCrestSheetUrls(BASE),
         ...Object.keys(SIGIL_MAPPING).map((s) => getSigilArtUrl(s)),
       ])).filter(Boolean);
 

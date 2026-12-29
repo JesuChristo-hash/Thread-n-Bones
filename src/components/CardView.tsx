@@ -3,8 +3,9 @@ import type { CardDef } from '../data/gameData';
 import { ARCH, getCardArtStyle, getCardShadowStyle } from '../data/cardArtLayout';
 import type { ArtLook } from '../utils/cardArtPaint';
 import { useArtLook } from '../utils/cardArtLooks';
+import CrestSocket, { CREST_LAYOUT, MOST_CRESTS, hasCrestPicture } from './CrestSocket';
 import { MOVEMENT_CRESTS, artFacesLeft, getMoveDir } from '../engine/gameRules';
-import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getCardArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
 
 /** The tribes carved into a card's arch. Creatures without a tribe have a bare arch. */
 function getTribeMarks(card: CardDef): string[] {
@@ -342,7 +343,7 @@ function CardViewInner({
 
     // Display all active sigils (dynamically scaled up to 8 medallions)
     const allSigils = card.sigils || [];
-    const displaySigils = allSigils.slice(0, 8);
+    const displaySigils = allSigils.slice(0, MOST_CRESTS);
 
     // Full pre-rendered massive card bypass (Blood Moon)
     const isBloodMoon =
@@ -374,10 +375,6 @@ function CardViewInner({
             <div className="absolute bottom-[22%] left-0 right-0 flex items-center justify-center gap-1 px-1 z-30 pointer-events-auto">
               {(card.sigils || []).map((sigil: any, idx: number) => {
                 const sigilName = typeof sigil === 'string' ? sigil : sigil?.name || '';
-                const iconSrc = typeof sigil === 'object' && sigil?.icon
-                  ? sigil.icon
-                  : getSigilArtUrl(sigilName);
-
                 return (
                   <div
                     key={`${sigilName}-${idx}`}
@@ -388,26 +385,9 @@ function CardViewInner({
                         desc: SIGIL_DESCRIPTIONS[sigilName] || 'A dark, inscrutable power.',
                       });
                     }}
-                    className="relative z-10 transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center cursor-pointer drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] touch-manipulation"
+                    className="relative z-10 w-[22px] min-w-0 aspect-square transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center cursor-pointer drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] touch-manipulation"
                   >
-                    <img
-                      src={iconSrc}
-                      alt={getSigilDisplayName(sigilName)}
-                      loading="eager"
-                      decoding="async"
-                      className="w-[22px] h-[22px] object-contain select-none pointer-events-none"
-                      onError={(e) => {
-                        // Fallback to text icon if PNG asset path differs
-                        const target = e.currentTarget;
-                        target.style.display = 'none';
-                        if (target.nextElementSibling) {
-                          (target.nextElementSibling as HTMLElement).style.display = 'block';
-                        }
-                      }}
-                    />
-                    <span className="hidden text-xs filter sepia-[0.8] select-none pointer-events-none">
-                      {(typeof (window as any).SIGIL_MAPPING !== 'undefined' && (window as any).SIGIL_MAPPING[sigilName]) || '⭐'}
-                    </span>
+                    <CrestSocket sigil={sigilName} base={BASE} width={56} label={getSigilDisplayName(sigilName)} className="w-full h-full" />
                   </div>
                 );
               })}
@@ -662,59 +642,48 @@ function CardViewInner({
           </div>
           {/* --- TRIBE KEYSTONE (crown of the arch): in front of the creature, so it always reads --- */}
           <TribeKeystones tribes={tribeMarks} base={BASE} />
-          {/* --- ACTIVE SIGIL CRESTS (Large centered #1 between stats; flanking arc in 4 - 2 - 1 - 3 - 5 order) --- */}
-            <div className="absolute inset-0 z-20 pointer-events-none">
+          {/* --- CRESTS: in metal sockets between the stat gems, all of one size (CREST_LAYOUT) --- */}
+          <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {
-              // Anchor positions (left%, top%) on 112x160 card:
-              // 0 -> #1 center lower; 1 -> #2 upper-left; 2 -> #3 upper-right; 3 -> #4 far-left; 4 -> #5 far-right
-              const spreadPair = displaySigils.length === 2 || displaySigils.length === 3;
-              const crestSlots: Array<{ left: string; top: string; size: string; z: string }> = [
-                { left: '50%', top: displaySigils.length === 1 ? '82.8%' : '84.8%', size: 'w-[30px] h-[30px]', z: 'z-30' },
-                { left: spreadPair ? '28.5%' : '31%', top: '77.8%', size: 'w-[19px] h-[19px]', z: 'z-20' },
-                { left: spreadPair ? '71.5%' : '69%', top: '77.8%', size: 'w-[19px] h-[19px]', z: 'z-20' },
-                { left: '15%', top: '75%', size: 'w-[17px] h-[17px]', z: 'z-20' },
-                { left: '85%', top: '75%', size: 'w-[17px] h-[17px]', z: 'z-20' },
-                { left: '15%', top: '61.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
-                { left: '85%', top: '61.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
-                { left: '50%', top: '69.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
-              ];
-              const slot = crestSlots[idx] || crestSlots[crestSlots.length - 1];
-              const medallionSizeClass = slot.size;
-
+              const { width, at } = CREST_LAYOUT[displaySigils.length];
+              const [x, y] = at[idx];
               const isOnField = options?.laneIndex !== undefined && !options?.isQueue;
-                const isArmorSigil = s === 'Armored';
-                const isArmorBroken = isArmorSigil && Boolean(card.shieldBroken) && isOnField;
-                const isArmorActive = isArmorSigil && !card.shieldBroken && isOnField;
+              const isArmorSigil = s === 'Armored';
+              const isArmorBroken = isArmorSigil && Boolean(card.shieldBroken) && isOnField;
+              const isArmorActive = isArmorSigil && !card.shieldBroken && isOnField;
 
-                const armorTitle = isArmorActive
-                  ? `${getSigilDisplayName('Armored')} (Active): Negates the next instance of damage taken.`
-                  : isArmorBroken
-                  ? `${getSigilDisplayName('Armored')} (Broken): Armor was shattered; absorbs no further damage.`
-                  : `${getSigilDisplayName(s)}: ${SIGIL_DESCRIPTIONS[s] || ''}`;
+              const armorTitle = isArmorActive
+                ? `${getSigilDisplayName('Armored')} (Active): Negates the next instance of damage taken.`
+                : isArmorBroken
+                ? `${getSigilDisplayName('Armored')} (Broken): Armor was shattered; absorbs no further damage.`
+                : `${getSigilDisplayName(s)}: ${SIGIL_DESCRIPTIONS[s] || ''}`;
 
-                const medallionBorderClass = isArmorActive
-                  ? 'border-amber-400/90 bg-[#2b1d11] shadow-[0_0_8px_rgba(251,191,36,0.65),inset_0_1px_2px_rgba(255,255,255,0.25)]'
-                  : isArmorBroken
-                  ? 'border-stone-800 bg-[#120e0c] opacity-35 grayscale shadow-none'
-                  : 'bg-transparent border-transparent';
-
-                return (
-                  <div
-                    key={`sigil-${s}-${idx}`}
-                    style={{ left: slot.left, top: slot.top }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSigilDetailModal({
-                        name: s,
-                        desc: isArmorSigil ? armorTitle : (SIGIL_DESCRIPTIONS[s] || 'A dark, inscrutable power.'),
-                      });
-                    }}
-                    className={`${medallionSizeClass} ${slot.z} absolute -translate-x-1/2 -translate-y-1/2 shrink-0 rounded-full border flex items-center justify-center overflow-visible pointer-events-auto cursor-pointer transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)] touch-manipulation ${medallionBorderClass}`}
-                  >
-                    <img
-                      src={getSigilArtUrl(s)}
-                      alt={getSigilDisplayName(s)}
-                      className="w-full h-full object-contain"
+              return (
+                <div
+                  key={`sigil-${s}-${idx}`}
+                  data-crest={s}
+                  style={{
+                    left: `${((x - width / 2) / FRAME_W) * 100}%`,
+                    top: `${((y - width / 2) / FRAME_H) * 100}%`,
+                    width: `${(width / FRAME_W) * 100}%`,
+                    height: `${(width / FRAME_H) * 100}%`,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSigilDetailModal({
+                      name: s,
+                      desc: isArmorSigil ? armorTitle : (SIGIL_DESCRIPTIONS[s] || 'A dark, inscrutable power.'),
+                    });
+                  }}
+                  className="absolute z-20 rounded-full flex items-center justify-center pointer-events-auto cursor-pointer transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center touch-manipulation"
+                >
+                  {hasCrestPicture(s) ? (
+                    <CrestSocket
+                      sigil={s}
+                      base={BASE}
+                      width={width}
+                      label={getSigilDisplayName(s)}
+                      className={`w-full h-full ${isArmorBroken ? 'grayscale brightness-50' : ''}`}
                       style={{
                         // Strider's wind is drawn blowing right, Stampede's boar charging left
                         transform:
@@ -722,27 +691,25 @@ function CardViewInner({
                             ? `scaleX(${s === 'Rampager' ? -moveDir : moveDir})`
                             : undefined,
                         transition: 'transform 140ms ease-in-out',
-                        imageRendering: 'pixelated', filter: 'drop-shadow(1px 0 0 #22130c) drop-shadow(-1px 0 0 #22130c) drop-shadow(0 1px 0 #22130c) drop-shadow(0 -1px 0 #22130c)' }}
-                      onError={(e) => {
-                        const target = e.target as HTMLElement;
-                        target.style.display = 'none';
-                        if (target.parentElement) {
-                          const fallback = document.createElement('span');
-                          fallback.className = `${idx === 0 ? 'text-[12px]' : idx <= 2 ? 'text-[9px]' : 'text-[8px]'} leading-none`;
-                          fallback.innerText = SIGIL_MAPPING[s] || '•';
-                          target.parentElement.appendChild(fallback);
-                        }
+                        boxShadow: isArmorActive
+                          ? '0 0 0 1px rgba(251,191,36,0.9), 0 0 8px rgba(251,191,36,0.65)'
+                          : isArmorBroken
+                          ? undefined
+                          : '0 1px 2px rgba(0,0,0,0.7)',
                       }}
                     />
-                    {isArmorBroken && (
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
-                        <span className="text-[12px] font-black text-red-600/90 leading-none drop-shadow-[0_1px_1px_#000]">
-                          ✕
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                );
+                  ) : (
+                    <span className="text-[12px] leading-none">{SIGIL_MAPPING[s] || '•'}</span>
+                  )}
+                  {isArmorBroken && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+                      <span className="text-[12px] font-black text-red-600/90 leading-none drop-shadow-[0_1px_1px_#000]">
+                        ✕
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
             })}
           </div>
 

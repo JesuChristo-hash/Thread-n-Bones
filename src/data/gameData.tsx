@@ -168,8 +168,12 @@ export const getCardArtUrl = (card: CardDef): string => {
   return `${BASE}/assets/cardart/${resolvedSlug}.webp?v=${ASSET_SESSION_VERSION}`;
 };
 
+/**
+ * A crest's bare drawing, on nothing: set it in a dark round well, never on a pale ground. On a card, and anywhere
+ * without a well, use CrestSocket. Both are made from crest_art/ by scripts/build-crests.mjs.
+ */
 export const getSigilArtUrl = (sigilName: string): string => {
-  return `${BASE}/assets/sigils/${toAssetSlug(sigilName)}.png`;
+  return `${BASE}/assets/sigils/${toAssetSlug(sigilName)}.webp`;
 };
 
 export const ITEM_ART_FILES: Partial<Record<ItemId, string>> = {

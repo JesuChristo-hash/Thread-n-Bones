@@ -73,6 +73,9 @@ const paintClone = (src: Pixels, salt: number): Pixels => {
 const GLOW: RGB = [38, 214, 158];
 const CORE: RGB = [226, 255, 240];
 
+/** The gold of a rare's halo, disc and rays. The creature's own edge is its dark outline, never this. */
+const isHaloGold = (d: Uint8ClampedArray, i: number): boolean => d[i] > 100 && d[i] - d[i + 2] > 60 && d[i + 1] > d[i] * 0.42;
+
 const paintCrest = (src: Pixels, eyes: number[][]): Pixels => {
   const out: Pixels = { ...src, data: new Uint8ClampedArray(src.data) };
   const d = out.data;
@@ -82,10 +85,10 @@ const paintCrest = (src: Pixels, eyes: number[][]): Pixels => {
       if (!src.data[i + 3]) continue;
       // Barely touched: its own colours are what it is known by
       tint(d, i, [120, 166, 156], 0.14, 0.92);
-      // Lit from behind: the outline catches the glow
+      // Lit from behind: the outline catches the glow. A halo has its own light, and its rays would turn solid green
       const above = at(src, x, y - 1);
       const rim = above < 0 || src.data[above + 3] < 40;
-      if (rim && src.data[i + 3] > 200) blend(d, i, GLOW, 0.62);
+      if (rim && src.data[i + 3] > 200 && !isHaloGold(src.data, i)) blend(d, i, GLOW, 0.62);
     }
   }
   // A swarm of eyes shares one glow between them, or the whole creature would turn to light
