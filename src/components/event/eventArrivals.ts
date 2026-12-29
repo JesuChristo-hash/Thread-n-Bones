@@ -49,6 +49,8 @@ const quake = (at: number, px: number): Beat => ({
   move: [`translateY(${px}px)`, `translate(${-px * 0.6}px, ${-px * 0.7}px)`, `translate(${px * 0.4}px, ${px * 0.4}px)`, `translateY(${-px * 0.2}px)`],
 });
 const head = (at: number): Beat => ({ part: 'head', at, ms: 420, fade: true, move: ['translateY(-9px)'], ease: OUT });
+/** The Merchant comes out of the dark of his own shop */
+const merchant = (ms: number): Beat => ({ part: 'merchant', at: 0, ms, fade: true, light: ['brightness(0.05)', 'brightness(1)'], ease: OUT });
 const words = (at: number): Beat => ({ part: 'words', at, ms: 320, fade: true });
 const tray = (at: number): Beat[] => [
   { part: 'tray', at, ms: 420, fade: true, move: ['translateX(30px)'], ease: OUT },
@@ -288,6 +290,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
   // The cloth is whipped off the shelf and each relic is set down
   EVENT_ITEMS: {
     beats: [
+      merchant(620),
       { part: 'frame', at: 0, ms: 360, fade: true, light: ['brightness(0.3)', 'brightness(1)'], ease: OUT },
       {
         part: 'cover', at: 0, ms: 760, fade: [1, 1, 1, 1, 1, 0], ease: 'linear',
@@ -330,6 +333,7 @@ export const ARRIVALS: Partial<Record<ScreenState, Arrival>> = {
   // Three packs slid over the counter, then the wax
   EVENT_COST_BARGAIN: {
     beats: [
+      merchant(620),
       { part: 'choice', at: 60, ms: 420, each: 120, fade: [0, 1, 1], move: ['translate(620px, 24px) rotate(19deg)', 'translate(60px, 3px) rotate(3deg)'], ease: OUT },
       { part: 'seal', at: 600, ms: 150, each: 130, fade: [0, 1], move: ['translateY(-18px) scale(1.75)'], ease: 'ease-in' },
       { part: 'choice', at: 750, ms: 170, each: 130, move: ['translateY(4px)', 'translateY(-1px)'], ease: 'ease-out' },

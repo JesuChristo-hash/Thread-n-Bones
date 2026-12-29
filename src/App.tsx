@@ -12,6 +12,7 @@ import { useLingering, useSettled } from './components/MenuFade';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import { getCrestSheetUrls } from './components/CrestSocket';
+import { getMerchantUrls } from './components/event/MerchantFigure';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
 import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
@@ -2104,6 +2105,7 @@ export default function App() {
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
         ...getCrestSheetUrls(BASE),
+        ...getMerchantUrls(),
         ...Object.keys(SIGIL_MAPPING).map((s) => getSigilArtUrl(s)),
       ])).filter(Boolean);
 

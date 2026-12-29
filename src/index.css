@@ -2631,3 +2631,16 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   .curtains .curtain-stage, .curtains .curtain-boss-seal img { animation: none !important; }
   .curtain-flash { display: none; }
 }
+
+/* The Merchant (event/MerchantFigure.tsx): whole-picture moves only, small and slow */
+@keyframes merchant-breath { 50% { transform: translateY(3px); } }
+@keyframes merchant-lean { from { opacity: 0; transform: translateY(26px); } }
+@keyframes merchant-slide { from { transform: translateY(-560px); } }
+@keyframes merchant-let-go { from, 72% { transform: translateY(58px); } }
+.merchant-sleeps { animation: merchant-breath 5.2s ease-in-out infinite; }
+.merchant-leans { animation: merchant-lean 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+.merchant-slide { animation: merchant-slide 0.85s cubic-bezier(0.22, 0.8, 0.3, 1); }
+.merchant-lets-go { animation: merchant-let-go 1.5s cubic-bezier(0.3, 0, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .merchant-sleeps, .merchant-leans, .merchant-slide, .merchant-lets-go { animation: none; }
+}

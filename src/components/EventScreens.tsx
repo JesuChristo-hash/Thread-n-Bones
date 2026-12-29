@@ -26,6 +26,7 @@ import { LINEAGE_GIFTS } from '../data/lineages';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 import { MenuFade } from './MenuFade';
 import { useEventArrival } from './event/useEventArrival';
+import { MerchantAtCounter, MerchantPicture, MerchantStanding } from './event/MerchantFigure';
 import { EventNote } from './event/EventNote';
 import { getEventNote, useEventNote } from './event/eventNotes';
 import { AltarScenery, AnvilScenery, BasinScenery, BoneAltarScenery, CardBack, ClothRoll, LoomScenery, PressScenery, RisingLight, ShelfCover, WatchingEyes } from './event/ArrivalScenery';
@@ -933,42 +934,59 @@ export default function EventScreens({ ctx }: { ctx: {
             {renderActWeather('absolute inset-0 z-[5]', 'event_items')}
 
             {cacheConsolationCard ? (
-              /* Consolation Card Showcase Plaque */
-              <div className="relative z-10 flex flex-col items-center justify-center max-w-md w-full h-full text-center animate-menu-fade-in">
-                <div className="flex items-center gap-3.5 mb-1">
-                  <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
-                  <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
-                    Barter Exhausted
-                  </span>
-                  <div className="h-px w-10 sm:w-16 bg-gradient-to-l from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-['Cinzel',_serif] font-bold text-[#efe0be] uppercase tracking-[0.2em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
-                  Peddler&apos;s Token
-                </h1>
-                <p className="mt-2 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.08em] text-[#e5cfa8]">
-                  <ShakyText text="The Merchant slides you a card for your troubles." />
-                </p>
+              /* What he gives when nothing was bought: his own arm slides it over */
+              <div className="relative z-10 w-full h-full flex items-center justify-center gap-20 pr-36 animate-menu-fade-in">
+                <div className="w-[430px] flex flex-col items-center text-center">
+                  <div className="flex items-center gap-3.5 mb-1">
+                    <div className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
+                    <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c79d5a]">
+                      Barter Exhausted
+                    </span>
+                    <div className="h-px w-10 sm:w-16 bg-gradient-to-l from-transparent via-[#9c7847]/70 to-[#d4af37]/85" />
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-['Cinzel',_serif] font-bold text-[#efe0be] uppercase tracking-[0.2em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+                    Peddler&apos;s Token
+                  </h1>
+                  <p className="mt-2 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.08em] text-[#e5cfa8]">
+                    <ShakyText text="The Merchant slides you a card for your troubles." />
+                  </p>
 
-                <div className="relative my-6 p-6 rounded-[3px] bg-[#0d0806]/84 border border-[#4a3220]/90 shadow-[0_20px_50px_rgba(0,0,0,0.92)]">
-                  <span className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t border-l border-[#9a7342]/75" />
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t border-r border-[#9a7342]/75" />
-                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b border-l border-[#9a7342]/75" />
-                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b border-r border-[#9a7342]/75" />
-                  <div className="transform scale-110 pointer-events-none">
-                    {renderCard(cacheConsolationCard, { isClickable: false, disableHoverScale: true })}
+                  <button
+                    onClick={handleConfirmConsolation}
+                    className="mt-7 px-8 py-2.5 rounded-[2px] bg-gradient-to-b from-[#2b1a10] to-[#170e09] hover:from-[#3a2315] hover:to-[#1f130c] active:translate-y-[1px] border border-[#b48844]/85 hover:border-[#e5c16b] text-[#f3dfb6] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all"
+                  >
+                    Claim &amp; Press Forward
+                  </button>
+                </div>
+
+                <div className="relative w-[300px] h-full">
+                  <div className="merchant-slide absolute inset-0">
+                    <div className="absolute left-1/2 top-[404px] -translate-x-1/2 pointer-events-none">
+                      <div className="transform scale-[1.5] origin-top rounded-[4px] shadow-[0_10px_24px_rgba(0,0,0,0.9)]">
+                        {renderCard(cacheConsolationCard, { isClickable: false, disableHoverScale: true })}
+                      </div>
+                    </div>
+                    {/* His fingers come to rest just clear of the card, once they have let it go */}
+                    <div className="merchant-lets-go absolute left-[58px] top-[-74px]">
+                      <MerchantPicture pose="arm" height={466} />
+                    </div>
                   </div>
                 </div>
-
-                <button
-                  onClick={handleConfirmConsolation}
-                  className="px-8 py-2.5 rounded-[2px] bg-gradient-to-b from-[#2b1a10] to-[#170e09] hover:from-[#3a2315] hover:to-[#1f130c] active:translate-y-[1px] border border-[#b48844]/85 hover:border-[#e5c16b] text-[#f3dfb6] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] cursor-pointer shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all"
-                >
-                  Claim &amp; Press Forward
-                </button>
               </div>
             ) : (
               /* Grounded Peddler's Timber Cabinet & Live Relic Counter */
-              <div className="relative z-10 max-w-4xl w-full my-auto flex flex-col items-center justify-center gap-4">
+              <>
+              {/* He stands beside his wares, and leans over the counter for what lies under it */}
+              <div data-arrive="merchant" aria-hidden="true" className={`pointer-events-none absolute inset-0 ${underCounter ? 'z-[6]' : 'z-[12]'}`}>
+                {underCounter ? (
+                  <MerchantAtCounter top={92} middle={218} height={540} />
+                ) : (
+                  <div className="absolute left-4 bottom-7">
+                    <MerchantStanding height={610} />
+                  </div>
+                )}
+              </div>
+              <div className="relative z-10 max-w-[800px] w-full my-auto self-end flex flex-col items-center justify-center gap-4">
                 {/* Top Header */}
                 <div data-arrive="head" className="flex flex-col items-center text-center shrink-0">
                   <div className="flex items-center gap-3">
@@ -1279,6 +1297,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   </button>
                 </div>
               </div>
+              </>
             )}
           </div>
         );
@@ -2935,6 +2954,9 @@ export default function EventScreens({ ctx }: { ctx: {
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,9,6,0.32)_0%,rgba(5,3,2,0.92)_100%)] pointer-events-none" />
             {renderActWeather('absolute inset-0 z-[5]', 'cost-bargain')}
+            <div data-arrive="merchant" aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6]">
+              <MerchantAtCounter asleep top={76} middle={640} height={540} />
+            </div>
 
             <div className="relative z-10 max-w-5xl w-full h-full flex flex-col items-center justify-between gap-3">
               {/* Top Header */}
@@ -2952,10 +2974,7 @@ export default function EventScreens({ ctx }: { ctx: {
               </div>
 
               {/* Candlelit Merchant Counter Stage */}
-              <div className="relative w-full max-w-3xl my-auto flex flex-col items-center justify-center gap-6 px-8 py-7">
-
-                {/* Subtle Countertop Wood Plank Line */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-14 h-px bg-gradient-to-r from-transparent via-[#5e4128]/70 to-transparent" />
+              <div className="relative w-full max-w-3xl mt-auto flex flex-col items-center justify-center gap-1 px-8">
 
                 {/* Three Wax-Sealed Offerings */}
                 <div className="relative z-10 w-full max-w-3xl flex-1 flex items-center justify-center">

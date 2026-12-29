@@ -575,6 +575,74 @@ The names are built from the same block letters as the title, each in the boss's
 
 ---
 
+## Part 2b. The Merchant
+
+Today he is only words: "The Merchant grins in the dark" (his cart), "The Merchant sleeps" (the three sealed cards) and "The Merchant slides you a card for your troubles" (the token). His colour is verdigris, the green of old copper: it is his backdrop's, and nobody else wears it. He is low and wide where the Zealot is tall and the Begotten is crooked.
+
+**Done:** the four pictures are in as `merchant.png`, `merchant_deal.png`, `merchant_deal_sleeping.png` and `merchant_arm.png`, and he stands in both of his events. The prompts are kept for further poses.
+
+### `merchant_master.png`: the Merchant, whole
+
+**Settings:** 3:4, 2K, background `transparent`, PNG. **Attach:** the approved `ossifex_master.png` (for the drawing style only). Start a new chat.
+
+```text
+Design an original character. Image 1 is a different character from the same game: use it only for the way lines, shadows and colours are drawn. Take nothing else from it: no pose, no clothes, no horns, no face.
+
+The Merchant: a squat, very wide old peddler of the dead, full figure, facing us, bent forward under the shop he carries on his back. He is as broad as he is tall. His head is bald, heavy and toad-like, set straight into his shoulders with no neck, with sagging pale grey skin. A large, tarnished old coin lies over each eye, pressed deep into the folds of skin, so he has no visible eyes. Under them is a huge, patient, friendly grin, far too wide, filled with mismatched teeth that were clearly bought from many different mouths: some human, some animal, one gold, one wooden.
+
+Clothes: a thick, greasy travelling coat of faded verdigris green, the colour of old copper, patched and worn black at the edges, with dozens of small bulging pockets. A wide leather belt hangs with small glass bottles of dark red liquid, each with a paper tag with nothing written on it.
+
+On his back: a tall, crooked timber cabinet, twice the height of his head, held on by thick leather straps over his shoulders. It has many small drawers, some half open, and shelves crowded with odd goods: a hunting horn, dice, candles, a stuffed crow, keys, bundled bones. Two unlit iron lanterns hang from its corners on short chains.
+
+Hands: short, thick, clever hands with long dirty nails. In the hand on the left of the picture he holds up a small brass balance scale with two hanging pans. The other hand is held out to us, open, palm up, waiting to be paid.
+
+The scale, both lanterns and the open hand are clearly separate from the body. The whole figure, cabinet included, lies inside the picture with a clear margin.
+
+Look: a brooding dark fantasy illustration in heavy black ink with muted colour, like the cover of a horror comic. Large areas of solid black, with grey hatching only where a fold catches the light. His face, teeth, coins and hands stand out bright against the dark. Hard, cold, neutral light falls from above. No coloured light, glow, fog or sparks: the game adds those. No lettering anywhere.
+
+Isolated subject with a transparent background. Crisp silhouette edges, zero outline halo, zero outer glow, zero drop shadow. The gaps between fingers, chains, straps and torn cloth are fully open.
+```
+
+**Keep it only if:** you know him by his outline alone, a wide man under a crooked cabinet; both eyes are coins; the grin is friendly first and wrong second.
+
+### `merchant_counter.png`: leaning over his counter
+
+The one the game would use most: he looms up behind the cart's wares.
+
+**Settings:** 16:9, 2K, background `transparent`, PNG. **Attach:** the approved `merchant_master.png` only.
+
+```text
+Image 1 is the Merchant. Draw the same character again, with the same face, coins, teeth, coat and drawing style, in a new pose: from the waist up, facing us, very large, leaning far forward towards the viewer as if over a shop counter. Do not draw the counter.
+
+Both forearms point down and forward, and both hands lie flat, palms down, side by side with a wide gap between them, fingers spread, at exactly the same height, as if pressed on an unseen table edge. His head is low between his raised shoulders, tilted slightly, grinning at the viewer. The crooked cabinet rises behind his head and shoulders, with its two unlit lanterns hanging free at the left and right. He holds nothing.
+
+His body ends in a straight, clean, level cut along the bottom, just below the hands. Head, cabinet, lanterns and both hands lie completely inside the picture.
+
+Isolated subject with a transparent background. Crisp silhouette edges, zero outline halo, zero outer glow, zero drop shadow. The gaps between fingers, chains and straps are fully open. No lettering, no coloured light, no glow.
+```
+
+**Keep it only if:** both hands rest on the same level line, because the counter's edge goes there.
+
+### `merchant_asleep.png`: the same, asleep
+
+An **edit** of the approved `merchant_counter.png`, in the same chat, so the two lie exactly over each other.
+
+```text
+Edit Image 1. The Merchant has fallen asleep at his counter. Keep the size, framing, coat, cabinet, lanterns and drawing exactly as they are. Change only this: his head has sunk forward onto his chest and leans to one side, his mouth hangs slightly open with no grin, his shoulders have dropped, and both hands lie slack in the same places. One coin has slipped down onto his cheek, and the eye that was under it is shut. Transparent background, crisp edges, no glow, no shadow.
+```
+
+### `merchant_hand.png`: the hand that slides you a card
+
+**Settings:** 3:4, 2K, background `transparent`, PNG. **Attach:** the approved `merchant_master.png` only.
+
+```text
+Image 1 is the Merchant. Draw only his right arm, from the elbow to the fingertips, in the same green patched sleeve and the same drawing style, seen from above as if lying on a table. The arm comes straight down from the top edge of the picture. The hand is flat, palm down, with the first two fingers stretched out together and pressing down lightly, as if sliding a playing card across the table. Do not draw the card or the table.
+
+No body, no second hand. Isolated subject with a transparent background. Crisp silhouette edges, zero outline halo, zero outer glow, zero drop shadow. The gaps between fingers are fully open. No lettering.
+```
+
+---
+
 ## Part 3. The act cutscenes
 
 **Today:** all four are the same 6.4-second push towards three stacked plates, with the act's title fading in on a strip across the middle. Nothing happens in any of them.
