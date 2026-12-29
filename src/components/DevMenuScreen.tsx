@@ -1069,8 +1069,8 @@ export default function DevMenuScreen({
                   </div>
                   <div className="text-[10.5px] text-[#9c92a8] mt-0.5">
                     {compendiumComplete
-                      ? 'Complete (100%) — Creature Arena unlocked on Title Screen.'
-                      : `${archive.seenCards?.length || 0}/${getAllCompendiumCardNames().length} beasts · ${archive.seenSigils?.length || 0}/${getAllCompendiumSigilNames().length} crests — Unlocks Arena at 100%.`}
+                      ? 'Complete (100%) — Creature Arena unlocked on Title Screen (once the Ossifex has fallen).'
+                      : `${archive.seenCards?.length || 0}/${getAllCompendiumCardNames().length} beasts · ${archive.seenSigils?.length || 0}/${getAllCompendiumSigilNames().length} crests — Unlocks Arena at 100%, once the Ossifex has fallen.`}
                   </div>
                 </div>
                 <button

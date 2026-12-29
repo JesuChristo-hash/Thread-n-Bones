@@ -1,18 +1,21 @@
 import React from 'react';
-import { getAllCompendiumCardNames, getAllCompendiumSigilNames, isCompendiumComplete } from '../data/archive';
+import { getAllCompendiumCardNames, getAllCompendiumSigilNames, hasBeatenFinalBoss, isCompendiumComplete } from '../data/archive';
 import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
-import { RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
 import { MenuFade } from './MenuFade';
+import { RitualReliquaryShell } from './BattleFlankUI';
+import GameSettings from './GameSettings';
 import { isBrowserKey } from '../hooks/useScreenTransition';
-import { AMPERSAND_ROWS, BEGIN_RITUAL_ROWS, BlockLettering, BONES_ROWS, THREAD_ROWS } from './SplashLettering';
+import TitleBackdrop from './title/TitleBackdrop';
+import { MENU, menuRow, wordBox, type StageBox, type TitlePhase } from './title/titleLayout';
+import type { TitleScene } from './title/titleScene';
+import { playArrival, playChoice, playNextNote, playSealed, playThreadsCut } from './title/titleTune';
 
 export interface SplashScreenProps {
   discordGif: any;
   severRun: () => void;
   discordError: any;
   discordInput: any;
-  getScreenBgStyle: any;
   handleAttemptUnlock: any;
   handleContinueRun: any;
   handleDiscordClick: any;
@@ -27,37 +30,38 @@ export interface SplashScreenProps {
   setScreen: any;
   startTutorialDuel?: () => void;
   hasCompletedTutorial?: boolean;
-  setShowContinueModal: any;
   setShowDiscordPrompt: any;
-  showContinueModal: any;
   showDiscordPrompt: any;
   unlockedDiscordUrl: any;
   isAscended?: boolean;
   isMegastructureLocked?: boolean;
   onResumeMegastructure?: () => void;
+  /** Lite Mode: the title is a still picture */
+  liteMode?: boolean;
+  toggleLiteMode: () => void;
+  musicVol: number;
+  setMusicVol: (volume: number) => void;
+  sfxVol: number;
+  setSfxVol: (volume: number) => void;
 }
 
-/** What the menu under the logo leads to */
-type TitleDoor = 'begin' | 'compendium' | 'ledger' | 'arena';
+/** A line of the menu, each hung on the thread of one finger */
+interface TitleDoor {
+  id: 'resume' | 'begin' | 'sever' | 'compendium' | 'ledger' | 'arena' | 'options';
+  label: string;
+  /** Red, and its letters will not keep still: this one costs something */
+  dire?: boolean;
+  hint: string;
+  sealed?: boolean;
+  open: () => void;
+}
 
-/**
- * Two words of the logo are also hidden ways in, so each box is fixed here and does not follow its ink:
- * & (hold 4 s, Bone Stud), BONES (3 clicks, Nacht co-op).
- */
-const WORD_BOX = {
-  thread: { width: 533.9, height: 115, paddingTop: 12 },
-  ampersand: { width: 100.7, height: 68.7, paddingTop: 4 },
-  bones: { width: 434.6, height: 104.9, paddingTop: 12 },
-};
-const LOGO_CELL: [number, number] = [6.622, 10.12];
-/** As wide as the ink of BONES, and never wider than the logo */
-const BEGIN_CELL: [number, number] = [3.4, 5.3];
-const LOGO_RED: Array<[string, number]> = [['#ff8585', 0], ['#ef4444', 0.36], ['#b91c1c', 0.74], ['#6b0f12', 1]];
-const LOGO_GOLD: Array<[string, number]> = [['#fff6cf', 0], ['#f6d379', 0.34], ['#d99b38', 0.72], ['#8a4b14', 1]];
-const BEGIN_BONE: Array<[string, number]> = [['#fff4dc', 0], ['#ecd0a4', 0.5], ['#a9764a', 1]];
-const BEGIN_GOLD: Array<[string, number]> = [['#ffffff', 0], ['#fff3c4', 0.45], ['#e9b949', 1]];
-/** Stage pixels kept under the logo for the menu */
-const MENU_ROOM = 160;
+/** A click on BONES moves the camera, and BONES with it. Its place on the title goes on counting for as long as three clicks may take. */
+const TRIPLE_CLICK_MS = 1800;
+/** The threads part and the logo starts to fall before the smoke comes */
+const CUT_MS = 950;
+
+const boxStyle = ({ left, top, width, height }: StageBox): React.CSSProperties => ({ left, top, width, height });
 
 /** Set once the title menu has been reached; lasts as long as the page */
 let introSeen = false;
@@ -67,7 +71,6 @@ export default function SplashScreen({
   severRun,
   discordError,
   discordInput,
-  getScreenBgStyle,
   handleAttemptUnlock,
   handleContinueRun,
   handleDiscordClick,
@@ -82,22 +85,33 @@ export default function SplashScreen({
   setScreen,
   startTutorialDuel,
   hasCompletedTutorial = true,
-  setShowContinueModal,
   setShowDiscordPrompt,
-  showContinueModal,
   showDiscordPrompt,
   unlockedDiscordUrl,
   isAscended = false,
   isMegastructureLocked = false,
-  onResumeMegastructure
+  onResumeMegastructure,
+  liteMode = false,
+  toggleLiteMode,
+  musicVol,
+  setMusicVol,
+  sfxVol,
+  setSfxVol,
 }: SplashScreenProps) {
-  // The rite of arrival is seen once; coming back from a run or another mode leads straight to the menu
+  // His arrival is seen once; coming back from a run or another mode leads straight to the menu
   const [isReturning] = React.useState(introSeen);
-  const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>(isReturning ? 'menu' : 'pentagram');
-  const [pentagramReady, setPentagramReady] = React.useState(isReturning);
+  const [phase, setPhase] = React.useState<TitlePhase>(isReturning ? 'menu' : 'arrival');
+  const [isBackdropUp, setIsBackdropUp] = React.useState(false);
   React.useEffect(() => {
-    if (introPhase === 'menu') introSeen = true;
-  }, [introPhase]);
+    if (phase === 'menu') introSeen = true;
+  }, [phase]);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const sceneRef = React.useRef<TitleScene | null>(null);
+  const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
+  const optionsRef = React.useRef<HTMLDivElement>(null);
+  /** The threads are cut and the next screen is on its way */
+  const [isLeaving, setIsLeaving] = React.useState(false);
+
   const [ampHoldGlow, setAmpHoldGlow] = React.useState(0);
   const ampHoldStartRef = React.useRef<number | null>(null);
   const ampHoldRafRef = React.useRef<number | null>(null);
@@ -122,7 +136,7 @@ export default function SplashScreen({
     }
   }, []);
 
-  const startAmpHold = React.useCallback((e: React.PointerEvent<HTMLPreElement>) => {
+  const startAmpHold = React.useCallback((e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     if (ampHoldRafRef.current !== null) {
@@ -265,52 +279,156 @@ export default function SplashScreen({
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
   }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretCavernsOfTob, triggerSecretHowdah]);
-  React.useEffect(() => {
-    const img = new Image();
-    (img as any).fetchPriority = 'high';
-    const done = () => setPentagramReady(true);
-    img.onload = () => { (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(done); };
-    img.onerror = done;
-    img.src = `${import.meta.env.BASE_URL}assets/text/pentagram.png`;
+
+  const enterMenu = () => {
+    if (phase !== 'title' || showDiscordPrompt) return;
+    setPhase('menu');
+    try {
+      ChiptuneAudio.init();
+      const ctx: AudioContext | null = ChiptuneAudio.ctx;
+      const awake = ctx && ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
+      void awake.then(() => playArrival(isAscended)).catch(() => {});
+    } catch {}
+  };
+  /** Any key or click: past his arrival, then into the menu */
+  const moveOn = () => {
+    if (phase === 'title') enterMenu();
+    else if (phase === 'arrival' && isBackdropUp) setPhase('title');
+  };
+
+  const cutTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => () => {
+    if (cutTimerRef.current !== null) window.clearTimeout(cutTimerRef.current);
   }, []);
-
-  React.useEffect(() => {
-    if (!pentagramReady) return;
-    const t = window.setTimeout(() => {
-      setIntroPhase(prev => (prev === 'pentagram' ? 'title' : prev));
-    }, 1000);
-    return () => window.clearTimeout(t);
-  }, [pentagramReady]);
-
-  React.useEffect(() => {
-    if (!showContinueModal) return;
-    const handleModalKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      const isSpace = e.code === 'Space' || e.key === ' ';
-      if (isSpace && resumeDialogRef.current?.querySelector(':focus-visible')) return; // it presses the marked choice
-      if (isSpace || e.key === 'Escape') {
-        e.preventDefault();
-        if (document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
-        }
-        setShowContinueModal(false);
-      }
+  /** A new expedition: the threads are cut, and the logo falls. A saved run ends only then, with the menu gone. */
+  const setOut = () => {
+    const go = () => {
+      if (savedRunExists) severRun();
+      if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
     };
-    window.addEventListener('keydown', handleModalKey);
-    return () => window.removeEventListener('keydown', handleModalKey);
-  }, [showContinueModal]);
+    setIsLeaving(true);
+    if (!sceneRef.current) {
+      go();
+      return;
+    }
+    sceneRef.current.cutThreads();
+    playThreadsCut();
+    cutTimerRef.current = window.setTimeout(go, CUT_MS);
+  };
+
+  const wakeAudio = () => {
+    ChiptuneAudio.init();
+    playSound('ritual_begin');
+    try {
+      ChiptuneAudio.playAmbient();
+    } catch (e) {
+      console.warn("Audio autostart blocked:", e);
+    }
+    setAudioEnabled(true);
+  };
+
+  // The Arena is not spoken of before the Ossifex has fallen once; the Compendium still seals it after that
+  const arenaKnown = hasBeatenFinalBoss(archive);
+  const arenaUnlocked = isCompendiumComplete(archive);
+  const compendium = React.useMemo(() => {
+    const cards = getAllCompendiumCardNames();
+    const sigils = getAllCompendiumSigilNames();
+    const seen = new Set<string>([...(archive?.seenCards ?? []), ...(archive?.seenSigils ?? [])]);
+    return { found: [...cards, ...sigils].filter((name) => seen.has(name)).length, all: cards.length + sigils.length };
+  }, [archive]);
+
+  // The menu does not change any more once the player has chosen
+  const hadRunRef = React.useRef(savedRunExists);
+  if (!isLeaving) hadRunRef.current = savedRunExists;
+  const hasRun = hadRunRef.current;
+  const doors: TitleDoor[] = [];
+  if (isMegastructureLocked && onResumeMegastructure) {
+    doors.push({
+      id: 'resume',
+      label: 'Resume Expedition',
+      hint: 'The Megastructure still holds you',
+      open: () => {
+        wakeAudio();
+        onResumeMegastructure();
+      },
+    });
+  } else {
+    const begin = () => {
+      wakeAudio();
+      setOut();
+    };
+    if (hasRun) {
+      doors.push(
+        {
+          id: 'resume',
+          label: 'Resume Expedition',
+          hint: 'Your expedition is waiting',
+          open: () => {
+            wakeAudio();
+            handleContinueRun();
+          },
+        },
+        { id: 'sever', label: 'Sever Thread (New Game)', dire: true, hint: 'Your saved expedition ends here, for good', open: begin },
+      );
+    } else {
+      doors.push({ id: 'begin', label: 'Begin Ritual', hint: 'Set out on a new expedition', open: begin });
+    }
+  }
+  doors.push(
+    {
+      id: 'compendium',
+      label: 'Compendium',
+      hint: `Beasts and crests met so far: ${compendium.found} of ${compendium.all}`,
+      open: () => setArchiveModalTab('COMPENDIUM'),
+    },
+    { id: 'ledger', label: 'Ledger', hint: 'Your deeds and achievements', open: () => setArchiveModalTab('LEDGER') },
+  );
+  if (arenaKnown) {
+    doors.push({
+      id: 'arena',
+      label: 'Arena',
+      hint: arenaUnlocked ? 'Set creature against creature' : `Sealed until the Compendium is complete: ${compendium.found} of ${compendium.all}`,
+      sealed: !arenaUnlocked,
+      open: () => {
+        try { playSound('bone'); } catch {}
+        setAudioEnabled(true);
+        setScreen('CREATURE_ARENA');
+      },
+    });
+  }
+  doors.push({ id: 'options', label: 'Options', hint: 'Sound and Lite Mode', open: () => setIsOptionsOpen(true) });
+
+  // The line his finger is on. The first one is his choice, every other one the player's, and that plays a note.
+  const [choice, setChoice] = React.useState({ row: 0, quiet: true });
+  const pick = Math.min(choice.row, doors.length - 1);
+  const choose = (row: number) => {
+    if (row === pick || isLeaving) return;
+    setChoice({ row, quiet: false });
+    playNextNote(isAscended);
+  };
+  const openDoor = (row: number) => {
+    const door = doors[row];
+    if (!door || !isRitualReady || isLeaving) return;
+    if (door.sealed) {
+      sceneRef.current?.tug(row, 3);
+      playSealed(isAscended);
+      return;
+    }
+    sceneRef.current?.tug(row, 4);
+    playChoice(isAscended);
+    door.open();
+  };
 
   /** The last thing used was the keyboard, so the title shows where it stands */
   const usingKeysRef = React.useRef(false);
-  /** The title button the keyboard was last on */
-  const markRef = React.useRef<HTMLButtonElement | null>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
-  const resumeDialogRef = React.useRef<HTMLDivElement>(null);
+  const rowButtons = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+
+  const optionParts = () => Array.from(optionsRef.current?.querySelectorAll<HTMLElement>('input, button') ?? []);
 
   const moveFocusTo = (el: HTMLElement | undefined) => {
     if (!el || el === document.activeElement) return;
     el.focus({ preventScroll: true });
-    ChiptuneAudio.playWoodTick?.(0.9);
   };
 
   React.useEffect(() => {
@@ -318,9 +436,9 @@ export default function SplashScreen({
       if (isBrowserKey(e) || ['Shift', 'CapsLock', 'NumLock'].includes(e.key)) return;
       if (!showDiscordPrompt) usingKeysRef.current = true;
       if (e.key === 'Escape') {
-        // Whatever this closes hands the keyboard back to the button it was opened from
+        // Whatever this closes hands the keyboard back to the line it was opened from
         requestAnimationFrame(() => {
-          if (document.activeElement === document.body) markRef.current?.focus({ preventScroll: true });
+          if (document.activeElement === document.body) rowButtons()[pick]?.focus({ preventScroll: true });
         });
       }
       if (e.defaultPrevented) return;
@@ -330,60 +448,52 @@ export default function SplashScreen({
       }
       if (document.querySelector('[data-archive-modal="true"][role="dialog"]:not([inert])')) return;
 
-      if (introPhase !== 'menu') {
+      if (phase !== 'menu') {
         if (e.key === 'Tab') return;
         e.preventDefault();
-        if (e.repeat) return;
-        if (introPhase === 'title') setIntroPhase('menu');
-        else if (pentagramReady) setIntroPhase('title');
+        if (!e.repeat) moveOn();
         return;
       }
 
-      const buttonsIn = (box: HTMLElement | null) =>
-        Array.from(box?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
       const active = document.activeElement as HTMLElement | null;
-
-      if (showContinueModal) {
-        const choices = buttonsIn(resumeDialogRef.current);
-        const at = choices.indexOf(active as HTMLButtonElement);
+      if (isOptionsOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setIsOptionsOpen(false);
+          return;
+        }
         const back = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey);
-        if (!back && e.key !== 'ArrowDown' && e.key !== 'Tab') return;
+        if (!back && e.key !== 'ArrowDown' && e.key !== 'Tab') return; // left and right move a slider by themselves
         e.preventDefault();
-        moveFocusTo(choices[(at + (back ? -1 : 1) + choices.length) % choices.length]);
+        const parts = optionParts();
+        const at = parts.indexOf(active as HTMLElement);
+        moveFocusTo(parts[at < 0 ? 0 : (at + (back ? -1 : 1) + parts.length) % parts.length]);
         return;
       }
 
-      // "Begin a Ritual" above, everything else in one row below it
-      const [begin, ...row] = buttonsIn(menuRef.current);
-      const at = row.indexOf(active as HTMLButtonElement);
+      const buttons = rowButtons();
+      if (!buttons.length) return;
       const isIdle = !active || active === document.body;
-      const mark = [begin, ...row].find((b) => b === markRef.current) ?? begin;
-      if (e.key.startsWith('Arrow')) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        if (at < 0 && active !== begin) moveFocusTo(mark);
-        else if (e.key === 'ArrowUp') moveFocusTo(begin);
-        else if (e.key === 'ArrowDown') moveFocusTo(at < 0 ? row[0] : undefined);
-        else if (at >= 0) moveFocusTo(row[at + (e.key === 'ArrowLeft' ? -1 : 1)]);
-      } else if ((e.key === 'Enter' || e.key === ' ') && isIdle && !e.repeat && begin) {
+        moveFocusTo(buttons[(pick + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]);
+      } else if ((e.key === 'Enter' || e.key === ' ') && isIdle && !e.repeat) {
         e.preventDefault();
-        begin.focus({ preventScroll: true });
-        begin.click();
+        buttons[pick]?.focus({ preventScroll: true });
+        openDoor(pick);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  // Arriving by keyboard, or closing the resume dialog, leaves the keyboard somewhere
+  // Arriving by keyboard, or closing the options, leaves the keyboard somewhere
   React.useEffect(() => {
-    if (introPhase !== 'menu' || !isRitualReady || showContinueModal || !usingKeysRef.current) return;
-    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-  }, [introPhase, isRitualReady, showContinueModal]);
-
-  // Enter resumes the run; a ring shows only for someone who came here by keyboard
-  React.useEffect(() => {
-    if (showContinueModal) resumeDialogRef.current?.querySelector('button')?.focus({ preventScroll: true });
-  }, [showContinueModal]);
+    if (isOptionsOpen && usingKeysRef.current) optionParts()[0]?.focus({ preventScroll: true });
+    if (phase !== 'menu' || !isRitualReady || isOptionsOpen || !usingKeysRef.current) return;
+    rowButtons()[pick]?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, isRitualReady, isOptionsOpen]);
 
   // Taking up the mouse again puts the keyboard's mark away
   const onPointerMove = (e: React.PointerEvent) => {
@@ -392,314 +502,151 @@ export default function SplashScreen({
     if (!showDiscordPrompt && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
   };
 
-  const arenaUnlocked = isCompendiumComplete(archive);
-  const compendium = React.useMemo(() => {
-    const cards = getAllCompendiumCardNames();
-    const sigils = getAllCompendiumSigilNames();
-    const seen = new Set<string>([...(archive?.seenCards ?? []), ...(archive?.seenSigils ?? [])]);
-    return { found: [...cards, ...sigils].filter((name) => seen.has(name)).length, all: cards.length + sigils.length };
-  }, [archive]);
-  const hints: Record<TitleDoor, string> = {
-    begin: isMegastructureLocked ? 'The Megastructure still holds you' : savedRunExists ? 'Your expedition is waiting' : 'Set out on a new expedition',
-    compendium: `Beasts and crests met so far: ${compendium.found} of ${compendium.all}`,
-    ledger: 'Your deeds and achievements',
-    arena: arenaUnlocked ? 'Set creature against creature' : `Sealed until the Compendium is complete: ${compendium.found} of ${compendium.all}`,
+  // ---------- the logo's hidden ways in ----------
+  const view = phase === 'menu' ? 1 : 0;
+  const wordsAwake = phase !== 'arrival' && !isLeaving;
+  const [bonesEcho, setBonesEcho] = React.useState(false);
+  React.useEffect(() => {
+    if (!bonesEcho) return;
+    const timer = window.setTimeout(() => setBonesEcho(false), TRIPLE_CLICK_MS);
+    return () => window.clearTimeout(timer);
+  }, [bonesEcho]);
+  const clickBones = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const now = Date.now();
+    const recent = nachtClicksRef.current.filter((t) => now - t < TRIPLE_CLICK_MS);
+    recent.push(now);
+    nachtClicksRef.current = recent;
+    if (recent.length >= 3) {
+      nachtClicksRef.current = [];
+      triggerSecretNachtCoop();
+    } else if (phase === 'title' && !showDiscordPrompt) {
+      setBonesEcho(true);
+      enterMenu();
+    }
   };
-  const [hinted, setHinted] = React.useState<TitleDoor | null>(null);
-  const hintProps = (door: TitleDoor) => ({
-    onPointerMove: () => setHinted(door),
-    onFocus: () => setHinted(door),
-    onBlur: () => setHinted((now) => (now === door ? null : now)),
-  });
 
   return (
     <>
-        <style>{`
-          @keyframes splashPentagramSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        .splash-pentagram-spin { animation: splashPentagramSpin 120s linear infinite; will-change: transform; }
-        @keyframes splashPentagramGlowIn {
-            0% { opacity: 0; transform: scale(0.9); filter: drop-shadow(0 0 0px rgba(220,38,38,0)); }
-            65% { opacity: 1; transform: scale(1.02); filter: drop-shadow(0 0 26px rgba(220,38,38,0.65)); }
-            100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 14px rgba(185,28,28,0.4)); }
-          }
-          @keyframes splashAltarTitleIn {
-            0% {
-              opacity: 0;
-              transform: translateY(18px) scale(1.04);
-              filter: brightness(2.6) contrast(1.4) blur(6px) drop-shadow(0 0 28px rgba(239,68,68,0.95));
-            }
-            45% {
-              opacity: 1;
-              transform: translateY(-2px) scale(0.995);
-              filter: brightness(1.65) contrast(1.2) blur(1px) drop-shadow(0 0 22px rgba(239,68,68,0.8));
-            }
-            100% {
-              opacity: 1;
-              transform: translateY(0) scale(1);
-              filter: brightness(1) contrast(1) blur(0px) drop-shadow(0 0 10px rgba(239,68,68,0.35));
-            }
-          }
-        `}</style>
-        <div 
-          data-splash-ascended={isAscended ? 'true' : 'false'}
-          onPointerMove={onPointerMove}
-          onClick={() => {
-            if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
-              setIntroPhase('menu');
-            }
-          }}
-          className={`absolute inset-0 z-50 flex flex-col items-center justify-center p-4 overflow-hidden select-none ${introPhase === 'title' ? 'cursor-pointer' : ''}`}
-          style={getScreenBgStyle('splash.jpg')}
-        >
-          {/* Blood-Red / Ascended Gilded Eclipse Vignette & Subtle CRT Scanlines */}
-          <div
-            className="absolute inset-0 pointer-events-none z-10"
-            style={{
-              background: isAscended
-                ? 'radial-gradient(circle at center, rgba(245,196,81,0.12) 0%, rgba(72,26,10,0.42) 38%, rgba(16,6,5,0.86) 72%, rgba(0,0,0,0.98) 100%)'
-                : 'radial-gradient(circle at center, transparent 15%, rgba(14,4,4,0.85) 70%, rgba(0,0,0,0.98) 100%)',
-            }}
-          />
-          <div
-            className="absolute inset-0 pointer-events-none z-10 opacity-20"
-            style={{
-              backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.6) 0px, rgba(0,0,0,0.6) 1px, transparent 1px, transparent 3px)',
-            }}
-          />
-          {/* Eerie Candle/Ritual Backlight Glow (transforms into radiant Gilded Eclipse Aura at 100%).
-              The box is square and the light fades out inside it: a shorter box cuts the glow off in a flat line. */}
-          <div
-            className={`absolute ${isAscended ? 'w-[662px] h-[662px]' : 'w-[552px] h-[552px]'} rounded-full pointer-events-none z-10 lite-still animate-candle-breath`}
-            style={{
-              background: isAscended
-                ? 'radial-gradient(circle closest-side, rgba(245, 185, 66, 0.34) 0%, rgba(185, 42, 24, 0.2) 58%, transparent 100%)'
-                : 'radial-gradient(circle closest-side, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 62%, transparent 100%)',
-              willChange: 'transform, opacity',
-            }}
-          />
-          
-          {/* Splash Ambient Atmosphere: Drifting Ritual Mist & Slow-Rising Embers */}
-          <div
-            className="pointer-events-none absolute inset-0 z-[12] overflow-hidden"
-            style={{ contain: 'strict' }}
-          >
-            <div
-              className="lite-still absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
-              style={{
-                background: isAscended
-                  ? 'radial-gradient(ellipse at 32% 82%, rgba(217,145,42,0.28) 0%, rgba(135,34,18,0.14) 45%, transparent 70%)'
-                  : 'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 70%)',
-                willChange: 'transform',
-                animation: 'weatherMistDriftA 24s ease-in-out infinite',
-              }}
-            />
-            <div
-              className="lite-still absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
-              style={{
-                background: isAscended
-                  ? 'radial-gradient(ellipse at 70% 85%, rgba(245,196,81,0.22) 0%, rgba(120,45,18,0.11) 48%, transparent 70%)'
-                  : 'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 70%)',
-                willChange: 'transform',
-                animation: 'weatherMistDriftB 31s ease-in-out infinite',
-              }}
-            />
-            {Array.from({ length: isAscended ? 18 : 14 }, (_, i) => {
-              const leftPct = (i * 37.9 + 5) % 94;
-              const sizePx = 3 + (i % 3) * 1.4;
-              const duration = (5.4 + ((i * 11) % 8) * 0.55).toFixed(2);
-              const delay = -(((i * 0.83) % 7.2).toFixed(2));
-              const drift = (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10);
-              const core = isAscended
-                ? (i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#f59e0b' : '#ef4444')
-                : (i % 3 === 0 ? '#fca5a5' : i % 2 === 0 ? '#f97316' : '#dc2626');
-              const halo = isAscended ? 'rgba(245,185,66,0.58)' : 'rgba(239,68,68,0.5)';
-              return (
-                <span
-                  key={`splash-ember-${i}`}
-                  className="lite-hide absolute -bottom-3 rounded-full"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${sizePx * 2.2}px`,
-                    height: `${sizePx * 2.2}px`,
-                    background: `radial-gradient(circle, ${core} 0%, ${halo} 45%, transparent 74%)`,
-                    willChange: 'transform, opacity',
-                    ['--ember-drift' as any]: `${drift}px`,
-                    animation: `weatherEmberRise ${duration}s ease-out ${delay}s infinite`,
-                  }}
-                />
-              );
-            })}
-          </div>
+      <div
+        ref={rootRef}
+        data-splash-ascended={isAscended ? 'true' : 'false'}
+        data-phase={phase}
+        data-leaving={isLeaving || undefined}
+        data-returning={isReturning || undefined}
+        onPointerMove={onPointerMove}
+        onClick={() => {
+          if (!showDiscordPrompt) moveOn();
+        }}
+        className="title-screen absolute inset-0 z-50 overflow-hidden select-none"
+      >
+        <TitleBackdrop
+          lite={liteMode}
+          phase={phase}
+          rows={doors.length}
+          pick={pick}
+          pickQuiet={choice.quiet}
+          ascended={isAscended}
+          rootRef={rootRef}
+          sceneRef={sceneRef}
+          onReady={() => setIsBackdropUp(true)}
+          onRisen={() => setPhase((now) => (now === 'arrival' ? 'title' : now))}
+        />
+        <h1 className="sr-only">Thread &amp; Bones</h1>
 
-          {/* Centered Glowing Stylized Pentagram (+ Gilded Eclipse Halo Ring when 100% Ascended) */}
-          <div
-            className="lite-plain absolute inset-0 flex items-center justify-center pointer-events-none z-10"
-            style={
-              isReturning
-                ? { filter: 'drop-shadow(0 0 14px rgba(185,28,28,0.4))' }
-                : pentagramReady ? { animation: 'splashPentagramGlowIn 0.95s ease-out forwards' } : { opacity: 0 }
-            }
-          >
-            {isAscended && (
-              <svg
-                viewBox="0 0 200 200"
-                aria-hidden="true"
-                className="absolute w-[650px] h-[650px] opacity-45"
-                style={{ animation: 'actCutSpinRev 72s linear infinite', willChange: 'transform' }}
-              >
-                <circle cx="100" cy="100" r="94" fill="none" stroke="rgba(245,198,92,0.55)" strokeWidth="0.7" strokeDasharray="3 5" />
-                <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(217,119,6,0.45)" strokeWidth="0.5" />
-                <circle cx="100" cy="100" r="76" fill="none" stroke="rgba(254,240,138,0.28)" strokeWidth="0.45" strokeDasharray="1.5 6" />
-                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-                  <g key={deg} transform={`rotate(${deg} 100 100)`}>
-                    <polygon points="100,4 102.2,9 100,12 97.8,9" fill="rgba(253,224,71,0.75)" />
-                  </g>
-                ))}
-              </svg>
+        {!isBackdropUp && !isReturning && <div className="title-kindling">Kindling the altar</div>}
+
+        {/* The logo's words, wherever the camera has them. BONES (secret 3-click Nacht co-op entry) */}
+        {wordsAwake && (
+          <>
+            <div role="presentation" data-secret="bones" onClick={clickBones} className="title-word" style={boxStyle(wordBox('bones', view))} />
+            {phase === 'menu' && bonesEcho && (
+              <div role="presentation" data-secret="bones-echo" onClick={clickBones} className="title-word" style={boxStyle(wordBox('bones', 0))} />
             )}
+            {/* & (secret 4s hold Bone Stud entry) */}
             <div
-              className="w-[560px] h-[560px] lite-still splash-pentagram-spin"
-              style={{ willChange: 'transform' }}
+              role="presentation"
+              data-secret="ampersand"
+              onPointerDown={startAmpHold}
+              onPointerUp={cancelAmpHold}
+              onPointerLeave={cancelAmpHold}
+              onPointerCancel={cancelAmpHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (ampWasLongPressRef.current || ampHoldTriggeredRef.current) {
+                  ampWasLongPressRef.current = false;
+                  return;
+                }
+                enterMenu();
+              }}
+              className="title-word touch-none"
+              style={boxStyle(wordBox('amp', view))}
             >
-              <img
-                src={`${import.meta.env.BASE_URL}assets/text/pentagram.png`}
-                alt=""
-                draggable={false}
-                fetchPriority="high"
-                className="w-full h-full object-contain select-none pointer-events-none"
-                style={{
-                  mixBlendMode: 'screen',
-                  opacity: isAscended ? 0.42 : 0.28,
-                  filter: isAscended ? 'sepia(1) saturate(3.2) hue-rotate(-14deg) brightness(1.18)' : undefined,
+              <div className="title-amp-glow" style={{ opacity: ampHoldGlow, transform: `scale(${(0.7 + ampHoldGlow * 0.5).toFixed(3)})` }} />
+            </div>
+          </>
+        )}
+
+        <div className="title-any" aria-hidden={phase !== 'title'}>
+          {window.matchMedia('(pointer: coarse)').matches ? 'Tap to enter' : 'Press any key'}
+        </div>
+
+        {phase === 'menu' && (
+          <nav
+            ref={menuRef}
+            aria-label="Main menu"
+            inert={isLeaving}
+            className="title-menu"
+            style={{ left: MENU.x + 640, top: MENU.y + 360 }}
+          >
+            {doors.map((door, i) => (
+              <button
+                key={door.id}
+                type="button"
+                data-door={door.id}
+                data-dire={door.dire || undefined}
+                data-on={i === pick || undefined}
+                disabled={!isRitualReady}
+                aria-disabled={door.sealed || undefined}
+                aria-describedby={i === pick ? 'title-hint' : undefined}
+                onPointerMove={() => choose(i)}
+                onFocus={() => choose(i)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  choose(i);
+                  openDoor(i);
                 }}
-              />
+                style={{ height: menuRow(doors.length), ['--row' as any]: i }}
+              >
+                {door.dire ? <ShakyText text={door.label} intensity="high" /> : door.label}
+                {door.sealed && (
+                  <svg viewBox="0 0 12 14" aria-hidden="true">
+                    <path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <path d="M1 6h10v8H1z M6 8.4a1.1 1.1 0 0 0-.6 2V12h1.2v-1.6a1.1 1.1 0 0 0-.6-2z" fill="currentColor" fillRule="evenodd" />
+                  </svg>
+                )}
+              </button>
+            ))}
+            <div id="title-hint" className="title-hint">
+              {isRitualReady ? doors[pick]?.hint : `Kindling Altar... ${ritualReadyProgress}%`}
             </div>
-          </div>
+          </nav>
+        )}
 
-          {!pentagramReady && (
-            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none select-none px-4">
-              <div className="flex flex-col items-center gap-2.5 bg-[#0b090a]/75 border border-[#3a2a1e]/80 px-6 py-3.5 rounded-[2px] shadow-[0_12px_32px_rgba(0,0,0,0.9)]">
-                <div className="font-mono text-[11px] uppercase tracking-[0.28em] text-[#d6c2a5]/90 animate-pulse">
-                  Kindling Altar... {typeof ritualReadyProgress === 'number' ? `${ritualReadyProgress}%` : ''}
-                </div>
-                <div className="w-48 h-1 bg-[#1b1412] border border-[#3a2a1e]/70 overflow-hidden rounded-full">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#7f1d1d] via-[#dc2626] to-[#f4d78b] transition-all duration-300"
-                    style={{ width: `${Math.max(8, Number(ritualReadyProgress) || 0)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="relative z-20 flex flex-col items-center justify-center text-center max-w-4xl w-full mx-auto my-auto">
-  
-  {/* Direct, Frame-less High-Fidelity ASCII Title Display */}
-  <div
-    className={`lite-plain flex flex-col items-center justify-center w-full px-2 overflow-visible ${
-      introPhase === 'pentagram' ? 'opacity-0 pointer-events-none' : ''
-    }`}
-    style={
-      introPhase !== 'pentagram'
-        ? { translate: introPhase === 'title' ? `0 ${MENU_ROOM / 2}px` : '0 -16px', transition: 'translate 680ms cubic-bezier(0.5, 0, 0.15, 1)', animation: isReturning ? undefined : 'splashAltarTitleIn 0.85s ease-out forwards', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.35) 45%, transparent 70%)' }
-        : undefined
-    }
-  >
-  {/* THREAD */}
-  <pre
-    onClick={(e) => {
-      e.stopPropagation();
-      if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
-        setIntroPhase('menu');
-      }
-    }} 
-    style={{ 
-      ...WORD_BOX.thread,
-      filter: isAscended
-        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
-        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
-    }}
-    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible"
-  >
-    <BlockLettering art={THREAD_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
-  </pre>
-
-  {/* & (Centered - Secret 4s Hold Bone Stud Entry) */}
-  <pre
-    onPointerDown={startAmpHold}
-    onPointerUp={cancelAmpHold}
-    onPointerLeave={cancelAmpHold}
-    onPointerCancel={cancelAmpHold}
-    onClick={(e) => {
-      e.stopPropagation();
-      if (ampWasLongPressRef.current || ampHoldTriggeredRef.current) {
-        ampWasLongPressRef.current = false;
-        return;
-      }
-      if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
-        setIntroPhase('menu');
-      }
-    }}
-    
-    style={{ 
-      ...WORD_BOX.ampersand,
-      filter: isAscended
-        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
-        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))',
-      ...(ampHoldGlow > 0
-        ? {
-            filter: `drop-shadow(0 0 ${(10 + ampHoldGlow * 22).toFixed(1)}px rgba(251, 191, 36, ${(0.32 + ampHoldGlow * 0.68).toFixed(2)})) drop-shadow(0 0 ${(18 + ampHoldGlow * 36).toFixed(1)}px rgba(220, 38, 38, ${(0.25 + ampHoldGlow * 0.7).toFixed(2)})) brightness(${(1 + ampHoldGlow * 0.75).toFixed(2)})`,
-            transform: `scale(${(1 + ampHoldGlow * 0.05).toFixed(3)})`,
-            transition: 'none',
-          }
-        : {
-            transition: 'filter 220ms ease-out, transform 220ms ease-out',
-          })
-    }}
-    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible my-0.5"
-  >
-    <BlockLettering art={AMPERSAND_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
-  </pre>
-
-  {/* BONES (Centered ? Secret 3-Click Nacht Co-op Entry) */}
-  <pre
-    onClick={(e) => {
-      e.stopPropagation();
-      const now = Date.now();
-      const recent = nachtClicksRef.current.filter((t) => now - t < 1800);
-      recent.push(now);
-      nachtClicksRef.current = recent;
-      if (recent.length >= 3) {
-        nachtClicksRef.current = [];
-        triggerSecretNachtCoop();
-      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
-        setIntroPhase('menu');
-      }
-    }}
-    style={{ 
-      ...WORD_BOX.bones,
-      filter: isAscended
-        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
-        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
-    }}
-    className="lite-still animate-occult-pulse flex justify-center mx-auto select-none overflow-visible"
-  >
-    <BlockLettering art={BONES_ROWS} cell={LOGO_CELL} colours={isAscended ? LOGO_GOLD : LOGO_RED} />
-  </pre>
-</div>
-
-  {/* Persistent Discord Link (Cryptographically Gated) */}
+  {/* Persistent Discord Link (Cryptographically Gated). In the dark until the menu comes, but its place can always be pressed */}
    <a
      href={unlockedDiscordUrl || "#"}
      target={unlockedDiscordUrl ? "_blank" : undefined}
      rel={unlockedDiscordUrl ? "noopener noreferrer" : undefined}
      onClick={(e) => { e.stopPropagation(); handleDiscordClick(e); }}
-     className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 transition-transform duration-150 hover:scale-110 active:scale-95 cursor-pointer ${
+     tabIndex={phase === 'menu' ? undefined : -1}
+     className={`title-badge fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 transition-transform duration-150 hover:scale-110 active:scale-95 cursor-pointer ${
        isAscended
          ? 'drop-shadow-[0_0_10px_rgba(245,185,66,0.62)]'
          : 'drop-shadow-[0_0_10px_rgba(239,68,68,0.6)]'
      }`}
-     title={unlockedDiscordUrl ? "[SIDE HUSTLE]" : "[SEALED RITUAL]"}
+     title={phase !== 'menu' ? undefined : unlockedDiscordUrl ? "[SIDE HUSTLE]" : "[SEALED RITUAL]"}
    >
      <img
        src={discordGif}
@@ -709,6 +656,7 @@ export default function SplashScreen({
        }`}
      />
    </a>
+
 
    {/* Secret 3-Click Caverns of Tob Entry (Invisible Corner Hotspot) */}
    <div
@@ -743,6 +691,40 @@ export default function SplashScreen({
      }}
      className="fixed top-0 left-0 z-40 w-12 h-12 opacity-0 select-none cursor-default"
    />
+
+
+   <MenuFade>{isOptionsOpen && (
+     <div
+       onClick={(e) => {
+         e.stopPropagation();
+         setIsOptionsOpen(false);
+       }}
+       role="dialog"
+       aria-modal="true"
+       aria-label="Options"
+       className="title-options absolute inset-0 z-[900] flex items-center justify-center bg-black/70 select-none"
+     >
+       <div ref={optionsRef} onClick={(e) => e.stopPropagation()} className="w-[392px]">
+         <RitualReliquaryShell variant="crimson" className="animate-sigil-modal-in w-full text-center">
+           <div className="px-7 pt-7 pb-6 flex flex-col gap-4">
+             <h2 className="text-[25px] font-bold text-[#f3dfb8] leading-tight" style={{ textShadow: '0 2px 6px #000' }}>Options</h2>
+             <GameSettings
+               musicVol={musicVol}
+               setMusicVol={setMusicVol}
+               sfxVol={sfxVol}
+               setSfxVol={setSfxVol}
+               liteMode={liteMode}
+               toggleLiteMode={toggleLiteMode}
+               setAudioEnabled={setAudioEnabled}
+             />
+             <button type="button" onClick={() => setIsOptionsOpen(false)} className="self-center px-6 py-1.5 text-[17px] font-bold text-[#ded2bb] hover:text-[#fff6e2]">
+               Back
+             </button>
+           </div>
+         </RitualReliquaryShell>
+       </div>
+     </div>
+   )}</MenuFade>
 
    {/* Occult Passcode Challenge Modal */}
    <MenuFade>{showDiscordPrompt && (
@@ -853,196 +835,7 @@ export default function SplashScreen({
        </div>
      </div>
    )}</MenuFade>
-
-{/* Room for the menu, kept from the start: the logo above holds its triggers, and must not shift with it */}
-          <div className="w-full" style={{ height: MENU_ROOM }}>
-            {introPhase === 'menu' && (
-              <div
-                ref={menuRef}
-                data-ascended={isAscended || undefined}
-                data-returning={isReturning || undefined}
-                onFocus={(e) => {
-                  if (e.target instanceof HTMLButtonElement) markRef.current = e.target;
-                }}
-                onPointerLeave={() => setHinted(null)}
-                className="splash-menu flex flex-col items-center w-full"
-              >
-                <button
-                  disabled={!isRitualReady}
-                  aria-label="Begin Ritual"
-                  {...hintProps('begin')}
-                  onClick={() => {
-                    if (!isRitualReady) return;
-                    ChiptuneAudio.init();
-                    playSound('ritual_begin');
-                    try {
-                      ChiptuneAudio.init();
-                      ChiptuneAudio.playAmbient();
-                    } catch (e) {
-                      console.warn("Audio autostart blocked:", e);
-                    }
-                    setAudioEnabled(true);
-                    if (isMegastructureLocked && onResumeMegastructure) {
-                      onResumeMegastructure();
-                      return;
-                    }
-                    if (savedRunExists) {
-                      setShowContinueModal(true);
-                    } else {
-                      if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
-                    }
-                  }}
-                  className="splash-begin"
-                >
-                  <span className="splash-flame" aria-hidden="true" />
-                  <BlockLettering
-                    art={BEGIN_RITUAL_ROWS}
-                    cell={BEGIN_CELL}
-                    colours={isAscended ? BEGIN_GOLD : BEGIN_BONE}
-                    className="splash-begin-word"
-                  />
-                  <span className="splash-flame" aria-hidden="true" />
-                </button>
-                {!isRitualReady && (
-                  <span className="font-mono text-[12px] uppercase tracking-[0.25em] text-amber-400/90 animate-pulse">
-                    Kindling Altar... {ritualReadyProgress}%
-                  </span>
-                )}
-
-                {isRitualReady && (
-                  <>
-                    <div className="splash-doors">
-                      <button type="button" {...hintProps('compendium')} onClick={() => setArchiveModalTab('COMPENDIUM')} className="splash-door">
-                        Compendium
-                      </button>
-                      <button type="button" {...hintProps('ledger')} onClick={() => setArchiveModalTab('LEDGER')} className="splash-door">
-                        Ledger
-                      </button>
-                      {/* A sealed button hears no pointer, so its place listens for it */}
-                      <span className="flex" {...hintProps('arena')}>
-                        <button
-                          type="button"
-                          disabled={!arenaUnlocked}
-                          onClick={() => {
-                            if (!arenaUnlocked) return;
-                            try { playSound('bone'); } catch {}
-                            setAudioEnabled(true);
-                            setScreen('CREATURE_ARENA');
-                          }}
-                          className="splash-door"
-                        >
-                          <span className="relative">
-                            Arena
-                            {!arenaUnlocked && (
-                              <svg viewBox="0 0 12 14" className="absolute right-full top-1/2 -translate-y-1/2 mr-2 w-[11px] h-[13px]" aria-hidden="true">
-                                <path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                                <path d="M1 6h10v8H1z M6 8.4a1.1 1.1 0 0 0-.6 2V12h1.2v-1.6a1.1 1.1 0 0 0-.6-2z" fill="currentColor" fillRule="evenodd" />
-                              </svg>
-                            )}
-                          </span>
-                        </button>
-                      </span>
-                    </div>
-                    <div className="splash-hint">{hinted ? hints[hinted] : savedRunExists ? hints.begin : ''}</div>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
       </div>
-    </div>
-
-  {/* =========================================================================
-      CONTINUE / SEVER RUN RELIQUARY MODAL
-     ========================================================================= */}
-  <MenuFade>{showContinueModal && (
-    <div
-      ref={resumeDialogRef}
-      onPointerMove={onPointerMove}
-      onClick={() => setShowContinueModal(false)}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Resume Expedition"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 backdrop-blur-[4px] p-4 font-mono select-none"
-    >
-      <RitualReliquaryShell
-        variant="crimson"
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sigil-modal-in w-full max-w-[440px]"
-      >
-        <div className="relative z-10 px-6 sm:px-8 pt-6 pb-6 text-center flex flex-col items-center">
-          {/* Sculpted Wax & Brass Thread Medallion */}
-          <div className="relative mb-3.5 w-14 h-14 rounded-full bg-[#130908] border border-[#b08749]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.95),0_0_22px_rgba(185,28,28,0.34)] flex items-center justify-center">
-            <div className="absolute inset-[4px] rounded-full border border-dashed border-[#c49a5c]/45 pointer-events-none" />
-            <svg viewBox="0 0 32 32" className="w-7 h-7" fill="none" aria-hidden="true">
-              <path d="M 6 24 C 11 19, 13 13, 18 11 C 21 10, 24 12, 26 8" stroke="#ef4444" strokeWidth="1.9" strokeLinecap="round" />
-              <path d="M 9 8 L 23 22" stroke="#e5c185" strokeWidth="2" strokeLinecap="round" />
-              <path d="M 21 20 L 24.5 23.5" stroke="#f5e6c8" strokeWidth="1.4" strokeLinecap="round" />
-              <ellipse cx="10.5" cy="9.5" rx="2.2" ry="1.1" transform="rotate(45 10.5 9.5)" fill="#160708" stroke="#e5c185" strokeWidth="1.1" />
-            </svg>
-          </div>
-
-          {/* Engraved Header */}
-          <div className="flex items-center justify-center gap-2.5 mb-1">
-            <div className="h-px w-8 sm:w-12 bg-gradient-to-r from-transparent to-[#c49a5c]/70" />
-            <span className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#e2be7d] uppercase tracking-[0.28em]">
-              ◆ Occult Seal Detected ◆
-            </span>
-            <div className="h-px w-8 sm:w-12 bg-gradient-to-l from-transparent to-[#c49a5c]/70" />
-          </div>
-
-          <h3
-            className="font-['Cinzel',_serif] text-xl sm:text-2xl font-bold text-[#f5e6c8] uppercase tracking-[0.2em]"
-            style={{ textShadow: '0 2px 10px rgba(0,0,0,0.98)' }}
-          >
-            Resume Expedition?
-          </h3>
-
-          {/* Recessed Lore Plaque */}
-          <div className="relative w-full mt-4 mb-5 px-4 py-3 bg-[#0c0707]/85 border border-[#4a3322]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)]">
-            <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/50" />
-            <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/50" />
-            <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/50" />
-            <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/50" />
-            <p className="text-[11.5px] text-[#d8c7ae]/92 font-mono leading-relaxed">
-              A bound thread lingers upon this altar. Resume your descent into the dark, or sever the thread and begin anew?
-            </p>
-          </div>
-
-          {/* Action Stack */}
-          <div className="w-full flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={handleContinueRun}
-              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] relative w-full py-2.5 px-5 bg-gradient-to-b from-[#341410] to-[#1a0908] hover:from-[#471b16] hover:to-[#240d0b] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] rounded-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(244,215,139,0.16)] font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] text-[#f5e3be] hover:text-white transition-all cursor-pointer"
-            >
-              Resume Expedition
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                severRun();
-                setShowContinueModal(false);
-                if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
-              }}
-              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] relative w-full py-2.5 px-5 bg-gradient-to-b from-[#23090b] to-[#130506] hover:from-[#360d10] hover:to-[#1d0709] active:translate-y-[1px] border border-[#7f1d1d]/85 hover:border-red-500/90 rounded-[2px] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(248,113,113,0.1)] font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-[0.18em] text-red-300/95 hover:text-red-100 transition-all cursor-pointer"
-            >
-              <ShakyText text="Sever Thread (New Game)" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowContinueModal(false)}
-              className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#f4d78b] mt-1 px-3 py-1.5 text-[10px] font-['Cinzel',_serif] font-bold text-[#a89275] hover:text-[#f2dfc0] uppercase tracking-[0.24em] transition-colors cursor-pointer"
-            >
-              ← Back to Title
-            </button>
-          </div>
-        </div>
-      </RitualReliquaryShell>
-    </div>
-  )}</MenuFade>
     </>
   );
 }

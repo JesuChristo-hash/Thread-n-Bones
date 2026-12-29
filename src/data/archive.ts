@@ -365,6 +365,11 @@ export function getAllCompendiumSigilNames(): string[] {
   return Object.keys(SIGIL_DESCRIPTIONS);
 }
 
+/** Has the player ever finished a run by felling the Ossifex? */
+export function hasBeatenFinalBoss(archive: PersistentArchive | any): boolean {
+  return (archive?.runsWon || 0) > 0 || (archive?.clearedLineages || []).length > 0 || (archive?.defeatedBosses || []).includes('BoneLord');
+}
+
 export function isCompendiumComplete(archive: PersistentArchive | any): boolean {
   if (!archive) return false;
   const seenCards = new Set<string>(Array.isArray(archive.seenCards) ? archive.seenCards : []);

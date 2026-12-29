@@ -171,7 +171,6 @@ export interface RunProgressionCtx {
   setScale: React.Dispatch<React.SetStateAction<number>>;
   setSelectedHandIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setSelectedLineage: React.Dispatch<React.SetStateAction<string | null>>;
-  setShowContinueModal: React.Dispatch<React.SetStateAction<boolean>>;
   setStage: React.Dispatch<React.SetStateAction<number>>;
   setStartingBones: React.Dispatch<React.SetStateAction<number>>;
   setTotalOverkillDamage: React.Dispatch<React.SetStateAction<number>>;
@@ -356,7 +355,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setScreen,
     setSelectedHandIndex,
     setSelectedLineage,
-    setShowContinueModal,
     setStage,
     setStartingBones,
     setTotalOverkillDamage,
@@ -561,11 +559,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       const raw = localStorage.getItem(RUN_SAVE_KEY);
       if (!raw) {
         if (megaLockDepth !== null || readMegastructureLockSync() !== null) {
-          setShowContinueModal(false);
           enterMegastructure(megaLockDepth ?? readMegastructureLockSync() ?? 0);
           return;
         }
-        setShowContinueModal(false);
         setScreen('DECK_SELECT');
         return;
       }
@@ -576,12 +572,10 @@ export function useRunProgression(ctx: RunProgressionCtx) {
 
       if (intoMegastructure) {
         const targetDepth = megaLockDepth ?? readMegastructureLockSync() ?? data.megaDepth ?? 0;
-        setShowContinueModal(false);
         enterMegastructure(targetDepth);
         return;
       }
 
-      setShowContinueModal(false);
       triggerSfx('play');
       addLog("Expedition restored from the occult seal.");
       if (bossAftermathRef.current === 'REWARD') {
@@ -597,7 +591,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     } catch (err) {
       console.error("Failed to load save file:", err);
       clearRunSave();
-      setShowContinueModal(false);
       if (megaLockDepth !== null || readMegastructureLockSync() !== null) {
         enterMegastructure(megaLockDepth ?? readMegastructureLockSync() ?? 0);
         return;
@@ -621,7 +614,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     } catch (err) {
       console.warn('Megastructure saved run rehydration skipped:', err);
     }
-    setShowContinueModal(false);
     enterMegastructure(resumeDepth);
   }, [enterMegastructure, megaLockDepth]);
 

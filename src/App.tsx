@@ -43,6 +43,7 @@ const ScrabbleScreen = React.lazy(() => import('./components/ScrabbleScreen'));
 import type { NachtCoopConfig } from './utils/nachtCoop';
 import GameOverScreen from './components/GameOverScreen';
 import SplashScreen from './components/SplashScreen';
+import { titleStill } from './components/title/TitleBackdrop';
 import DeckSelectScreen from './components/DeckSelectScreen';
 import EventScreens from './components/EventScreens';
 import DuelScreen from './components/DuelScreen';
@@ -347,7 +348,7 @@ export default function App() {
     initialScreen: () => {
       try {
         const query = new URLSearchParams(window.location.search);
-        return query.has('tiles') ? 'SCRABBLE' : query.has('howdah') ? 'HOWDAH' : 'SPLASH';
+        return query.has('tiles') ? 'SCRABBLE' : query.has('howdah') ? 'HOWDAH' : query.has('factory') ? 'CREATURE_ARENA' : 'SPLASH';
       } catch {
         return 'SPLASH';
       }
@@ -1570,7 +1571,6 @@ export default function App() {
 
   const RUN_SAVE_KEY = 'thread_bones_run_save';
 
-  const [showContinueModal, setShowContinueModal] = useState<boolean>(false);
   // True only while a real run is under way: from the end of the draft (or a resume) until it is
   // ended, severed, lost or postponed. Leftover decks from the tutorial or a dead run are not runs.
   const runLiveRef = useRef<boolean>(false);
@@ -2036,8 +2036,7 @@ export default function App() {
 
       // Stage 1: Critical boot assets (splash + immediate menus) — unlocks Begin Duel fast
       const criticalUrls = Array.from(new Set<string>([
-        `${BASE}/assets/text/pentagram.png`,
-        `${BASE}/assets/backgrounds/splash.jpg`,
+        ...(liteMode ? (['title', 'menu'] as const).map((view) => `${BASE}/${titleStill(view, isAscendedArchive(archive))}`) : []),
         `${BASE}/assets/backgrounds/deck-selection.jpg`,
         `${BASE}/assets/text/cloth.jpg`,
         `${BASE}/assets/text/wood.jpg`,
@@ -2051,6 +2050,7 @@ export default function App() {
 
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
+        `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
         `${BASE}/assets/props/fullbg1.jpeg`,
@@ -2378,7 +2378,7 @@ export default function App() {
         ChiptuneAudio.playCabin();
       }
     }
-  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
+  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, isLossSequenceActive, dungeonSession?.mode]);
 
   // Every duel deals its opening hand afresh; the Seeker's search is only a pause within one
   useEffect(() => {
@@ -2413,7 +2413,7 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockMenuAudio);
       window.removeEventListener('keydown', unlockMenuAudio);
     };
-  }, [audioEnabled, screen, showContinueModal, archive]);
+  }, [audioEnabled, screen, archive]);
 
   const [showViewDeck, setShowViewDeck] = useState<boolean>(false);
   const deckOnScreen = useLingering(showViewDeck);
@@ -3574,7 +3574,6 @@ export default function App() {
     setScreen,
     setSelectedHandIndex,
     setSelectedLineage,
-    setShowContinueModal,
     setStage,
     setStartingBones,
     setTotalOverkillDamage,
@@ -4061,6 +4060,7 @@ export default function App() {
         {screen !== 'CAVERNS_OF_TOB' && screen !== 'HOWDAH' && (
           <div
             onClick={handleSecretDevTap}
+            data-needle={screen === 'SPLASH' || undefined}
             className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
           />
         )}
@@ -4210,7 +4210,6 @@ export default function App() {
             severRun={severRun}
             discordError={discordError}
             discordInput={discordInput}
-            getScreenBgStyle={getScreenBgStyle}
             handleAttemptUnlock={handleAttemptUnlock}
             handleContinueRun={handleContinueRun}
             handleDiscordClick={handleDiscordClick}
@@ -4223,14 +4222,18 @@ export default function App() {
             setDiscordError={setDiscordError}
             setDiscordInput={setDiscordInput}
             setScreen={setScreen}
-            setShowContinueModal={setShowContinueModal}
             setShowDiscordPrompt={setShowDiscordPrompt}
-            showContinueModal={showContinueModal}
             showDiscordPrompt={showDiscordPrompt}
             unlockedDiscordUrl={unlockedDiscordUrl}
             startTutorialDuel={startTutorialDuel}
             hasCompletedTutorial={hasCompletedTutorial}
             isAscended={isAscendedArchive(archive)}
+            liteMode={liteMode}
+            toggleLiteMode={toggleLiteMode}
+            musicVol={musicVol}
+            setMusicVol={setMusicVol}
+            sfxVol={sfxVol}
+            setSfxVol={setSfxVol}
             isMegastructureLocked={megaLockDepth !== null}
             onResumeMegastructure={handleResumeMegastructure}
           />
