@@ -33,7 +33,7 @@ const SIZE: Record<string, number> = {
   rattler: 0.82, raven: 0.86, elkfawn: 0.77, wolverine: 0.9, capybara: 0.88, iguana: 0.88, goose: 0.9, redstray: 0.86,
   jackal: 0.9, coyote: 0.92, redhound: 0.92, bloodhound: 0.94, swan: 0.92, eagle: 0.9, vulture: 0.94, lammergier: 0.96,
   // Things
-  hyphae: 0.8, pelt: 0.78, bee: 0.8, dam: 0.88, warren: 0.9, vertibrae: 0.96, amoeba: 0.88, stonewall: 0.94,
+  hyphae: 0.92, pelt: 0.78, bee: 0.8, dam: 0.88, warren: 0.9, vertibrae: 0.96, amoeba: 0.88, stonewall: 0.94,
   // Big beasts that would otherwise look slight
   wildbull: 1.12, hoovedskeleton: 1.12, ouroboros: 1.12, reaper: 1.12, stallion: 1.06, demonelk: 1.06,
   // The great ones

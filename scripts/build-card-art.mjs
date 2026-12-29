@@ -24,7 +24,7 @@ const BOXES = path.join(ROOT, 'src/data/cardArtBoxes.json');
 const LAYOUT = fs.readFileSync(path.join(ROOT, 'src/data/cardArtLayout.ts'), 'utf8');
 
 /** Masters that are not creatures: the arch background, the loose halo and retired drafts. */
-const NOT_CARDS = new Set(['art_bg', 'art_bg_old', 'halo', 'skeleton_old']);
+const NOT_CARDS = new Set(['art_bg', 'art_bg_old', 'halo', 'skeleton_old', 'hyphae_old']);
 const N = 1024; // size the pictures are worked on at
 const OUTLINE = 0.95; // outline thickness, in pixels of the card frame
 const EDGE = 0.42; // how much of a pixel the picture must cover to be drawn there
