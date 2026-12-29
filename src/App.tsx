@@ -34,7 +34,6 @@ const FirstPersonTestScreen = React.lazy(() => import('./components/FirstPersonT
 const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaScreen'));
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
-const OccultRtsScreen = React.lazy(() => import('./components/OccultRtsScreen'));
 const HowdahScreen = React.lazy(() => import('./components/HowdahScreen'));
 const CavernsOfTobScreen = React.lazy(() => {
   void loadTobTitleArt();
@@ -1632,7 +1631,7 @@ export default function App() {
 
   useEffect(() => {
     if (!runLiveRef.current) return;
-    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'HOWDAH' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || (screen === 'DUEL' && !bossAftermathRef.current) || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
+    if (screen === 'SPLASH' || screen === 'HOWDAH' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || (screen === 'DUEL' && !bossAftermathRef.current) || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
       return;
     }
     if (masterDeck && masterDeck.length > 0) {
@@ -2346,7 +2345,7 @@ export default function App() {
       if (ChiptuneAudio.currentTrack !== 'nacht-bunker') {
         ChiptuneAudio.playNachtBunker?.(0.6);
       }
-    } else if (screen === 'OCCULT_RTS' || screen === 'HOWDAH') {
+    } else if (screen === 'HOWDAH') {
       if (ChiptuneAudio.currentTrack !== 'battle') {
         ChiptuneAudio.playBattle?.(1.0);
       }
@@ -4567,12 +4566,6 @@ export default function App() {
       {screen === 'BONE_STUD' && (
         <React.Suspense fallback={<ScreenLoading />}>
           <BoneStudScreen onExit={() => setScreen('SPLASH')} />
-        </React.Suspense>
-      )}
-
-      {screen === 'OCCULT_RTS' && (
-        <React.Suspense fallback={<ScreenLoading />}>
-          <OccultRtsScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 

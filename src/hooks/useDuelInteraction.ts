@@ -2137,7 +2137,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           return;
         }
         if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' &&
-          s.screen !== 'CAVERNS_OF_TOB' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS' && s.screen !== 'SCRABBLE' && s.screen !== 'HOWDAH') {
+          s.screen !== 'CAVERNS_OF_TOB' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'SCRABBLE' && s.screen !== 'HOWDAH') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }

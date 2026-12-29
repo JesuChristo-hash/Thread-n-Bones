@@ -41,8 +41,8 @@ export interface SplashScreenProps {
 type TitleDoor = 'begin' | 'compendium' | 'ledger' | 'arena';
 
 /**
- * Each word of the logo is also a hidden way in, so its box is fixed here and does not follow its ink:
- * THREAD (3 clicks, Occult RTS), & (hold 4 s, Bone Stud), BONES (3 clicks, Nacht co-op).
+ * Two words of the logo are also hidden ways in, so each box is fixed here and does not follow its ink:
+ * & (hold 4 s, Bone Stud), BONES (3 clicks, Nacht co-op).
  */
 const WORD_BOX = {
   thread: { width: 533.9, height: 115, paddingTop: 12 },
@@ -104,7 +104,6 @@ export default function SplashScreen({
   const ampHoldTriggeredRef = React.useRef(false);
   const ampWasLongPressRef = React.useRef(false);
   const nachtClicksRef = React.useRef<number[]>([]);
-  const rtsClicksRef = React.useRef<number[]>([]);
   const tobClicksRef = React.useRef<number[]>([]);
   const howdahClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
@@ -166,11 +165,6 @@ export default function SplashScreen({
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
     setScreen('NACHT_COOP');
-  }, [setAudioEnabled, setScreen]);
-  const triggerSecretOccultRts = React.useCallback(() => {
-    try { playSound('bone'); } catch {}
-    setAudioEnabled(true);
-    setScreen('OCCULT_RTS');
   }, [setAudioEnabled, setScreen]);
   const triggerSecretCavernsOfTob = React.useCallback(() => {
     try { playSound('stone_move'); } catch {}
@@ -260,9 +254,6 @@ export default function SplashScreen({
       } else if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
         e.preventDefault();
         triggerSecretNachtCoop();
-      } else if (e.altKey && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
-        e.preventDefault();
-        triggerSecretOccultRts();
       } else if (e.altKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) {
         e.preventDefault();
         triggerSecretCavernsOfTob();
@@ -273,7 +264,7 @@ export default function SplashScreen({
     };
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
-  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts, triggerSecretCavernsOfTob, triggerSecretHowdah]);
+  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretCavernsOfTob, triggerSecretHowdah]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -614,18 +605,11 @@ export default function SplashScreen({
         : undefined
     }
   >
-  {/* THREAD (Secret 3-Click Occult RTS Entry) */}
+  {/* THREAD */}
   <pre
     onClick={(e) => {
       e.stopPropagation();
-      const now = Date.now();
-      const recent = rtsClicksRef.current.filter((t) => now - t < 1800);
-      recent.push(now);
-      rtsClicksRef.current = recent;
-      if (recent.length >= 3) {
-        rtsClicksRef.current = [];
-        triggerSecretOccultRts();
-      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
+      if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
         setIntroPhase('menu');
       }
     }} 
