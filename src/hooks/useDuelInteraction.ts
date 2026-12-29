@@ -14,7 +14,7 @@ export interface DuelInteractionCtx {
   battleDragSnapshotRef: React.MutableRefObject<{ playerBoard: (CardDef | null)[]; blood: number; bones: number; sacrificedUnkillableCardIds: string[]; }>;
   blood: number;
   bones: number;
-  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'emerald'; } | null;
+  bossIntroBanner: { type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null;
   bossIntroTimerRef: React.MutableRefObject<number | null>;
   bossPhase: number;
   bossState: BossCombatState;
@@ -59,7 +59,7 @@ export interface DuelInteractionCtx {
   setBattleHold: React.Dispatch<React.SetStateAction<{ cardIndex: number; x: number; y: number; isTouch: boolean; } | null>>;
   setBlood: React.Dispatch<React.SetStateAction<number>>;
   setBones: React.Dispatch<React.SetStateAction<number>>;
-  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'emerald'; } | null>>;
+  setBossIntroBanner: React.Dispatch<React.SetStateAction<{ type: 'BoneLord' | 'The Weaver' | 'Zealot' | 'The Begotten'; eyebrow: string; subtitle: string; img: string; silhouette: string; accent: 'crimson' | 'violet' | 'amber' | 'umber'; } | null>>;
   setBossPhase: React.Dispatch<React.SetStateAction<number>>;
   setBossPhaseBreaking: React.Dispatch<React.SetStateAction<number | null>>;
   setBossState: React.Dispatch<React.SetStateAction<BossCombatState>>;

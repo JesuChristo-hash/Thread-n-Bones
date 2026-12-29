@@ -123,14 +123,14 @@ const EXCLUDED_ALTER_CARDS = new Set([
 const BOSS_TRIGGERS = [
   { id: 'boss-woodcarver', label: 'The Weaver', accent: 'text-amber-300 border-amber-800/70 hover:border-amber-500' },
   { id: 'boss-zealot', label: 'The Zealot', accent: 'text-red-300 border-red-900/70 hover:border-red-500' },
-  { id: 'boss-goobert', label: 'The Begotten', accent: 'text-emerald-300 border-emerald-900/70 hover:border-emerald-500' },
+  { id: 'boss-goobert', label: 'The Begotten', accent: 'text-[#d3a783] border-[#5f3925]/80 hover:border-[#a86f4a]' },
   { id: 'boss-bonelord', label: 'Ossifex', accent: 'text-stone-200 border-stone-600/80 hover:border-stone-300' },
 ] as const;
 
 const BOSS_DUNGEON_TRIGGERS = [
   { id: 'dungeon-boss-woodcarver', label: 'Weaver Passage', accent: 'text-amber-300/90 border-amber-800/60 hover:border-amber-400' },
   { id: 'dungeon-boss-zealot', label: 'Zealot Cloister', accent: 'text-red-300/90 border-red-900/60 hover:border-red-400' },
-  { id: 'dungeon-boss-goobert', label: 'Begotten Vault', accent: 'text-emerald-300/90 border-emerald-900/60 hover:border-emerald-400' },
+  { id: 'dungeon-boss-goobert', label: 'Begotten Vault', accent: 'text-[#d3a783]/90 border-[#5f3925]/70 hover:border-[#c08a63]' },
 ] as const;
 
 const EVENT_TRIGGERS = [

@@ -11,7 +11,8 @@ import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
-import CardView, { type RenderCardOptions } from './components/CardView';
+import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
+import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
 import ActCutscene from './components/ActCutscene';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './components/DuelTelemetryBanner';
@@ -902,7 +903,7 @@ export default function App() {
     subtitle: string;
     img: string;
     silhouette: string;
-    accent: 'crimson' | 'violet' | 'amber' | 'emerald';
+    accent: 'crimson' | 'violet' | 'amber' | 'umber';
   } | null>(null);
   const bossIntroTimerRef = useRef<number | null>(null);
   const phaseTransitionResolveRef = useRef<(() => void) | null>(null);
@@ -949,7 +950,7 @@ export default function App() {
         subtitle: BOSS_DISPLAY_META['The Begotten'].glimpse,
         img: `${base}assets/text/begotten.png`,
         silhouette: `${base}assets/props/begotten.png`,
-        accent: 'emerald' as const,
+        accent: 'umber' as const,
       },
     };
     const m = metaMap[bType];
@@ -3831,6 +3832,8 @@ export default function App() {
   });
 
   const handleDevForce = (type: string) => {
+    // Forcing the event the menu was opened from is a new visit, not a way back to it
+    setPreviousScreen('EVENT_CROSSROADS');
     let devDeckOverride: CardDef[] | undefined;
     if (masterDeck.length === 0) {
       const fromDraft = draftPlayerDeck.filter(c => c.name !== 'Trade Pelt');
@@ -3862,12 +3865,14 @@ export default function App() {
     }
     else if (type === 'dungeon') {
       const targetAct = actMap?.act || displayStage || 1;
-      setDungeonSession({
-        mode: 'NODE_MAZE',
-        seedKey: `dev:${Date.now()}:act${targetAct}`,
-        act: targetAct,
+      setScreen('FIRST_PERSON_TEST', {
+        via: 'doors',
+        onSwap: () => setDungeonSession({
+          mode: 'NODE_MAZE',
+          seedKey: `dev:${Date.now()}:act${targetAct}`,
+          act: targetAct,
+        }),
       });
-      setScreen('FIRST_PERSON_TEST');
     } else if (type === 'dungeon-boss-woodcarver') {
       setDungeonSession({ mode: 'POST_BOSS', bossKey: 'The Weaver', act: 1 });
       setScreen('FIRST_PERSON_TEST');
@@ -3947,6 +3952,16 @@ export default function App() {
   };
 
   // --- Card Renderer with Full Animations ---
+  // The changed pictures of the deck's cloned, crested and sewn cards are painted before a screen shows them
+  useEffect(() => {
+    for (const card of masterDeck) {
+      const look = getArtLook(card, hasMoreSigilsThanOriginal);
+      if (!look) continue;
+      void warmArtLook(getArchBackdropUrl(BASE), look);
+      void warmArtLook(getCardArtUrl(card), look);
+    }
+  }, [masterDeck]);
+
   const renderCard = (card: CardDef | null, options?: RenderCardOptions) => {
     const laneIdx = options?.laneIndex;
     const isPlayerCard = !options?.isOpponent;
@@ -4285,6 +4300,8 @@ export default function App() {
             triggerSfx={triggerSfx}
             showDevTools={showDevTools}
             openDevMenu={openDevMenu}
+            isScreenCovered={isScreenCovered}
+            liteMode={liteMode}
           />
         </React.Suspense>
       )}
@@ -4429,6 +4446,7 @@ export default function App() {
               hoveredTotemRewardIdx,
               isCampfireSafe,
               isEventBusy,
+              isScreenCovered,
               isTotemFadingOut,
               itemChoices,
               items,
@@ -4816,6 +4834,7 @@ export default function App() {
       {screen === 'FIRST_PERSON_TEST' && (
         <div className="fixed inset-0 z-[50] bg-[#040305] overflow-hidden flex items-center justify-center">
           <div
+            data-maze-entry={dungeonSession?.mode === 'NODE_MAZE' ? (isScreenCovered ? 'shut' : 'open') : undefined}
             className="relative shrink-0 overflow-hidden"
             style={{
               width: 1280,

@@ -4301,7 +4301,7 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     inscriptions: [
       { x: 6, y: 11, text: 'INK AND BRINE DRIP STEADILY FROM THE VAULTED CEILING.' },
       { x: 2, y: 6, text: 'DISCARDED WOODBLOCKS FLOAT IN THE SHALLOW BASIN.' },
-      { x: 10, y: 6, text: 'FINGERPRINTS PRESSED DEEP INTO UNFIRED VERDIGRIS CLAY.' },
+      { x: 10, y: 6, text: 'FINGERPRINTS PRESSED DEEP INTO UNFIRED UMBER CLAY.' },
       { x: 6, y: 3, text: 'A CHILDISH HYMN ECHOES ONCE ACROSS THE WATER, THEN DIES.' },
     ],
     entitySlots: [],

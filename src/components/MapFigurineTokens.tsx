@@ -84,10 +84,10 @@ export const MapFigurineSharedDefs: React.FC = () => (
       <stop offset="100%" stopColor="#ff9e57" />
     </linearGradient>
 
-    <linearGradient id="figWaxMoss" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#758464" />
-      <stop offset="52%" stopColor="#424d38" />
-      <stop offset="100%" stopColor="#1b2017" />
+    <linearGradient id="figInkUmber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#a87a5a" />
+      <stop offset="52%" stopColor="#5f3826" />
+      <stop offset="100%" stopColor="#25130c" />
     </linearGradient>
   </>
 );
@@ -122,7 +122,7 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
   const wood = g('url(#figWoodCharred)');
   const blood = g('url(#figBloodDried)');
   const ember = g('url(#figEmberRune)');
-  const moss = g('url(#figWaxMoss)');
+  const umberInk = g('url(#figInkUmber)');
   const strokeInk = glowSilhouette ? glowColor || 'currentColor' : INK;
 
   /**
@@ -597,16 +597,16 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
             <rect x="14.2" y="21.4" width="11.6" height="3.6" rx="0.8" fill={stoneLight} stroke={strokeInk} strokeWidth="1.5" />
             {!glowSilhouette && (
               <>
-                {/* Oozing dark moss-verdigris occult ink cushion + drips */}
+                {/* Oozing dark umber ink cushion + drips */}
                 <path
                   d="M 8.6 32.6 H 31.4 L 32.0 38.4 H 8.0 Z"
-                  fill={moss}
+                  fill={umberInk}
                   stroke={INK}
                   strokeWidth="1.2"
                 />
                 <path
                   d="M 11.4 38.2 C 11.4 40.6, 13.4 40.6, 13.4 38.2 M 26.2 38.2 C 26.2 41.2, 28.4 41.2, 28.4 38.2"
-                  fill={moss}
+                  fill={umberInk}
                   stroke={INK}
                   strokeWidth="1.15"
                 />

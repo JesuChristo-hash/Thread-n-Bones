@@ -4527,7 +4527,23 @@ export type SoundEffectType =
   | 'item_crucifix_eclipse'
   | 'item_crucifix_inert'
   | 'item_loaded_die'
-  | 'item_bronze_acorn';
+  | 'item_bronze_acorn'
+  // An event's arrival (components/event/eventArrivals.ts)
+  | 'basin_fill'
+  | 'bubble_burst'
+  | 'candle_catch'
+  | 'slab_grind'
+  | 'anvil_drop'
+  | 'thread_snap'
+  | 'thread_pull'
+  | 'cloth_pull'
+  | 'press_creak'
+  | 'hooves'
+  | 'set_down'
+  | 'slab_drop'
+  | 'cloth_drop'
+  | 'seal_press'
+  | 'eyes_open';
 
 export const playSound = (type: SoundEffectType) => {
   try {
@@ -5437,6 +5453,94 @@ export const playSound = (type: SoundEffectType) => {
         o.connect(g); g.connect(dest);
         o.start(t0); o.stop(t0 + 0.55);
       });
+    } else if (type === 'basin_fill') {
+      // Blood welling up into a stone bowl: a low wet swell, bubbles coming faster and higher as it fills
+      crispNoise(0.62, 'lowpass', 170 * jitter, 620 * jitter, 0.8, 0.5, 0, true, 0.22);
+      [0.06, 0.17, 0.26, 0.34, 0.41, 0.47, 0.53].forEach((off, i) => {
+        const f = (150 + i * 34) * jitter;
+        dryTone('sine', f, f * 1.7, 0.06, 0.2, off);
+      });
+    } else if (type === 'bubble_burst') {
+      // One thick bubble gives way
+      dryTone('sine', 210 * jitter, 620 * jitter, 0.075, 0.5, 0);
+      crispNoise(0.05, 'bandpass', 900 * jitter, 380 * jitter, 1.4, 0.5, 0.06, true, 0.002);
+    } else if (type === 'candle_catch') {
+      // A wick takes: a small soft puff and two ticks
+      crispNoise(0.24, 'bandpass', 300 * jitter, 760 * jitter, 0.8, 0.5, 0, true, 0.03);
+      crispNoise(0.012, 'highpass', 3600 * jitter, 2600 * jitter, 1, 0.16, 0.07, false, 0.001);
+      crispNoise(0.01, 'highpass', 4200 * jitter, 3000 * jitter, 1, 0.1, 0.15, false, 0.001);
+    } else if (type === 'slab_grind') {
+      // An altar's weight dragged over flagstones, sticking once on the way
+      for (let i = 0; i < 15; i++) {
+        const off = i * 0.036 + (i > 6 ? 0.03 : 0);
+        const strength = i === 6 ? 0.25 : 0.7 + (i % 3) * 0.15;
+        crispNoise(0.05, 'bandpass', (190 + (i % 3) * 70) * jitter, (160 + (i % 2) * 50) * jitter, 2.2, 1.2 * strength, off, true, 0.008);
+        crispNoise(0.028, 'bandpass', (640 + (i % 4) * 150) * jitter, 520 * jitter, 3, 0.28 * strength, off + 0.01, false, 0.005);
+      }
+      crispNoise(0.56, 'lowpass', 120 * jitter, 170 * jitter, 0.8, 0.6, 0, true, 0.08);
+    } else if (type === 'anvil_drop') {
+      // Iron on stone: the floor takes it, then the horn rings dully
+      ChiptuneAudio.duckMusic?.(0.5, 0.4);
+      dryTone('sine', 118 * jitter, 44 * jitter, 0.3, 1.0, 0);
+      crispNoise(0.16, 'lowpass', 700 * jitter, 130 * jitter, 0.8, 1.1, 0, true, 0.001);
+      crispNoise(0.03, 'bandpass', 2100 * jitter, 1200 * jitter, 2.4, 0.7, 0, false, 0.001);
+      [523, 1187, 1874].forEach((f, i) => dryTone('sine', f * jitter, f * 0.994 * jitter, 0.42 - i * 0.1, 0.13 - i * 0.035, 0.004));
+      crispNoise(0.3, 'bandpass', 1500 * jitter, 700 * jitter, 0.8, 0.09, 0.08, false, 0.04);
+    } else if (type === 'thread_snap') {
+      // One thread shot across and pulled taut
+      crispNoise(0.07, 'bandpass', 1500 * jitter, 3300 * jitter, 1.6, 0.42, 0, false, 0.01);
+      dryTone('triangle', 236 * jitter, 208 * jitter, 0.16, 0.3, 0.055, 1300);
+      crispNoise(0.014, 'bandpass', 2500 * jitter, 1500 * jitter, 2.4, 0.4, 0.055, false, 0.001);
+    } else if (type === 'thread_pull') {
+      // The needle carried once across the loom
+      crispNoise(0.26, 'bandpass', 1050 * jitter, 2700 * jitter, 1.5, 0.5, 0, false, 0.05);
+      crispNoise(0.03, 'bandpass', 2400 * jitter, 1300 * jitter, 1.6, 0.5, 0.25, false, 0.001);
+    } else if (type === 'cloth_pull') {
+      // Heavy cloth whipped away
+      crispNoise(0.36, 'bandpass', 460 * jitter, 1700 * jitter, 0.75, 0.6, 0, false, 0.13);
+      crispNoise(0.32, 'lowpass', 230 * jitter, 480 * jitter, 0.7, 0.5, 0, true, 0.1);
+      crispNoise(0.045, 'bandpass', 1500 * jitter, 600 * jitter, 0.9, 0.45, 0.31, false, 0.002);
+    } else if (type === 'press_creak') {
+      // The press hauled open in three pulls of its rusted screw
+      [0, 0.19, 0.38].forEach((off, i) => {
+        const f = (188 + i * 26) * jitter;
+        dryTone('sawtooth', f, f * 1.32, 0.13, 0.1, off, 1150);
+        crispNoise(0.12, 'bandpass', (560 + i * 90) * jitter, (820 + i * 90) * jitter, 5.5, 0.6, off, false, 0.03);
+        crispNoise(0.03, 'bandpass', 330 * jitter, 180 * jitter, 2, 0.8, off + 0.12, true, 0.001);
+      });
+    } else if (type === 'hooves') {
+      // A dozen small hooves over straw and mud
+      for (let i = 0; i < 20; i++) {
+        const off = i * 0.045 + ((i * 7) % 5) * 0.008;
+        const near = Math.sin((Math.PI * (i + 1)) / 21);
+        crispNoise(0.034, 'lowpass', (430 + (i % 4) * 60) * jitter, 170 * jitter, 0.9, 0.42 * near, off, true, 0.002);
+        if (i % 3 === 0) crispNoise(0.03, 'bandpass', 2300 * jitter, 1500 * jitter, 1, 0.07 * near, off, false, 0.008);
+      }
+    } else if (type === 'set_down') {
+      // Something small and heavy for its size, put down on wood
+      dryTone('sine', 205 * jitter, 118 * jitter, 0.07, 0.5, 0);
+      crispNoise(0.04, 'bandpass', 720 * jitter, 380 * jitter, 2.2, 0.6, 0, true, 0.001);
+      crispNoise(0.012, 'bandpass', 2700 * jitter, 1900 * jitter, 3, 0.3, 0, false, 0.001);
+    } else if (type === 'slab_drop') {
+      // A heavy board let down onto stone, and the dust it moves
+      dryTone('sine', 96 * jitter, 41 * jitter, 0.26, 0.85, 0);
+      crispNoise(0.12, 'lowpass', 520 * jitter, 120 * jitter, 0.8, 0.9, 0, true, 0.001);
+      crispNoise(0.03, 'bandpass', 1300 * jitter, 700 * jitter, 2, 0.4, 0, false, 0.001);
+      crispNoise(0.34, 'bandpass', 700 * jitter, 340 * jitter, 0.7, 0.1, 0.06, false, 0.05);
+    } else if (type === 'cloth_drop') {
+      // A folded pelt thrown on a table
+      crispNoise(0.09, 'lowpass', 420 * jitter, 140 * jitter, 0.8, 0.8, 0, true, 0.003);
+      crispNoise(0.12, 'bandpass', 900 * jitter, 420 * jitter, 0.8, 0.22, 0, false, 0.02);
+    } else if (type === 'seal_press') {
+      // A stamp driven into warm wax
+      dryTone('sine', 138 * jitter, 72 * jitter, 0.1, 0.7, 0);
+      crispNoise(0.07, 'lowpass', 560 * jitter, 190 * jitter, 0.9, 0.7, 0, true, 0.002);
+      crispNoise(0.06, 'bandpass', 1150 * jitter, 640 * jitter, 1.3, 0.2, 0.045, false, 0.015);
+    } else if (type === 'eyes_open') {
+      // Something breathes in, close by, in the dark
+      crispNoise(0.5, 'bandpass', 260 * jitter, 720 * jitter, 1.1, 0.42, 0, true, 0.3);
+      crispNoise(0.42, 'bandpass', 1300 * jitter, 2100 * jitter, 0.9, 0.07, 0.06, false, 0.26);
+      dryTone('sine', 58 * jitter, 47 * jitter, 0.55, 0.42, 0);
     }
   } catch {
     // Audio context may require user gesture

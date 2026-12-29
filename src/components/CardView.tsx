@@ -1,6 +1,8 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
 import { ARCH, getCardArtStyle, getCardShadowStyle } from '../data/cardArtLayout';
+import type { ArtLook } from '../utils/cardArtPaint';
+import { useArtLook } from '../utils/cardArtLooks';
 import { MOVEMENT_CRESTS, artFacesLeft, getMoveDir } from '../engine/gameRules';
 import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
 
@@ -50,6 +52,34 @@ const TribeKeystones: React.FC<{ tribes: string[]; base: string }> = ({ tribes, 
     ))}
   </>
 );
+
+/** What a card's frame says was done to the creature in it. The order is the frames' own, in CardViewInner. */
+export const getArtLook = (card: CardDef, hasMoreSigils: (card: CardDef) => boolean): ArtLook | null =>
+  card.isMycologistCombined ? 'sewn' : card.isGoobertClone ? 'clone' : hasMoreSigils(card) ? 'crest' : null;
+
+export const getArchBackdropUrl = (base: string): string => `${base}/assets/cardbases/art_bg.webp`;
+
+/** The painted recess behind the creature. Until a changed one is painted, the frame's own dark shows for a moment. */
+const ArchBackdrop: React.FC<{ base: string; look: ArtLook | null }> = ({ base, look }) => {
+  const src = useArtLook(getArchBackdropUrl(base), look);
+  if (!src) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      data-art-look={look ?? undefined}
+      className="absolute z-10 max-w-none pointer-events-none select-none"
+      style={ARCH_BOX}
+    />
+  );
+};
+
+/** A creature's picture as its card's frame would have it: plain, cloned, crested or sewn. */
+const CreatureArt: React.FC<Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> & { url: string; look: ArtLook | null }> = ({ url, look, ...rest }) => {
+  const src = useArtLook(url, look);
+  return src ? <img {...rest} src={src} /> : null;
+};
 
 export type RenderCardOptions = {
 isSelected?: boolean;
@@ -426,13 +456,8 @@ function CardViewInner({
 
     // Determine the appropriate card base texture (24-variant matrix: Rare x Variant x Cost)
     const isRareBase = RARE_CARD_NAMES.has(card.name) || RARE_FRAME_ONLY_NAMES.has(card.name);
-    const baseVariant = card.isMycologistCombined
-      ? 'combined_card_base'
-      : card.isGoobertClone
-        ? 'duplicate_card_base'
-        : hasMoreSigilsThanOriginal(card)
-          ? 'bestowed_card_base'
-          : 'card_base';
+    const artLook = getArtLook(card, hasMoreSigilsThanOriginal);
+    const baseVariant = `${artLook ? { sewn: 'combined_', clone: 'duplicate_', crest: 'bestowed_' }[artLook] : ''}card_base`;
     const costSuffix =
       options?.showCost === false
         ? 'NOCOST'
@@ -594,19 +619,14 @@ function CardViewInner({
           })()}
 
          {/* --- ARCH WINDOW (Aligned to updated card_base.png stone recess) --- */}
-          <img
-            src={`${BASE}/assets/cardbases/art_bg.webp`}
-            alt=""
-            draggable={false}
-            className="absolute z-10 max-w-none pointer-events-none select-none"
-            style={ARCH_BOX}
-          />
+          <ArchBackdrop base={BASE} look={artLook} />
           <div className="absolute pointer-events-none z-10" style={{ ...ARCH_BOX, clipPath: ARCH_CLIP }}>
             {artShadow && (
               <div className="absolute" style={{ ...artShadow, transform: artFlipped ? 'scaleX(-1)' : undefined }} />
             )}
-            <img
-              src={getCardArtUrl(card)}
+            <CreatureArt
+              url={getCardArtUrl(card)}
+              look={artLook}
               alt={getCardDisplayName(card.name)}
               loading="eager"
               decoding="async"
@@ -801,6 +821,7 @@ function cardsVisuallyEqual(a: CardDef | null, b: CardDef | null): boolean {
     a.class === b.class &&
     shallowSigilsEqual(a.extraClasses, b.extraClasses) &&
     (a as any).isMycologistCombined === (b as any).isMycologistCombined &&
+    a.isGoobertClone === b.isGoobertClone &&
     (a as any).hasEvolved === (b as any).hasEvolved &&
     (a as any).isTransformed === (b as any).isTransformed &&
     (a as any).caimanBonusHp === (b as any).caimanBonusHp &&
