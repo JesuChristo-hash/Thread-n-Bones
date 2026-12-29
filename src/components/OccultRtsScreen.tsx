@@ -966,7 +966,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                     <img
                       src={assetUrl(card.portraitAsset)}
                       alt={card.name}
-                      className="relative w-10 h-10 object-contain [image-rendering:pixelated]"
+                      className="relative w-10 h-10 object-contain"
                     />
                     <span className="absolute top-0 left-0 px-1 bg-black/85 text-[8px] font-mono font-bold text-stone-100">
                       {LANE_LABELS[lane]}
@@ -1131,7 +1131,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
               <img
                 src={assetUrl(infraCard.portraitAsset)}
                 alt=""
-                className="w-8 h-8 object-contain [image-rendering:pixelated] bg-black/60 p-0.5 border border-emerald-700/70"
+                className="w-8 h-8 object-contain bg-black/60 p-0.5 border border-emerald-700/70"
               />
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-emerald-200 truncate">

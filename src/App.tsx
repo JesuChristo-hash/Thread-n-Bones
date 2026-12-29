@@ -115,7 +115,6 @@ import {
   discordGif,
   toAssetSlug,
   getCardArtUrl,
-  CARD_ART_OFFSETS,
   getSigilArtUrl,
   getBackgroundUrl,
   getArenaBackground,
@@ -2048,6 +2047,7 @@ export default function App() {
         `${BASE}/assets/cardbases/card_base_BLOODCOST.png`,
         `${BASE}/assets/cardbases/card_base_BONECOST.png`,
         `${BASE}/assets/cardbases/cardbacks.png`,
+        `${BASE}/assets/cardbases/art_bg.webp`,
       ])).filter(Boolean);
 
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
@@ -2069,8 +2069,11 @@ export default function App() {
           ])
         ),
         ...Object.values(ITEM_ART_FILES).map((f) => `${BASE}/assets/text/${f}`),
-        `${BASE}/assets/cardart/chime1.png`,
-        `${BASE}/assets/cardart/chime2.png`,
+        `${BASE}/assets/cardart/chime1.webp`,
+        `${BASE}/assets/cardart/chime2.webp`,
+        // Neither is a card of its own in the lookup: each takes another's place in mid-duel
+        getCardArtUrl(CARD_FLAMING_SKELETON),
+        getCardArtUrl({ ...ALL_CARD_LOOKUP['Experiment'], isTransformed: true }),
         `${BASE}/assets/props/cemeteryback.jpeg`,
         `${BASE}/assets/props/cemeteryfront.png`,
         ...Object.values(ALL_CARD_LOOKUP)

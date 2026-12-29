@@ -17,7 +17,6 @@ import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { isPerfOverlayEnabled, setPerfOverlayEnabled } from '../utils/perfOverlay';
 import {
   ALL_CARD_LOOKUP,
-  CARD_ART_OFFSETS,
   SIGIL_DESCRIPTIONS,
   getSigilDisplayName,
   SIGIL_MAPPING,
@@ -425,8 +424,8 @@ export default function DevMenuScreen({
     return Object.values(ALL_CARD_LOOKUP).flatMap((c) => {
       if (c.name === 'Chime') {
         return [
-          { ...c, id: 'dev-chime-1', artUrl: `${assetBase}assets/cardart/chime1.png` },
-          { ...c, id: 'dev-chime-2', artUrl: `${assetBase}assets/cardart/chime2.png` },
+          { ...c, id: 'dev-chime-1', artUrl: `${assetBase}assets/cardart/chime1.webp` },
+          { ...c, id: 'dev-chime-2', artUrl: `${assetBase}assets/cardart/chime2.webp` },
         ];
       }
       if (c.name === 'Experiment') {
@@ -966,9 +965,6 @@ export default function DevMenuScreen({
                         <div className="text-[11px] text-emerald-400">
                           File: <span className="select-all">{getCleanAssetPath(devInspectCard)}</span>
                         </div>
-                        <div className="text-[11px] text-[#e2be7d]">
-                          Offset: {CARD_ART_OFFSETS[devInspectCard.name] || 'none'}
-                        </div>
                         <div className="text-[11px] text-[#b4a9c4]">
                           Tribe: {getCardTribeLabel(devInspectCard)} · ATK/HP: {devInspectCard.attack}/{devInspectCard.health} · Sigils:{' '}
                           {devInspectCard.sigils?.map(getSigilDisplayName).join(', ') || 'None'}
@@ -989,7 +985,6 @@ export default function DevMenuScreen({
                   {filteredGalleryCards.map((c) => {
                     const fileName = getCleanAssetPath(c).split('/').pop() || 'missing.png';
                     const cardKey = `${c.name}::${fileName}`;
-                    const offset = CARD_ART_OFFSETS[c.name];
                     const isInspected =
                       devInspectCard?.name === c.name && getCleanAssetPath(devInspectCard) === getCleanAssetPath(c);
 
@@ -1009,9 +1004,6 @@ export default function DevMenuScreen({
                         <span className="mt-1.5 text-[10px] text-[#e6d5bc] truncate max-w-full select-all">
                           {fileName}
                         </span>
-                        {offset && (
-                          <span className="mt-0.5 text-[9px] text-cyan-400/80 truncate max-w-full">{offset}</span>
-                        )}
                       </div>
                     );
                   })}

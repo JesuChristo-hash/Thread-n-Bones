@@ -9451,7 +9451,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
       ctx.fill();
 
       if (img && img.complete && img.naturalWidth > 0) {
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true; // fine-grained art: unsmoothed it shimmers when drawn small
         ctx.drawImage(img, drawX, drawY, spriteW, spriteH);
       } else {
         ctx.fillStyle = '#303030';
