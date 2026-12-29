@@ -4543,7 +4543,10 @@ export type SoundEffectType =
   | 'slab_drop'
   | 'cloth_drop'
   | 'seal_press'
-  | 'eyes_open';
+  | 'eyes_open'
+  // The picture breaks and mends (components/GlitchCut.tsx)
+  | 'glitch_break'
+  | 'glitch_mend';
 
 export const playSound = (type: SoundEffectType) => {
   try {
@@ -5541,6 +5544,25 @@ export const playSound = (type: SoundEffectType) => {
       crispNoise(0.5, 'bandpass', 260 * jitter, 720 * jitter, 1.1, 0.42, 0, true, 0.3);
       crispNoise(0.42, 'bandpass', 1300 * jitter, 2100 * jitter, 0.9, 0.07, 0.06, false, 0.26);
       dryTone('sine', 58 * jitter, 47 * jitter, 0.55, 0.42, 0);
+    } else if (type === 'glitch_break') {
+      // The signal drops out twice, then jams: the same scraps over and over. Times are those of GlitchCut's beats.
+      ChiptuneAudio.duckMusic?.(0.75, 1.1);
+      const scrap = (off: number, dur: number, pitch: number, vol: number) => {
+        crispNoise(dur, 'bandpass', 2600 * pitch, 2500 * pitch, 1.1, vol, off, false, 0.001);
+        dryTone('square', 116 * pitch, 116 * pitch, dur, vol * 0.3, off, 1900);
+        dryTone('sine', 62, 60, dur, vol * 0.8, off);
+      };
+      scrap(0, 0.06, 1, 0.34);
+      scrap(0.2, 0.05, 1.5, 0.4);
+      scrap(0.26, 0.04, 0.75, 0.34);
+      [0.52, 0.58, 0.64, 0.7].forEach((off, i) => scrap(off, 0.045, [1, 1.5, 1, 0.5][i], 0.36 + i * 0.04));
+      for (let i = 0; i < 5; i++) scrap(0.76 + i * 0.09, 0.075, i % 2 ? 0.5 : 0.66, 0.36 - i * 0.045);
+    } else if (type === 'glitch_mend') {
+      // Scraps thinning out, one last tick
+      [0, 0.06, 0.12, 0.29, 0.48].forEach((off, i) => {
+        crispNoise(0.04, 'bandpass', (2600 - i * 240) * jitter, 2100 * jitter, 1.2, 0.3 - i * 0.045, off, false, 0.001);
+        dryTone('square', 116 * [1, 0.5, 1.5, 1, 1][i], 100, 0.04, 0.08 - i * 0.012, off, 1700);
+      });
     }
   } catch {
     // Audio context may require user gesture

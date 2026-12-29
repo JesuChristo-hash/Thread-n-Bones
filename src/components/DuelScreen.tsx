@@ -16,7 +16,10 @@ import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
-import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
+import { DuelLesson } from './duel/DuelLesson';
+import { FirstDuelEnd } from './duel/FirstDuelEnd';
+import type { DuelLessons } from '../hooks/useDuelLessons';
+import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 import { MenuFade } from './MenuFade';
@@ -52,7 +55,6 @@ export interface DuelScreenCtx {
   destroyedCard: { isPlayer: boolean; lane: number } | null;
   shatteringCards: ShatterEvent[];
   dialogueQueue: string[];
-  dialogueTotalSteps: number;
   droppingQueueLane: number | null;
   duelFieldRef: React.RefObject<HTMLDivElement | null>;
   duelsCompleted: number;
@@ -78,6 +80,12 @@ export interface DuelScreenCtx {
   isScaleHeavySlam: boolean;
   isTalismanPricked: boolean;
   isTutorialDuel: boolean;
+  /** The first duel or the first battle is being taught */
+  isTaught: boolean;
+  lessons: DuelLessons;
+  /** Relics lie in the satchel up to here; all of them but while the first battle stocks it */
+  relicsShown: number;
+  startFirstDuel: () => void;
   items: (ItemId | null)[];
   itemTargetMode: ItemId | null;
   itemTargetSourceSlot: number | null;
@@ -116,7 +124,7 @@ export interface DuelScreenCtx {
   totalOverkillDamage: number;
   tribeStrikeVfx: TribeStrikeEvent[];
   turnNumber: number;
-  tutorialOutro: { won: boolean; tip: string } | null;
+  tutorialOutro: { won: boolean } | null;
   zealotParalyzedBanner: boolean;
   zeroPowerShakingCard: { isPlayer: boolean; lane: number } | null;
   [key: string]: any;
@@ -151,7 +159,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     destroyedCard,
     shatteringCards,
     dialogueQueue,
-    dialogueTotalSteps,
     dismissPhaseTransition,
     displayStage,
     droppingQueueLane,
@@ -191,6 +198,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     isScaleHeavySlam,
     isTalismanPricked,
     isTutorialDuel,
+    isTaught,
+    lessons,
+    relicsShown,
+    startFirstDuel,
     items,
     itemTargetMode,
     itemTargetSourceSlot,
@@ -664,55 +675,26 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             </div>
           )}</MenuFade>
 
-          {tutorialOutro && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 pointer-events-auto select-none animate-menu-fade-in">
-              <div className="w-[92%] max-w-md p-5 rounded-[3px] border border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center font-mono">
-                <div className="text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold text-amber-700/80">
-                  {tutorialOutro.won ? '+-- THE DUEL IS WON --+' : '+-- THE DUEL IS LOST --+'}
-                </div>
-                <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-4 leading-snug">
-                  "{tutorialOutro.tip}"
-                </p>
-                <button
-                  onClick={endTutorialDuel}
-                  className="bg-[#1e1510] hover:bg-[#2b1e17] active:bg-[#140e0a] border border-[#593d25] rounded-sm shadow-[0_2px_0_#0a0807] transition-all font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-widest text-[#ebd9bf] hover:text-white px-5 py-1 cursor-pointer"
-                >
-                  CONTINUE
-                </button>
-              </div>
-            </div>
-          )}
+          {isTaught && <DuelLesson lessons={lessons} hand={hand.map((c) => c.name)} isCovered={isScreenCovered} />}
+          <MenuFade>{tutorialOutro && <FirstDuelEnd won={tutorialOutro.won} onLeave={endTutorialDuel} onAgain={startFirstDuel} />}</MenuFade>
+
           {/* Dialogue Popup Overlay (Modal backdrop shields table from input during speech) */}
           <MenuFade>{bossState.activeDialogue && (
         <div
-          className={`fixed inset-0 z-50 ${
-            isTutorialDuel
-              ? 'pointer-events-none bg-transparent'
-              : 'bg-black/60 flex items-center justify-center pointer-events-auto'
-          }`}
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center pointer-events-auto"
         >
-          <div
-            className={`pointer-events-auto select-none transition-all duration-300 ${
-              isTutorialDuel
-                ? getTutorialDialoguePosition(bossState.activeDialogue)
-                : 'w-[92%] max-w-md'
-            }`}
-          >
+          <div className="pointer-events-auto select-none transition-all duration-300 w-[92%] max-w-md">
               <div className={`p-4 sm:p-5 rounded-[3px] border flex flex-col items-center text-center font-mono w-full ${
-                bossState.type === 'BoneLord' && !isTutorialDuel
+                bossState.type === 'BoneLord'
                   ? 'border-red-800/90 bg-[radial-gradient(ellipse_at_top,#21080a_0%,#0d0506_75%)] shadow-[0_14px_40px_rgba(0,0,0,0.96),0_0_26px_rgba(185,28,28,0.35)]'
                   : 'border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)]'
               }`}>
                 <div className={`text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold ${
-                  bossState.type === 'BoneLord' && !isTutorialDuel
+                  bossState.type === 'BoneLord'
                     ? 'text-red-400/95'
                     : 'text-amber-700/80'
                 }`}>
-                  {isTutorialDuel
-                    ? `+-- THEMS THE RULES (${dialogueTotalSteps - dialogueQueue.length}/${dialogueTotalSteps}) --+`
-                    : bossState.type === 'BoneLord'
-                      ? '✦ THE OSSIFEX ✦'
-                      : '+-- OCCULT WHISPERS --+'}
+                  {bossState.type === 'BoneLord' ? '✦ THE OSSIFEX ✦' : '+-- OCCULT WHISPERS --+'}
                 </div>
                 <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-3 leading-snug">
                   "{bossState.activeDialogue}"
@@ -775,13 +757,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       setBossState(prev => ({ ...prev, activeDialogue: null }));
                     }
                   }}
-                  className={
-                    isTutorialDuel
-                      ? "bg-[#1e1510] hover:bg-[#2b1e17] active:bg-[#140e0a] border border-[#593d25] rounded-sm shadow-[0_2px_0_#0a0807] transition-all font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-widest text-[#ebd9bf] hover:text-white px-5 py-1 cursor-pointer"
-                      : "bg-[#181310] hover:bg-[#231b16] active:bg-[#120e0b] border border-[#2f241c] rounded-sm shadow-[0_2px_0_#0a0807,inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1px] active:shadow-none transition-all duration-75 font-['Cinzel',_serif] font-bold text-xs uppercase tracking-widest text-[#cfb794] hover:text-[#f3ede2] px-6 py-2 cursor-pointer select-none"
-                  }
+                  className="bg-[#181310] hover:bg-[#231b16] active:bg-[#120e0b] border border-[#2f241c] rounded-sm shadow-[0_2px_0_#0a0807,inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1px] active:shadow-none transition-all duration-75 font-['Cinzel',_serif] font-bold text-xs uppercase tracking-widest text-[#cfb794] hover:text-[#f3ede2] px-6 py-2 cursor-pointer select-none"
                 >
-                  {dialogueQueue.length > 0 ? (isTutorialDuel ? 'NEXT RULE →' : 'CONTINUE') : (isTutorialDuel ? 'BEGIN DUEL' : 'CONTINUE')}
+                  CONTINUE
                 </button>
               </div>
             </div>
@@ -1283,6 +1261,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       </svg>
 
                       <button
+                          data-duel-part="commit"
+                          data-part-below={42}
                           onClick={handleTalismanPrick}
                           disabled={phase !== 'PLAY' || isTalismanPricked}
                           title={phase === 'PLAY' ? "Prick your finger upon the iron dish to seal your assault" : "Awaiting your turn..."}
@@ -1631,6 +1611,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                return (
                                  <div
                                    key={`e-queue-slot-${idx}`}
+                                   data-duel-part={`queue:${idx}`}
                                     className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border border-black/70 bg-[#0b0a0c]/48 shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)] overflow-visible ${isDropping ? 'z-40' : card ? 'z-20' : 'z-0'}`}
                                   >
                                     <div
@@ -1707,6 +1688,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                  return (
                                    <div
                                      key={`e-slot-${idx}`}
+                                     data-duel-part={`foe:${idx}`}
                                      onClick={() => {
                                        if (itemTargetMode) {
                                          handleItemTargetLane(idx);
@@ -2231,7 +2213,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     )}
 
     {/* 1. THE BLEEDING STONE RUNNEL (Carved Aged Slate Monolith & Blown-Glass Ampoule) */}
-    <div className="relative shrink-0">
+    <div data-duel-part="runnel" className="relative shrink-0">
     {giftOpening === 'eldritch' && <RiteDrop scale={scale} winTarget={getRequiredScaleWinDamage()} />}
     <BloodRunnelGauge
       scale={scale}
@@ -2255,7 +2237,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       turnNumber={turnNumber}
       stage={actMap?.act ?? stage}
       isTurnOneDanger={turnNumber === 1 && scale >= 4}
-      items={items.map((id) => (id && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
+      items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
+      isStocking={isTaught}
       phase={phase}
       itemTargetSourceSlot={itemTargetSourceSlot}
       onUseItem={handleUseItem}
@@ -2264,7 +2247,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       const displayBloodOz = totalOverkillDamage || 0;
       return (
         <div className="flex flex-col items-center mt-3.5 h-0 overflow-visible">
-          <BloodBankVessel displayBloodOz={displayBloodOz} isOverkill={isOverkill} tier={jarTier} />
+          <div data-duel-part="jar">
+            <BloodBankVessel displayBloodOz={displayBloodOz} isOverkill={isOverkill} tier={jarTier} />
+          </div>
         </div>
       );
     })()}
@@ -2273,12 +2258,13 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
   {/* Lower Flank: Centered Bones Counter directly above lowered S & C Decks */}
   <div className="flex flex-col items-center gap-2.5 w-full relative mt-3 sm:mt-4 translate-y-4 sm:translate-y-5 translate-x-2.5 sm:translate-x-3.5">
-    <div className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
+    <div data-duel-part="bones" className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
       {giftOpening === 'ossuary' && <MarrowFall />}
       <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
     </div>
     <div className="flex items-center justify-center gap-5 w-full min-w-[184px] sm:min-w-[196px] relative font-mono translate-y-3 sm:translate-y-4">
       {/* Squirrel Deck (Physical Stacked Cards — Shaded Crimson w/ Blood Splatter after 13 draws) */}
+      <div data-duel-part="pile:sacrifice">
       <RitualCardDeck
         cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
         glyphSrc={`${BASE}/assets/cardbases/S.png`}
@@ -2304,9 +2290,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
         isSealed={Boolean(flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0)}
         isBloodExhausted={squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT}
       />
+      </div>
 
       {/* Creature Deck (Dynamic Physical Stack Height Based on Remaining Cards) */}
       {deck.length > 0 && (
+        <div data-duel-part="pile:main">
         <RitualCardDeck
           cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
           glyphSrc={`${BASE}/assets/cardbases/C.png`}
@@ -2318,6 +2306,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           title={`Draw Creature from Deck (${deck.length} remaining)`}
           cardCount={deck.length}
         />
+        </div>
       )}
     </div>
 

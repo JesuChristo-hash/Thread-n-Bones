@@ -1,3 +1,7 @@
+import { FIRST_DUEL } from '../utils/firstDuel';
+import { FIRST_BATTLE, pickLead } from '../utils/firstBattle';
+import { hasDoneFirstBattle } from '../utils/lessonFlags';
+import type { FirstBattle } from './useDuelLessons';
 import React, { useCallback } from 'react';
 import type { SetScreen } from './useScreenTransition';
 import type { BossAftermath, RunSaveData } from '../App';
@@ -113,7 +117,6 @@ export interface RunProgressionCtx {
   setCurrentStageName: React.Dispatch<React.SetStateAction<string>>;
   setDeck: React.Dispatch<React.SetStateAction<CardDef[]>>;
   setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
-  setDialogueTotalSteps: React.Dispatch<React.SetStateAction<number>>;
   setDieModal: React.Dispatch<React.SetStateAction<{ roll: number; count: number } | null>>;
   setDraftFlippingDown: React.Dispatch<React.SetStateAction<boolean>>;
   setDraftFlippingUp: React.Dispatch<React.SetStateAction<boolean>>;
@@ -152,6 +155,7 @@ export interface RunProgressionCtx {
   setIsBossMatch: React.Dispatch<React.SetStateAction<boolean>>;
   setIsCampfireSafe: React.Dispatch<React.SetStateAction<boolean>>;
   setIsTutorialDuel: React.Dispatch<React.SetStateAction<boolean>>;
+  setFirstBattle: React.Dispatch<React.SetStateAction<FirstBattle | null>>;
   setItems: React.Dispatch<React.SetStateAction<(ItemId | null)[]>>;
   setItemTargetMode: React.Dispatch<React.SetStateAction<ItemId | null>>;
   setItemTargetSourceSlot: React.Dispatch<React.SetStateAction<number | null>>;
@@ -176,9 +180,6 @@ export interface RunProgressionCtx {
   setTotalOverkillDamage: React.Dispatch<React.SetStateAction<number>>;
   setTotemPieces: React.Dispatch<React.SetStateAction<Array<{ type: 'head' | 'body'; value: string }>>>;
   setTurnNumber: React.Dispatch<React.SetStateAction<number>>;
-  setTutorialQueueTriggered: React.Dispatch<React.SetStateAction<boolean>>;
-  setTutorialSacrificeTriggered: React.Dispatch<React.SetStateAction<boolean>>;
-  setTutorialTurn2Triggered: React.Dispatch<React.SetStateAction<boolean>>;
   setWoodcarverClasses: React.Dispatch<React.SetStateAction<Tribe[]>>;
   stage: number;
   startingBones: number;
@@ -296,7 +297,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setCurrentStageName,
     setDeck,
     setDialogueQueue,
-    setDialogueTotalSteps,
     setDieModal,
     setDraftFlippingDown,
     setDraftFlippingUp,
@@ -335,6 +335,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setIsBossMatch,
     setIsCampfireSafe,
     setIsTutorialDuel,
+    setFirstBattle,
     setItems,
     setItemTargetMode,
     setItemTargetSourceSlot,
@@ -360,9 +361,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setTotalOverkillDamage,
     setTotemPieces,
     setTurnNumber,
-    setTutorialQueueTriggered,
-    setTutorialSacrificeTriggered,
-    setTutorialTurn2Triggered,
     setWoodcarverClasses,
     stage,
     startingBones,
@@ -715,6 +713,17 @@ export function useRunProgression(ctx: RunProgressionCtx) {
 
     setDeck(shuffledDeck);
 
+    // The first battle of a player's first run is taught, and always won (`utils/firstBattle.ts`)
+    const isTaught =
+      !hasDoneFirstBattle() && effectiveDuelsCompleted === 0 && forcedBoss === false && !deckOverride &&
+      !progressOverride?.forceEnemyTotem && !activeVowsRef.current.includes('all_elite_row2');
+    const leadIdx = isTaught ? pickLead(shuffledDeck) : -1;
+    const lead = leadIdx < 0 ? null : shuffledDeck[leadIdx];
+    setFirstBattle(
+      lead && { lead: lead.name, stock: [...items], ouncesBefore: totalOverkillDamage, isWon: false }
+    );
+    // No debt may hold the first strike short of the shunt
+    if (lead) setScale((prev) => Math.max(0, prev));
 
     // Full 36-duel campaign cadence: Bosses at 6, 14, 24, and 36
     const duelNum = (effectiveDuelsCompleted % 36) + 1;
@@ -1045,6 +1054,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         maxRegularCards += 1;
         initialCount = Math.min(4, initialCount + 1);
       }
+      if (lead) initialCount = 0;
       setEnemyMaxDuelCards(maxRegularCards);
       enemyCardsPlayedRef.current = 0;
 
@@ -1084,7 +1094,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       let enemyObstacleTarget = 0;
 
       // Obstacles are an occasional encounter condition (30% chance in regular battles), not a constant
-      const rollsTerrainEncounter = !isBoss && duelRng() < 0.30;
+      const rollsTerrainEncounter = !isBoss && !lead && duelRng() < 0.30;
       if (rollsTerrainEncounter) {
         // Flat 50/50 split between player flank and enemy frontline
         if (duelRng() < 0.50) {
@@ -1211,6 +1221,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       }
     }
 
+    if (lead && items.includes('large_matchbook')) {
+      initBoard[FIRST_BATTLE.foe.lane] = cloneCard(ALL_CARD_LOOKUP[FIRST_BATTLE.foe.name], 0);
+    }
     setEnemyBoard(initBoard);
     setEnemyQueue(initQueue);
     // Fair Hand Draw: Prioritize honest foundation cards before multi-strike sweepers (1-blood or 0-cost)
@@ -1232,6 +1245,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     if (flockExtraSquirrelRef.current) {
       initialHand.push(makeDuelSquirrel());
     }
+    // The lead of a taught battle can always be paid for
+    while (lead && initialHand.length < (lead.cost ?? 0)) initialHand.push(makeDuelSquirrel());
     const swarmAnt = lineage === 'infestation' && ALL_CARD_LOOKUP['Worker Ant'] ? cloneCard(ALL_CARD_LOOKUP['Worker Ant']) : null;
     if (swarmAnt) {
       (swarmAnt as any).isSwarmGift = true; // the colony is seen arriving on this card
@@ -1241,7 +1256,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     const isStarterCost = (c: CardDef) =>
       c.cost === 1 || ((c.cost === 0 || c.cost === undefined) && (!c.boneCost || c.boneCost === 0));
 
-    let starterIdx = shuffledDeck.findIndex(c => {
+    let starterIdx = lead ? leadIdx : shuffledDeck.findIndex(c => {
       if (!isStarterCost(c)) return false;
       const sigs = (c.sigils || []).map((s: any) => typeof s === 'string' ? s : s?.name || '');
       return !sigs.some(s => nukeSigils.includes(s)) && (c.attack ?? 0) < 3;
@@ -1285,76 +1300,23 @@ export function useRunProgression(ctx: RunProgressionCtx) {
   };
 
   // --- Starting Lineages & Draft ---
-  const startTutorialDuel = () => {
+  /** The first duel, always dealt the same (`utils/firstDuel.ts`). Only `startFirstDuel` in App calls it, on a cleared table. */
+  const dealFirstDuel = () => {
+    const deal = (name: string) => cloneCard(ALL_CARD_LOOKUP[name], 0);
+    const drawPile = FIRST_DUEL.deck.map(deal);
+    const openingHand = FIRST_DUEL.hand.map(deal);
+    const ownCreatures = [...drawPile, ...openingHand].filter((c) => c.name !== 'Squirrel');
+    setMasterDeck(ownCreatures);
+    masterDeckRef.current = ownCreatures;
     setIsTutorialDuel(true);
-    setIsBossMatch(false);
-    setBossPhase(1);
-    setScale(0);
-    setBlood(0);
+    setFirstBattle(null);
+    enemyCardsPlayedRef.current = 0;
+    setItems([null, null, null]);
     setBones(0);
-    setStage(1);
-    setLevel(1);
-    setDuelsCompleted(0);
-    setTurnNumber(1);
-    resetArterialShunt();
-
-    // Curated starter tutorial deck
-    const tutorialCards = [
-      cloneCard(ALL_CARD_LOOKUP['Stoat'] || MAIN_DECK_POOL[1], 0),
-      cloneCard(ALL_CARD_LOOKUP['Bullfrog'] || MAIN_DECK_POOL[2], 0),
-      cloneCard(ALL_CARD_LOOKUP['Wolf'] || MAIN_DECK_POOL[10], 0),
-      cloneCard(ALL_CARD_LOOKUP['Sparrow'] || MAIN_DECK_POOL[4], 0),
-    ];
-
-    setMasterDeck(tutorialCards);
-    masterDeckRef.current = tutorialCards;
-
-    // Draw opening hand: 3 main deck cards + 1 Squirrel
-    const shuffled = [...tutorialCards].sort(() => Math.random() - 0.5);
-    const openingHand = [
-      shuffled[0],
-      shuffled[1],
-      shuffled[2],
-      cloneCard(ALL_CARD_LOOKUP['Squirrel'] || MAIN_DECK_POOL[0], 0)
-    ];
-
     setHand(openingHand);
-    setDeck(shuffled.slice(3));
-
-    // Opponent starts with a single Coyote in lane 2, nothing in queue
-    const initBoard: (CardDef | null)[] = [
-      null,
-      cloneCard(ALL_CARD_LOOKUP['Coyote'] || MAIN_DECK_POOL[29], 0),
-      null,
-      null
-    ];
-    setEnemyBoard(initBoard);
-    setEnemyQueue([null, null, null, null]);
-    setPlayerBoard([null, null, null, null]);
-
-    // Route tutorial rules directly into the in-game dialogue overlay
-    const tutorialScript = [
-      "Squirrels are free. They exist to bleed.",
-      "Sacrifice cards in play to summon greater Creatures.",
-      "Blood is paid by sacrifice. A creature's cost is how many you must offer.",
-      "Opposed cards clash. Open lanes strike true.",
-      "Take blood from your opponent... without losing all of yours.",
-      "Fill the runnel far enough your way and the duel is won."
-    ];
-
-    setTutorialSacrificeTriggered(false);
-    setTutorialQueueTriggered(false);
-    setTutorialTurn2Triggered(false);
-    setDialogueTotalSteps(tutorialScript.length);
-
-    setBossState(prev => ({
-      ...prev,
-      activeDialogue: tutorialScript[0],
-    }));
-    setDialogueQueue(tutorialScript.slice(1));
-
+    setDeck(drawPile);
+    setEnemyBoard([null, null, null, null].map((_, lane) => (lane === FIRST_DUEL.foe.lane ? deal(FIRST_DUEL.foe.name) : null)));
     setPhase('PLAY');
-    setScreen('DUEL', { via: 'curtains' });
   };
 
   // Restrict pre-run draft to foundational creatures; sweeps and combo engines are earned later
@@ -1709,7 +1671,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     handleContinueRun,
     handleResumeMegastructure,
     startNextDuel,
-    startTutorialDuel,
+    dealFirstDuel,
     handleSelectLineage,
     executeDraftTrade,
     finalizeDraft,

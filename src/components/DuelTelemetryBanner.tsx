@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { getItemArtUrl } from '../data/gameData';
 
 export interface ResolvedRelic {
+  id: string;
   name: string;
   description: string;
   emoji: string;
@@ -33,6 +34,8 @@ interface DuelTelemetryBannerProps {
   phase: string;
   itemTargetSourceSlot: number | null;
   onUseItem: (idx: number) => void;
+  /** The satchel is being filled for the first time: each Relic drops into its place */
+  isStocking?: boolean;
 }
 
 export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
@@ -43,6 +46,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   phase,
   itemTargetSourceSlot,
   onUseItem,
+  isStocking = false,
 }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
@@ -254,7 +258,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
           </div>
 
           {/* 2. RELICS (3-SLOT STACK) */}
-          <div className="w-full flex flex-col items-center gap-2 pb-3">
+          <div data-duel-part="relics" className="w-full flex flex-col items-center gap-2 pb-3">
             <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
               Relics
             </span>
@@ -268,6 +272,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                 >
                   <button
                     type="button"
+                    data-duel-part={item ? `relic:${item.id}` : undefined}
                     onClick={() => onUseItem(idx)}
                     disabled={phase !== 'PLAY' || !item}
                     aria-label={item ? item.name : 'Empty Relic Slot'}
@@ -284,7 +289,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                         <img
                           src={artUrl}
                           alt={item.name}
-                          className="w-8 h-8 object-contain select-none pointer-events-none transition-[filter] duration-150"
+                          className={`w-8 h-8 object-contain select-none pointer-events-none transition-[filter] duration-150 ${isStocking ? 'relic-arrive' : ''}`}
                           style={{
                             filter: isTargetingThis
                               ? 'brightness(1.12) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.95))'

@@ -346,11 +346,18 @@ export default function SplashScreen({
     if (cutTimerRef.current !== null) window.clearTimeout(cutTimerRef.current);
   }, []);
   /** A new expedition: the threads are cut, and the logo falls. A saved run ends only then, with the menu gone. */
-  const setOut = () => {
-    const go = () => {
+  const setOut = () =>
+    leaveBy(() => {
       if (savedRunExists) severRun();
       if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
-    };
+    });
+  /** The first duel once more, from Options. A saved run stays as it is. */
+  const replayTutorial = () => {
+    if (isLeaving || !startTutorialDuel) return;
+    setIsOptionsOpen(false);
+    leaveBy(startTutorialDuel);
+  };
+  const leaveBy = (go: () => void) => {
     setIsLeaving(true);
     if (!sceneRef.current) {
       go();
@@ -805,6 +812,11 @@ export default function SplashScreen({
                toggleLiteMode={toggleLiteMode}
                setAudioEnabled={setAudioEnabled}
              >
+               {hasCompletedTutorial && startTutorialDuel && (
+                 <button type="button" onClick={replayTutorial} className="self-center px-4 py-0.5 text-[17px] font-bold text-[#ded2bb] hover:text-[#fff6e2]">
+                   Replay Tutorial
+                 </button>
+               )}
                {isAscended && (
                  <SettingSwitch
                    label="Ascended Music"

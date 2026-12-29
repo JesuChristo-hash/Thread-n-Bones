@@ -1,3 +1,5 @@
+// First of all, before anything can be saved: is this a fresh copy?
+import './utils/lessonFlags';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';

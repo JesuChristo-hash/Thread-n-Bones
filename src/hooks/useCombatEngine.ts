@@ -1,4 +1,6 @@
 import type React from 'react';
+import { getFirstDuelQueue } from '../utils/firstDuel';
+import { FIRST_BATTLE } from '../utils/firstBattle';
 import { spawnEnemyAdjacentTokens, isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, getMoveDir, planLaneMove, MOVEMENT_CRESTS } from '../engine/gameRules';
 import { type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
@@ -35,6 +37,8 @@ export interface CombatEngineCtx {
   hand: CardDef[];
   isBossMatch: boolean;
   isTutorialDuel: boolean;
+  /** The first battle of a first run is being taught (`utils/firstBattle.ts`) */
+  isFirstBattle: boolean;
   masterDeck: CardDef[];
   masterDeckRef: React.MutableRefObject<CardDef[]>;
   ouroborosBuffs: number;
@@ -54,8 +58,6 @@ export interface CombatEngineCtx {
   setConsecutiveOneTurnWins: React.Dispatch<React.SetStateAction<number>>;
   setDamagedQueueLane: React.Dispatch<React.SetStateAction<number | null>>;
   setDeck: React.Dispatch<React.SetStateAction<CardDef[]>>;
-  setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
-  setDialogueTotalSteps: React.Dispatch<React.SetStateAction<number>>;
   setDroppingQueueLane: React.Dispatch<React.SetStateAction<number | null>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
   setEnemyCardsPlayed: React.Dispatch<React.SetStateAction<number>>;
@@ -87,13 +89,9 @@ export interface CombatEngineCtx {
   setScale: React.Dispatch<React.SetStateAction<number>>;
   setTotalOverkillDamage: React.Dispatch<React.SetStateAction<number>>;
   setTurnNumber: React.Dispatch<React.SetStateAction<number>>;
-  setTutorialQueueTriggered: React.Dispatch<React.SetStateAction<boolean>>;
-  setTutorialTurn2Triggered: React.Dispatch<React.SetStateAction<boolean>>;
   stage: number;
   level: number;
   turnNumber: number;
-  tutorialQueueTriggered: boolean;
-  tutorialTurn2Triggered: boolean;
   woodcarverClasses: Tribe[];
   seededShuffle: <T>(arr: T[], rng: any) => T[];
   [key: string]: any;
@@ -177,6 +175,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     handleWinMatch,
     isBossMatch,
     isTutorialDuel,
+    isFirstBattle,
     masterDeck,
     masterDeckRef,
     ouroborosBuffs,
@@ -197,8 +196,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     setConsecutiveOneTurnWins,
     setDamagedQueueLane,
     setDeck,
-    setDialogueQueue,
-    setDialogueTotalSteps,
     setDroppingQueueLane,
     setEnemyBoard,
     setEnemyCardsPlayed,
@@ -230,8 +227,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     setScale,
     setTotalOverkillDamage,
     setTurnNumber,
-    setTutorialQueueTriggered,
-    setTutorialTurn2Triggered,
     spawnSigilBadge,
     spawnTribeStrikeVfx,
     stage,
@@ -244,8 +239,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     triggerSigilJitter,
     triggerSummonWipe,
     turnNumber,
-    tutorialQueueTriggered,
-    tutorialTurn2Triggered,
     woodcarverClasses,
   } = ctx;
 
@@ -1786,7 +1779,17 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       canSpawn = enemyCardsPlayedRef.current < enemyMaxDuelCards;
     }
 
-    if (canSpawn) {
+    // In the first duel and the first battle the foe's early moves are part of the lesson
+    const scripted = isTutorialDuel
+      ? getFirstDuelQueue(turnNumber)
+      : isFirstBattle && turnNumber <= FIRST_BATTLE.scriptedTurns ? null : undefined;
+    if (scripted) {
+      currEQueue[scripted.lane] = cloneCard(ALL_CARD_LOOKUP[scripted.name], 0);
+      setEnemyQueue([...currEQueue]);
+      await sleep(220);
+    }
+
+    if (canSpawn && scripted === undefined) {
       const emptySlots = [0, 1, 2, 3].filter(i => !currEQueue[i]);
       if (emptySlots.length > 0) {
         if (isBossMatch) {
@@ -2103,29 +2106,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     setTurnNumber(prev => prev + 1);
     setPhase('DRAW');
     addLog("Your turn begins. Draw from your Deck or Sacrifice Squirrels.");
-
-    // Tutorial Sequence: Enemy Back Row Queue -> Turn 2 Draw Pile Callout
-    if (isTutorialDuel && turnNumber === 1) {
-      const enemyHasQueued = currEQueue.some(slot => slot !== null);
-      if (enemyHasQueued && !tutorialQueueTriggered) {
-        setTutorialQueueTriggered(true);
-        setTutorialTurn2Triggered(true);
-        setDialogueTotalSteps(2);
-        setBossState(prev => ({
-          ...prev,
-          activeDialogue: "Enemy cards will move in for the kill on their turn.",
-        }));
-        setDialogueQueue(["Draw from only one deck each turn."]);
-      } else if (!tutorialTurn2Triggered) {
-        setTutorialTurn2Triggered(true);
-        setDialogueTotalSteps(1);
-        setBossState(prev => ({
-          ...prev,
-          activeDialogue: "Draw from only one deck each turn.",
-        }));
-        setDialogueQueue([]);
-      }
-    }
   };
 
   return {

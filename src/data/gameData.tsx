@@ -111,7 +111,7 @@ export interface BossCombatState {
 }
 
 // --- Asset Path Helpers ---
-export const BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+export const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/$/, '');
 export const discordGif = `${BASE}/assets/text/sidehustle-discord.webp`;
 
 export const toAssetSlug = (str: string): string =>
@@ -419,51 +419,6 @@ export const TOKEN_CHIME: CardDef = { name: "Chime", class: "No Class", attack: 
 export const TOKEN_DAM: CardDef = { name: "Dam", class: "No Class", attack: 0, health: 2, cost: 0, emoji: "🏠", isSacrifice: false, unsacrificable: true, sigils: [] };
 export const TOKEN_TAIL: CardDef = { name: "Tail", class: "No Class", attack: 0, health: 2, cost: 0, emoji: "🦎", isSacrifice: false, unsacrificable: true, sigils: [] };
 export const TOKEN_VERTIBRAE: CardDef = { name: "Vertibrae", class: "No Class", attack: 0, health: 1, cost: 0, emoji: "🦴", isSacrifice: false, unsacrificable: true, sigils: [] };
-// Maps each tutorial rule directly to its spatial UI anchor on the tabletop
-export const getTutorialDialoguePosition = (message: string | null): string => {
-  if (!message) return 'fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-md';
-
-  // 1. Above Player Hand
-  if (
-    message.includes('Squirrels are free') ||
-    message.includes('Sacrifice cards in play') ||
-    message.includes('Blood is paid')
-  ) {
-    return 'fixed bottom-40 sm:bottom-48 left-1/2 -translate-x-1/2 w-[90%] sm:w-auto max-w-sm z-50';
-  }
-
-  // 2. Above Enemy Card (Coyote in Lane 1)
-  if (message.includes('Opposed cards clash')) {
-    return 'fixed top-24 sm:top-32 left-1/2 -translate-x-1/2 sm:-translate-x-[62%] w-[88%] sm:w-auto max-w-xs sm:max-w-sm z-50';
-  }
-
-  // 3. Right Side of Blood Runnel (The Scale)
-  if (message.includes('Take blood from your opponent') || message.includes('Tip the scale') || message.includes('Fill the runnel')) {
-    return 'fixed top-20 sm:top-28 right-2 sm:right-6 md:right-10 w-[85%] sm:w-auto max-w-xs z-50';
-  }
-
-  // 4. Above Bones Counter (Lower-right flank)
-  if (message.includes('Bones build up') || message.includes('Bones are spent')) {
-    return 'fixed bottom-48 sm:bottom-56 right-4 sm:right-10 md:right-14 w-[85%] sm:w-auto max-w-xs z-50';
-  }
-
-  // 5. Over Turn End Button (Commit Talisman Plinth)
-  if (message.includes('Commit to your actions')) {
-    return 'fixed bottom-36 sm:bottom-44 left-4 sm:left-10 md:left-16 w-[85%] sm:w-auto max-w-xs z-50';
-  }
-
-  // 6. Over Enemy Back Row (Enemy Queue)
-  if (message.includes('Enemy cards will move in')) {
-    return 'fixed top-12 sm:top-16 left-1/2 -translate-x-1/2 w-[90%] sm:w-auto max-w-sm z-50';
-  }
-
-  // 7. On Player Turn 2 Start (Above Draw Decks)
-  if (message.includes('Draw from only one deck')) {
-    return 'fixed bottom-44 sm:bottom-52 right-4 sm:right-10 md:right-14 w-[85%] sm:w-auto max-w-xs z-50';
-  }
-
-  return 'fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-md z-50';
-};
 // --- Weaver's Needlework: Tribal Embroidered Patches ---
 export const TRIBE_EMBROIDERY: Record<string, JSX.Element> = {
   Canine: (

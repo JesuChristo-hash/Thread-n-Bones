@@ -26,7 +26,6 @@ export interface StageOverlaysCtx {
   flockSquirrelHealthBonusRef: React.MutableRefObject<number>;
   flockWorthySquirrelsRef: React.MutableRefObject<boolean>;
   isAcornActive: boolean;
-  isTutorialGlitching: boolean;
   items: (ItemId | null)[];
   modalAlert: { title: string; message: string; eyebrow?: string; previewCard?: CardDef | null; isWin?: boolean; btnText: string; onAction: () => void; } | null;
   ouroborosBuffs: number;
@@ -52,7 +51,6 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
     flockSquirrelHealthBonusRef,
     flockWorthySquirrelsRef,
     isAcornActive,
-    isTutorialGlitching,
     items,
     modalAlert,
     ouroborosBuffs,
@@ -268,89 +266,6 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
           </div>
         </div>
       )}</MenuFade>
-
-        {/* Global Glitch / VHS Screen-Tear Overlay */}
-        {isTutorialGlitching && (
-          <div className="absolute inset-0 z-[100] pointer-events-none overflow-hidden select-none">
-            <style>{`
-              @keyframes vhsJitter {
-                0% { transform: translate(0, 0) skewX(0deg); filter: contrast(110%) brightness(100%); }
-                10% { transform: translate(-10px, 4px) skewX(-3deg); filter: contrast(260%) brightness(150%) invert(30%); }
-                20% { transform: translate(12px, -4px) skewX(4deg); filter: hue-rotate(90deg) contrast(300%); }
-                30% { transform: translate(-16px, 2px) skewX(-5deg); filter: invert(90%); }
-                40% { transform: translate(14px, -6px) skewX(2deg); filter: contrast(200%) saturate(300%); }
-                50% { transform: translate(-8px, 9px) skewX(4deg); filter: invert(100%) brightness(220%); }
-                60% { transform: translate(18px, -2px) skewX(-3deg); filter: hue-rotate(240deg) contrast(220%); }
-                70% { transform: translate(-12px, -6px) skewX(5deg); filter: contrast(300%) invert(40%); }
-                80% { transform: translate(9px, 7px) skewX(-2deg); filter: contrast(160%) brightness(70%); }
-                90% { transform: translate(-5px, -3px) skewX(3deg); filter: invert(85%); }
-                100% { transform: translate(0, 0) skewX(0deg); filter: contrast(110%) brightness(100%); }
-              }
-              @keyframes sliceTear1 {
-                0%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
-                15% { clip-path: inset(14% 0 62% 0); transform: translateX(-45px); }
-                35% { clip-path: inset(48% 0 32% 0); transform: translateX(55px); }
-                55% { clip-path: inset(72% 0 8% 0); transform: translateX(-60px); }
-                75% { clip-path: inset(22% 0 52% 0); transform: translateX(40px); }
-                90% { clip-path: inset(86% 0 2% 0); transform: translateX(-25px); }
-              }
-              @keyframes sliceTear2 {
-                0%, 100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
-                10% { clip-path: inset(28% 0 46% 0); transform: translateX(50px); }
-                30% { clip-path: inset(6% 0 78% 0); transform: translateX(-48px); }
-                60% { clip-path: inset(58% 0 18% 0); transform: translateX(65px); }
-                80% { clip-path: inset(82% 0 4% 0); transform: translateX(-38px); }
-              }
-              @keyframes scanlineDrift {
-                0% { background-position: 0 0; }
-                100% { background-position: 0 100%; }
-              }
-              @keyframes noisePulse {
-                0%, 100% { opacity: 0.3; }
-                25% { opacity: 0.9; }
-                50% { opacity: 0.15; }
-                75% { opacity: 0.95; }
-              }
-            `}</style>
-
-            {/* Violent screen warp & high-contrast negative flicker */}
-            <div
-              className="absolute inset-0 backdrop-invert backdrop-contrast-200"
-              style={{ animation: 'vhsJitter 0.14s infinite steps(2)' }}
-            />
-
-            {/* CRT Horizontal Scanlines */}
-            <div
-              className="absolute inset-0 mix-blend-hard-light pointer-events-none opacity-50"
-              style={{
-                backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.85) 0px, rgba(0,0,0,0.85) 2px, transparent 2px, transparent 4px)',
-                backgroundSize: '100% 4px',
-                animation: 'scanlineDrift 0.18s linear infinite',
-              }}
-            />
-
-            {/* Cyan Channel Displaced Slice */}
-            <div
-              className="absolute inset-0 bg-cyan-400/25 mix-blend-color-dodge backdrop-blur-[1px]"
-              style={{ animation: 'sliceTear1 0.16s infinite steps(1)' }}
-            />
-
-            {/* Crimson Negative Displaced Slice */}
-            <div
-              className="absolute inset-0 bg-red-600/35 mix-blend-difference"
-              style={{ animation: 'sliceTear2 0.13s infinite steps(1)' }}
-            />
-
-            {/* Vertical CRT Phosphor Bar Jitter */}
-            <div
-              className="absolute inset-0 mix-blend-overlay pointer-events-none"
-              style={{
-                backgroundImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0px, transparent 3px, rgba(0,0,0,0.35) 6px)',
-                animation: 'noisePulse 0.07s infinite',
-              }}
-            />
-          </div>
-        )}
     </>
   );
 }

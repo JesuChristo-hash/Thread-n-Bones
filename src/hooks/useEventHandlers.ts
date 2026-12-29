@@ -36,7 +36,6 @@ import {
   TOKEN_DAM,
   TOKEN_TAIL,
   TOKEN_VERTIBRAE,
-  getTutorialDialoguePosition,
   TRIBE_EMBROIDERY,
   TOKEN_PELT,
   TOKEN_BEE,

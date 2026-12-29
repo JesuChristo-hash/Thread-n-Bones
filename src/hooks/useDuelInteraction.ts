@@ -1,3 +1,4 @@
+import type { TableMove } from '../utils/firstDuel';
 import React, { useEffect, useCallback, useRef } from 'react';
 import { getSacrificeBones, isCardNamed } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
@@ -37,8 +38,9 @@ export interface DuelInteractionCtx {
   isAcornActive: boolean;
   isBossMatch: boolean;
   isLossSequenceActive: boolean;
+  /** Asked before every move: the first duel lets through only the one it teaches (`useDuelLessons`) */
+  mayDoRef: React.MutableRefObject<(move: TableMove) => boolean>;
   isTalismanPricked: boolean;
-  isTutorialDuel: boolean;
   items: (ItemId | null)[];
   itemTargetMode: ItemId | null;
   itemTargetSourceSlot: number | null;
@@ -66,8 +68,6 @@ export interface DuelInteractionCtx {
   setCatSacrifices: React.Dispatch<React.SetStateAction<number>>;
   setCrucifixUsedThisDuel: React.Dispatch<React.SetStateAction<boolean>>;
   setDeck: React.Dispatch<React.SetStateAction<CardDef[]>>;
-  setDialogueQueue: React.Dispatch<React.SetStateAction<string[]>>;
-  setDialogueTotalSteps: React.Dispatch<React.SetStateAction<number>>;
   setDieModal: React.Dispatch<React.SetStateAction<{ roll: number; count: number } | null>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
   setEnemyQueue: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
@@ -102,7 +102,6 @@ export interface DuelInteractionCtx {
   setShowViewDeck: React.Dispatch<React.SetStateAction<boolean>>;
   setSigilDetailModal: React.Dispatch<React.SetStateAction<{ name: string; desc: string } | null>>;
   setSquirrelsDrawnThisDuel: React.Dispatch<React.SetStateAction<number>>;
-  setTutorialSacrificeTriggered: React.Dispatch<React.SetStateAction<boolean>>;
   setZealotParalyzedBanner: React.Dispatch<React.SetStateAction<boolean>>;
   showAudioSettings: boolean;
   showPauseMenu: boolean;
@@ -114,7 +113,6 @@ export interface DuelInteractionCtx {
   turnNumber: number;
   squirrelsDrawnRef: React.MutableRefObject<number>;
   suppressBattleClickRef: React.MutableRefObject<boolean>;
-  tutorialSacrificeTriggered: boolean;
   [key: string]: any;
 }
 
@@ -158,8 +156,8 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     isAcornActive,
     isBossMatch,
     isLossSequenceActive,
+    mayDoRef,
     isTalismanPricked,
-    isTutorialDuel,
     items,
     itemTargetMode,
     itemTargetSourceSlot,
@@ -188,8 +186,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     setCatSacrifices,
     setCrucifixUsedThisDuel,
     setDeck,
-    setDialogueQueue,
-    setDialogueTotalSteps,
     setDieModal,
     setEnemyBoard,
     setEnemyQueue,
@@ -225,7 +221,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     setShowViewDeck,
     setSigilDetailModal,
     setSquirrelsDrawnThisDuel,
-    setTutorialSacrificeTriggered,
     setZealotParalyzedBanner,
     showAudioSettings,
     showPauseMenu,
@@ -244,7 +239,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     triggerLateralMove,
     triggerSfx,
     triggerSummonWipe,
-    tutorialSacrificeTriggered,
   } = ctx;
 
   const triggerBloodDebtDefeat = () => {
@@ -305,6 +299,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
   // --- Draw Mechanics ---
   const handleDraw = (type: 'sacrifice' | 'main') => {
     if (phase !== 'DRAW' || isLossSequenceActive) return;
+    if (!mayDoRef.current({ do: 'draw', pile: type })) return;
     if (type === 'sacrifice' && flockNoSquirrelTurnsRef.current && flockSquirrelLockDraws > 0) {
       if (deck.length > 0) {
         triggerSfx('hit');
@@ -413,6 +408,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
 
   const selectHandCard = (idx: number) => {
     if (phase !== 'PLAY') return;
+    if (!mayDoRef.current({ do: 'select', card: hand[idx]?.name ?? '' })) return;
 
     if (selectedHandIndex === idx) {
       cancelHandSelection();
@@ -455,6 +451,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     }
 
     const existingCard = playerBoard[laneIndex];
+    if (!mayDoRef.current({ do: 'lane', lane: laneIndex, card: hand[activeHandIndex]?.name ?? null })) return;
 
     // SACRIFICE LOGIC
     if (existingCard) {
@@ -539,16 +536,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         }));
         addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood${boneYield > 0 ? ` and ${boneYield} Bone(s)` : ', and its marrow is dry'}.`);
 
-        if (isTutorialDuel && !tutorialSacrificeTriggered) {
-          setTutorialSacrificeTriggered(true);
-          setDialogueTotalSteps(2);
-          setBossState(prev => ({
-            ...prev,
-            activeDialogue: "Bones build up from every one of your creatures felled…",
-          }));
-          setDialogueQueue(["Bones are spent on creatures that cost Bones instead of Blood.", "Commit to your actions."]);
-          setDialogueTotalSteps(3);
-        }
 
 
           let catAscended = false;
@@ -880,6 +867,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     if (phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) return;
     const cardToPlay = hand[cardIndex];
     if (!cardToPlay) return;
+    if (![...markedLanes, dropLane].every((lane) => mayDoRef.current({ do: 'lane', lane, card: cardToPlay.name }))) return;
 
     // The dragged card is gone by the time the sacrifices are paid, so remember where it was let go
     const takeOff = captureHandCard(cardIndex);
@@ -1091,16 +1079,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       cardsSacrificed: prev.cardsSacrificed + validMarked.length,
     }));
 
-    if (isTutorialDuel && !tutorialSacrificeTriggered) {
-      setTutorialSacrificeTriggered(true);
-      setDialogueTotalSteps(2);
-      setBossState(prev => ({
-        ...prev,
-        activeDialogue: "Bones build up from every one of your creatures felled…",
-      }));
-      setDialogueQueue(["Bones are spent on creatures that cost Bones instead of Blood.", "Commit to your actions."]);
-          setDialogueTotalSteps(3);
-    }
 
     // Play simultaneous collapse animation on all vacating lanes
     if (vacatingLanes.length > 0) {
@@ -1272,8 +1250,6 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     masterDeck,
     activeTotem,
     morselStats,
-    isTutorialDuel,
-    tutorialSacrificeTriggered,
     isBoardCardSacrificable,
     addLog,
     triggerSfx,
@@ -1503,7 +1479,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const card = hand[idx];
-    if (!card) return;
+    if (!card || !mayDoRef.current({ do: 'lift', card: card.name })) return;
 
     const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
     const startX = e.clientX;
@@ -1563,6 +1539,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     if (phase !== 'PLAY') return;
     const itemId = items[slotIndex];
     if (!itemId) return;
+    if (!mayDoRef.current({ do: 'relic', relic: itemId })) return;
 
     // Targeted items toggle board selection mode
     if (itemId === 'joker_stamp' || itemId === 'large_matchbook') {
@@ -1889,6 +1866,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
   const handleItemTargetLane = async (laneIndex: number) => {
     const targetCard = enemyBoard[laneIndex];
     if (!targetCard) return;
+    if (!mayDoRef.current({ do: 'burn', lane: laneIndex })) return;
 
     const sourceSlot = itemTargetSourceSlot;
     const mode = itemTargetMode;
@@ -2004,6 +1982,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
   // --- Diegetic Stone Glyph Trigger ---
   const handleTalismanPrick = () => {
     if (phase !== 'PLAY' || isTalismanPricked) return;
+    if (!mayDoRef.current({ do: 'commit' })) return;
     setIsTalismanPricked(true);
     triggerSfx('talisman_prick');
     setTimeout(() => {
