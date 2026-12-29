@@ -205,6 +205,8 @@ export interface TitleSceneOptions {
   gold: boolean;
   phase: TitlePhase;
   rows: number;
+  /** Half the width of the view, for the pictures beside the stage (scripts/build-title-stills.mjs). The stage's own if left out. */
+  halfWidth?: number;
   /** The first picture is up */
   onReady: () => void;
   /** The logo has risen: "arrival" is over */
@@ -290,6 +292,7 @@ const outlineOf = (image: HTMLImageElement, w: number): Outline => {
  */
 export async function createTitleScene(options: TitleSceneOptions, signal: AbortSignal): Promise<TitleScene> {
   const { canvas, root } = options;
+  const viewHalf = options.halfWidth ?? HALF_W;
   // A graphics card drawn in software would only crawl: better the stills at once
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
   if (!gl) throw new Error('no WebGL 2');
@@ -372,9 +375,9 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
     return { t, f, w, h };
   };
   const resize = () => {
-    stageScale = canvas.getBoundingClientRect().width / (HALF_W * 2) || 1;
+    stageScale = canvas.getBoundingClientRect().width / (viewHalf * 2) || 1;
     const density = Math.min(stageScale * Math.min(window.devicePixelRatio || 1, 2), 1.55) * quality;
-    const w = Math.max(320, Math.round(HALF_W * 2 * density));
+    const w = Math.max(320, Math.round(viewHalf * 2 * density));
     const h = Math.max(180, Math.round(HALF_H * 2 * density));
     if (targets && w === canvas.width && h === canvas.height) return;
     canvas.width = w;
@@ -399,7 +402,7 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
     gl.useProgram(program.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null);
     gl.viewport(0, 0, w, h);
-    program.set({ res: [w, h], half_: [HALF_W, HALF_H], time: clock, gold });
+    program.set({ res: [w, h], half_: [viewHalf, HALF_H], time: clock, gold });
     return program;
   };
   const bind = (program: Program, pictures: Record<string, WebGLTexture>) =>
@@ -963,7 +966,7 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
   // ---------- the player ----------
   const onPointerMove = (e: PointerEvent) => {
     const box = canvas.getBoundingClientRect();
-    lamp.x = (e.clientX - box.left) / stageScale - HALF_W;
+    lamp.x = (e.clientX - box.left) / stageScale - viewHalf;
     lamp.y = (e.clientY - box.top) / stageScale - HALF_H;
     lamp.seen = e.pointerType !== 'touch';
   };

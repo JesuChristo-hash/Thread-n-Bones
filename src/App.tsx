@@ -9,6 +9,8 @@ import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
 import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
+import StageWings from './components/StageWings';
+import { usePhoneFullscreen } from './hooks/usePhoneFullscreen';
 import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
@@ -2461,6 +2463,7 @@ export default function App() {
     }, 100);
   };
   const [canvasScale, setCanvasScale] = useState(1);
+  usePhoneFullscreen(screen === 'SCRABBLE');
 
   useEffect(() => {
     const updateCanvasSize = () => {
@@ -4102,6 +4105,7 @@ export default function App() {
             className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
           />
         )}
+        <StageWings stageRef={gameContainerRef} scale={canvasScale} />
         <div
           id="game-container"
           ref={gameContainerRef}

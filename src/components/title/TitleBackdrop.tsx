@@ -1,5 +1,6 @@
 import React from 'react';
 import { holdTransition } from '../../utils/transitionGate';
+import { setTitleWings } from '../StageWings';
 import { createNeedle } from './needleCursor';
 import { MENU, menuRow, type TitlePhase } from './titleLayout';
 import type { TitleScene } from './titleScene';
@@ -180,6 +181,11 @@ export default function TitleBackdrop(props: TitleBackdropProps) {
   }, [isStill, stillLoaded, isArriving]);
 
   const first = phase === 'menu' ? 'menu' : 'title';
+  // Beside the stage, on a screen wider than it. The living scene comes out of the dark first, so there it waits for him.
+  const wings = wasSeen && (living ? isSceneUp && !isArriving : stillLoaded) ? url(`assets/title/wings_${first}${ascended ? '_gold' : ''}.webp`) : null;
+  React.useEffect(() => setTitleWings(wings), [wings]);
+  React.useEffect(() => () => setTitleWings(null), []);
+
   return (
     <div ref={hostRef} className="title-backdrop" aria-hidden="true">
       {showStills &&
