@@ -1,4 +1,4 @@
-import{S as e,_ as t,b as n,d as r,f as i,g as a,h as o,l as s,m as c,p as l,u,v as d,x,y}from"./index-DVsowkSJ.js";var m=`#version 300 es
+import{S as e,_ as t,b as n,d as r,f as i,g as a,h as o,l as s,m as c,p as l,u,v as d,x,y}from"./index-BKCTuwjP.js";var m=`#version 300 es
 precision highp float;
 uniform vec2 res, half_; uniform float time, gold;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
