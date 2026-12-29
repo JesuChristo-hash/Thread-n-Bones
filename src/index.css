@@ -65,6 +65,25 @@
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.95);
 }
 
+/* Either side of the stage on a screen wider than 16:9 (StageWings.tsx) */
+.stage-wings { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; pointer-events: none; transition: opacity 250ms ease-out; }
+.stage-wings[data-dim] { opacity: 0.12; }
+.stage-wing { position: absolute; top: 0; width: 1280px; height: 720px; overflow: hidden; }
+/* A hair under the stage, or a line of black shows between them at odd sizes */
+.stage-wing-left { right: calc(100% - 1px); }
+.stage-wing-right { left: calc(100% - 1px); }
+.stage-wing-picture { position: absolute; left: 0; right: 0; transform: scaleX(-1); background: center / cover no-repeat; }
+.stage-wing::after { content: ''; position: absolute; inset: 0; }
+.stage-wing-left::after { background: linear-gradient(to left, transparent, rgba(4, 3, 3, 0.7) 130px, rgba(4, 3, 3, 0.96) 260px); }
+.stage-wing-right::after { background: linear-gradient(to right, transparent, rgba(4, 3, 3, 0.7) 130px, rgba(4, 3, 3, 0.96) 260px); }
+/* The title has scenery of its own there: two strips in one picture */
+.stage-wing-left .stage-wing-strip { position: absolute; right: 0; background-position: left; }
+.stage-wing-right .stage-wing-strip { position: absolute; left: 0; background-position: right; }
+.stage-wing-strip { top: 0; height: 100%; background-size: 200% 100%; background-repeat: no-repeat; }
+.stage-wing:has(.stage-wing-strip)::after { background: none; }
+/* Its shadow would draw a black line down the seam */
+.stage-wings + #game-container { box-shadow: none; }
+
 /* Custom Game Animations */
 @keyframes hit-shake {
   0% { transform: translate(0, 0); }
