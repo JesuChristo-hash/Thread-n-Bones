@@ -13,6 +13,17 @@ export function openInBrowser(url: string): void {
     .catch((e) => console.warn('Could not open the browser:', e));
 }
 
+/** The number of the release that is running; nothing on the web, which is always the newest */
+export async function getDesktopVersion(): Promise<string | null> {
+  if (!isDesktopApp()) return null;
+  try {
+    const { getVersion } = await import('@tauri-apps/api/app');
+    return await getVersion();
+  } catch {
+    return null;
+  }
+}
+
 export async function getDesktopFullscreen(): Promise<boolean> {
   if (!isDesktopApp()) return false;
   try {

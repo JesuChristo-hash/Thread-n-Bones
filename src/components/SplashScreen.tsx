@@ -5,6 +5,7 @@ import { ShakyText } from './ShakyText';
 import { MenuFade } from './MenuFade';
 import { RitualReliquaryShell } from './BattleFlankUI';
 import GameSettings, { SettingSwitch } from './GameSettings';
+import { getDesktopVersion } from '../utils/desktopRuntime';
 import { isBrowserKey } from '../hooks/useScreenTransition';
 import TitleBackdrop from './title/TitleBackdrop';
 import { MENU, menuRow, wordBox, type StageBox, type TitlePhase } from './title/titleLayout';
@@ -115,6 +116,16 @@ export default function SplashScreen({
   /** The threads' tune is in the key and the time of the music under it */
   const isVelvet = isAscended && ascendedMusic;
   const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
+  const [appVersion, setAppVersion] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let here = true;
+    void getDesktopVersion().then((v) => {
+      if (here) setAppVersion(v);
+    });
+    return () => {
+      here = false;
+    };
+  }, []);
   const optionsRef = React.useRef<HTMLDivElement>(null);
   /** The threads are cut and the next screen is on its way */
   const [isLeaving, setIsLeaving] = React.useState(false);
@@ -802,6 +813,7 @@ export default function SplashScreen({
              <button type="button" onClick={() => setIsOptionsOpen(false)} className="self-center px-6 py-1.5 text-[17px] font-bold text-[#ded2bb] hover:text-[#fff6e2]">
                Back
              </button>
+             {appVersion && <div className="-mt-1.5 text-[11px] font-mono text-[#9d8b74] leading-tight">Version {appVersion}</div>}
            </div>
          </RitualReliquaryShell>
        </div>
