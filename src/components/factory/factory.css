@@ -1,0 +1,48 @@
+/* Battle Factory. Cream rental files on a dark machine floor; the colour comes from the types. */
+.bf {
+  --paper: #ecdfc3; --paper-2: #dfcfad; --paper-3: #cbb88f; --ink: #221b13; --ink-2: #63543d;
+  --floor: #12181b; --plate: #1b2428; --plate-2: #263237; --seam: #3b4a50; --bone: #efe6d0; --bone-2: #a9b0a4;
+  --brass: #dcae5c; --rust: #c8502f; --go: #7fbf5a;
+  font-family: 'ArtMono', ui-monospace, monospace; color: var(--bone); background: var(--floor); user-select: none;
+}
+.bf-title { font-family: 'Cinzel', serif; letter-spacing: 0.04em; }
+.bf button { cursor: pointer; }
+.bf button:disabled { cursor: default; }
+.bf button:focus-visible, .bf [tabindex]:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.bf-floor {
+  background:
+    linear-gradient(180deg, #0c1113 0%, transparent 22%, transparent 80%, #0b0f11 100%),
+    repeating-linear-gradient(90deg, transparent 0 158px, #0c1113 158px 160px),
+    repeating-linear-gradient(0deg, transparent 0 118px, #0c1113 118px 120px), #182024;
+}
+.bf-card { background: var(--paper); color: var(--ink); border-radius: 3px; box-shadow: 0 3px 0 #0007, inset 0 0 0 1px #fff6; }
+/* In a layer, so that a card given `absolute` really is */
+@layer components { .bf-card { position: relative; } }
+button.bf-card { transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
+button.bf-card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 6px 0 #0007, inset 0 0 0 1px #fff6; }
+.bf-card[data-on='true'] { box-shadow: 0 0 0 3px var(--brass), 0 6px 0 3px #0007; }
+.bf-plate { background: var(--plate); border: 1px solid var(--seam); border-radius: 3px; }
+.bf-btn {
+  background: var(--plate-2); border: 1px solid var(--seam); color: var(--bone); border-radius: 3px; padding: 0 14px; height: 36px; font-size: 13px; font-weight: 700;
+  box-shadow: 0 3px 0 #0a0e10; transition: background 0.1s, transform 0.06s; white-space: nowrap;
+}
+.bf-btn:hover:not(:disabled) { background: #35454b; }
+.bf-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #0a0e10; }
+.bf-btn:disabled { opacity: 0.4; }
+.bf-btn[data-main='true'] { background: var(--brass); border-color: #f4d79a; color: #1e1505; box-shadow: 0 3px 0 #6e4d18; }
+.bf-btn[data-main='true']:hover:not(:disabled) { background: #edc577; }
+.bf-key { display: inline-block; min-width: 17px; padding: 0 4px; height: 17px; line-height: 16px; font-size: 11px; text-align: center; border-radius: 2px; background: #0006; color: inherit; }
+.bf-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--seam) transparent; }
+.bf-pixel { image-rendering: pixelated; }
+
+@keyframes bf-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.bf-rise { animation: bf-rise 0.28s ease-out backwards; }
+@keyframes bf-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.bf-breathe { animation: bf-breathe 1.7s steps(2, jump-none) infinite; }
+@keyframes bf-belt { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.bf-belt { animation: bf-belt 70s linear infinite; will-change: transform; }
+@keyframes bf-pop { 0% { transform: translate(-50%, 6px) scale(0.7); opacity: 0; } 18% { transform: translate(-50%, -8px) scale(1.12); opacity: 1; } 70% { transform: translate(-50%, -20px) scale(1); opacity: 1; } 100% { transform: translate(-50%, -34px) scale(1); opacity: 0; } }
+.bf-pop { animation: bf-pop 0.95s ease-out forwards; }
+@keyframes bf-ready { 0%, 100% { box-shadow: 0 0 0 0 #7fbf5a00; } 50% { box-shadow: 0 0 0 4px #7fbf5a66; } }
+.bf-ready { animation: bf-ready 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bf-breathe, .bf-belt, .bf-rise, .bf-ready { animation: none; } }
