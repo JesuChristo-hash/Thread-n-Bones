@@ -202,7 +202,7 @@ export const BOSS_DISPLAY_META: Record<ActBossType, { name: string; title: strin
 const ACT_THEMES: Record<number, { title: string; subtitle: string }> = {
   1: { title: 'The Veiled Approach', subtitle: 'Act I — Mist Cloaked Cemetery' },
   2: { title: 'The Weeping Ossuary', subtitle: 'Act II — Sodden Scrap Heap' },
-  3: { title: 'The Storm-Wracked Chapel', subtitle: 'Act III — City of the Dead' },
+  3: { title: 'The Storm Wracked Chapel', subtitle: 'Act III — City of the Dead' },
   4: { title: 'The End of the World', subtitle: 'Act IV — Uzumaki' },
 };
 

@@ -5,7 +5,6 @@
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, type JSX } from 'react';
 
-import MapScreen from './components/MapScreen';
 import { TalismanEye, ScreenCoverLayer, ScreenLoading } from './components/TransitionOverlays';
 import { loadTobTitleArt } from './utils/tob/tobTitleArt';
 import { useLingering, useSettled } from './components/MenuFade';
@@ -16,6 +15,7 @@ export { getStageBgClass };
 import { getCrestSheetUrls } from './components/CrestSocket';
 import { getMerchantUrls } from './components/event/MerchantFigure';
 import { getCutsceneUrls } from './components/cutscene/cutscenes';
+import { getRoadUrls } from './components/road/roadArt';
 import { getBossArtUrls } from './components/boss/BossFigure';
 import { makeBossIntro, type BossIntro, type IntroducedBoss } from './components/boss/bossIntros';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
@@ -2034,6 +2034,7 @@ export default function App() {
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
         ...getCutsceneUrls(1, liteMode),
+        ...getRoadUrls(1),
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
@@ -2132,8 +2133,9 @@ export default function App() {
   const preloadBoss = actMap?.bossType;
   useEffect(() => {
     if (!preloadAct || !isRitualReady) return;
-    // ...and what the next act's cutscene is made of
-    return preloadActAssets(preloadAct, preloadBoss, getCutsceneUrls(preloadAct + 1, liteMode));
+    // ...and what the next act's cutscene and map are made of
+    const nextAct = preloadAct + 1;
+    return preloadActAssets(preloadAct, preloadBoss, [...getRoadUrls(preloadAct, preloadBoss), ...getCutsceneUrls(nextAct, liteMode), ...(nextAct <= 4 ? getRoadUrls(nextAct) : [])]);
   }, [preloadAct, preloadBoss, isRitualReady, liteMode]);
   const [devInspectCard, setDevInspectCard] = useState<CardDef | null>(null);
   const [devAlterCard, setDevAlterCard] = useState<CardDef | null>(null);
@@ -4083,7 +4085,8 @@ export default function App() {
           transform: `scale(${canvasScale})`,
           transformOrigin: 'center center',
           flexShrink: 0,
-          overflow: 'hidden',
+          // The map runs on beside the stage on wide screens
+          overflow: screen === 'EVENT_CROSSROADS' ? 'visible' : 'hidden',
           position: 'relative',
           backgroundColor: (screen === 'FIRST_PERSON_TEST' && deckOnScreen) ? 'transparent' : '#140e0a',
           zIndex: (screen === 'FIRST_PERSON_TEST' && deckOnScreen) ? 60 : undefined,
@@ -4208,7 +4211,7 @@ export default function App() {
             transform: 'translateZ(0)',
             backfaceVisibility: 'hidden',
           }}
-          className={`flex flex-col text-slate-200 overflow-hidden font-sans select-none ${getStageBgClass(stage, isBossMatch)}`}
+          className={`flex flex-col text-slate-200 ${screen === 'EVENT_CROSSROADS' ? '' : 'overflow-hidden'} font-sans select-none ${getStageBgClass(stage, isBossMatch)}`}
         >
         {/* =========================================================================
             SPLASH SCREEN
@@ -4324,6 +4327,7 @@ export default function App() {
               CAVE_TRIAL_RULES,
               FLOCK_OPTIONS,
               ITEM_COSTS,
+              actCutscene,
               actMap,
               activeTotem,
               activeVows,

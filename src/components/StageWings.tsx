@@ -57,7 +57,7 @@ function findPainting(stage: HTMLElement, last: Painting | null): Painting | nul
 }
 
 /** Does a menu's dark or a banner lie over the whole stage? Then the wings go dark with it. */
-function isStageCovered(stage: HTMLElement, base: Element | null): boolean {
+export function isStageCovered(stage: HTMLElement, base: Element | null): boolean {
   const box = stage.getBoundingClientRect();
   let at = document.elementFromPoint(box.left + 3, box.top + box.height / 2);
   for (; at && at !== base && at !== stage && at !== document.body; at = at.parentElement) {

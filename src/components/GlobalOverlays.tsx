@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react';
-import MapScreen from './MapScreen';
+import SlabMapScreen from './SlabMapScreen';
 import { getLapName } from '../engine/gameRules';
 import { type RenderCardOptions } from './CardView';
 import { getCutscene } from './cutscene/cutscenes';
@@ -496,7 +496,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
               transformOrigin: 'center center',
             }}
           >
-          <MapScreen
+          <SlabMapScreen
             mapData={postBossReveal.mapSnapshot}
             bgStyle={getEventScreenBgStyle('crossroads-select.jpg')}
             deckSize={masterDeck.length}
