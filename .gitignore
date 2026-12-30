@@ -12,3 +12,7 @@ new title_art/
 
 # Tauri Rust build artifacts
 src-tauri/target/
+
+# Full-size masters of the crests and the Howdah; the scripts make the files the game loads
+new_crests/
+new howdah_art/
