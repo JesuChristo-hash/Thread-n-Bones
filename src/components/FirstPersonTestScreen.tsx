@@ -69,6 +69,7 @@ import {
   FpsMegaProjectile,
   FpsMegaWeaponState,
 } from '../utils/fpsRenderer';
+import { drawMegaSensor } from '../utils/megaSensor';
 import {
   applyPortalX,
   applyPortalY,
@@ -7281,16 +7282,30 @@ export default function FirstPersonTestScreen({
           mctx.fillRect(0, Math.floor(gy), W, 1);
         }
 
-        // Pixel-stepped dead telemetry pulse box + axis ticks
-        const maxHalf = Math.floor(Math.min(W, H) * 0.42);
-        const sweepR = Math.floor(((tSec * 0.35) % 1) * maxHalf);
-        const ringAlpha = (0.30 * (1 - sweepR / Math.max(1, maxHalf))).toFixed(2);
-        mctx.fillStyle = `rgba(148, 163, 184, ${ringAlpha})`;
-        if (sweepR > 2) {
-          mctx.fillRect(cx - sweepR, cy - sweepR, sweepR * 2, 1);
-          mctx.fillRect(cx - sweepR, cy + sweepR, sweepR * 2, 1);
-          mctx.fillRect(cx - sweepR, cy - sweepR, 1, sweepR * 2);
-          mctx.fillRect(cx + sweepR, cy - sweepR, 1, sweepR * 2);
+        const isRange = layout.id === 'mega-combat-test-range';
+        if (isRange) {
+          // Pixel-stepped dead telemetry pulse box + axis ticks
+          const maxHalf = Math.floor(Math.min(W, H) * 0.42);
+          const sweepR = Math.floor(((tSec * 0.35) % 1) * maxHalf);
+          const ringAlpha = (0.30 * (1 - sweepR / Math.max(1, maxHalf))).toFixed(2);
+          mctx.fillStyle = `rgba(148, 163, 184, ${ringAlpha})`;
+          if (sweepR > 2) {
+            mctx.fillRect(cx - sweepR, cy - sweepR, sweepR * 2, 1);
+            mctx.fillRect(cx - sweepR, cy + sweepR, sweepR * 2, 1);
+            mctx.fillRect(cx - sweepR, cy - sweepR, 1, sweepR * 2);
+            mctx.fillRect(cx + sweepR, cy - sweepR, 1, sweepR * 2);
+          }
+        } else {
+          // No map is ever drawn down here: only what the walls in sight send back
+          drawMegaSensor(mctx, cx, cy, {
+            grid: activeGrid,
+            swaps: liveGeoRef.current.portalSwaps,
+            x: camRef.current.x,
+            y: camRef.current.y,
+            t: tSec,
+            half: Math.floor(Math.min(W, H) * 0.46),
+            full: fullMode,
+          });
         }
 
         // Integer-snapped interference noise ticks
@@ -7326,7 +7341,7 @@ export default function FirstPersonTestScreen({
         mctx.fillStyle = 'rgba(220, 38, 38, 0.78)';
         mctx.font = fullMode ? 'bold 11px monospace' : 'bold 8px monospace';
         mctx.textAlign = 'center';
-        mctx.fillText(fullMode ? 'NO CARTOGRAPHY SIGNAL // LAYER DESYNC' : 'SIGNAL // LOST', cx, fullMode ? 22 : 12);
+        mctx.fillText(isRange ? (fullMode ? 'NO CARTOGRAPHY SIGNAL // LAYER DESYNC' : 'SIGNAL // LOST') : fullMode ? 'NO CARTOGRAPHY SIGNAL // WALL ECHO ONLY' : 'ECHO ONLY', cx, fullMode ? 22 : 12);
         return;
       }
 
@@ -7437,8 +7452,12 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     if (mapExpanded) {
       drawAutomapCanvas(expandedMapCanvasRef.current, true);
+      // The sensor keeps sweeping while its window is open
+      if (!layout.megastructure) return;
+      const id = window.setInterval(() => drawAutomapCanvas(expandedMapCanvasRef.current, true), 60);
+      return () => window.clearInterval(id);
     }
-  }, [mapExpanded, drawAutomapCanvas]);
+  }, [mapExpanded, drawAutomapCanvas, layout.megastructure]);
 
   // Primary 60 FPS Simulation + Raycaster + HUD Canvas Loop
   useEffect(() => {
@@ -12352,6 +12371,17 @@ export default function FirstPersonTestScreen({
         ? '#38bdf8'
         : '#64748b';
 
+  /** The campaign itself: the outpost and the range keep their own plain frames */
+  const isCampaign = isMega && !combatRangeActive && !nachtTestActive;
+  const hudCorners = isCampaign ? (
+    <>
+      <span className="pointer-events-none absolute -top-px -left-px w-2 h-2 border-t border-l border-[#94a3b8]" />
+      <span className="pointer-events-none absolute -top-px -right-px w-2 h-2 border-t border-r border-[#94a3b8]" />
+      <span className="pointer-events-none absolute -bottom-px -left-px w-2 h-2 border-b border-l border-[#94a3b8]" />
+      <span className="pointer-events-none absolute -bottom-px -right-px w-2 h-2 border-b border-r border-[#94a3b8]" />
+    </>
+  ) : null;
+
   return (
     <div
       className={
@@ -12616,7 +12646,7 @@ export default function FirstPersonTestScreen({
 
             <div
               data-testid="mega-combat-hud"
-              className={`font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] transition-opacity duration-200 ${
+              className={`relative font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] transition-opacity duration-200 ${
                 isTouchMode ? 'px-2.5 py-1.5 min-w-[196px]' : 'px-3 py-2 min-w-[218px]'
               }`}
               style={{
@@ -12624,6 +12654,7 @@ export default function FirstPersonTestScreen({
                 opacity: isMegaArmed ? 0.25 + bootFrac * 0.75 : 1,
               }}
             >
+              {hudCorners}
               {/* Regenerating Energy Shield Bar (disabled in Nacht) */}
               {!nachtTestActive && (
                 <>
@@ -13083,7 +13114,8 @@ export default function FirstPersonTestScreen({
           className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[340px]"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-2 bg-[#0a0e13]/92 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
+          <div className="relative px-3 py-2 bg-[#0a0e13]/92 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
+            {hudCorners}
             <div
               ref={elevReadoutRef}
               className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94a3b8] whitespace-nowrap"
@@ -13098,7 +13130,7 @@ export default function FirstPersonTestScreen({
               {layout.title}
             </h2>
             {layout.subtitle && (
-              <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] mt-0.5">
+              <div className={`text-[9.5px] uppercase tracking-[0.14em] mt-0.5 ${isCampaign ? 'text-[#8494aa]' : 'text-[#64748b]'}`}>
                 {layout.subtitle}
               </div>
             )}
@@ -13400,6 +13432,7 @@ export default function FirstPersonTestScreen({
               height={136}
               className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
             />
+            {hudCorners}
             <div className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-[#05090e]/95 border border-[#334155] group-hover:border-[#38bdf8]/60 text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#bae6fd] transition-colors">
               AUX [M]
             </div>
@@ -14017,10 +14050,10 @@ export default function FirstPersonTestScreen({
             >
               <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
-                    AUXILIARY SENSOR // SUBSURFACE TELEMETRY
+                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#38bdf8] whitespace-nowrap">
+                    AUXILIARY SENSOR // WALL ECHO
                   </div>
-                  <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-1">
+                  <h3 className="text-sm font-bold uppercase tracking-[0.1em] whitespace-nowrap text-[#e2e8f0] mt-1">
                     {layout.title}
                   </h3>
                 </div>
@@ -14030,7 +14063,7 @@ export default function FirstPersonTestScreen({
                     setMapExpanded(false);
                     resumePointerLock();
                   }}
-                  className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
+                  className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
                 >
                   [M / ESC] CLOSE
                 </button>
@@ -16785,7 +16818,20 @@ export default function FirstPersonTestScreen({
                         ? 'SUPRA FIREWALL // ARMOR LOCKED -- INITIALIZING'
                         : 'SUPRA FIREWALL CORE // INTEGRITY'}
                 </span>
-                <span className="text-[#94a3b8]">
+                <span className="flex items-center gap-2 text-[#94a3b8]">
+                  {/* Thirds of the core still standing */}
+                  <span className="flex gap-1" aria-hidden="true">
+                    {[0, 1 / 3, 2 / 3].map((from) => (
+                      <span
+                        key={from}
+                        className={`w-2 h-2 border ${
+                          s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) > from
+                            ? 'bg-[#f87171] border-[#fecaca]'
+                            : 'bg-transparent border-[#475569]'
+                        }`}
+                      />
+                    ))}
+                  </span>
                   {Math.round((s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp)) * 100)}%
                 </span>
               </div>

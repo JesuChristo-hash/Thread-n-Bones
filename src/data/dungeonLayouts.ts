@@ -4260,7 +4260,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
         terminals: [],
         inscriptions: [
           { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
-          { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
+          { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% // CLEAR CONTAINMENT BAYS' },
         ],
         exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
         bulkheads: [],
@@ -4278,7 +4278,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
     inscriptions: [
       { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
-      { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
+      { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% // CLEAR CONTAINMENT BAYS' },
     ],
     entitySlots: [],
     shrines: [],

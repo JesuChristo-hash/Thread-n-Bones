@@ -18,6 +18,7 @@ import AchievementToast, { type AchievementToastPayload } from './AchievementToa
 import { ArchiveModal } from './ArchiveModal';
 import { MenuFade } from './MenuFade';
 import GameSettings from './GameSettings';
+import MegaPauseMenu from './MegaPauseMenu';
 
 export interface StageOverlaysCtx {
   activeTotem: Totem;
@@ -631,6 +632,74 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
     startPortraitScrabbleHold,
   } = ctx;
 
+  /** The Megastructure's campaign, not the outpost or the range that share its screen */
+  const inMega = screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange;
+  const resumeFromPause = () => {
+    setShowPauseMenu(false);
+    try {
+      const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
+      const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  };
+  /** Saves where things stand and goes back to the title */
+  const postponeRitual = () => {
+    if (inMega) {
+      const locked = writeMegastructureLock(megaDepthRef.current);
+      setMegaLockDepth(locked);
+    }
+    if (runLiveRef.current && masterDeck && masterDeck.length > 0) {
+      // Mid-duel, or with a boss's spoils still unclaimed, the autosave already holds the right moment
+      const keepAutosave = preDuelMapRef.current !== null || bossAftermathRef.current !== null;
+      if (!keepAutosave || !localStorage.getItem(RUN_SAVE_KEY) || inMega) {
+        try {
+          // Build on this run's autosave: it holds fields not listed here (flock bargains, jar tier, cat count)
+          const autosave = JSON.parse(localStorage.getItem(RUN_SAVE_KEY) || 'null');
+          const base = autosave && autosave.runSeed === runSeedRef.current ? autosave : {};
+          localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
+            ...base,
+            masterDeck,
+            items,
+            totalOverkillDamage,
+            stage,
+            level,
+            duelsCompleted,
+            totemPieces,
+            activeTotem,
+            currentStageName,
+            startingBones: startingBonesRef.current !== undefined ? startingBonesRef.current : startingBones,
+            ouroborosBuffs,
+            runStats,
+            standardBossOrder: (window as any).__standardBossOrder,
+            hasDefeatedWeaver,
+            permanentScaleDebuff,
+            consecutiveOneTurnWins,
+            otkCooldown,
+            actMap: preDuelMapRef.current ?? actMapRef.current,
+            runSeed: runSeedRef.current,
+            activeVows: activeVowsRef.current,
+            inMegastructure: inMega,
+            megaDepth: megaDepthRef.current,
+            savedAt: Date.now(),
+          }));
+          setSavedRunExists(true);
+        } catch (e) {
+          console.warn("Postpone save failed:", e);
+        }
+      }
+    }
+    runLiveRef.current = false; // the save now owns the run until it is resumed
+    bossAftermathRef.current = null;
+    preDuelMapRef.current = null;
+    try {
+      ChiptuneAudio.playAmbient();
+    } catch (e) {
+      console.warn("Audio switch blocked:", e);
+    }
+    setShowPauseMenu(false);
+    setScreen('SPLASH');
+  };
+
   return (
     <>
       <MenuFade data-archive-modal="true">{archiveModalTab && (
@@ -646,24 +715,25 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
 
       <MenuFade>{showPauseMenu && (
         <div
-          onClick={() => {
-            setShowPauseMenu(false);
-            try {
-              const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
-              const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
-              if (p && typeof p.catch === 'function') p.catch(() => {});
-            } catch {}
-          }}
+          onClick={resumeFromPause}
           className="fixed inset-0 bg-black/84 z-[140] flex items-center justify-center p-4 backdrop-blur-[3px] select-none"
           role="dialog"
           aria-modal="true"
-          aria-label="The Sanctuary Pause Menu"
+          aria-label={inMega ? 'Expedition Halted' : 'The Sanctuary Pause Menu'}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="shrink-0 w-[392px] flex items-center justify-center"
             style={{ transform: `scale(${canvasScale})`, transformOrigin: "center center" }}
           >
+          {inMega ? (
+            <MegaPauseMenu
+              depth={megaDepthRef.current}
+              settings={{ musicVol, setMusicVol, sfxVol, setSfxVol, liteMode, toggleLiteMode, setAudioEnabled }}
+              onResume={resumeFromPause}
+              onSuspend={postponeRitual}
+            />
+          ) : (
           <RitualReliquaryShell
             variant="crimson"
             className="animate-sigil-modal-in w-full text-center"
@@ -739,14 +809,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
 
                 {/* Resume Ritual */}
                 <RitualSlateButton
-                  onClick={() => {
-                    setShowPauseMenu(false);
-                    try {
-                      const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
-                      const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
-                      if (p && typeof p.catch === 'function') p.catch(() => {});
-                    } catch {}
-                  }}
+                  onClick={resumeFromPause}
                   label="Resume Ritual"
                   block
                 />
@@ -769,63 +832,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                 <>
                 {/* Postpone Ritual (Save & Return to Title) */}
                 <RitualSlateButton
-                  onClick={() => {
-                    const inMega = screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange;
-                    if (inMega) {
-                      const locked = writeMegastructureLock(megaDepthRef.current);
-                      setMegaLockDepth(locked);
-                    }
-                    if (runLiveRef.current && masterDeck && masterDeck.length > 0) {
-                      // Mid-duel, or with a boss's spoils still unclaimed, the autosave already holds the right moment
-                      const keepAutosave = preDuelMapRef.current !== null || bossAftermathRef.current !== null;
-                      if (!keepAutosave || !localStorage.getItem(RUN_SAVE_KEY) || inMega) {
-                        try {
-                          // Build on this run's autosave: it holds fields not listed here (flock bargains, jar tier, cat count)
-                          const autosave = JSON.parse(localStorage.getItem(RUN_SAVE_KEY) || 'null');
-                          const base = autosave && autosave.runSeed === runSeedRef.current ? autosave : {};
-                          localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
-                            ...base,
-                            masterDeck,
-                            items,
-                            totalOverkillDamage,
-                            stage,
-                            level,
-                            duelsCompleted,
-                            totemPieces,
-                            activeTotem,
-                            currentStageName,
-                            startingBones: startingBonesRef.current !== undefined ? startingBonesRef.current : startingBones,
-                            ouroborosBuffs,
-                            runStats,
-                            standardBossOrder: (window as any).__standardBossOrder,
-                            hasDefeatedWeaver,
-                            permanentScaleDebuff,
-                            consecutiveOneTurnWins,
-                            otkCooldown,
-                            actMap: preDuelMapRef.current ?? actMapRef.current,
-                            runSeed: runSeedRef.current,
-                            activeVows: activeVowsRef.current,
-                            inMegastructure: inMega,
-                            megaDepth: megaDepthRef.current,
-                            savedAt: Date.now(),
-                          }));
-                          setSavedRunExists(true);
-                        } catch (e) {
-                          console.warn("Postpone save failed:", e);
-                        }
-                      }
-                    }
-                    runLiveRef.current = false; // the save now owns the run until it is resumed
-                    bossAftermathRef.current = null;
-                    preDuelMapRef.current = null;
-                    try {
-                      ChiptuneAudio.playAmbient();
-                    } catch (e) {
-                      console.warn("Audio switch blocked:", e);
-                    }
-                    setShowPauseMenu(false);
-                    setScreen('SPLASH');
-                  }}
+                  onClick={postponeRitual}
                   label="Postpone Ritual"
                   block
                 />
@@ -860,6 +867,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
               </div>
             </div>
           </RitualReliquaryShell>
+          )}
           </div>
         </div>
       )}</MenuFade>
