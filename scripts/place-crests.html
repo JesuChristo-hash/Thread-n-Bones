@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Place the crests</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1b1512; color: #e6d8bd; font: 15px/1.45 Georgia, serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #120e0c; border-bottom: 1px solid #55432f; padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; }
+  h1 { font-size: 19px; margin: 0; }
+  #said { margin-left: auto; color: #8fd6ae; min-width: 12ch; text-align: right; }
+  #said.bad { color: #ff9d86; }
+  label { display: flex; gap: 8px; align-items: center; }
+  input[type=range] { accent-color: #c9a95f; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 12px; padding: 14px; }
+  section { background: #272019; border: 1px solid #43362a; border-radius: 4px; padding: 10px 12px 12px; }
+  section.on { border-color: #d9bb72; box-shadow: 0 0 0 1px #d9bb72; }
+  h2 { font-size: 16px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+  h2 i { font-size: 13px; color: #8fd6ae; font-style: normal; }
+  p { margin: 2px 0 8px; font-size: 13px; color: #b7a78c; min-height: 4.4em; }
+  canvas { image-rendering: pixelated; display: block; }
+  .big { width: 234px; height: 234px; margin: 0 auto; border-radius: 50%; cursor: grab; touch-action: none; }
+  .big:active { cursor: grabbing; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .row input { flex: 1; min-width: 0; }
+  button { background: #3a2e23; color: inherit; border: 1px solid #6a543a; border-radius: 3px; font: inherit; font-size: 13px; padding: 3px 9px; cursor: pointer; }
+  button:hover { background: #4b3b2c; }
+  :focus-visible { outline: 2px solid #f0d48a; outline-offset: 2px; }
+  aside { position: sticky; top: 56px; align-self: start; padding: 14px 14px 14px 0; display: grid; gap: 10px; justify-items: center; max-height: calc(100vh - 56px); overflow: auto; }
+  aside p { min-height: 0; margin: 0; text-align: center; }
+  aside canvas { image-rendering: auto; }
+  @media (max-width: 720px) { .wrap { grid-template-columns: 1fr; } aside { display: none; } }
+</style>
+<header>
+  <h1>Place the crests</h1>
+  <span>Drag a symbol to move it. Its slider makes it bigger or smaller. Arrow keys nudge the chosen one.</span>
+  <label>All symbols <input id="size" type="range" min="0.8" max="1.2" step="0.01"></label>
+  <span id="said" role="status">Loading…</span>
+</header>
+<div class="wrap">
+  <main></main>
+  <aside><p id="which"></p><canvas id="c1"></canvas><canvas id="c3"></canvas><canvas id="c6"></canvas><p>The chosen crest on a card, with one, three and six crests.</p></aside>
+</div>
+<script type="module">
+import { drawCrest, roomOf } from '/crestDraw.mjs';
+const $ = (id) => document.getElementById(id);
+const load = async (src) => {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  return { img, side: c.width, px: g.getImageData(0, 0, c.width, c.height).data };
+};
+const { slugs, first, places, size, words, layout } = await (await fetch('/data')).json();
+const [card, ...arts] = await Promise.all(['/card.png', ...slugs.map((s) => `/art/${s}.png`)].map(load));
+const art = Object.fromEntries(slugs.map((s, i) => [s, arts[i].px]));
+const all = { size, crests: places };
+let chosen = slugs[0];
+
+const picture = (slug, D) => new ImageData(drawCrest({ D, art: art[slug], place: all.crests[slug], size: all.size, seed: slugs.indexOf(slug) }), D, D);
+const paint = (canvas, slug, D) => { canvas.width = canvas.height = D; canvas.getContext('2d').putImageData(picture(slug, D), 0, 0); };
+
+// How one, three and six crests lie on a card
+const LAY = Object.fromEntries([1, 3, 6].map((n) => [`c${n}`, [layout[n].width, layout[n].at]]));
+const spare = document.createElement('canvas');
+const cards = () => {
+  $('which').textContent = words[chosen]?.name ?? chosen;
+  for (const [id, [D, at]] of Object.entries(LAY)) {
+    const c = $(id); c.width = 500; c.height = 252; c.style.width = '250px';
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(card.img, 0, -card.img.naturalHeight * 500 / card.img.naturalWidth + 252, 500, card.img.naturalHeight * 500 / card.img.naturalWidth);
+    at.forEach(([x, y], i) => {
+      paint(spare, slugs[(slugs.indexOf(chosen) + i * 5) % slugs.length], D);
+      g.drawImage(spare, (x - D / 2) * 2, (y - D / 2 - 364 + 126) * 2, D * 2, D * 2);
+    });
+  }
+};
+
+let timer = 0;
+const say = (t, bad) => { $('said').textContent = t; $('said').className = bad ? 'bad' : ''; };
+const save = () => {
+  say('Saving…'); clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const good = await fetch('/save', { method: 'POST', body: JSON.stringify(all) }).then((r) => r.ok, () => false);
+    say(good ? 'Saved' : 'Not saved: tell Claude the page lost its connection', !good);
+  }, 250);
+};
+
+const tiles = {};
+const show = (slug) => {
+  const { box, big, slide, mark } = tiles[slug];
+  paint(big, slug, 78);
+  slide.value = first[slug].r / all.crests[slug].r;
+  mark.textContent = ['x', 'y', 'r'].some((k) => Math.abs(all.crests[slug][k] - first[slug][k]) > 0.006) ? 'moved' : '';
+  box.classList.toggle('on', slug === chosen);
+};
+const choose = (slug) => { const was = chosen; chosen = slug; if (was !== slug) show(was); show(slug); cards(); };
+/** Moves a symbol by screen pixels of its big picture. */
+const move = (slug, dx, dy) => {
+  const p = all.crests[slug];
+  const well = 117 * roomOf(78);
+  const k = p.r / all.size / well;
+  all.crests[slug] = { ...p, x: Math.min(1.3, Math.max(-0.3, p.x - dx * k)), y: Math.min(1.3, Math.max(-0.3, p.y - dy * k)) };
+};
+
+for (const slug of slugs) {
+  const box = document.createElement('section');
+  const name = words[slug]?.name ?? slug;
+  box.innerHTML = '<h2><span></span><i></i></h2><p></p><canvas class="big" tabindex="0" role="application"></canvas><div class="row"><span>Size</span><input type="range" min="0.5" max="1.7" step="0.01"><button>Reset</button></div>';
+  box.querySelector('h2 span').textContent = name;
+  box.querySelector('p').textContent = words[slug]?.rule ?? 'No crest in the game uses this one.';
+  const [big, slide, mark, reset] = ['.big', 'input', 'i', 'button'].map((q) => box.querySelector(q));
+  big.setAttribute('aria-label', `${name}: drag or use the arrow keys to move`);
+  slide.setAttribute('aria-label', `Size of ${name}`);
+  tiles[slug] = { box, big, slide, mark };
+  document.querySelector('main').append(box);
+  let from = null;
+  big.onpointerdown = (e) => { from = [e.clientX, e.clientY]; big.setPointerCapture(e.pointerId); choose(slug); };
+  big.onpointermove = (e) => {
+    if (!from) return;
+    move(slug, e.clientX - from[0], e.clientY - from[1]);
+    from = [e.clientX, e.clientY]; show(slug); cards(); save();
+  };
+  big.onpointerup = big.onpointercancel = () => { from = null; };
+  big.onfocus = () => choose(slug);
+  big.onkeydown = (e) => {
+    const step = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key];
+    if (!step) return;
+    e.preventDefault(); move(slug, ...step); show(slug); cards(); save();
+  };
+  slide.oninput = () => { all.crests[slug] = { ...all.crests[slug], r: first[slug].r / slide.value }; choose(slug); save(); };
+  reset.onclick = () => { all.crests[slug] = { ...first[slug] }; choose(slug); save(); };
+  show(slug);
+}
+for (const id of ['size']) {
+  $(id).value = all[id];
+  $(id).oninput = () => { all[id] = Number($(id).value); slugs.forEach(show); cards(); save(); };
+}
+choose(chosen);
+say('Nothing changed yet');
+</script>
+</html>

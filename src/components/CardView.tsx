@@ -387,7 +387,7 @@ function CardViewInner({
                     }}
                     className="relative z-10 w-[22px] min-w-0 aspect-square transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center cursor-pointer drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] touch-manipulation"
                   >
-                    <CrestSocket sigil={sigilName} base={BASE} width={56} label={getSigilDisplayName(sigilName)} className="w-full h-full" />
+                    <CrestSocket sigil={sigilName} base={BASE} width={CREST_LAYOUT[2].width} label={getSigilDisplayName(sigilName)} className="w-full h-full" />
                   </div>
                 );
               })}
@@ -642,7 +642,7 @@ function CardViewInner({
           </div>
           {/* --- TRIBE KEYSTONE (crown of the arch): in front of the creature, so it always reads --- */}
           <TribeKeystones tribes={tribeMarks} base={BASE} />
-          {/* --- CRESTS: in metal sockets between the stat gems, all of one size (CREST_LAYOUT) --- */}
+          {/* --- CRESTS: on sewn patches between the stat gems, all of one size (CREST_LAYOUT) --- */}
           <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {
               const { width, at } = CREST_LAYOUT[displaySigils.length];

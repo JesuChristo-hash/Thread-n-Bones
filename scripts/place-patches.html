@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Line up the crests</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1b1512; color: #e6d8bd; font: 15px/1.45 Georgia, serif; }
+  header { background: #120e0c; border-bottom: 1px solid #55432f; padding: 9px 18px; display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: baseline; }
+  h1 { font-size: 19px; margin: 0; }
+  #said { margin-left: auto; color: #8fd6ae; }
+  #said.bad, #warn { color: #ffab94; }
+  nav { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; padding: 10px 18px; }
+  nav button { padding: 5px; display: grid; gap: 3px; justify-items: center; }
+  nav button[aria-pressed=true] { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a; }
+  nav canvas { width: 100%; }
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; padding: 0 18px 16px; align-items: start; }
+  #big { width: 100%; max-width: calc((100vh - 330px) * 2); min-width: 100%; touch-action: none; display: block; cursor: default; border: 1px solid #55432f; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding-bottom: 9px; }
+  label { display: flex; gap: 7px; align-items: center; }
+  input { accent-color: #c9a95f; }
+  button, select { background: #3a2e23; color: inherit; border: 1px solid #6a543a; border-radius: 3px; font: inherit; font-size: 14px; padding: 4px 10px; cursor: pointer; }
+  button:hover { background: #4b3b2c; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid #f0d48a; outline-offset: 2px; }
+  aside { display: grid; gap: 10px; justify-items: center; }
+  aside p, .hint { margin: 0; font-size: 13.5px; color: #b7a78c; }
+  .hint { padding-top: 8px; min-height: 3.9em; }
+  .cards { display: flex; gap: 8px; align-items: end; } #whole { width: 150px; } #small { width: 112px; }
+  .starts { display: grid; gap: 6px; width: 250px; }
+</style>
+<header>
+  <h1>Line up the crests</h1>
+  <span id="said" role="status">Loading…</span>
+</header>
+<nav aria-label="Number of crests"></nav>
+<div class="work">
+  <div>
+    <div class="tools">
+      <label>Snap to <select id="snap"><option value="5">every 5</option><option value="2">every 2</option><option value="1">free</option></select></label>
+      <label><input type="checkbox" id="grid" checked> Gridlines</label>
+      <label><input type="checkbox" id="mirror" checked> Move both sides together</label>
+      <label>Size <input id="width" type="range" min="28" max="80" step="2"><span id="wide"></span></label>
+    </div>
+    <canvas id="big" tabindex="0" role="application" aria-label="The bottom of the card. Drag a crest, or use Tab and the arrow keys."></canvas>
+    <p class="hint"><span id="where"></span> <span id="warn" role="status"></span><br>Drag a crest to move it. Hold Shift to move them all. Arrow keys nudge the chosen one by one pixel. The blue line is the card's middle.</p>
+  </div>
+  <aside>
+    <div class="starts">
+      <button id="tidy">Tidy up: even gaps, centred</button>
+      <button id="undo">Undo</button>
+      <p>Start this one again from:</p>
+      <button data-start="built">The one in the game</button>
+      <button data-start="rows">Straight rows</button>
+    </div>
+    <div class="cards"><canvas id="whole"></canvas><canvas id="small"></canvas></div>
+
+    <p>The right one is card size</p>
+    <button id="other">Show other crests</button>
+  </aside>
+</div>
+<script type="module">
+import { drawCrest } from '/crestDraw.mjs';
+const $ = (id) => document.getElementById(id);
+const [W, H, TOP, MID] = [250, 364, 244, 125];
+/** What the crests should stay clear of, in frame pixels. */
+const GEMS = [{ x: 40, y: 321, r: 27, name: 'the attack gem' }, { x: 211, y: 321, r: 27, name: 'the health gem' }];
+const ARCH = 262, FOOT = 352;
+const ROWS = [[78], [72, [125, 309]], [54, [98, 311], [152, 311]], [46, [78, 288], [125, 288], [172, 288]], [42, [103, 287], [147, 287], [103, 330], [147, 330]],
+    [40, [84, 285], [125, 285], [166, 285], [104, 326], [146, 326]], [38, [86, 285], [125, 285], [164, 285], [86, 325], [125, 325], [164, 325]],
+    [32, [77, 283], [109, 283], [141, 283], [173, 283], [92, 317], [125, 317], [158, 317]],
+    [28, [80, 283], [110, 283], [140, 283], [170, 283], [82, 316], [111, 316], [139, 316], [168, 316]]];
+
+const load = async (src) => {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  return { img, px: g.getImageData(0, 0, c.width, c.height).data };
+};
+const { slugs, places, size, layout, built, words } = await (await fetch('/data')).json();
+const SHOWN = ['airborne', 'touchofdeath', 'leech', 'waterborne', 'packanimal', 'forager', 'sharpquills', 'bonedigger', 'beeswithin', 'morsel', 'omnistrike', 'rabbithole', 'demonspawn', 'unkillable', 'loosetail', 'leader', 'stinky', 'bloodlust', 'boneking', 'armored', 'guardian', 'hefty', 'scapegoat', 'trample']
+  .filter((s) => slugs.includes(s));
+const [card, ...arts] = await Promise.all(['/card.png', ...SHOWN.map((s) => `/art/${s}.png`)].map(load));
+const all = layout;
+const start = (kind, count) => {
+  const [width, ...at] = kind === 'rows' ? ROWS[count] : [built[count].width, ...built[count].at];
+  return { width, at: at.map((p) => [...p]) };
+};
+let [n, chosen, shift] = [3, 0, 0];
+const undo = [];
+
+const kept = new Map();
+const keep = (key, w, h, make) => {
+  if (!kept.has(key)) {
+    if (kept.size > 500) kept.clear();
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').putImageData(new ImageData(make(), w, h), 0, 0); kept.set(key, c);
+  }
+  return kept.get(key);
+};
+/** The card with its crests, one canvas pixel to a frame pixel. */
+const cardWith = (count) => {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(card.img, 0, 0, W, H);
+  const { width: D, at } = all[count];
+  const shade = (pic, x, y) => { g.filter = 'brightness(0)'; g.globalAlpha = 0.4; g.drawImage(pic, x + 1, y + 2); g.filter = 'none'; g.globalAlpha = 1; g.drawImage(pic, x, y); };
+  at.forEach(([x, y], i) => {
+    const k = (i + shift) % SHOWN.length, slug = SHOWN[k];
+    const pic = keep(`${slug},${D}`, D, D, () => drawCrest({ D, art: arts[k].px, place: places[slug], size, seed: slugs.indexOf(slug) }));
+    shade(pic, Math.round(x - D / 2), Math.round(y - D / 2));
+  });
+  return c;
+};
+
+const troubles = () => {
+  const { width: D, at } = all[n], out = new Set();
+  const hit = (g, x, y, r) => Math.hypot(x - g.x, y - g.y) < g.r + r - 0.5;
+  at.forEach(([x, y]) => {
+    for (const g of GEMS) if (hit(g, x, y, D / 2)) out.add(`A crest touches ${g.name}.`);
+    if (y - D / 2 < ARCH) out.add('A crest covers the arch.');
+    if (y + D / 2 > FOOT) out.add('A crest is over the card\'s torn edge.');
+  });
+  if (at.some((p, i) => at.some((q, j) => j > i && Math.hypot(p[0] - q[0], p[1] - q[1]) < D - 1))) out.add('Two crests overlap.');
+  return [...out];
+};
+
+let guides = [];
+const Z = 5;
+const draw = () => {
+  const { width: D, at } = all[n], big = $('big');
+  big.width = W * Z; big.height = (H - TOP) * Z;
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false;
+  const pic = cardWith(n);
+  g.drawImage(pic, 0, TOP, W, H - TOP, 0, 0, W * Z, (H - TOP) * Z);
+  const line = (x0, y0, x1, y1, colour, wide = 1) => { g.strokeStyle = colour; g.lineWidth = wide; g.beginPath(); g.moveTo(x0 * Z, (y0 - TOP) * Z); g.lineTo(x1 * Z, (y1 - TOP) * Z); g.stroke(); };
+  if ($('grid').checked) {
+    // The lines are counted from the card's middle and the middle of the stat gems, so both lie on a line
+    const each = (from, to, f) => { for (let v = from; v <= to; v += 5) f(v); };
+    const rank = (d) => (d % 25 === 0 ? ['rgba(20,8,0,.62)', 'rgba(255,246,222,.4)'] : ['rgba(20,8,0,.24)', 'rgba(255,246,222,.14)']);
+    each(MID - 125, W, (x) => { const [a, b] = rank(x - MID); line(x, TOP, x, H, a); line(x + 0.2, TOP, x + 0.2, H, b); });
+    each(321 - 75, H, (y) => { const [a, b] = rank(y - 321); line(0, y, W, y, a); line(0, y + 0.2, W, y + 0.2, b); });
+    line(MID, TOP, MID, H, '#58c8ff', 2);
+    g.setLineDash([8, 6]);
+    for (const q of GEMS) { g.strokeStyle = '#ffd9a0'; g.lineWidth = 2; g.beginPath(); g.arc(q.x * Z, (q.y - TOP) * Z, q.r * Z, 0, 7); g.stroke(); }
+    line(0, ARCH, W, ARCH, '#ffd9a0', 2); g.setLineDash([]);
+  }
+  for (const [axis, v] of guides) axis === 'x' ? line(v, TOP, v, H, '#ff5fd2', 2) : line(0, v, W, v, '#ff5fd2', 2);
+  at.forEach(([x, y], i) => {
+    g.strokeStyle = i === chosen ? '#ffe27a' : 'rgba(255,240,200,.75)'; g.lineWidth = i === chosen ? 3 : 1.5;
+    if (i === chosen) { g.beginPath(); g.arc(x * Z, (y - TOP) * Z, (D / 2) * Z, 0, 7); g.stroke(); }
+    if ($('grid').checked || i === chosen) { line(x - 2, y, x + 2, y, g.strokeStyle, 2); line(x, y - 2, x, y + 2, g.strokeStyle, 2); }
+  });
+  for (const [id, w] of [['whole', 500], ['small', 224]]) {
+    const c = $(id); c.width = w; c.height = Math.round(w * H / W);
+    const k = c.getContext('2d'); k.imageSmoothingEnabled = id === 'small'; k.imageSmoothingQuality = 'high'; k.drawImage(pic, 0, 0, c.width, c.height);
+  }
+  tab(n);
+  $('width').value = D; $('wide').textContent = D; $('undo').disabled = !undo.length;
+  const p = at[chosen];
+  const side = p[0] - MID;
+  $('where').textContent = `Chosen crest: ${side ? `${Math.abs(side)} ${side < 0 ? 'left' : 'right'} of the middle` : 'on the middle line'}, ${p[1] === 321 ? 'level with the gems' : `${Math.abs(p[1] - 321)} ${p[1] < 321 ? 'above' : 'below'} the gems' middle`}.`;
+  $('warn').textContent = troubles().join(' ');
+};
+const tabs = [];
+const tab = (count) => {
+  const c = tabs[count].querySelector('canvas'); c.width = W; c.height = H - TOP;
+  c.getContext('2d').drawImage(cardWith(count), 0, -TOP);
+  tabs[count].setAttribute('aria-pressed', count === n);
+};
+
+let timer = 0;
+const say = (t, bad) => { $('said').textContent = t; $('said').className = bad ? 'bad' : ''; };
+const save = () => {
+  say('Saving…'); clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const good = await fetch('/save-layout', { method: 'POST', body: JSON.stringify(all) }).then((r) => r.ok, () => false);
+    say(good ? 'Saved' : 'Not saved: tell Claude the page lost its connection', !good);
+  }, 250);
+};
+const remember = () => { undo.push([n, JSON.stringify(all[n])]); if (undo.length > 200) undo.shift(); };
+const change = (f) => { remember(); f(all[n]); chosen = Math.min(chosen, all[n].at.length - 1); draw(); save(); };
+const open = (count) => { const was = n; n = count; chosen = 0; guides = []; tab(was); draw(); };
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const snapTo = (v, from, step) => from + Math.round((v - from) / step) * step;
+/** Puts a crest at x, y, and with it the one that mirrors it. One on the middle line stays there. */
+const put = (i, partner, x, y) => {
+  const { at } = all[n];
+  if (partner === i) x = MID;
+  at[i] = [clamp(Math.round(x), 0, W), clamp(Math.round(y), TOP, H)];
+  if (partner >= 0 && partner !== i) at[partner] = [2 * MID - at[i][0], at[i][1]];
+};
+const partnerOf = (i) => {
+  if (!$('mirror').checked) return -1;
+  const { at } = all[n], [x, y] = at[i];
+  return at.findIndex((q) => Math.abs(q[0] - (2 * MID - x)) < 4 && Math.abs(q[1] - y) < 4);
+};
+
+let drag = null;
+const spot = (e) => { const b = $('big').getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * (H - TOP) + TOP]; };
+const under = ([x, y]) => {
+  const { width, at } = all[n];
+  const near = at.map((p, i) => [Math.hypot(p[0] - x, p[1] - y), i]).sort((a, b) => a[0] - b[0])[0];
+  return near[0] <= width / 2 + 1 ? near[1] : -1;
+};
+$('big').onpointerdown = (e) => {
+  const from = spot(e), i = under(from);
+  if (i < 0) return;
+  chosen = i; $('big').setPointerCapture(e.pointerId);
+  drag = { i, from, at: all[n].at.map((p) => [...p]), partner: partnerOf(i), moved: false };
+  draw();
+};
+$('big').onpointermove = (e) => {
+  const now = spot(e);
+  if (!drag) { $('big').style.cursor = under(now) < 0 ? 'default' : 'grab'; return; }
+  const [dx, dy] = [now[0] - drag.from[0], now[1] - drag.from[1]];
+  if (!drag.moved && Math.hypot(dx, dy) < 0.8) return;
+  if (!drag.moved) { remember(); drag.moved = true; }
+  const step = Number($('snap').value), [ox, oy] = drag.at[drag.i];
+  let [x, y] = [snapTo(ox + dx, MID, step), snapTo(oy + dy, 321, step)];
+  guides = [];
+  if (e.shiftKey) all[n].at = drag.at.map((p) => [clamp(p[0] + x - ox, 0, W), clamp(p[1] + y - oy, TOP, H)]);
+  else {
+    // Another crest's row or column wins over the grid
+    const rest = drag.at.filter((_, j) => j !== drag.i && j !== drag.partner);
+    const pull = (v, others) => others.map((o) => [Math.abs(o - v), o]).filter((o) => o[0] <= 2.5).sort((a, b) => a[0] - b[0])[0]?.[1];
+    const [px, py] = [pull(ox + dx, rest.map((p) => p[0])), pull(oy + dy, rest.map((p) => p[1]))];
+    if (px !== undefined) { x = px; guides.push(['x', px]); }
+    if (py !== undefined) { y = py; guides.push(['y', py]); }
+    all[n].at = drag.at.map((p) => [...p]);
+    put(drag.i, drag.partner, x, y);
+  }
+  $('big').style.cursor = 'grabbing'; draw(); save();
+};
+$('big').onpointerup = $('big').onpointercancel = () => { drag = null; guides = []; $('big').style.cursor = 'grab'; draw(); };
+$('big').onkeydown = (e) => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (step) {
+    e.preventDefault();
+    change((l) => { if (e.shiftKey) l.at = l.at.map((p) => [p[0] + step[0], p[1] + step[1]]); else put(chosen, partnerOf(chosen), l.at[chosen][0] + step[0], l.at[chosen][1] + step[1]); });
+  } else if (e.key === 'Tab') {
+    const next = chosen + (e.shiftKey ? -1 : 1);
+    if (next >= 0 && next < n) { e.preventDefault(); chosen = next; draw(); }
+  }
+};
+const back = () => { const last = undo.pop(); if (!last) return; const was = n; n = last[0]; all[n] = JSON.parse(last[1]); chosen = Math.min(chosen, n - 1); tab(was); draw(); save(); };
+onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); back(); } };
+$('undo').onclick = back;
+$('tidy').onclick = () => change((l) => {
+  const rows = [];
+  for (const i of l.at.map((_, k) => k).sort((a, b) => l.at[a][1] - l.at[b][1])) {
+    const row = rows.at(-1);
+    if (row && l.at[i][1] - l.at[row[0]][1] < l.width * 0.5) row.push(i); else rows.push([i]);
+  }
+  for (const row of rows) {
+    row.sort((a, b) => l.at[a][0] - l.at[b][0]);
+    const y = Math.round(row.reduce((s, i) => s + l.at[i][1], 0) / row.length);
+    const gap = row.length > 1 ? (l.at[row.at(-1)][0] - l.at[row[0]][0]) / (row.length - 1) : 0;
+    // Left and right halves are rounded alike, so the two sides match
+    row.forEach((i, k) => { const d = (k - (row.length - 1) / 2) * gap; l.at[i] = [MID + Math.sign(d) * Math.round(Math.abs(d)), y]; });
+  }
+});
+let sliding = false;
+$('width').oninput = () => { if (!sliding) { remember(); sliding = true; } all[n].width = Number($('width').value); draw(); save(); };
+$('width').onchange = () => { sliding = false; };
+$('grid').onchange = draw;
+document.querySelectorAll('[data-start]').forEach((b) => { b.onclick = () => change(() => { all[n] = start(b.dataset.start, n); }); });
+$('other').onclick = () => { shift = (shift + 5) % SHOWN.length; for (let i = 1; i < 9; i++) tab(i); draw(); };
+
+for (let count = 1; count < 9; count++) {
+  const b = document.createElement('button');
+  b.innerHTML = `<canvas></canvas><span>${count} crest${count > 1 ? 's' : ''}</span>`;
+  b.onclick = () => open(count);
+  document.querySelector('nav').append(b); tabs[count] = b;
+}
+for (let i = 1; i < 9; i++) tab(i);
+draw();
+say('Your saved layout');
+</script>
+</html>
