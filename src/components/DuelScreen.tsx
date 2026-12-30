@@ -319,7 +319,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
       isStocking={isTaught}
       plaqueSide={isNewTable ? 'left' : 'right'}
-      isWide={isNewTable}
       phase={phase}
       itemTargetSourceSlot={itemTargetSourceSlot}
       onUseItem={handleUseItem}
@@ -813,6 +812,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
   {/* Battlefield Stage: Proportional Positioning Canvas */}
           {isNewTable && (
             <TableFurniture
+              slab={tableAct}
               act={{ name: title, stage, depth: level }}
               boss={isBossMatch ? { phase: bossPhase, phases: isOssifex ? 3 : 2, breaking: bossPhaseBreaking } : null}
               dolls={[foeDoll, ownDoll]}
@@ -1563,7 +1563,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       <div data-player-row className={`${isNewTable ? 'absolute inset-0' : 'relative w-full mt-0.5 mb-0'} overflow-visible z-30`}>
                         {showSelectionBanner && activeSelectedCard && (
                           <div
-                            className={`absolute ${isNewTable ? 'top-[337px]' : '-top-5'} left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
+                            className={`absolute ${isNewTable ? 'top-[343px]' : '-top-5'} left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
                               needsSacrifice
                                 ? 'bg-[#1b0808]/95 border-red-500/70'
                                 : showPlacePrompt

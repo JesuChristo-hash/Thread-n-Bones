@@ -1,6 +1,6 @@
 import React from 'react';
 import { BASE } from '../../../data/gameData';
-import { laneMiddle, ROWS, SLAB, TABLE_TOP, tableEdge } from './tableGeometry';
+import { laneMiddle, QUEUE, SLAB, TABLE_TOP, tableEdge } from './tableGeometry';
 
 export const duelArt = (name: string) => `${BASE}/assets/duel/${name}.webp`;
 
@@ -67,7 +67,7 @@ export const TableHands: React.FC<{ hangs: boolean[] }> = ({ hangs }) => (
   <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[12]">
     <svg viewBox="0 0 1280 720" style={FULL}>
       {hangs.map((hung, lane) => {
-        const x = laneMiddle(lane, ROWS.queue.at);
+        const x = laneMiddle(lane, QUEUE.at);
         return (
           <g key={lane} className="tbl-threads" style={{ opacity: hung ? 1 : 0 }}>
             {FINGERS[lane].map(([fx, fy], i) => {

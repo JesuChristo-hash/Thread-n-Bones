@@ -52,7 +52,7 @@ for (const tier of [1, 2, 3]) {
     add('hose', `hose_${target}_${tier}`, { from: [runnelAt[0] + 62, runnelAt[1] + clampY(target), 15], to: [...jarAt, tall + 14] }, { '': {}, _full: { fill: 1 } });
 }
 for (const word of ['commit', 'committed']) add('commit', word, { at: ground(world.commit.at), size: world.commit.size, word }, { '': {}, _full: { lit: 1 } });
-for (const plate of ['title', 'button']) jobs.push({ piece: 'plate', name: `plate_${plate}`, box: world[plate].box, looks: [{ as: '', all: { at: ground(world[plate].at), size: world[plate].size } }] });
+for (const plate of ['title', 'button', 'oz']) jobs.push({ piece: 'plate', name: `plate_${plate}`, box: world[plate].box, looks: [{ as: '', all: { at: ground(world[plate].at), size: world[plate].size } }] });
 add('bones', 'bones', { at: ground(world.bones.at), size: world.bones.size }, { '': {} });
 for (const [n, letter] of ['s', 'c'].entries())
   for (const count of [1, 3, 6, 10]) {

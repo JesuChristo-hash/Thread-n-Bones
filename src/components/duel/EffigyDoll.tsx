@@ -226,7 +226,7 @@ export const EffigyDoll: React.FC<Props> = ({ uid, roleLabel, tooltipTitle, trib
 
       {/* Diegetic Stitched / Pinned Specimen Tag Under Doll */}
       {caption ? (
-        <span className={`mt-[3px] pl-[0.16em] font-['Cinzel',_serif] text-[11px] font-bold uppercase leading-none tracking-[0.16em] [text-shadow:0_1px_2px_#000,0_0_4px_#000] ${theme === 'player' ? 'text-[#d9c39a]' : 'text-[#c76a5e]'}`}>{caption}</span>
+        <span className={`mt-[3px] pl-[0.16em] font-['Cinzel',_serif] text-[12px] font-bold uppercase leading-none tracking-[0.16em] [text-shadow:0_1px_2px_#000,0_0_4px_#000] ${theme === 'player' ? 'text-[#d9c39a]' : 'text-[#e58a7c]'}`}>{caption}</span>
       ) : (
       <EffigySpecimenTag
         roleLabel={roleLabel}

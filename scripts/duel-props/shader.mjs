@@ -153,15 +153,12 @@ vec2 scene(vec3 p){vec2 b=uSize*.5+vec2(9.,8.);vec2 a=abs(p.xy);float c=8.;float
  vec3 q=vec3(a-b+5.,p.z-9.);res=U(res,vec2(length(q)-2.6,2.));return res;}
 #endif
 #if PIECE==7
-// a long wooden dish: a hollow with three finger bones, and an empty field for their number
-float bone(vec3 p,vec2 c,float an,float z,float l){float s=sin(an),o=cos(an);vec2 q=mat2(o,-s,s,o)*(p.xy-c);vec3 v=vec3(q,p.z-z);float d=cap(v,vec3(-l,0,0),vec3(l,0,0),1.9+.5*cos(v.x*.32));
- for(int i=0;i<2;i++){float g=i==0?1.:-1.;d=smin(d,length(v-vec3(g*l,1.9,0))-2.9,1.6);d=smin(d,length(v-vec3(g*l,-1.9,0))-2.9,1.6);}return d;}
+// a long wooden dish: a round dark hollow for the bone's mark and a dark field for the number, both rimmed in brass
 vec2 scene(vec3 p){vec2 b=uSize*.5;float R=b.y;float o=length(vec2(max(abs(p.x)-b.x+R,0.),p.y))-R;if(o>30.)return vec2(o-10.,0.);o+=.9*(ns(p.xy*.12)-.5);
- vec2 c=vec2(-b.x+R+1.,0.);float hol=length(p.xy-c)-R+7.;vec2 f=p.xy-vec2(R*.72,0.);float fr=R-9.;float fld=length(vec2(max(abs(f.x)-b.x+R*1.72,0.),f.y))-fr;
- float h=11.*ss(1.,-4.,o)+1.;h=mix(h,2.+.018*dot(p.xy-c,p.xy-c),ss(1.4,-3.,hol));h=mix(h,5.,ss(1.2,-1.8,fld));h-=.8*ns(vec2(p.x*.05,p.y*.9));
- vec2 res=vec2(max(o-1.,(p.z-h)*.42),14.);
- res=U(res,vec2(max(length(vec2(o+1.2,p.z-8.5))-1.6,-1e3),2.));
- float d=bone(p,c+vec2(0,-2.),.55,6.5,10.);d=min(d,bone(p,c+vec2(1.,1.),2.3,9.6,10.));d=min(d,bone(p,c+vec2(-1.,3.),1.45,12.6,9.));res=U(res,vec2(d*.8,11.));return res;}
+ vec2 c=vec2(-b.x+R+1.,0.);float hol=length(p.xy-c)-R+7.;vec2 f=p.xy-vec2(R*.86,0.);float fr=R-8.;float fld=length(vec2(max(abs(f.x)-b.x+R*1.76,0.),f.y))-fr;float in0=min(hol,fld);
+ float h=11.*ss(1.,-4.,o)+1.;h=mix(h,4.,ss(1.2,-1.8,in0));h-=.8*ns(vec2(p.x*.05,p.y*.9))*step(0.,in0);
+ vec2 res=vec2(max(o-1.,(p.z-h)*.42),in0<-1.4?7.:14.);
+ res=U(res,vec2(length(vec2(o+1.2,p.z-8.5))-1.6,2.));res=U(res,vec2(length(vec2(in0-.4,p.z-10.8))-1.1,2.));return res;}
 #endif
 #if PIECE==8
 // a pile of cards: each a little askew, the top one with its letter in bone

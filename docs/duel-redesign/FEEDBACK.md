@@ -81,3 +81,32 @@ Tick a line only once the owner has seen it and agrees. "Asked" is the owner's o
 5. The remaining pieces (13 to 19).
 
 Everything under "What the real pieces do today" in `HANDOFF.md` must survive, as must `mayDoRef` and `data-duel-part`.
+
+## Round 2, 2026-12-30, after playing the rebuilt table
+
+- [ ] **R2.1. Asked: buttons text still needs refining (title plate, View Deck, Sanctuary).**
+- [ ] **R2.2. Asked: little bones in counter can just be a Bone Symbol as long as its angle is right, doesn't have to be 3D. Also text is hard to read on that wood.**
+- [ ] **R2.3. Asked: no glow around decks when it's time to draw a card.**
+- [ ] **R2.4. Asked: cards don't nestle in their slots (test slightly angled cards), and the card slots should be a little more detailed than just impressions in the stone.**
+- [ ] **R2.5. Asked: commit/committed + plinth glow is very weak.**
+- [ ] **R2.6. Asked: blood glowing effect flickers.**
+- [ ] **R2.7. Asked: decks also don't sit in their impressions nicely either.**
+- [ ] **R2.8. Asked: position of ounces on the jar needs to be reworked.**
+- [ ] **R2.9. Asked: Overkill hose has no animation as it pumps blood from the gauge to the jar.**
+- [ ] **R2.10. Asked: banner movement/redesign looks worse, I don't know what to do with it.**
+- [ ] **R2.11. Asked: stone table, but the edges look cut from cloth.**
+- [ ] **R2.12** (added while Round 2 was being built) don't forget the size of the buttons: Sanctuary, View Deck and the stage/depth plate.
+
+### What was built for Round 2 (ticks are the owner's to give)
+
+- R2.1, R2.12: raised bone letters with one hard edge, no blur; both buttons and the title plate are larger, their words about a third larger.
+- R2.2: the bones are one flat mark in the dish, the number stands on a dark field.
+- R2.3: read as "no glow is visible when it is time to draw"; it now lies over the well and round the pile.
+- R2.4: cards in play lie at the table's angle in close slots with a brass inlay, a carved sign and a rim shadow.
+- R2.5: a red bloom on the stone and heat in the cuts, on the plinth and on COMMITTED; the plinth warms under the pointer.
+- R2.6: every redraw threw the blood's clock back to its start, and the pulse jumped where it began again. One clock now, a slow swell.
+- R2.7: tight wells, the piles sunk behind the near rim.
+- R2.8: the ounces have their own plate in the stone before the jar.
+- R2.9: swellings run through the hose from the valve to the jar while it pumps; the jar rises once the first arrives.
+- R2.10: a proposal, not a decision: the original narrow cloth with its own movement, on a standard planted beside the table.
+- R2.11: a hewn edge: straight, chamfered, with a few knocked-out chips.

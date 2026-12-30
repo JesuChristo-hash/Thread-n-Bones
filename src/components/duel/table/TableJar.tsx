@@ -1,17 +1,50 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { bubbleAt, bubbles, heart, useBloodLife } from './bloodLife';
+import { bubbleAt, breath, bubbles, useBloodLife, useRisen } from './bloodLife';
 import { duelArt } from './TableBackdrop';
-import { JAR, JAR_FULL, JAR_TOP, jarFilled, jarRadius, jarSurface, placeOf, project, type JarTier } from './tableGeometry';
+import { JAR, JAR_FULL, JAR_TOP, jarFilled, jarRadius, jarSurface, levelY, placeOf, project, VIAL, type JarTier } from './tableGeometry';
 
 const jar = placeOf('jar');
 const hose = placeOf('hose');
 const FULL = 'absolute inset-0 w-full h-full max-w-none';
-/** Where the ounces are written on each jar's front */
-const NUMBER_Y: Record<JarTier, number> = { 1: 466, 2: 466, 3: 487 };
+/** The plate in the stone before the jar, where its ounces are written */
+const plate = placeOf('oz');
 /** Blood runs in at one steady pace (ounces a second): a large pour quicker, so nobody waits long for it */
 const paceOf = (oz: number) => Math.max(4, Math.abs(oz) / 2.4);
 
 const BUBBLES = bubbles(9, 11);
+/** A beat's way through the hose, and the time from one to the next */
+const HOSE_MS = 620;
+const BEAT_MS = 230;
+const BEATS = 4;
+
+type Spot = { x: number; y: number; turn: number };
+const lines = new Map<string, Spot[]>();
+/** The middle of the hose inside its picture, from the valve to the jar: the two bends the shader draws it with (`hoseD`) */
+const hoseLine = (target: number, tier: JarTier): Spot[] => {
+  const key = `${target}-${tier}`;
+  const known = lines.get(key);
+  if (known) return known;
+  type P = [number, number, number];
+  const S: P = [VIAL.x + 62, levelY(4, target), 15];
+  const E: P = [JAR.x, JAR.y, JAR_TOP[tier] + 14];
+  const M = S.map((v, i) => v + (E[i] - v) * 0.55 + [16, 0, 30][i]) as P;
+  const bend = (a: P, b: P, c: P, t: number) => {
+    const [x, y, z] = a.map((v, i) => v * (1 - t) ** 2 + 2 * b[i] * t * (1 - t) + c[i] * t * t);
+    const p = project(x, y, z);
+    return { x: p.x - hose.x, y: p.y - hose.y };
+  };
+  const points = Array.from({ length: 61 }, (_, i) => {
+    const t = i / 30;
+    return t <= 1 ? bend(S, [S[0] + 40, S[1] - 26, S[2] + 4], M, t) : bend(M, [E[0] + 4, E[1] + 14, E[2] + 38], E, t - 1);
+  });
+  const made = points.map((p, i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(60, i + 1)];
+    return { ...p, turn: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+  });
+  lines.set(key, made);
+  return made;
+};
 
 interface Props {
   oz: number;
@@ -35,6 +68,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
   const bloodRef = useRef<HTMLImageElement>(null);
   const faceRef = useRef<SVGGElement>(null);
   const streamRef = useRef<SVGPathElement>(null);
+  const pumpRef = useRef({ isOn: false, began: -1e9, ended: 0 });
   const target = winTarget <= 5 ? 5 : winTarget <= 10 ? 10 : 15;
   const neck = project(JAR.x, JAR.y, JAR_TOP[tier] - 8);
   const neckY = neck.y - jar.y;
@@ -66,11 +100,18 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
       setGain(Math.round(oz - fromRef.current));
     }
     const pace = paceOf(oz - from);
+    // The hose has to bring it first: the jar rises once the first beat has come through
+    if (isGain && !pumpRef.current.isOn) pumpRef.current = { isOn: true, began: performance.now(), ended: 0 };
+    const starts = isGain ? pumpRef.current.began + HOSE_MS : 0;
     let before = performance.now();
     let frame = 0;
     const step = (t: number) => {
       const s = Math.min(0.05, Math.max(0, t - before) / 1000);
       before = t;
+      if (t < starts) {
+        frame = requestAnimationFrame(step);
+        return;
+      }
       const left = Math.abs(oz - shownRef.current);
       // It starts soft and only slows for the last drops
       const wanted = Math.max(0.6, Math.min(pace, left * 5));
@@ -80,6 +121,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
         show(oz);
         speedRef.current = 0;
         fromRef.current = null;
+        if (pumpRef.current.isOn) pumpRef.current = { ...pumpRef.current, isOn: false, ended: t };
         setIsPouring(false);
         return;
       }
@@ -90,19 +132,46 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
     return () => cancelAnimationFrame(frame);
   }, [oz, tier, neck.x, neckY]);
 
+  // The hose while it pumps: one beat after another swells it from the valve to the jar's neck
+  const beatRefs = useRef<(SVGGElement | null)[]>([]);
+  const flushRef = useRef<SVGPathElement>(null);
+  const line = hoseLine(winTarget <= 5 ? 5 : winTarget <= 10 ? 10 : 15, tier);
+  const drawHose = (seconds: number) => {
+    const now = seconds * 1000;
+    const { isOn, began, ended } = pumpRef.current;
+    const lastLeft = isOn ? now : ended - HOSE_MS * 0.4;
+    let used = 0;
+    if (now - lastLeft < HOSE_MS && now >= began)
+      for (let n = Math.max(0, Math.ceil((now - began - HOSE_MS) / BEAT_MS)); began + n * BEAT_MS <= Math.min(now, lastLeft) && used < BEATS; n++) {
+        const t = (now - began - n * BEAT_MS) / HOSE_MS;
+        const el = beatRefs.current[used];
+        const p = line[Math.min(line.length - 1, Math.floor(t * (line.length - 1)))];
+        if (el) {
+          el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.turn.toFixed(1)})`);
+          el.style.opacity = Math.min(1, t * 9, (1 - t) * 9).toFixed(2);
+          used++;
+        }
+      }
+    for (let i = used; i < BEATS; i++) if (beatRefs.current[i]) beatRefs.current[i]!.style.opacity = '0';
+    if (flushRef.current) flushRef.current.style.opacity = isOn ? Math.min(0.75, (now - began) / 260).toFixed(2) : Math.max(0, 0.75 - (now - ended) / 420).toFixed(2);
+  };
+
   // What moves by itself in the jar: bubbles up the near side of the glass, an ember in its depth, a surface that rocks
   const bubblesRef = useRef<SVGGElement>(null);
   const emberRef = useRef<SVGEllipseElement>(null);
   const rockRef = useRef<SVGGElement>(null);
   const popRef = useRef<SVGCircleElement>(null);
+  const risenAt = useRisen();
   const live = (seconds: number) => {
     const has = shownRef.current > 0.01;
     const top = 9 + (JAR_FULL[tier] - 9) * jarFilled(tier, shownRef.current);
-    const beat = heart(seconds);
+    const beat = breath(seconds);
+    const risen = risenAt(seconds, isPouring ? 2.6 : 1);
+    drawHose(seconds);
     BUBBLES.forEach((b, i) => {
       const el = bubblesRef.current?.children[i];
       if (!el) return;
-      const path = bubbleAt(b, seconds, isPouring ? 2.6 : 1);
+      const path = bubbleAt(b, risen);
       const up = Math.min(1, path);
       const z = 12 + Math.max(2, top - 12) * up;
       const a = -Math.PI / 2 + b.across * 1.15;
@@ -114,7 +183,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
     });
     const mid = project(JAR.x, JAR.y - jarRadius(tier, top / 2), top * 0.42);
     emberRef.current?.setAttribute('transform', `translate(${(mid.x - jar.x + Math.sin(seconds * 0.6) * 7).toFixed(1)} ${(mid.y - jar.y).toFixed(1)})`);
-    emberRef.current?.setAttribute('opacity', has ? (0.34 + 0.34 * beat + (isPouring ? 0.2 : 0)).toFixed(2) : '0');
+    emberRef.current?.setAttribute('opacity', has ? (0.42 + 0.16 * beat).toFixed(3) : '0');
     rockRef.current?.setAttribute('transform', `rotate(${(Math.sin(seconds * 1.7) * 1.6).toFixed(2)}) scale(1 ${(1 + Math.sin(seconds * 2.3) * 0.018).toFixed(3)})`);
     const t = (seconds / 3.4) % 1;
     const n = Math.floor(seconds / 3.4) % 3;
@@ -122,7 +191,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
     popRef.current?.setAttribute('r', (0.04 + t * 0.34).toFixed(3));
     popRef.current?.setAttribute('opacity', Math.max(0, 0.75 - t * 1.3).toFixed(2));
   };
-  useBloodLife(live, () => false, lite);
+  useBloodLife(live, () => pumpRef.current.isOn || performance.now() - pumpRef.current.ended < HOSE_MS, lite);
 
   useEffect(() => {
     if (gain === null || isPouring) return;
@@ -171,12 +240,29 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
       <div className="tbl-hose absolute" data-pouring={isPouring || undefined} style={{ left: hose.x, top: hose.y, width: hose.w, height: hose.h }}>
         <img src={duelArt(`hose_${target}_${tier}`)} alt="" draggable={false} className={FULL} />
         <img src={duelArt(`hose_${target}_${tier}_full`)} alt="" draggable={false} className={`tbl-hose-blood ${FULL}`} style={{ opacity: oz > 0 || isPouring ? undefined : 0 }} />
+        <svg viewBox={`0 0 ${hose.w} ${hose.h}`} className="absolute inset-0 w-full h-full overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id={`beat-${id}`}><stop offset="0" stopColor="#ff6a44" /><stop offset=".4" stopColor="#d3200f" stopOpacity=".95" /><stop offset=".75" stopColor="#8c0c08" stopOpacity=".6" /><stop offset="1" stopColor="#5a0504" stopOpacity="0" /></radialGradient>
+          </defs>
+          <path ref={flushRef} d={`M${line.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}`} fill="none" stroke="#b3150c" strokeWidth="9" strokeLinecap="round" style={{ opacity: 0, mixBlendMode: 'screen' }} />
+          {Array.from({ length: BEATS }, (_, i) => (
+            <g key={i} ref={(el) => { beatRefs.current[i] = el; }} style={{ opacity: 0 }}>
+              <path d="M-19 -6.4C-11 -6.8 -8 -9.8 0 -9.8S11 -6.8 19 -6.4V6.4C11 6.8 8 9.8 0 9.8S-11 6.8 -19 6.4Z" fill="#4a0807" fillOpacity=".72" />
+              <path d="M-19 -6.8C-11 -7.2 -8 -10.2 0 -10.2S11 -7.2 19 -6.8M-19 6.8C-11 7.2 -8 10.2 0 10.2S11 7.2 19 6.8" fill="none" stroke="#140403" strokeWidth="1.5" />
+              <ellipse rx="19" ry="8.6" fill={`url(#beat-${id})`} style={{ mixBlendMode: 'screen' }} />
+              <path d="M-15 -5L-6 6M-6 -8L4 8M4 -8L13 6M-13 5L-4 -8M-4 8L6 -8M6 7L15 -5" fill="none" stroke="#d8ae74" strokeWidth="1.1" opacity=".6" />
+              <path d="M-7 -5.8Q0 -7.6 7 -5.8" fill="none" stroke="#ffd3b8" strokeWidth="1.3" strokeLinecap="round" opacity=".6" />
+            </g>
+          ))}
+        </svg>
       </div>
-      <div className="absolute flex flex-col items-center -translate-x-1/2 leading-none font-['Cinzel',_serif] font-black" style={{ left: project(JAR.x, JAR.y, 40).x, top: NUMBER_Y[tier] - 16 }}>
-        <span className="text-[22px] text-[#f3e4c8]" style={{ WebkitTextStroke: '4px #0c0303', paintOrder: 'stroke fill' }}>{shownOz}</span>
-        <span className="mt-[2px] pl-[1px] text-[12px] tracking-[0.1em] text-[#e9b7a4]" style={{ WebkitTextStroke: '2.6px #1c0304', paintOrder: 'stroke fill' }}>OZ</span>
+      <div className="absolute" data-pouring={isPouring || undefined} style={{ left: plate.x, top: plate.y, width: plate.w, height: plate.h }}>
+        <img src={duelArt('plate_oz')} alt="" draggable={false} className={FULL} />
+        <span className="tbl-punched absolute inset-0 flex items-baseline justify-center gap-[4px] whitespace-nowrap font-['Cinzel',_serif] font-black leading-none" style={{ paddingTop: 17 }}>
+          <span className="text-[20px]">{shownOz}</span><span className="text-[13px] tracking-[0.06em]">OZ</span>
+        </span>
       </div>
-      {gain !== null && <span className="tbl-gain absolute whitespace-nowrap font-['Cinzel',_serif] text-[13px] font-black text-[#f0a594] [text-shadow:0_1px_3px_#000,0_0_6px_#000]" style={{ left: 1118, top: NUMBER_Y[tier] - 34 }}>+{gain} oz</span>}
+      {gain !== null && <span className="tbl-gain absolute whitespace-nowrap font-['Cinzel',_serif] text-[16px] font-black text-[#f5b3a0] [text-shadow:0_1px_3px_#000,0_0_6px_#000]" style={{ left: plate.x + plate.w - 6, top: plate.y + 18 }}>+{gain}</span>}
     </div>
   );
 };

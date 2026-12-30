@@ -23,7 +23,7 @@ Written 2026-12-30 for a fresh session on another machine. Branch `duel-redesign
 
 ## What the owner asked for
 
-1. The view must be gentle. **Cards are never tilted or warped,** only scaled, so they stay readable.
+1. The view must be gentle. **Cards in play lie at the table's own angle, each in its slot** (the owner's Round 2); those in hand and those still waiting are never tilted or warped, only scaled, so they stay readable.
 2. Everything else is redesigned to fit that view. What each piece is and does stays the same.
 3. The Runnel, the plinth and the jars are **3D bodies** at the table's true angle, because an image model will not hit the angle.
 4. The Runnel is really a **glass vial gauge**. A **hose** runs from it to the jar, and there are **three jars of different sizes**. Look at today's pieces before changing them.
@@ -157,7 +157,7 @@ Still missing or a stand-in:
 - `CLAUDE.md` in the root holds; read its parts on card art, the first duel, Lite Mode, the title's warm-up and the bosses.
 - **Before every commit:** `npx tsc --noEmit && npm run build`, both clean. Source and `dist/` never in one commit. After touching the duel also `npx tsx scripts/check-first-duel.ts` and `scripts/check-first-battle.ts`.
 - **No push to `main` and no deploy without the owner's yes** for that batch. Work stays on this branch.
-- Never repaint card frames or card backs, never stretch the owner's art. Cards in play and in hand never tilt; the two piles do, and lie in wells cut to match.
+- Never repaint card frames or card backs, never stretch the owner's art. Cards in hand never tilt; those in play and the two piles lie at the table's angle in slots and wells cut to match.
 - Threads and cords come from `src/components/title/titleRig.ts` and its shader, never a drawn curve. They are a dark, deep red. Motion is small and heavy and settles fast.
 - Glowing titles smoulder in dark red, never bright.
 - Every move in a duel asks `mayDoRef`; the lessons find things by `data-duel-part`. Both must go on working.

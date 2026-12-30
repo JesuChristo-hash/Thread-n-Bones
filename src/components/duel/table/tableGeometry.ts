@@ -1,6 +1,7 @@
 /**
  * Where everything lies on the new duel table, in stage pixels (1280x720). Pure: no DOM, no React.
- * Cards in play and in hand are never tilted or warped, only smaller the further off they lie. The solid pieces are
+ * Cards in play lie in their slots under the same camera as the solid pieces; those in hand and those still waiting stand
+ * flat to the eye. The solid pieces and the slab are
  * baked by `scripts/build-duel-props.mjs`. Camera, places and boxes are `tableWorld.json`, which it reads too: after a
  * change there, bake again.
  */
@@ -14,14 +15,10 @@ export const laneLine = (i: number, y: number) => 640 + (i - 2) * 126 * sizeAt(y
 export const laneMiddle = (lane: number, y: number) => (laneLine(lane, y) + laneLine(lane + 1, y)) / 2;
 export const tableEdge = (y: number): [number, number] => [640 - 476 * sizeAt(y) - 44, 640 + 476 * sizeAt(y) + 44];
 
-/** The rows of cards: top edge, scale, and the height their lane's middle is read at */
-export const ROWS = {
-  queue: { top: 40, scale: 0.82, at: 120 },
-  foe: { top: 208, scale: 0.905, at: 280 },
-  own: { top: 361, scale: 0.985, at: 440 },
-} as const;
-export type Row = keyof typeof ROWS;
 export const CARD_W = 112;
+/** The cards still waiting hang before the table, flat to the eye */
+export const QUEUE = { top: 40, scale: 0.82, at: 120 };
+export type Row = 'queue' | 'foe' | 'own';
 
 const DOWN = world.down; // how much a circle on the table is squashed
 const FLAT = Math.sqrt(1 - DOWN * DOWN);
@@ -39,7 +36,31 @@ const ground = ([sx, sy]: number[]) => {
 };
 export const SQUASH = DOWN;
 
-export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'title' | 'button' | 'bones' | 'deck' | 'eye';
+// --- The cards in play: they lie on the table, each in its slot, seen by the table's own camera ---
+const [CARD_LONG_W, CARD_LONG_H] = world.lanes.card;
+/** How deep a card lies in its slot */
+const SLOT_DEEP = -2;
+const slotMiddle = (row: 'foe' | 'own', lane: number) => ({ x: (lane - 1.5) * world.lanes.pitch, y: ground([640, world.lanes[row]]).y });
+/** Where the middle of a slot is on the stage, and how large a card is there */
+export const slotSpot = (row: 'foe' | 'own', lane: number) => {
+  const { x, y } = slotMiddle(row, lane);
+  return project(x, y, SLOT_DEEP);
+};
+/** Lays a 112x160 box, its corner at the stage's, into a slot exactly as the camera sees it (`project`, as one matrix) */
+export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
+  const m = slotMiddle(row, lane);
+  const x0 = m.x - CARD_LONG_W / 2;
+  const y0 = m.y + CARD_LONG_H / 2;
+  // With w = 1/k: w = w0 - v * FLAT / FAR, x = x0 + u, y = y0 - v
+  const w0 = (FAR + FLAT * y0 - DOWN * SLOT_DEEP) / FAR;
+  const wv = -FLAT / FAR;
+  const cells = [1, 0, 0, 0, 640 * wv, 516 * wv + DOWN, 0, wv, 0, 0, 1, 0, 640 * w0 + x0, 516 * w0 - DOWN * y0 - FLAT * SLOT_DEEP, 0, w0];
+  return `matrix3d(${cells.map((c) => +c.toFixed(7)).join(',')})`;
+};
+/** How far a card lying down leans back from us, in degrees */
+export const LIE = (Math.acos(DOWN) * 180) / Math.PI;
+
+export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'title' | 'button' | 'oz' | 'bones' | 'deck' | 'eye';
 /** The baked picture's place on the stage */
 export const placeOf = (piece: Piece) => {
   const [x, y, w, h] = world[piece].box;
@@ -53,6 +74,12 @@ export const PILES_X = world.piles;
 /** The baked pile lies at the left one's place */
 export const PILE_AT = world.deck.at;
 export const PILE_SIZE = world.deck.size;
+/** The near rim of a pile's well, which hides the foot of the pile that stands in it */
+export const wellRim = (n: number) => {
+  const c = ground([world.piles[n], world.deck.at[1]]);
+  const [x, y] = [world.deck.size[0] / 2 + world.well, world.deck.size[1] / 2 + world.well];
+  return [[-x + 1, -y + 0.6], [x - 1, -y + 0.6], [x - 1, -y - 4.4], [-x + 1, -y - 4.4]].map(([dx, dy]) => project(c.x + dx, c.y + dy, 0));
+};
 /** A baked pile's height by its cards, and how far its top card has come up the screen for it */
 export const PILE_CARDS = [1, 3, 6, 10] as const;
 export const pileLift = (cards: number) => (2.8 * cards + 0.6) * FLAT;

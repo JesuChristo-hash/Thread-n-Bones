@@ -64,6 +64,7 @@ export const TablePlinth: React.FC<Props> = ({ isPricked, isOurs, onPrick }) => 
   const letGo = () => setIsHeld(false);
   return (
     <div className="tbl-plinth absolute inset-0 pointer-events-none" data-state={state} data-down={isDown || undefined}>
+      <span aria-hidden="true" className="tbl-bloom absolute rounded-[50%]" style={{ left: top.x - DISH.w * 0.85, top: top.y - DISH.h * 0.85, width: DISH.w * 1.7, height: DISH.h * 1.7 }} />
       <div className="tbl-dish absolute" style={{ left: place.x, top: place.y, width: place.w, height: place.h }}>
         <div className="absolute overflow-hidden rounded-[50%] bg-[#0a0404]" style={{ left: eye.x - place.x - 31, top: eye.y - place.y - 18 + (isDown ? SUNK : 0), width: 62, height: 36 }}>
           <div ref={ballRef} className="absolute" style={{ left: 31 - BALL / 2, top: 18 - BALL / 2, width: BALL, height: BALL }}>
@@ -77,6 +78,7 @@ export const TablePlinth: React.FC<Props> = ({ isPricked, isOurs, onPrick }) => 
         <img src={duelArt('plinth_down')} alt="" draggable={false} className={FULL} style={{ opacity: isDown ? 1 : 0 }} />
         <img src={duelArt('plinth_full')} alt="" draggable={false} className={`tbl-smoulder ${FULL}`} style={{ visibility: isDown || lids ? 'hidden' : undefined }} />
         <img src={duelArt('plinth_down_full')} alt="" draggable={false} className={`tbl-run ${FULL}`} style={{ visibility: isDown ? undefined : 'hidden' }} />
+        <img src={duelArt('plinth_down_full')} alt="" draggable={false} className={`tbl-run tbl-blaze ${FULL}`} style={{ visibility: isDown ? undefined : 'hidden' }} />
       </div>
       <button
         ref={ref}
@@ -99,6 +101,7 @@ export const TablePlinth: React.FC<Props> = ({ isPricked, isOurs, onPrick }) => 
         <img src={duelArt('commit_full')} alt="" draggable={false} className={`tbl-smoulder ${FULL}`} style={{ visibility: isPricked ? 'hidden' : undefined }} />
         <img src={duelArt('committed')} alt="" draggable={false} className={FULL} style={{ opacity: isPricked ? 1 : 0 }} />
         <img src={duelArt('committed_full')} alt="" draggable={false} className={`tbl-run ${FULL}`} style={{ visibility: isPricked ? undefined : 'hidden' }} />
+        <img src={duelArt('committed_full')} alt="" draggable={false} className={`tbl-run tbl-blaze ${FULL}`} style={{ visibility: isPricked ? undefined : 'hidden' }} />
       </div>
     </div>
   );

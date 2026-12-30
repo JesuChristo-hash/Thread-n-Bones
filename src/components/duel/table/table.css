@@ -5,13 +5,23 @@
 [data-new-table] [data-battle-drop-lane][data-slot="rest"]:hover { background: radial-gradient(ellipse at center, rgba(127, 29, 29, 0.22), transparent 72%); }
 
 [data-new-table] [data-queued="waits"] { opacity: 1; scale: 1; filter: brightness(0.78) saturate(0.88); }
-[data-new-table] [data-queued="drops"] { translate: var(--drop-x) var(--drop-y); scale: var(--drop-size); }
+[data-new-table] [data-queued="drops"] { translate: var(--drop-x) var(--drop-y); scale: var(--drop-size); rotate: x var(--drop-lie); }
+/* A card in play lies below the rim of its slot, in the shadow of the side the light comes from */
+[data-new-table] [data-slot]:not([data-duel-part^="queue"]):not(.z-50)::after { content: ''; position: absolute; inset: -2px; z-index: 25; pointer-events: none; border-radius: 3px; box-shadow: inset 3px 4px 4px -1px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(0, 0, 0, 0.55); }
 .tbl-threads { transition: opacity 0.35s; }
 
 .tbl-press { cursor: pointer; }
 .tbl-press:focus-visible, .tbl-plate:focus-visible { box-shadow: 0 0 0 2px rgba(214, 90, 70, 0.7); }
 .tbl-smoulder { opacity: 0; transition: opacity 0.4s; }
-.tbl-plinth:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 0.2; }
+.tbl-plinth[data-state="ready"] .tbl-dish .tbl-smoulder { opacity: 0.42; }
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 0.85; }
+/* The light the lit dish throws on the stone round it, and the heat over its cuts */
+.tbl-bloom { opacity: 0; transition: opacity 0.45s; background: radial-gradient(closest-side, rgba(255, 60, 24, 0.95) 0%, rgba(230, 36, 14, 0.85) 56%, rgba(170, 16, 8, 0.4) 74%, transparent 100%); mix-blend-mode: screen; }
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-bloom { opacity: 0.35; }
+.tbl-plinth[data-down] .tbl-bloom { opacity: 0.6; }
+.tbl-plinth[data-state="lit"] .tbl-bloom { opacity: 1; }
+.tbl-plinth[data-down] .tbl-run { filter: saturate(1.9) brightness(1.12); }
+.tbl-plinth[data-down] .tbl-blaze { filter: blur(3.5px) saturate(3) brightness(1.15); mix-blend-mode: screen; opacity: 0.6; }
 .tbl-run { clip-path: circle(0% at 50% 47%); }
 .tbl-plinth[data-down] .tbl-run { clip-path: circle(16% at 50% 47%); transition: clip-path 0.16s ease-out; }
 .tbl-plinth[data-state="lit"] .tbl-run { clip-path: circle(80% at 50% 47%); transition: clip-path 0.62s cubic-bezier(0.3, 0.1, 0.4, 1); }
@@ -23,8 +33,8 @@
 .tbl-plinth[data-state="off"] .tbl-press { cursor: not-allowed; }
 .tbl-dish, .tbl-commit { transition: filter 0.3s; }
 
-/* A word on an iron plate: pale bone on the dark field */
-.tbl-punched { color: #f6e9cb; text-shadow: 0 1px 0 #000, 0 -1px 0 #000, 0 0 3px #000, 0 0 6px #000; }
+/* A word on an iron plate: raised bone, lit from above, with one hard edge under it instead of a blur round it */
+.tbl-punched { color: transparent; background: linear-gradient(180deg, #fffaf0 18%, #f1ddb4 52%, var(--punch-low, #c2a06a) 88%); background-clip: text; -webkit-background-clip: text; filter: drop-shadow(0 1px 0 #0a0503) drop-shadow(1px 1px 0 #0a0503) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.8)); }
 .tbl-plate { transition: transform 0.12s, filter 0.2s; }
 .tbl-plate:hover { filter: brightness(1.25); }
 .tbl-plate:active { transform: translateY(2px); filter: brightness(0.82); }
@@ -35,30 +45,32 @@
 
 .tbl-pile-lift { transition: transform 0.18s, filter 0.25s; filter: brightness(0.82); }
 .tbl-pile[data-debt] .tbl-pile-lift { filter: brightness(0.42) sepia(0.85) hue-rotate(-48deg) saturate(3.4); }
-.tbl-pile[data-ready] .tbl-pile-lift { filter: brightness(1.08); }
+.tbl-pile[data-ready] .tbl-pile-lift { filter: brightness(1.2); }
 .tbl-pile[data-ready][data-debt] .tbl-pile-lift { filter: brightness(0.54) sepia(0.85) hue-rotate(-48deg) saturate(3.4); }
-.tbl-pile::before { content: ''; position: absolute; inset: -4px; border-radius: 8px; opacity: 0; box-shadow: 0 0 9px 7px rgba(226, 146, 52, 0.8); }
-.tbl-pile[data-debt]::before { box-shadow: 0 0 9px 7px rgba(170, 28, 20, 0.85); }
-.tbl-pile[data-ready]::before { opacity: 1; animation: tbl-smoulder 1.9s ease-in-out infinite; }
+/* Time to draw: an ember glow all round the pile, over the well and the stone, and along the card's own edge */
+.tbl-pile-glow { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px; opacity: 0; pointer-events: none; box-shadow: 0 0 0 2px #ffcf7a, 0 0 10px 5px rgba(255, 166, 60, 0.95), 0 0 30px 14px rgba(232, 110, 28, 0.7); }
+.tbl-pile[data-debt] .tbl-pile-glow { box-shadow: 0 0 0 2px #f0523c, 0 0 10px 5px rgba(214, 34, 20, 0.95), 0 0 30px 14px rgba(150, 14, 10, 0.75); }
+.tbl-pile[data-ready] .tbl-pile-glow { opacity: 1; animation: tbl-smoulder 1.9s ease-in-out infinite; }
 .tbl-pile[data-ready]:hover .tbl-pile-lift { transform: translateY(-5px); }
 .tbl-pile[data-ready]:active .tbl-pile-lift { transform: translateY(0); }
 
 @keyframes tbl-smoulder { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .tbl-pulse { animation: tbl-smoulder 1.7s ease-in-out infinite; }
-.tbl-hose-blood { opacity: 0.45; transition: opacity 0.4s; }
-[data-pouring] .tbl-hose-blood { animation: tbl-smoulder 0.42s ease-in-out infinite; }
+.tbl-hose-blood { opacity: 0.55; transition: opacity 0.3s; }
+[data-pouring] .tbl-hose-blood { opacity: 1; }
+.tbl-pole { background-size: cover, 90px 90px; border-inline: 1.5px solid #0a0605; mask-image: linear-gradient(#000 45%, transparent 96%); -webkit-mask-image: linear-gradient(#000 45%, transparent 96%); }
 @keyframes tbl-ring { from { transform: scale(0.35); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
 .tbl-ring { transform-box: fill-box; transform-origin: center; animation: tbl-ring 0.6s ease-out infinite; }
 .tbl-stream { stroke-dasharray: 9 2; animation: tbl-stream 0.18s linear infinite; }
 @keyframes tbl-stream { to { stroke-dashoffset: -11; } }
 @keyframes tbl-gain { 0% { opacity: 0; translate: 0 6px; } 18%, 70% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -7px; } }
-.tbl-gain { animation: tbl-gain 1.3s ease-out both; }
+.tbl-gain { animation: tbl-gain 1.9s ease-out both; }
 @keyframes tbl-breaking { 0%, 100% { transform: none; filter: none; } 25% { transform: rotate(-7deg) scale(1.2); filter: brightness(1.7); } 60% { transform: rotate(5deg) scale(1.08); } }
 .tbl-breaking { animation: tbl-breaking 0.6s ease-out 2; }
 
-html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile::before, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream, html[data-lite] [data-pouring] .tbl-hose-blood { animation: none; }
+html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .tbl-pulse, .tbl-pile::before, .tbl-plinth .tbl-dish, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking, [data-pouring] .tbl-hose-blood { animation: none; }
+  .tbl-pulse, .tbl-pile-glow, .tbl-plinth .tbl-dish, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
   .tbl-ring { opacity: 0; }
 }
 

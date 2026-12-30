@@ -8,17 +8,20 @@ const plate = placeOf('button');
 const tray = placeOf('bones');
 const pile = placeOf('deck');
 /** A plate's own iron inside its picture */
-const PLATE = { w: 164, h: 30 };
+export const PLATE = { w: 194, h: 38 };
 
 /** A small iron plate with a word punched in it */
 export const TableButton: React.FC<{ label: string; onClick: () => void; title?: string }> = ({ label, onClick, title }) => (
   <button type="button" onClick={onClick} title={title} className="tbl-plate relative block border-0 bg-transparent p-0 outline-none cursor-pointer" style={{ width: PLATE.w, height: PLATE.h }}>
     <img src={duelArt('plate_button')} alt="" draggable={false} className="absolute max-w-none pointer-events-none" style={{ left: (PLATE.w - plate.w) / 2, top: (PLATE.h - plate.h) / 2, width: plate.w, height: plate.h }} />
-    <span className="tbl-punched relative font-['Cinzel',_serif] text-[15px] font-black uppercase leading-none tracking-[0.08em]">{label}</span>
+    <span className="tbl-punched relative font-['Cinzel',_serif] text-[19.5px] font-bold uppercase leading-none tracking-[0.07em]">{label}</span>
   </button>
 );
 
-/** The bones in hand: a wooden dish of them, and their number in the hollow beside it */
+/** The Bone, as the parlor's coin has it (`BoneIcon`) */
+const BONE = 'M6.4 14.1L14.1 6.4C13.6 4.5 14.6 2.8 16.4 2.6C17.8 2.5 18.8 3.4 18.9 4.6C20.3 4.7 21.4 5.7 21.4 7.2C21.3 9 19.6 10.2 17.6 9.9L9.9 17.6C10.4 19.5 9.4 21.2 7.6 21.4C6.2 21.5 5.2 20.6 5.1 19.4C3.7 19.3 2.6 18.3 2.6 16.8C2.7 15 4.4 13.8 6.4 14.1Z';
+
+/** The bones in hand: their mark lying in a dark wooden dish, and the number in the field beside it */
 export const TableBones: React.FC<{ bones: number; isShaking: boolean }> = ({ bones, isShaking }) => {
   const before = useRef(bones);
   const [change, setChange] = useState(0);
@@ -33,7 +36,12 @@ export const TableBones: React.FC<{ bones: number; isShaking: boolean }> = ({ bo
   return (
     <div className="tbl-bones relative" data-change={change > 0 ? 'gain' : change < 0 ? 'spend' : undefined} title={`Bones: ${bones}`} style={{ width: tray.w, height: tray.h }}>
       <img src={duelArt('bones')} alt="" draggable={false} className={`${FULL} ${isShaking || change ? 'animate-bone-shake' : ''}`} />
-      <span className="absolute flex items-center justify-center font-['Cinzel',_serif] text-[23px] font-black leading-none text-[#f0dfbd] [text-shadow:0_2px_2px_#000,0_0_4px_#000]" style={{ left: 61, top: 24, width: 68, height: 30 }}>{bones}</span>
+      <svg viewBox="0 0 24 24" className="absolute overflow-visible" style={{ left: 24, top: 24.5, width: 32, height: 28 }} preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="tbl-bone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff6e0" /><stop offset=".55" stopColor="#dccaa6" /><stop offset="1" stopColor="#93794f" /></linearGradient></defs>
+        <path d={BONE} transform="translate(.7 1.3)" fill="#000" stroke="#000" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d={BONE} fill="url(#tbl-bone)" stroke="#2b1a0c" strokeWidth="1" strokeLinejoin="round" />
+      </svg>
+      <span className="absolute flex items-center justify-center font-['Cinzel',_serif] text-[24px] font-black leading-none tbl-punched" style={{ left: 65, top: 23, width: 66, height: 32 }}>{bones}</span>
       {change !== 0 && <span className="tbl-gain absolute left-full top-[26px] whitespace-nowrap font-['Cinzel',_serif] text-[14px] font-black [text-shadow:0_1px_3px_#000,0_0_5px_#000]" style={{ color: change > 0 ? '#ecd6a4' : '#d9695a' }}>{change > 0 ? `+${change}` : change}</span>}
     </div>
   );
@@ -49,6 +57,7 @@ export const TablePile: React.FC<RitualCardDeckProps> = ({ glyphAlt, alt, disabl
   const isReady = isDrawReady && !disabled;
   return (
     <div data-draw-pile={glyphAlt} className="tbl-pile relative" data-ready={isReady || undefined} data-debt={isBloodExhausted || undefined} style={{ width: w, height: h }}>
+      <span aria-hidden="true" className="tbl-pile-glow" style={{ top: -pileLift(cards) }} />
       <div className="tbl-pile-lift absolute inset-0">
         <img
           src={duelArt(`deck_${glyphAlt === 'S' ? 's' : 'c'}_${cards}`)}

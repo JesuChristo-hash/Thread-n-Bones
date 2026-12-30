@@ -27,18 +27,26 @@ export function useBloodLife(draw: (seconds: number) => void, isBusy: () => bool
   }, [lite]);
 }
 
-export interface Bubble { path: number; across: number; size: number; pace: number; from: number }
-/** The same few bubbles every time; `path` 0..1 is where each is on its way up at a moment, over 1 it has burst */
-export const bubbles = (count: number, seed: number): Omit<Bubble, 'path'>[] =>
+/** The same few bubbles every time; `path` is where each is on its way up at a moment, over 1 it has burst */
+export const bubbles = (count: number, seed: number) =>
   Array.from({ length: count }, (_, i) => {
     const roll = (n: number) => { const v = Math.sin((i + 1) * 12.99 + n * 78.2 + seed) * 43758.5; return v - Math.floor(v); };
     return { across: roll(1) * 2 - 1, size: 0.55 + roll(2) * 0.75, pace: 0.1 + roll(3) * 0.09, from: roll(4) };
   });
-export const bubbleAt = (b: Omit<Bubble, 'path'>, seconds: number, hurry = 1) => ((seconds * b.pace * hurry + b.from) % 1) * 1.12;
+type Bubble = ReturnType<typeof bubbles>[number];
+/** `risen` is seconds of rising so far (`useRisen`), never the clock times a speed: that would throw every bubble about when the speed changes */
+export const bubbleAt = (b: Bubble, risen: number) => ((risen * b.pace + b.from) % 1) * 1.12;
+/** Time that runs faster or slower without ever jumping */
+export function useRisen() {
+  const at = useRef({ risen: 0, seconds: -1 });
+  return (seconds: number, hurry: number) => {
+    const t = at.current;
+    if (t.seconds >= 0) t.risen += Math.min(0.1, Math.max(0, seconds - t.seconds)) * hurry;
+    t.seconds = seconds;
+    return t.risen;
+  };
+}
 /** Two swells crossing: the height of the surface at `x` (0..1 along it), -1..1 */
 export const swell = (x: number, seconds: number) => Math.sin(x * 7.4 + seconds * 2.3) * 0.6 + Math.sin(x * 12.6 - seconds * 3.1 + 1.3) * 0.4;
-/** A slow, heavy heart: two beats and a rest, 0..1 */
-export const heart = (seconds: number) => {
-  const t = (seconds / 2.6) % 1;
-  return Math.exp(-(((t - 0.12) / 0.07) ** 2)) + 0.6 * Math.exp(-(((t - 0.3) / 0.09) ** 2));
-};
+/** The blood's glow swells and sinks like a sleeper's breath, 0..1: slow and round, for anything quicker looks like a flicker */
+export const breath = (seconds: number) => 0.5 - 0.5 * Math.cos((seconds * Math.PI * 2) / 6.4);

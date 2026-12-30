@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BloodRunnelGaugeProps } from '../../BloodRunnelGauge';
-import { bubbleAt, bubbles, heart, swell, useBloodLife } from './bloodLife';
+import { bubbleAt, breath, bubbles, swell, useBloodLife, useRisen } from './bloodLife';
 import { duelArt } from './TableBackdrop';
 import { EDGE, levelEdge, levelY, placeOf, project, VIAL } from './tableGeometry';
 
@@ -81,6 +81,7 @@ export const TableRunnel: React.FC<BloodRunnelGaugeProps & { lite: boolean }> = 
     const at = Math.min(1, (performance.now() - began) / FALL_MS);
     flow.current = { from: from + (to - from) * easeInOut(at), to: level, began: performance.now() };
   }
+  const risenAt = useRisen();
   const draw = (seconds: number, isStill = false) => {
     const { from, to, began } = flow.current;
     const ms = isStill ? 1e9 : Math.max(0, performance.now() - began);
@@ -99,32 +100,34 @@ export const TableRunnel: React.FC<BloodRunnelGaugeProps & { lite: boolean }> = 
     const long = Math.max(4, levelY(now, target) - foot - 3);
     // The nearer the blood is to its mark, the livelier it boils
     const heat = Math.max(0, Math.min(1, (now + 5) / (target + 5)));
+    const risen = isStill ? 0 : risenAt(seconds, 0.7 + heat * 0.9);
     BUBBLES.forEach((b, i) => {
       const el = bubblesRef.current?.children[i];
       if (!el) return;
-      const path = isStill ? b.from : bubbleAt(b, seconds, 0.7 + heat * 0.9);
-      const has = i < 3 + heat * BUBBLES.length;
+      const path = isStill ? b.from : bubbleAt(b, risen);
+      const has = Math.min(1, Math.max(0, 3 + heat * BUBBLES.length - i));
       const up = Math.min(1, path);
       const q = at(VIAL.x + b.across * 8.5 + Math.sin(seconds * 2.1 + i * 2) * 1.3, foot + long * up, VIAL.z + 9);
       const burst = Math.max(0, (path - 1) / 0.12);
       el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) scale(${(b.size * (0.55 + 0.6 * up) * (1 + burst * 0.9)).toFixed(2)})`);
-      el.setAttribute('opacity', (has ? Math.min(1, up * 8) * (1 - burst) : 0).toFixed(2));
+      el.setAttribute('opacity', (has * Math.min(1, up * 8) * (1 - burst)).toFixed(2));
     });
-    const beat = isStill ? 0.3 : heart(seconds);
+    const beat = isStill ? 0.5 : breath(seconds);
     emberRefs.current.forEach((el, i) => {
       if (!el) return;
-      const rise = isStill ? 0.3 + i * 0.3 : (seconds * (0.055 + i * 0.017) + i * 0.37) % 1;
+      const rise = isStill ? 0.3 + i * 0.3 : (seconds * (0.045 + i * 0.012) + i * 0.37) % 1;
       const q = at(VIAL.x + Math.sin(seconds * 0.7 + i * 2.2) * 3.5, foot + long * rise, VIAL.z + 6);
       el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
       el.setAttribute('ry', Math.min(30, long * 0.3).toFixed(1));
-      el.setAttribute('opacity', (Math.sin(Math.PI * rise) * (0.42 + 0.3 * heat + 0.28 * beat)).toFixed(2));
+      el.setAttribute('opacity', (Math.sin(Math.PI * rise) * (0.36 + 0.24 * heat + 0.14 * beat)).toFixed(3));
     });
     const mid = at(VIAL.x, foot + long / 2, VIAL.z);
     hazeRef.current?.setAttribute('transform', `translate(${mid.x.toFixed(1)} ${mid.y.toFixed(1)})`);
     hazeRef.current?.setAttribute('ry', (long * 0.62 + 16).toFixed(1));
-    hazeRef.current?.setAttribute('opacity', (0.2 + 0.2 * heat + 0.2 * beat * (0.4 + heat)).toFixed(2));
+    hazeRef.current?.setAttribute('opacity', (0.24 + 0.2 * heat + 0.14 * beat).toFixed(3));
   };
-  useLayoutEffect(() => draw(0, window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  // The same clock as `useBloodLife`: a redraw of the table must not throw the blood back to its start
+  useLayoutEffect(() => draw(performance.now() / 1000, window.matchMedia('(prefers-reduced-motion: reduce)').matches));
   useBloodLife(draw, () => performance.now() - flow.current.began < FALL_MS + 1100, lite);
 
   const seal = sealAt(target);
