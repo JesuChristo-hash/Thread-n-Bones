@@ -67,38 +67,6 @@ interface ActCopy {
 
 // Titles mirror ACT_THEMES in src/data/mapGenerator.ts.
 const ACT_COPY: Record<number, ActCopy> = {
-  3: {
-    numeral: 'III',
-    title: 'The Storm-Wracked Chapel',
-    sub: 'City of the Dead',
-    accent: '#d5e0fa',
-    rule: 'rgba(148,172,235,0.72)',
-    glow: 'rgba(42,58,112,0.52)',
-    bg: 'radial-gradient(ellipse 95% 75% at 50% 24%, #161c30 0%, #080a14 60%, #020206 100%)',
-    bgTop: '#161c30',
-    bgMid: '#080a14',
-    bgBot: '#020206',
-    mistRgba: 'rgba(124,148,204,0.14)',
-    backAsset: 'assets/props/chapelback.jpeg',
-    midPlate: {
-      asset: 'assets/props/chapelmid.png',
-      natW: 1584,
-      natH: 672,
-      widthFrac: 1.06,
-      cxFrac: 0.5,
-      bottomFrac: 0.97,
-    },
-    frontPlate: {
-      asset: 'assets/props/chapelfront.png',
-      natW: 1584,
-      natH: 672,
-      widthFrac: 1.05,
-      cxFrac: 0.5,
-      bottomFrac: 1.02,
-    },
-    focalX: 50,
-    focalY: 52,
-  },
   4: {
     numeral: 'IV',
     title: 'The End of the World',

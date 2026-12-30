@@ -16,6 +16,15 @@ export function playActTwo(ctx: BaseAudioContext, out: AudioNode, volume = 1): (
     [1.4, 2.8, 4.1, 5.8, 7.2].forEach((s, i) => v.frequency.linearRampToValueAtTime(f * [1.08, 0.93, 1.05, 0.97, 0.8][i], t0 + s));
   }
 
+  // ---------- light rain far overhead, falling in through the hole, and the wind that brings it ----------
+  noise(0, [[1.2, 0.036], [4.4, 0.030], [5.3, 0.046], [COMES + 0.6, 0.030], [CLOSES - 0.1, 0.028], [CLOSES + 0.1, 0.0001]], { type: 'highpass', f: 2600, echo: 0.5 });
+  noise(0, [[1.2, 0.055], [5.2, 0.07], [CLOSES - 0.1, 0.045], [CLOSES + 0.1, 0.0001]], { f: 1100, q: 0.5, echo: 0.5 });
+  for (let i = 0; i < 70; i++) {
+    const at = 0.3 + (i * (CLOSES - 0.5)) / 70 + 0.05 * Math.sin(i * 9.1);
+    const f = 1500 + 1300 * Math.abs(Math.sin(i * 4.7));
+    tone(at, [[0.002, 0.020 + 0.012 * Math.sin(i * 2.9)], [0.035, 0.0001]], { f, to: f * 1.5, over: 0.03, side: 0.9 * Math.sin(i * 3.3), echo: 0.9 });
+  }
+
   // ---------- drops: a click, then the bubble it drags down, which rings upwards ----------
   const drop = (at: number, size: number, side: number, near: number) => {
     const f = 1150 / (0.55 + size);

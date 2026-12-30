@@ -760,7 +760,7 @@ const EVENT_BACKGROUND_FILES = [
 const ACT_CUTSCENE_PLATES: Record<number, string[]> = {
   1: [],
   2: [],
-  3: ['chapelback.jpeg', 'chapelmid.png', 'chapelfront.png'],
+  3: [],
   4: ['endback.jpeg', 'endmid.png', 'endfront.png'],
 };
 

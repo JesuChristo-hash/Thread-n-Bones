@@ -19,9 +19,9 @@ const TYPES = { '.webp': 'image/webp', '.png': 'image/png', '.jpeg': 'image/jpeg
  */
 export async function buildAct({ act, masters, cut, folder }) {
   const out = join(root, `public/assets/cutscenes/act${act}`);
-  const save = (name, data) => {
+  const save = (name, data, least = 15000) => {
     const bytes = Buffer.from(data.split(',')[1], 'base64');
-    if (!data.startsWith('data:image/webp') || bytes.length < 15000) throw new Error(`${name} came out blank`);
+    if (!data.startsWith('data:image/webp') || bytes.length < least) throw new Error(`${name} came out blank`);
     writeFileSync(join(out, `${name}.webp`), bytes);
     console.log(name, `${Math.round(bytes.length / 1024)} KB`);
   };
@@ -31,7 +31,7 @@ export async function buildAct({ act, masters, cut, folder }) {
     if (folder) {
       const page = await browser.newPage();
       const pictures = masters.map((f) => `data:${TYPES[extname(f)]};base64,${readFileSync(join(folder, f)).toString('base64')}`);
-      for (const [name, data] of Object.entries(await page.evaluate(cut, pictures))) save(name, data);
+      for (const [name, data] of Object.entries(await page.evaluate(cut, pictures))) save(name, data, 2500); // a small stone is a small file
       await page.close();
     }
     const bundle = await build({
