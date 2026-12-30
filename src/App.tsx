@@ -56,6 +56,9 @@ import { titleStill } from './components/title/TitleBackdrop';
 import DeckSelectScreen from './components/DeckSelectScreen';
 import EventScreens from './components/EventScreens';
 import DuelScreen from './components/DuelScreen';
+import { TABLE_TEST } from './components/duel/table/tableTest';
+import { TableTestPanel } from './components/duel/table/TableTestPanel';
+import { useTableTest } from './components/duel/table/useTableTest';
 import { StageOverlays, ViewportPreFpsOverlays, ViewportPostFpsOverlays } from './components/GlobalOverlays';
 import { useEventHandlers } from './hooks/useEventHandlers';
 import { useDuelLessons, type FirstBattle } from './hooks/useDuelLessons';
@@ -1552,7 +1555,8 @@ export default function App() {
 
   // --- Run Persistence & Auto-Save ---
 
-  const RUN_SAVE_KEY = 'thread_bones_run_save';
+  // A duel laid out on the test address (`?table=`) keeps its own save, so a real run is never touched
+  const RUN_SAVE_KEY = TABLE_TEST.duel ? 'thread_bones_run_save_table' : 'thread_bones_run_save';
 
   // True only while a real run is under way: from the end of the draft (or a resume) until it is
   // ended, severed, lost or postponed. Leftover decks from the tutorial or a dead run are not runs.
@@ -1561,7 +1565,7 @@ export default function App() {
   const postBossShrinesRef = useRef<string[]>([]);
   const [savedRunExists, setSavedRunExists] = useState<boolean>(() => {
     try {
-      const raw = localStorage.getItem('thread_bones_run_save');
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
       const save: RunSaveData | null = raw ? JSON.parse(raw) : null;
       if (!save || !Array.isArray(save.masterDeck) || save.masterDeck.length === 0) return false;
       // A save with no map and nothing fought came from the tutorial, not from a run
@@ -3803,6 +3807,10 @@ export default function App() {
     triggerSfx,
   });
 
+  const { isNewTable, setIsNewTable } = useTableTest({
+    setActMap, actMapRef, setCurrentStageName, setStage, setRunStats, setActiveTotem, setTotalOverkillDamage, pendingJarTierRef, startNextDuel,
+  });
+
   const handleDevForce = (type: string) => {
     // Forcing the event the menu was opened from is a new visit, not a way back to it
     setPreviousScreen('EVENT_CROSSROADS');
@@ -4666,6 +4674,7 @@ export default function App() {
             duelsCompleted,
             endTutorialDuel,
             isTaught: isTutorialDuel || Boolean(firstBattle),
+            isNewTable,
             lessons,
             relicsShown: firstBattle ? relicsStocked : items.length,
             startFirstDuel,
@@ -4755,6 +4764,8 @@ export default function App() {
         />
       )}
       </div>
+
+      {TABLE_TEST.isOn && <TableTestPanel isNewTable={isNewTable} onLook={setIsNewTable} />}
 
       {isTutorialGlitching && (
         <GlitchCut

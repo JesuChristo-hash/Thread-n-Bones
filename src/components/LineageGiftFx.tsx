@@ -30,13 +30,13 @@ export const MarrowFall: React.FC = () => (
 );
 
 /** Favored Rite: one drop of blood falls into the gauge and rings where it lands. */
-export const RiteDrop: React.FC<{ scale: number; winTarget: number }> = ({ scale, winTarget }) => {
+export const RiteDrop: React.FC<{ scale: number; winTarget: number; fall?: number }> = ({ scale, winTarget, fall }) => {
   const filled = Math.min(1, Math.max(0, (scale + 5) / (winTarget + 5)));
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute left-1/2 top-0 z-40 w-0"
-      style={{ '--fall': `${Math.round(62 + 293 * (1 - filled))}px` } as React.CSSProperties}
+      style={{ '--fall': `${Math.round(fall ?? 62 + 293 * (1 - filled))}px` } as React.CSSProperties}
     >
       <svg viewBox="0 0 14 19" className="gift-drop absolute -left-[8px] -top-[11px] w-[16px] h-[22px]">
         <path

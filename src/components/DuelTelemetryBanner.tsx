@@ -36,6 +36,8 @@ interface DuelTelemetryBannerProps {
   onUseItem: (idx: number) => void;
   /** The satchel is being filled for the first time: each Relic drops into its place */
   isStocking?: boolean;
+  /** Which side of the banner a Relic's words open to */
+  plaqueSide?: 'left' | 'right';
 }
 
 export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
@@ -47,6 +49,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   itemTargetSourceSlot,
   onUseItem,
   isStocking = false,
+  plaqueSide = 'right',
 }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
@@ -317,7 +320,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                   {item && (
                     <div
                       data-relic-tooltip="true"
-                      className="pointer-events-none opacity-0 -translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute left-full ml-7 top-1/2 -translate-y-1/2 z-[95] w-[184px] text-left"
+                      className={`pointer-events-none opacity-0 ${plaqueSide === 'left' ? 'translate-x-1.5 right-full mr-7' : '-translate-x-1.5 left-full ml-7'} group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute top-1/2 -translate-y-1/2 z-[95] w-[184px] text-left`}
                       style={{
                         filter: 'drop-shadow(0 0 14px rgba(180,126,56,0.28)) drop-shadow(0 16px 28px rgba(0,0,0,0.96))',
                       }}
@@ -325,7 +328,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                       {/* Left-Pointing Forged Brass Anchor Beak */}
                       <svg
                         viewBox="0 0 10 18"
-                        className="pointer-events-none absolute -left-[8px] top-1/2 -translate-y-1/2 w-[10px] h-[18px] z-20 overflow-visible"
+                        className={`pointer-events-none absolute ${plaqueSide === 'left' ? '-right-[8px] -scale-x-100' : '-left-[8px]'} top-1/2 -translate-y-1/2 w-[10px] h-[18px] z-20 overflow-visible`}
                         aria-hidden="true"
                       >
                         <polygon points="0,9 9,1 9,17" fill="#120c0b" stroke="#c89d58" strokeWidth="1.2" />
@@ -571,20 +574,20 @@ const JAR_TIERS: Record<1 | 2 | 3, JarTierSpec> = {
 };
 
 /* --- STANDALONE DIEGETIC BLOOD BANK VESSEL (3-TIER ALCHEMICAL JARS) + SPIGOT SIPHON HOSE --- */
-export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: boolean; tier?: 1 | 2 | 3 }> = ({
-  displayBloodOz,
-  isOverkill = false,
-  tier = 1,
-}) => {
-  const uid = useId().replace(/:/g, '');
-  const prevRef = useRef(displayBloodOz);
+/** How full the jar stands, 0 to 100. The first jar shows its few ounces larger than they are. */
+export const getJarFill = (tier: 1 | 2 | 3, oz: number): number =>
+  oz <= 0 ? 0 : tier === 1 ? Math.min(100, Math.max(18, oz * 8)) : Math.min(100, (oz / (JAR_TIERS[tier] ?? JAR_TIERS[1]).cap) * 100);
+
+/** The ounces run up one by one as they pour in; `delta` is what just came */
+export const useJarCount = (oz: number) => {
+  const prevRef = useRef(oz);
   const [delta, setDelta] = useState<number | null>(null);
-  const [shownOz, setShownOz] = useState<number>(displayBloodOz);
+  const [shownOz, setShownOz] = useState<number>(oz);
 
   useEffect(() => {
     const startVal = prevRef.current;
-    const diff = displayBloodOz - startVal;
-    prevRef.current = displayBloodOz;
+    const diff = oz - startVal;
+    prevRef.current = oz;
 
     if (diff > 0) {
       setDelta(diff);
@@ -594,7 +597,7 @@ export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: bo
       const iv = window.setInterval(() => {
         step += 1;
         if (step >= steps) {
-          setShownOz(displayBloodOz);
+          setShownOz(oz);
           window.clearInterval(iv);
         } else {
           setShownOz(Math.round(startVal + (diff * step) / steps));
@@ -606,17 +609,21 @@ export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: bo
         window.clearTimeout(t);
       };
     }
-    setShownOz(displayBloodOz);
-  }, [displayBloodOz]);
+    setShownOz(oz);
+  }, [oz]);
+  return { shownOz, delta };
+};
 
+export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: boolean; tier?: 1 | 2 | 3 }> = ({
+  displayBloodOz,
+  isOverkill = false,
+  tier = 1,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const { shownOz, delta } = useJarCount(displayBloodOz);
   const isSurging = isOverkill || delta !== null;
   const spec = JAR_TIERS[tier] ?? JAR_TIERS[1];
-  const fillPct =
-    displayBloodOz > 0
-      ? tier === 1
-        ? Math.min(100, Math.max(18, displayBloodOz * 8))
-        : Math.min(100, (displayBloodOz / spec.cap) * 100)
-      : 0;
+  const fillPct = getJarFill(tier, displayBloodOz);
 
   // Vertical Y position of the blood meniscus inside the tier's inner glass cavity
   const fillSpan = spec.fillBottomY - spec.fillTopY;

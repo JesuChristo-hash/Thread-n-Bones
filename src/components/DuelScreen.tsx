@@ -10,16 +10,19 @@ import { DirectBlowLayer } from './DirectBlowLayer';
 import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
-import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
+import { StageDepthPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
 import { BloodMoon, getBloodMoonUrls } from './boss/BloodMoon';
 import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
 import { DuelLesson } from './duel/DuelLesson';
+import { EffigyDoll } from './duel/EffigyDoll';
+import { duelArt, TableBackdrop } from './duel/table/TableBackdrop';
+import { slotPlace, TableFurniture } from './duel/table/TableFurniture';
 import { FirstDuelEnd } from './duel/FirstDuelEnd';
 import type { DuelLessons } from '../hooks/useDuelLessons';
-import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
+import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getArenaBackground, SIGIL_DESCRIPTIONS, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 import { MenuFade } from './MenuFade';
@@ -84,6 +87,8 @@ export interface DuelScreenCtx {
   /** The first duel or the first battle is being taught */
   isTaught: boolean;
   lessons: DuelLessons;
+  /** The table's new look (`duel/table/`), only on the test address for now */
+  isNewTable: boolean;
   /** Relics lie in the satchel up to here; all of them but while the first battle stocks it */
   relicsShown: number;
   startFirstDuel: () => void;
@@ -199,6 +204,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     isTalismanPricked,
     isTutorialDuel,
     isTaught,
+    isNewTable,
     lessons,
     relicsShown,
     startFirstDuel,
@@ -264,13 +270,220 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
   const handRowRef = useHandGlide(hand);
   const giftOpening = turnNumber === 1 && !bossIntroBanner ? lineageGift : null;
 
+  const tableAct = Math.max(1, Math.min(4, actMap?.act ?? displayStage));
+
+  // What the old flanks and the new table both show
+  const winTarget = getRequiredScaleWinDamage();
+  const isWeaver = isBossMatch && bossState.type === 'The Weaver';
+  const isOssifex = isBossMatch && bossState.type === 'BoneLord';
+  const title: string = !isBossMatch
+    ? currentStageName
+    : bossState.type === 'Zealot'
+      ? 'The Zealot'
+      : bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert'
+        ? 'The Begotten'
+        : isOssifex ? 'The Ossifex' : 'The Weaver';
+  const hasOwnDoll = Boolean(activeTotem?.head && activeTotem?.body);
+  const hasFoeDoll = Boolean(bossTotem && (!isBossMatch || isWeaver));
+  const dollHeight = isNewTable ? (isBossMatch ? 'h-[76px]' : 'h-[110px]') : hasOwnDoll && hasFoeDoll ? 'h-[100px]' : 'h-[106px]';
+  const foeDoll = hasFoeDoll && bossTotem ? (
+    <EffigyDoll
+      uid="enemy"
+      roleLabel={isWeaver ? 'Weaver Poppet' : 'Foe Poppet'}
+      tooltipTitle={isWeaver ? "Weaver's Poppet" : 'Foe Poppet'}
+      tribeName={(bossTotem as any).class || (bossTotem as any).tribe || (bossTotem as any).head || 'Canine'}
+      sigilName={(bossTotem as any).sigil || (bossTotem as any).body || ''}
+      theme={isWeaver ? 'weaver' : 'foe'}
+      caption={isNewTable ? (isWeaver ? 'Hers' : 'Foe') : undefined}
+      height={dollHeight}
+    />
+  ) : null;
+  const ownDoll = hasOwnDoll ? (
+    <EffigyDoll
+      uid="player"
+      roleLabel="Effigy"
+      tooltipTitle="Stitched Effigy"
+      tribeName={activeTotem.head || 'Canine'}
+      sigilName={activeTotem.body || ''}
+      theme="player"
+      caption={isNewTable ? 'Yours' : undefined}
+      height={dollHeight}
+    />
+  ) : null;
+  const banner = (
+    <DuelTelemetryBanner
+      turnNumber={turnNumber}
+      stage={actMap?.act ?? stage}
+      isTurnOneDanger={turnNumber === 1 && scale >= 4}
+      items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
+      isStocking={isTaught}
+      plaqueSide={isNewTable ? 'left' : 'right'}
+      phase={phase}
+      itemTargetSourceSlot={itemTargetSourceSlot}
+      onUseItem={handleUseItem}
+    />
+  );
+  const bonesPlaque = (
+    <div data-duel-part="bones" className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
+      {giftOpening === 'ossuary' && <MarrowFall />}
+      <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
+    </div>
+  );
+  const sacrificePile = (
+    <div data-duel-part="pile:sacrifice">
+    <RitualCardDeck
+      cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
+      glyphSrc={isNewTable ? duelArt('letter_s') : `${BASE}/assets/cardbases/S.png`}
+      alt="Squirrel Deck"
+      glyphAlt="S"
+      disabled={phase !== 'DRAW' || isLossSequenceActive}
+      isDrawReady={phase === 'DRAW' && !isLossSequenceActive}
+      onClick={() => handleDraw('sacrifice')}
+      title={
+        flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0
+          ? `Sealed by The Zealot's Flock (${flockSquirrelLockDraws} turn${flockSquirrelLockDraws === 1 ? '' : 's'} left)`
+          : flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length === 0
+            ? 'Creature deck empty — Seal fractured: draw a desperation Squirrel.'
+            : squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT
+              ? 'BLOOD DEBT: Squirrel pile bled dry! Every Squirrel drawn costs -1 Blood on the Runnel (lethal at -5).'
+              : `Draw Squirrel (${SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel} remaining before Blood Debt)`
+      }
+      cardCount={
+        squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT
+          ? 3
+          : Math.max(2, SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel)
+      }
+      isSealed={Boolean(flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0)}
+      isBloodExhausted={squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT}
+    />
+    </div>
+  );
+  const creaturePile = deck.length > 0 && (
+    <div data-duel-part="pile:main">
+    <RitualCardDeck
+      cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
+      glyphSrc={isNewTable ? duelArt('letter_c') : `${BASE}/assets/cardbases/C.png`}
+      alt="Creature Deck"
+      glyphAlt="C"
+      disabled={phase !== 'DRAW' || isLossSequenceActive}
+      isDrawReady={phase === 'DRAW' && !isLossSequenceActive}
+      onClick={() => handleDraw('main')}
+      title={`Draw Creature from Deck (${deck.length} remaining)`}
+      cardCount={deck.length}
+    />
+    </div>
+  );
+
+  // What a boss does to the air, by his phase
+  const bossAtmosphere = isBossMatch && (() => {
+    const type = bossState.type;
+    const isBoneLord = type === 'BoneLord';
+    const isZealot = type === 'Zealot';
+    const isBegotten = type === 'The Begotten';
+    const p2 = bossPhase === 2;
+    const p3 = bossPhase >= 3;
+
+    // Single-layer composite backdrop: bottom underglow + perimeter color wash + light overall tint
+    // BoneLord: crimson/violet/bloodmoon | Zealot: gold | Begotten: umber | Weaver: purple
+    const compositeBg = isBoneLord
+      ? (p3
+          ? 'linear-gradient(to top, rgba(185,28,28,0.58) 0%, rgba(127,29,29,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(127,29,29,0.14) 0%, rgba(153,27,27,0.34) 56%, rgba(36,4,6,0.82) 96%)'
+          : p2
+            ? 'linear-gradient(to top, rgba(107,33,168,0.54) 0%, rgba(88,28,135,0.18) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(88,28,135,0.14) 0%, rgba(76,29,149,0.34) 56%, rgba(16,4,28,0.84) 96%)'
+            : 'linear-gradient(to top, rgba(140,22,22,0.44) 0%, rgba(69,10,10,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(95,12,12,0.1) 0%, rgba(127,29,29,0.26) 58%, rgba(22,4,5,0.78) 96%)')
+      : isZealot
+        ? (p2
+            ? 'linear-gradient(to top, rgba(245,158,11,0.48) 0%, rgba(180,83,9,0.22) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(217,119,6,0.14) 0%, rgba(180,96,18,0.34) 56%, rgba(40,18,4,0.82) 96%)'
+            : 'linear-gradient(to top, rgba(217,119,6,0.38) 0%, rgba(120,53,15,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(146,64,14,0.1) 0%, rgba(168,92,28,0.24) 58%, rgba(30,14,6,0.76) 96%)')
+        : isBegotten
+          ? (p2
+              ? 'linear-gradient(to top, rgba(148,94,54,0.48) 0%, rgba(94,60,36,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(122,80,48,0.13) 0%, rgba(94,60,38,0.34) 56%, rgba(22,14,9,0.82) 96%)'
+              : 'linear-gradient(to top, rgba(112,74,46,0.36) 0%, rgba(62,42,28,0.13) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(86,60,40,0.08) 0%, rgba(78,53,36,0.22) 58%, rgba(17,11,8,0.74) 96%)')
+          : (p2
+              ? 'linear-gradient(to top, rgba(192,38,211,0.44) 0%, rgba(126,34,206,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(147,51,234,0.14) 0%, rgba(134,25,143,0.34) 56%, rgba(28,5,40,0.82) 96%)'
+              : 'linear-gradient(to top, rgba(109,40,217,0.38) 0%, rgba(59,7,100,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(76,29,149,0.1) 0%, rgba(91,33,182,0.26) 58%, rgba(16,6,30,0.78) 96%)');
+
+    // Upper focal glow / phase halo (bounded element, no blur filter)
+    const showHalo = isBoneLord ? (p2 || p3) : p2;
+    const haloBorder = isBoneLord
+      ? (p3 ? 'border-red-500/45' : 'border-purple-400/35')
+      : isZealot
+        ? 'border-amber-400/40'
+        : isBegotten
+          ? 'border-[#c08a63]/40'
+          : 'border-fuchsia-400/40';
+    const haloBg = isBoneLord
+      ? (p3
+          ? 'radial-gradient(circle, rgba(220,38,38,0.12) 0%, rgba(185,28,28,0.28) 54%, rgba(239,68,68,0.42) 68%, transparent 74%)'
+          : 'radial-gradient(circle, rgba(147,51,234,0.1) 0%, rgba(107,33,168,0.24) 54%, rgba(192,132,252,0.32) 68%, transparent 74%)')
+      : isZealot
+        ? 'radial-gradient(circle, rgba(245,158,11,0.1) 0%, rgba(217,119,6,0.24) 54%, rgba(251,191,36,0.36) 68%, transparent 74%)'
+        : isBegotten
+          ? 'radial-gradient(circle, rgba(150,88,54,0.08) 0%, rgba(128,74,46,0.26) 54%, rgba(196,138,98,0.34) 68%, transparent 74%)'
+          : 'radial-gradient(circle, rgba(168,85,247,0.1) 0%, rgba(192,38,211,0.24) 54%, rgba(232,121,249,0.34) 68%, transparent 74%)';
+
+    // Bounded swirling miasma (760px instead of 300% viewport so mobile stays fast; skipped in Lite Mode)
+    const swirlBg = isBoneLord
+      ? (p2
+          ? 'conic-gradient(from 0deg, transparent 0deg, rgba(147,51,234,0.22) 70deg, transparent 150deg, rgba(185,28,28,0.22) 240deg, transparent 360deg)'
+          : 'conic-gradient(from 0deg, transparent 0deg, rgba(220,38,38,0.26) 75deg, transparent 160deg, rgba(153,27,27,0.22) 250deg, transparent 360deg)')
+      : isZealot
+        ? 'conic-gradient(from 0deg, transparent 0deg, rgba(245,158,11,0.24) 75deg, transparent 165deg, rgba(217,119,6,0.2) 255deg, transparent 360deg)'
+        : isBegotten
+          ? 'conic-gradient(from 0deg, transparent 0deg, rgba(158,92,56,0.26) 75deg, transparent 165deg, rgba(96,48,44,0.24) 255deg, transparent 360deg)'
+          : 'conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.24) 75deg, transparent 165deg, rgba(217,70,239,0.2) 255deg, transparent 360deg)';
+
+    const swirlOpacity = isBoneLord ? (p3 ? 0.85 : p2 ? 0.72 : 0.55) : (p2 ? 0.72 : 0.38);
+    const swirlDuration = isBoneLord ? (p3 ? '24s' : p2 ? '34s' : '46s') : (p2 ? '30s' : '50s');
+
+    return (
+      <div
+        className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
+        style={{ contain: 'strict' }}
+      >
+        {/* Layer 1: Combined phase-reactive color wash, perimeter vignette & underglow (1 static DOM layer) */}
+        <div
+          className="absolute inset-0 transition-all duration-1000"
+          style={{ background: compositeBg }}
+        />
+
+        {/* Layer 2: Bounded rotating miasma ring (skipped in Lite Mode; masked center keeps boss art crisp) */}
+        {!liteMode && (
+          <div
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[760px] rounded-full animate-spin transition-opacity duration-1000 will-change-transform"
+            style={{
+              animationDuration: swirlDuration,
+              animationDirection: 'reverse',
+              opacity: swirlOpacity,
+              background: swirlBg,
+              WebkitMaskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
+              maskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
+            }}
+          />
+        )}
+
+        {/* Layer 3: Phase 2 / 3 ritual halo / eclipse corona */}
+        {showHalo && (
+          <div
+            className={`absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 ${p3 ? 'w-[500px] h-[500px]' : 'w-[430px] h-[430px]'} rounded-full border ${haloBorder} transition-all duration-1000 ${liteMode ? '' : 'animate-pulse'}`}
+            style={{
+              background: haloBg,
+              animationDuration: p3 ? '4s' : '5.5s',
+            }}
+          />
+        )}
+      </div>
+    );
+  })();
+
   return (
         <div
           ref={duelFieldRef}
           data-duel-stage
+          data-new-table={isNewTable || undefined}
           style={{
             backgroundColor: '#100c0a',
-            backgroundImage: `radial-gradient(ellipse at center, rgba(0,0,0,0.1) 0%, rgba(10,7,5,0.55) 90%), url('${
+            backgroundImage: isNewTable ? `url('${isOssifex ? `${BASE}/assets/backgrounds/finalboss.jpg` : duelArt(`land${tableAct}`)}')` : `radial-gradient(ellipse at center, rgba(0,0,0,0.1) 0%, rgba(10,7,5,0.55) 90%), url('${
               isBossMatch && bossState.type === 'BoneLord'
                 ? `${import.meta.env.BASE_URL || './'}assets/backgrounds/finalboss.jpg`
                 : getArenaBackground(actMap?.act ?? displayStage, isBossMatch, bossState.type ?? undefined)
@@ -290,13 +503,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           <DirectBlowLayer fieldRef={duelFieldRef} />
 
           {/* Heavy Vignette Overlay */}
-          <div
+          {!isNewTable && <div
             className="absolute inset-0 pointer-events-none z-0"
             style={{
               background: 'radial-gradient(ellipse at center, rgba(16,11,8,0.08) 0%, rgba(12,8,6,0.34) 58%, rgba(8,5,4,0.82) 94%)',
             }}
-          />
-
+          />}
 
           {/* Battle Arena Weather Layer (z-[5]: above arena backdrop, strictly behind cards & HUD) */}
           {renderActWeather('pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none', 'duel')}
@@ -332,106 +544,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           )}
 
           {/* Animated Boss Phase-Reactive Atmosphere (separate from Act Weather, mobile-lightweight & clear center) */}
-          {isBossMatch && (() => {
-            const type = bossState.type;
-            const isBoneLord = type === 'BoneLord';
-            const isZealot = type === 'Zealot';
-            const isBegotten = type === 'The Begotten';
-            const p2 = bossPhase === 2;
-            const p3 = bossPhase >= 3;
-
-            // Single-layer composite backdrop: bottom underglow + perimeter color wash + light overall tint
-            // BoneLord: crimson/violet/bloodmoon | Zealot: gold | Begotten: umber | Weaver: purple
-            const compositeBg = isBoneLord
-              ? (p3
-                  ? 'linear-gradient(to top, rgba(185,28,28,0.58) 0%, rgba(127,29,29,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(127,29,29,0.14) 0%, rgba(153,27,27,0.34) 56%, rgba(36,4,6,0.82) 96%)'
-                  : p2
-                    ? 'linear-gradient(to top, rgba(107,33,168,0.54) 0%, rgba(88,28,135,0.18) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(88,28,135,0.14) 0%, rgba(76,29,149,0.34) 56%, rgba(16,4,28,0.84) 96%)'
-                    : 'linear-gradient(to top, rgba(140,22,22,0.44) 0%, rgba(69,10,10,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(95,12,12,0.1) 0%, rgba(127,29,29,0.26) 58%, rgba(22,4,5,0.78) 96%)')
-              : isZealot
-                ? (p2
-                    ? 'linear-gradient(to top, rgba(245,158,11,0.48) 0%, rgba(180,83,9,0.22) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(217,119,6,0.14) 0%, rgba(180,96,18,0.34) 56%, rgba(40,18,4,0.82) 96%)'
-                    : 'linear-gradient(to top, rgba(217,119,6,0.38) 0%, rgba(120,53,15,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(146,64,14,0.1) 0%, rgba(168,92,28,0.24) 58%, rgba(30,14,6,0.76) 96%)')
-                : isBegotten
-                  ? (p2
-                      ? 'linear-gradient(to top, rgba(148,94,54,0.48) 0%, rgba(94,60,36,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(122,80,48,0.13) 0%, rgba(94,60,38,0.34) 56%, rgba(22,14,9,0.82) 96%)'
-                      : 'linear-gradient(to top, rgba(112,74,46,0.36) 0%, rgba(62,42,28,0.13) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(86,60,40,0.08) 0%, rgba(78,53,36,0.22) 58%, rgba(17,11,8,0.74) 96%)')
-                  : (p2
-                      ? 'linear-gradient(to top, rgba(192,38,211,0.44) 0%, rgba(126,34,206,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(147,51,234,0.14) 0%, rgba(134,25,143,0.34) 56%, rgba(28,5,40,0.82) 96%)'
-                      : 'linear-gradient(to top, rgba(109,40,217,0.38) 0%, rgba(59,7,100,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(76,29,149,0.1) 0%, rgba(91,33,182,0.26) 58%, rgba(16,6,30,0.78) 96%)');
-
-            // Upper focal glow / phase halo (bounded element, no blur filter)
-            const showHalo = isBoneLord ? (p2 || p3) : p2;
-            const haloBorder = isBoneLord
-              ? (p3 ? 'border-red-500/45' : 'border-purple-400/35')
-              : isZealot
-                ? 'border-amber-400/40'
-                : isBegotten
-                  ? 'border-[#c08a63]/40'
-                  : 'border-fuchsia-400/40';
-            const haloBg = isBoneLord
-              ? (p3
-                  ? 'radial-gradient(circle, rgba(220,38,38,0.12) 0%, rgba(185,28,28,0.28) 54%, rgba(239,68,68,0.42) 68%, transparent 74%)'
-                  : 'radial-gradient(circle, rgba(147,51,234,0.1) 0%, rgba(107,33,168,0.24) 54%, rgba(192,132,252,0.32) 68%, transparent 74%)')
-              : isZealot
-                ? 'radial-gradient(circle, rgba(245,158,11,0.1) 0%, rgba(217,119,6,0.24) 54%, rgba(251,191,36,0.36) 68%, transparent 74%)'
-                : isBegotten
-                  ? 'radial-gradient(circle, rgba(150,88,54,0.08) 0%, rgba(128,74,46,0.26) 54%, rgba(196,138,98,0.34) 68%, transparent 74%)'
-                  : 'radial-gradient(circle, rgba(168,85,247,0.1) 0%, rgba(192,38,211,0.24) 54%, rgba(232,121,249,0.34) 68%, transparent 74%)';
-
-            // Bounded swirling miasma (760px instead of 300% viewport so mobile stays fast; skipped in Lite Mode)
-            const swirlBg = isBoneLord
-              ? (p2
-                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(147,51,234,0.22) 70deg, transparent 150deg, rgba(185,28,28,0.22) 240deg, transparent 360deg)'
-                  : 'conic-gradient(from 0deg, transparent 0deg, rgba(220,38,38,0.26) 75deg, transparent 160deg, rgba(153,27,27,0.22) 250deg, transparent 360deg)')
-              : isZealot
-                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(245,158,11,0.24) 75deg, transparent 165deg, rgba(217,119,6,0.2) 255deg, transparent 360deg)'
-                : isBegotten
-                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(158,92,56,0.26) 75deg, transparent 165deg, rgba(96,48,44,0.24) 255deg, transparent 360deg)'
-                  : 'conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.24) 75deg, transparent 165deg, rgba(217,70,239,0.2) 255deg, transparent 360deg)';
-
-            const swirlOpacity = isBoneLord ? (p3 ? 0.85 : p2 ? 0.72 : 0.55) : (p2 ? 0.72 : 0.38);
-            const swirlDuration = isBoneLord ? (p3 ? '24s' : p2 ? '34s' : '46s') : (p2 ? '30s' : '50s');
-
-            return (
-              <div
-                className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
-                style={{ contain: 'strict' }}
-              >
-                {/* Layer 1: Combined phase-reactive color wash, perimeter vignette & underglow (1 static DOM layer) */}
-                <div
-                  className="absolute inset-0 transition-all duration-1000"
-                  style={{ background: compositeBg }}
-                />
-
-                {/* Layer 2: Bounded rotating miasma ring (skipped in Lite Mode; masked center keeps boss art crisp) */}
-                {!liteMode && (
-                  <div
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[760px] rounded-full animate-spin transition-opacity duration-1000 will-change-transform"
-                    style={{
-                      animationDuration: swirlDuration,
-                      animationDirection: 'reverse',
-                      opacity: swirlOpacity,
-                      background: swirlBg,
-                      WebkitMaskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
-                      maskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
-                    }}
-                  />
-                )}
-
-                {/* Layer 3: Phase 2 / 3 ritual halo / eclipse corona */}
-                {showHalo && (
-                  <div
-                    className={`absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 ${p3 ? 'w-[500px] h-[500px]' : 'w-[430px] h-[430px]'} rounded-full border ${haloBorder} transition-all duration-1000 ${liteMode ? '' : 'animate-pulse'}`}
-                    style={{
-                      background: haloBg,
-                      animationDuration: p3 ? '4s' : '5.5s',
-                    }}
-                  />
-                )}
-              </div>
-            );
-          })()}
+          {isNewTable ? (
+            <TableBackdrop act={tableAct} boss={isBossMatch ? bossState.type : null} isCommitted={isTalismanPricked}>{bossAtmosphere}</TableBackdrop>
+          ) : bossAtmosphere}
 
           {/* Pre-Fight Boss Ritual Intro Banner */}
           {evolutionReveal && (
@@ -687,17 +802,37 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             </div>
           )}
 
-          {isBossMatch && (
+          {isBossMatch && !isNewTable && (
             <div className="lite-still absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.12)_0%,transparent_75%)] animate-pulse" />
           )}
 
 
   {/* Battlefield Stage: Proportional Positioning Canvas */}
-          <div className="relative w-full flex-1 min-h-0 flex items-center justify-center z-10">
-            <div className="relative w-[860px] sm:w-[920px] h-[550px] shrink-0">
+          {isNewTable && (
+            <TableFurniture
+              act={{ name: title, stage, depth: level }}
+              boss={isBossMatch ? { phase: bossPhase, phases: isOssifex ? 3 : 2, breaking: bossPhaseBreaking } : null}
+              dolls={[foeDoll, ownDoll]}
+              plinth={{ isPricked: isTalismanPricked, isOurs: phase === 'PLAY', onPrick: handleTalismanPrick }}
+              buttons={<>
+                <RitualSlateButton onClick={openViewDeck} icon={<Layers className="w-3.5 h-3.5" />} label="VIEW DECK" compact />
+                <RitualSlateButton onClick={() => setShowPauseMenu(true)} icon={<Menu className="w-3.5 h-3.5" />} label="SANCTUARY" compact />
+                {showDevTools && <RitualSlateButton onClick={openDevMenu} label="DEV TOOLS" title="Development Tools" variant="dev" compact />}
+              </>}
+              runnel={{ scale, winTarget, isOverkill, isScaleHeavySlam, scaleRumble, isAmpouleCracked, turnNumber, shuntPulseId, shuntVentedOz, bleedNext, bleedPulse, lite: liteMode }}
+              isRiteOpening={giftOpening === 'eldritch'}
+              jar={{ oz: totalOverkillDamage || 0, tier: jarTier, winTarget, isOverkill }}
+              banner={banner}
+              bones={bonesPlaque}
+              piles={[sacrificePile, creaturePile]}
+              hangs={!isBossMatch || isOssifex ? (enemyBoard.some((c) => c?.isMassive) ? [] : enemyQueue.map((c, i) => Boolean(c) && !c?.isDying && !isEnemyRetracting && droppingQueueLane !== i && !bossState.activeDialogue)) : null}
+            />
+          )}
+          <div className={isNewTable ? 'absolute inset-0 z-10 pointer-events-none' : 'relative w-full flex-1 min-h-0 flex items-center justify-center z-10'}>
+            <div className={isNewTable ? 'absolute inset-0' : 'relative w-[860px] sm:w-[920px] h-[550px] shrink-0'}>
 
               {/* FIXED LEFT FLANK: Wraps BOTH Upper Tier AND Lower Tier in a single column */}
-              <div className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 flex flex-col items-center justify-between h-[510px] w-44 select-none pointer-events-auto py-1 z-20 scale-105 origin-left">
+              {!isNewTable && <div className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 flex flex-col items-center justify-between h-[510px] w-44 select-none pointer-events-auto py-1 z-20 scale-105 origin-left">
                 
                 {/* Upper Tier: Stage Text & Active Totems */}
                 <div className="flex flex-col items-center justify-center text-center gap-1.5 w-full relative -translate-y-5 sm:-translate-y-6 -translate-x-6 sm:-translate-x-8">
@@ -708,15 +843,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                         ? 'text-red-200 drop-shadow-[0_0_12px_rgba(220,38,38,0.65)]'
                         : 'text-[#d6ba94]'
                     }`}>
-                      {isBossMatch
-                        ? (bossState.type === 'Zealot'
-                            ? "The Zealot"
-                            : bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert'
-                              ? "The Begotten"
-                              : bossState.type === 'BoneLord'
-                                ? "The Ossifex"
-                                : "The Weaver")
-                        : currentStageName}
+                      {title}
                     </h2>
                     <StageDepthPlaque
                       label={
@@ -738,270 +865,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   </div>
 
                   {/* Physical Stitched Effigy & Enemy Poppet Table Display */}
-                  {(Boolean(bossTotem && (!isBossMatch || bossState.type === 'The Weaver')) || Boolean(activeTotem?.head && activeTotem?.body)) && (() => {
-                    const showEnemyPoppet = Boolean(bossTotem && (!isBossMatch || bossState.type === 'The Weaver'));
-                    const showPlayerEffigy = Boolean(activeTotem?.head && activeTotem?.body);
-                    const isDual = showEnemyPoppet && showPlayerEffigy;
-
-                    const renderDoll = (opts: {
-                      uid: string;
-                      roleLabel: string;
-                      tooltipTitle: string;
-                      tribeName: string;
-                      sigilName: string;
-                      theme: 'player' | 'weaver' | 'foe';
-                    }) => {
-                      const { uid, roleLabel, tooltipTitle, tribeName, sigilName, theme } = opts;
-                      const isWeaver = theme === 'weaver';
-                      const isFoe = theme === 'foe';
-
-                      const dollFilterClass = isWeaver
-                        ? 'hue-rotate-[255deg] saturate-[1.35] brightness-[0.82] contrast-[1.15] drop-shadow-[0_8px_16px_rgba(88,28,135,0.6)]'
-                        : isFoe
-                          ? 'hue-rotate-[-32deg] saturate-[1.35] brightness-[0.76] contrast-[1.15] drop-shadow-[0_8px_16px_rgba(127,29,29,0.55)]'
-                          : 'drop-shadow-[0_8px_14px_rgba(0,0,0,0.85)]';
-
-                      const crestDesc = `All ${isWeaver || isFoe ? 'enemy ' : ''}${tribeName} creatures bear the ${sigilName || 'unmarked'} Crest.`;
-                      const sigilDesc = sigilName ? (SIGIL_DESCRIPTIONS as Record<string, string>)[sigilName] : '';
-
-                      return (
-                        <div key={uid} className={`group relative z-10 hover:z-[80] flex flex-col items-center select-none cursor-help ${isWeaver || isFoe ? '-translate-y-1.5' : ''}`}>
-                          {/* Physical Stitched Burlap Doll Container */}
-                          <div className={`relative z-20 flex items-center justify-center transition-transform duration-200 group-hover:scale-[1.05] ${isDual ? 'h-[100px]' : 'h-[106px]'} aspect-[235/347]`}>
-                            <div className={`relative w-full h-full pointer-events-none ${isWeaver || isFoe ? '-scale-x-100' : ''} ${dollFilterClass}`}>
-                              <img
-                                src={`${import.meta.env.BASE_URL || './'}assets/text/effigy.png`}
-                                alt={tooltipTitle}
-                                draggable={false}
-                                className="w-full h-full object-contain"
-                              />
-
-                              <svg
-                                viewBox="0 0 235 347"
-                                className="absolute inset-0 w-full h-full pointer-events-none"
-                                style={{
-                                  WebkitMaskImage: `url(${import.meta.env.BASE_URL || './'}assets/text/effigy.png)`,
-                                  maskImage: `url(${import.meta.env.BASE_URL || './'}assets/text/effigy.png)`,
-                                  WebkitMaskSize: '100% 100%',
-                                  maskSize: '100% 100%',
-                                }}
-                              >
-                                <defs>
-                                  <filter id={`${uid}-effigyBlur`} x="-30%" y="-30%" width="160%" height="160%">
-                                    <feGaussianBlur stdDeviation="2.2" />
-                                  </filter>
-                                  <radialGradient id={`${uid}-effigyHeadPatchFill`} cx="42%" cy="34%" r="72%">
-                                    <stop offset="0%" stopColor="#301d13" />
-                                    <stop offset="62%" stopColor="#1b100b" />
-                                    <stop offset="100%" stopColor="#0f0806" />
-                                  </radialGradient>
-                                  <radialGradient id={`${uid}-effigyTorsoPatchFill`} cx="40%" cy="32%" r="74%">
-                                    <stop offset="0%" stopColor="#4c1518" />
-                                    <stop offset="56%" stopColor="#260a0c" />
-                                    <stop offset="100%" stopColor="#120506" />
-                                  </radialGradient>
-                                  <clipPath id={`${uid}-effigyCrestClip2`}>
-                                    <circle cx="131" cy="187" r="33" />
-                                  </clipPath>
-                                  <radialGradient id={`${uid}-effigyBulge`} cx="34%" cy="28%" r="78%">
-                                    <stop offset="0%" stopColor="#fff4dc" stopOpacity="0.16" />
-                                    <stop offset="48%" stopColor="#fff" stopOpacity="0" />
-                                    <stop offset="100%" stopColor="#000" stopOpacity="0.52" />
-                                  </radialGradient>
-                                </defs>
-
-                                <image
-                                  href={`${import.meta.env.BASE_URL || './'}assets/text/effigy.png`}
-                                  x="0"
-                                  y="0"
-                                  width="235"
-                                  height="347"
-                                  preserveAspectRatio="none"
-                                />
-
-                                {/* HEAD: Hand-Cut Espresso Felt Tribal Patch */}
-                                {tribeName && (
-                                  <g transform="rotate(-9 104 61)">
-                                    <path
-                                      d="M 104 35 C 122 35 130 45 130 61 C 130 76 120 87 104 91 C 88 87 78 76 78 61 C 78 45 86 35 104 35 Z"
-                                      fill="#000"
-                                      opacity="0.58"
-                                      filter={`url(#${uid}-effigyBlur)`}
-                                    />
-                                    <path
-                                      d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
-                                      fill={`url(#${uid}-effigyHeadPatchFill)`}
-                                      stroke="#5e3e24"
-                                      strokeWidth="1.2"
-                                    />
-                                    <path
-                                      d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
-                                      fill={`url(#${uid}-effigyBulge)`}
-                                    />
-                                    <path
-                                      d="M 104 36.5 C 119 36.5 126.5 45 126.5 59 C 126.5 72 118 81.5 104 85 C 90 81.5 81.5 72 81.5 59 C 81.5 45 89 36.5 104 36.5 Z"
-                                      fill="none"
-                                      stroke="#d9b46e"
-                                      strokeOpacity="0.82"
-                                      strokeWidth="1.25"
-                                      strokeDasharray="3.4 2.6"
-                                      strokeLinecap="round"
-                                    />
-                                    {[
-                                      [104, 33.5],
-                                      [104, 88.5],
-                                      [78.5, 59],
-                                      [129.5, 59],
-                                    ].map(([sx, sy], i) => (
-                                      <g key={`${uid}-hd-x-${i}`} stroke="#e4c27d" strokeWidth="1.35" strokeLinecap="round" opacity="0.9">
-                                        <line x1={sx - 2.6} y1={sy - 2.6} x2={sx + 2.6} y2={sy + 2.6} />
-                                        <line x1={sx + 2.6} y1={sy - 2.6} x2={sx - 2.6} y2={sy + 2.6} />
-                                      </g>
-                                    ))}
-                                  </g>
-                                )}
-
-                                {/* TORSO: Hand-Sewn Crimson Wool Crest Medallion */}
-                                {sigilName && (
-                                  <>
-                                    <g transform="translate(3 2) rotate(-11 131 187)">
-                                      <g transform="translate(131 187) scale(0.92 1) translate(-131 -187)">
-                                        <circle cx="131" cy="189.5" r="34" fill="#000" opacity="0.56" filter={`url(#${uid}-effigyBlur)`} />
-                                        <circle
-                                          cx="131"
-                                          cy="187"
-                                          r="33.5"
-                                          fill={`url(#${uid}-effigyTorsoPatchFill)`}
-                                          stroke="#6e2a26"
-                                          strokeWidth="1.3"
-                                        />
-                                        <circle
-                                          cx="131"
-                                          cy="187"
-                                          r="25"
-                                          fill="#120607"
-                                          fillOpacity="0.65"
-                                          stroke="#b88c4c"
-                                          strokeOpacity="0.38"
-                                          strokeWidth="0.85"
-                                        />
-                                        <image
-                                          href={getSigilArtUrl(sigilName)}
-                                          x="109"
-                                          y="165"
-                                          width="44"
-                                          height="44"
-                                          preserveAspectRatio="xMidYMid meet"
-                                          style={{
-                                            imageRendering: 'pixelated',
-                                            filter: 'brightness(1.16) sepia(0.24) contrast(1.08) drop-shadow(0 1px 2px rgba(0,0,0,0.9))',
-                                          }}
-                                        />
-                                        <circle cx="131" cy="187" r="33.5" fill={`url(#${uid}-effigyBulge)`} />
-                                        <circle
-                                          cx="131"
-                                          cy="187"
-                                          r="29.8"
-                                          fill="none"
-                                          stroke="#dfbb74"
-                                          strokeOpacity="0.85"
-                                          strokeWidth="1.3"
-                                          strokeDasharray="3.8 3"
-                                          strokeLinecap="round"
-                                        />
-                                        {[0, 90, 180, 270].map((deg) => {
-                                          const rad = (deg * Math.PI) / 180;
-                                          const tx = 131 + Math.cos(rad) * 33.2;
-                                          const ty = 187 + Math.sin(rad) * 33.2;
-                                          return (
-                                            <g key={`${uid}-torso-x-${deg}`} stroke="#e6c582" strokeWidth="1.35" strokeLinecap="round" opacity="0.92">
-                                              <line x1={tx - 2.6} y1={ty - 2.6} x2={tx + 2.6} y2={ty + 2.6} />
-                                              <line x1={tx + 2.6} y1={ty - 2.6} x2={tx - 2.6} y2={ty + 2.6} />
-                                            </g>
-                                          );
-                                        })}
-                                      </g>
-                                    </g>
-                                    <image
-                                      href={`${import.meta.env.BASE_URL || './'}assets/text/effigy.png`}
-                                      x="0"
-                                      y="0"
-                                      width="235"
-                                      height="347"
-                                      preserveAspectRatio="none"
-                                      clipPath={`url(#${uid}-effigyCrestClip2)`}
-                                      opacity="0.24"
-                                      style={{ mixBlendMode: 'multiply' }}
-                                    />
-                                  </>
-                                )}
-                              </svg>
-
-                              {tribeName && (
-                                <div
-                                  className="absolute pointer-events-none flex items-center justify-center"
-                                  style={{
-                                    left: '44.3%',
-                                    top: '17.4%',
-                                    width: '21%',
-                                    aspectRatio: '1 / 1',
-                                    transform: 'translate(-50%, -50%) rotate(-9deg)',
-                                  }}
-                                >
-                                  <div
-                                    className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]"
-                                    style={{ filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.95)) drop-shadow(0 0 2px rgba(240,204,132,0.35))' }}
-                                  >
-                                    {TRIBE_EMBROIDERY[tribeName as Tribe] || <span className="text-[11.5px]">✦</span>}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Diegetic Stitched / Pinned Specimen Tag Under Doll */}
-                          <EffigySpecimenTag
-                            roleLabel={roleLabel}
-                            tribeName={tribeName}
-                            sigilName={sigilName}
-                            theme={theme}
-                          />
-
-                          {/* Carved Slate & Brass-Cornered Hover Grimoire Plaque */}
-                          <EffigyInspectionPlaque
-                            tooltipTitle={tooltipTitle}
-                            tribeName={tribeName}
-                            sigilName={sigilName}
-                            sigilIconUrl={sigilName ? getSigilArtUrl(sigilName) : undefined}
-                            crestDesc={crestDesc}
-                            sigilDesc={sigilDesc}
-                            theme={theme}
-                          />
-                        </div>
-                      );
-                    };
-
-                    return (
-                      <div className={`flex flex-row items-end justify-center w-full mt-0.5 ${isDual ? 'gap-1 -mx-2' : 'gap-2'}`}>
-                        {showEnemyPoppet && bossTotem && renderDoll({
-                          uid: 'enemy',
-                          roleLabel: isBossMatch && bossState.type === 'The Weaver' ? 'Weaver Poppet' : 'Foe Poppet',
-                          tooltipTitle: isBossMatch && bossState.type === 'The Weaver' ? "Weaver's Poppet" : 'Foe Poppet',
-                          tribeName: (bossTotem as any).class || (bossTotem as any).tribe || (bossTotem as any).head || 'Canine',
-                          sigilName: (bossTotem as any).sigil || (bossTotem as any).body || '',
-                          theme: isBossMatch && bossState.type === 'The Weaver' ? 'weaver' : 'foe',
-                        })}
-                        {showPlayerEffigy && renderDoll({
-                          uid: 'player',
-                          roleLabel: 'Effigy',
-                          tooltipTitle: 'Stitched Effigy',
-                          tribeName: activeTotem.head || 'Canine',
-                          sigilName: activeTotem.body || '',
-                          theme: 'player',
-                        })}
-                      </div>
-                    );
-                  })()}
+                  {(foeDoll || ownDoll) && (
+                    <div className={`flex flex-row items-end justify-center w-full mt-0.5 ${foeDoll && ownDoll ? 'gap-1 -mx-2' : 'gap-2'}`}>
+                      {foeDoll}
+                      {ownDoll}
+                    </div>
+                  )}
                 </div>
 
                 {/* Lower Tier: End Turn Button & Utility Plaques */}
@@ -1333,11 +1202,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   </div>
                 </div>
 
-              </div> {/* Closes FIXED LEFT FLANK */}
+              </div>} {/* Closes FIXED LEFT FLANK */}
 
               {/* FIXED-WIDTH CENTER BATTLEFIELD: Absolute dead-center in the arena */}
-                    <div data-table-column data-arrive="table" className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
-                  <div className={`w-full flex flex-col items-center justify-start ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling && !isBloodMoonDropping ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
+                    <div data-table-column data-arrive="table" className={isNewTable ? 'absolute inset-0 z-10' : 'absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]'}>
+                  <div className={`${isNewTable ? 'absolute inset-0' : 'w-full flex flex-col items-center justify-start'} ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling && !isBloodMoonDropping ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
                       {/* Opponent Field: Massive Boss 8-Zone Monolith OR Standard Rows 1 & 2 */}
                     {(() => {
                       const massiveBoss = enemyBoard.find(c => c?.isMassive);
@@ -1366,7 +1235,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                         const defBorder = isDefending && !isDamaged ? 'ring-2 ring-red-600/70 shadow-[0_0_20px_rgba(239,68,68,0.7)]' : '';
 
-                        return (
+                        const moon = (
                           <BloodMoon
                             key={massiveBoss.id}
                             attack={massiveBoss.attack}
@@ -1389,6 +1258,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                               ))}
                           </BloodMoon>
                         );
+                        return isNewTable ? <div className="absolute left-[390px] top-[14px] w-[500px] pointer-events-auto">{moon}</div> : moon;
                       }
 
                       const hideBossCards = isBossMatch && Boolean(bossState.activeDialogue);
@@ -1396,17 +1266,18 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       return (
                         <>
                           {/* Row 1: Opponent Queue Row */}
-                           <div className={`relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-1 w-full overflow-visible ${droppingQueueLane !== null ? 'z-40' : ''}`}>
+                           <div className={`${isNewTable ? 'absolute inset-0' : 'relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-1 w-full'} overflow-visible ${droppingQueueLane !== null ? 'z-40' : ''}`}>
                              {enemyQueue.map((rawCard, idx) => {
                                const card = hideBossCards ? null : rawCard;
                                const isDropping = droppingQueueLane === idx;
                                return (
                                  <div
                                    key={`e-queue-slot-${idx}`}
-                                   data-duel-part={`queue:${idx}`}
+                                   data-duel-part={`queue:${idx}`} data-slot="rest" style={isNewTable ? slotPlace('queue', idx) : undefined}
                                     className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border border-black/70 bg-[#0b0a0c]/48 shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)] overflow-visible ${isDropping ? 'z-40' : card ? 'z-20' : 'z-0'}`}
                                   >
                                     <div
+                                      data-slot-dress
                                       className="pointer-events-none absolute inset-0 rounded-[2px] opacity-[0.22] brightness-[0.55]"
                                       style={{
                                         backgroundImage: `url("${import.meta.env.BASE_URL || './'}assets/text/mapbg.jpg")`,
@@ -1414,9 +1285,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                         backgroundPosition: `${idx * 73 + 12}px ${idx * 41 + 18}px`,
                                       }}
                                     />
-                                    <div className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#7f1d1d]/65 shadow-[0_0_6px_rgba(127,29,29,0.22)]" />
+                                    <div data-slot-dress className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#7f1d1d]/65 shadow-[0_0_6px_rgba(127,29,29,0.22)]" />
                                     {(!card || isDropping) && (
                                       <svg
+                                        data-slot-dress
                                         className={`w-7 h-7 sm:w-8 sm:h-8 pointer-events-none select-none transition-colors duration-500 ${
                                           battleWonAction
                                             ? battleWonIsBoss
@@ -1436,6 +1308,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                                    {card && (
                                      <div
+                                       data-queued={isDropping ? 'drops' : isEnemyRetracting || card.isDying ? undefined : 'waits'}
                                        className={`w-full h-full flex items-center justify-center transition-all duration-300 ease-out ${
                                          card.isDying
                                            ? 'opacity-0 scale-75 pointer-events-none'
@@ -1460,7 +1333,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                            </div>
 
                            {/* Row 2: Opponent Active Board Slots */}
-                           <div className="relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-0 w-full overflow-visible">
+                           <div className={`${isNewTable ? 'absolute inset-0' : 'relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-0 w-full'} overflow-visible`}>
                              {enemyBoard.map((rawCard, idx) => {
                                  const card = hideBossCards ? null : rawCard;
                                  const isAttackingThisLane = activeAttacker?.isPlayer === false && activeAttacker?.lane === idx;
@@ -1480,7 +1353,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                  return (
                                    <div
                                      key={`e-slot-${idx}`}
-                                     data-duel-part={`foe:${idx}`}
+                                     data-duel-part={`foe:${idx}`} data-slot="rest" style={isNewTable ? slotPlace('foe', idx) : undefined}
                                      onClick={() => {
                                        if (itemTargetMode) {
                                          handleItemTargetLane(idx);
@@ -1495,6 +1368,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                      }`}
                                    >
                                      <div
+                                       data-slot-dress
                                        className="pointer-events-none absolute inset-0 rounded-[2px] opacity-[0.26] brightness-[0.55]"
                                        style={{
                                          backgroundImage: `url("${import.meta.env.BASE_URL || './'}assets/text/mapbg.jpg")`,
@@ -1502,7 +1376,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                          backgroundPosition: `${idx * 89 + 115}px ${idx * 53 + 94}px`,
                                        }}
                                      />
-                                     <div className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#991b1b]/75 shadow-[0_0_8px_rgba(153,27,27,0.26)]" />
+                                     <div data-slot-dress className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#991b1b]/75 shadow-[0_0_8px_rgba(153,27,27,0.26)]" />
                                      {/* Large Matchbook True Incinerate & Ash Rig */}
                                      {isIncineratingThisLane && (
                                        <div className="absolute inset-0 z-50 pointer-events-none overflow-visible flex items-center justify-center">
@@ -1548,7 +1422,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                      )}
 
                                      {(!card || isAttackingThisLane) && (
-                                       <span className="absolute text-[11.5px] font-mono text-amber-900/30 select-none pointer-events-none">
+                                       <span data-slot-dress className="absolute text-[11.5px] font-mono text-amber-900/30 select-none pointer-events-none">
                                          •
                                        </span>
                                      )}
@@ -1683,10 +1557,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                     const isSacrificeBusy = sacrificingLane !== null || sacrificingLanes.length > 0;
 
                     return (
-                      <div data-player-row className="relative w-full mt-0.5 mb-0 overflow-visible z-30">
+                      <div data-player-row className={`${isNewTable ? 'absolute inset-0' : 'relative w-full mt-0.5 mb-0'} overflow-visible z-30`}>
                         {showSelectionBanner && activeSelectedCard && (
                           <div
-                            className={`absolute -top-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
+                            className={`absolute ${isNewTable ? 'top-[337px]' : '-top-5'} left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
                               needsSacrifice
                                 ? 'bg-[#1b0808]/95 border-red-500/70'
                                 : showPlacePrompt
@@ -1739,7 +1613,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                           <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#7a2420]/55 to-[#9c7a4c]/60" />
                         </div>
 
-                        <div className="flex justify-center items-center gap-2 sm:gap-2.5 w-full overflow-visible relative">
+                        <div className={`${isNewTable ? 'absolute inset-0' : 'flex justify-center items-center gap-2 sm:gap-2.5 w-full relative'} overflow-visible`}>
                           {playerBoard.map((card, idx) => {
                             const markedIdx = dragMarkedLanes.indexOf(idx);
                             const isMarkedForDragSacrifice = markedIdx !== -1;
@@ -1795,7 +1669,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             return (
                               <div
                                 key={`p-slot-${idx}`}
-                                data-battle-drop-lane={idx}
+                                data-battle-drop-lane={idx} data-slot={isMarkedForDragSacrifice || canSacrificeThis || canPlaceHere ? 'marked' : 'rest'} style={isNewTable ? slotPlace('own', idx) : undefined}
                                 data-battle-drop-enabled={canAcceptDrop ? 'true' : 'false'}
                                 data-battle-sacrifice-marked={isMarkedForDragSacrifice ? 'true' : 'false'}
                                 onClick={() => handlePlayerSlotClick(idx)}
@@ -1804,6 +1678,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 }`}
                               >
                                 <div
+                                  data-slot-dress
                                   className="pointer-events-none absolute inset-0 rounded-[2px] opacity-[0.26] brightness-[0.55]"
                                   style={{
                                     backgroundImage: `url("${import.meta.env.BASE_URL || './'}assets/text/mapbg.jpg")`,
@@ -1811,13 +1686,14 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                     backgroundPosition: `${idx * 67 + 190}px ${idx * 59 + 170}px`,
                                   }}
                                 />
-                                <div className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#991b1b]/75 shadow-[0_0_8px_rgba(153,27,27,0.26)]" />
-                                <span className="pointer-events-none absolute top-1 left-1 w-2 h-2 border-t border-l border-[#b91c1c]/65" />
-                                <span className="pointer-events-none absolute top-1 right-1 w-2 h-2 border-t border-r border-[#b91c1c]/65" />
-                                <span className="pointer-events-none absolute bottom-1 left-1 w-2 h-2 border-b border-l border-[#b91c1c]/65" />
-                                <span className="pointer-events-none absolute bottom-1 right-1 w-2 h-2 border-b border-r border-[#b91c1c]/65" />
+                                <div data-slot-dress className="pointer-events-none absolute inset-[4px] rounded-[1px] border border-[#991b1b]/75 shadow-[0_0_8px_rgba(153,27,27,0.26)]" />
+                                <span data-slot-dress className="pointer-events-none absolute top-1 left-1 w-2 h-2 border-t border-l border-[#b91c1c]/65" />
+                                <span data-slot-dress className="pointer-events-none absolute top-1 right-1 w-2 h-2 border-t border-r border-[#b91c1c]/65" />
+                                <span data-slot-dress className="pointer-events-none absolute bottom-1 left-1 w-2 h-2 border-b border-l border-[#b91c1c]/65" />
+                                <span data-slot-dress className="pointer-events-none absolute bottom-1 right-1 w-2 h-2 border-b border-r border-[#b91c1c]/65" />
                                 {(!card || isAttackingThisLane) && (
                                   <span
+                                    data-slot-dress={canPlaceHere ? undefined : true}
                                     className={`absolute font-mono select-none pointer-events-none transition-colors ${
                                       canPlaceHere
                                         ? 'text-[11.5px] text-amber-300/90 tracking-[0.18em] animate-pulse font-bold'
@@ -1901,7 +1777,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       {/* Row 4: Player Hand */}
                 <div
                   ref={handRowRef}
-                  className="relative w-full flex items-start justify-center min-h-[148px] sm:min-h-[156px] mt-3 pb-0 px-1 overflow-visible z-40 origin-top scale-[1.11] sm:scale-[1.13]"
+                  className={`${isNewTable ? 'absolute left-[384px] top-[533px] w-[512px] scale-[1.08]' : 'relative w-full mt-3 scale-[1.11] sm:scale-[1.13]'} flex items-start justify-center min-h-[148px] sm:min-h-[156px] pb-0 px-1 overflow-visible z-40 origin-top`}
                 >
                   {hand.map((card, idx) => {
                           // Loosened overlap ladder so cards fan out legibly without choking the art
@@ -1995,7 +1871,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 </div>
 
               {/* FIXED FLANK: Bleeding Stone Runnel & Blood Ampoule Rack + S & C Draw Decks directly beneath */}
-<div className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex flex-col items-center justify-center gap-3 w-auto select-none pointer-events-auto z-20">
+{!isNewTable && <div className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex flex-col items-center justify-center gap-3 w-auto select-none pointer-events-auto z-20">
   <div className="flex items-start justify-center gap-6 translate-x-2 sm:translate-x-3 h-[396px]">
     {/* Floating OVERKILL text anchored above runnel without displacing layout */}
     {isOverkill && (
@@ -2006,10 +1882,10 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
     {/* 1. THE BLEEDING STONE RUNNEL (Carved Aged Slate Monolith & Blown-Glass Ampoule) */}
     <div data-duel-part="runnel" className="relative shrink-0">
-    {giftOpening === 'eldritch' && <RiteDrop scale={scale} winTarget={getRequiredScaleWinDamage()} />}
+    {giftOpening === 'eldritch' && <RiteDrop scale={scale} winTarget={winTarget} />}
     <BloodRunnelGauge
       scale={scale}
-      winTarget={getRequiredScaleWinDamage()}
+      winTarget={winTarget}
       isOverkill={isOverkill}
       isScaleHeavySlam={isScaleHeavySlam}
       scaleRumble={scaleRumble}
@@ -2025,16 +1901,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
   {/* 2. TURN (ROMAN) & RELICS BANNER + BLOOD/BONES COLUMN (Right of Runnel) */}
   <div className="flex flex-col items-center gap-2 w-[84px] sm:w-[90px] h-full overflow-visible">
-    <DuelTelemetryBanner
-      turnNumber={turnNumber}
-      stage={actMap?.act ?? stage}
-      isTurnOneDanger={turnNumber === 1 && scale >= 4}
-      items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
-      isStocking={isTaught}
-      phase={phase}
-      itemTargetSourceSlot={itemTargetSourceSlot}
-      onUseItem={handleUseItem}
-    />
+    {banner}
     {(() => {
       const displayBloodOz = totalOverkillDamage || 0;
       return (
@@ -2050,60 +1917,17 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
   {/* Lower Flank: Centered Bones Counter directly above lowered S & C Decks */}
   <div className="flex flex-col items-center gap-2.5 w-full relative mt-3 sm:mt-4 translate-y-4 sm:translate-y-5 translate-x-2.5 sm:translate-x-3.5">
-    <div data-duel-part="bones" className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
-      {giftOpening === 'ossuary' && <MarrowFall />}
-      <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
-    </div>
+    {bonesPlaque}
     <div className="flex items-center justify-center gap-5 w-full min-w-[184px] sm:min-w-[196px] relative font-mono translate-y-3 sm:translate-y-4">
       {/* Squirrel Deck (Physical Stacked Cards — Shaded Crimson w/ Blood Splatter after 13 draws) */}
-      <div data-duel-part="pile:sacrifice">
-      <RitualCardDeck
-        cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
-        glyphSrc={`${BASE}/assets/cardbases/S.png`}
-        alt="Squirrel Deck"
-        glyphAlt="S"
-        disabled={phase !== 'DRAW' || isLossSequenceActive}
-        isDrawReady={phase === 'DRAW' && !isLossSequenceActive}
-        onClick={() => handleDraw('sacrifice')}
-        title={
-          flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0
-            ? `Sealed by The Zealot's Flock (${flockSquirrelLockDraws} turn${flockSquirrelLockDraws === 1 ? '' : 's'} left)`
-            : flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length === 0
-              ? 'Creature deck empty — Seal fractured: draw a desperation Squirrel.'
-              : squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT
-                ? 'BLOOD DEBT: Squirrel pile bled dry! Every Squirrel drawn costs -1 Blood on the Runnel (lethal at -5).'
-                : `Draw Squirrel (${SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel} remaining before Blood Debt)`
-        }
-        cardCount={
-          squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT
-            ? 3
-            : Math.max(2, SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel)
-        }
-        isSealed={Boolean(flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0)}
-        isBloodExhausted={squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT}
-      />
-      </div>
+      {sacrificePile}
 
       {/* Creature Deck (Dynamic Physical Stack Height Based on Remaining Cards) */}
-      {deck.length > 0 && (
-        <div data-duel-part="pile:main">
-        <RitualCardDeck
-          cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
-          glyphSrc={`${BASE}/assets/cardbases/C.png`}
-          alt="Creature Deck"
-          glyphAlt="C"
-          disabled={phase !== 'DRAW' || isLossSequenceActive}
-          isDrawReady={phase === 'DRAW' && !isLossSequenceActive}
-          onClick={() => handleDraw('main')}
-          title={`Draw Creature from Deck (${deck.length} remaining)`}
-          cardCount={deck.length}
-        />
-        </div>
-      )}
+      {creaturePile}
     </div>
 
     </div> {/* End Lower Bones + Decks Wrapper */}
-</div> {/* End FIXED FLANK wrapper */}
+</div>} {/* End FIXED FLANK wrapper */}
             </div>
           </div>    
         </div>

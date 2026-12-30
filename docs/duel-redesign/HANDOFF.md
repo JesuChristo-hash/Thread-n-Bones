@@ -2,7 +2,7 @@
 
 Written 2026-12-30 for a fresh session on another machine. Branch `duel-redesign`, cut from `main` at `57873279`.
 
-**Where it stands: nothing of this is in the game yet.** There are stills, a first 3D version of three pieces, and a list of pictures the owner makes with an image model. The next step is a playable test page (see "What to build next").
+**Where it stands:** the new table can be played on a test address, over the game's real duel; players still get the old one. The solid pieces are baked in every state. None of the owner's new pictures is in yet, so stand-ins fill in (see "The test address").
 
 **Wait for the owner to say they are ready before starting.** Until then: read, look at the pictures, ask nothing that is answered here.
 
@@ -125,11 +125,32 @@ node docs/duel-redesign/tools/states.cjs                # films today's pieces
 
 ## What to build next
 
-1. **A playable test page** of the duel with the new layout, on its own address and out of the players' reach, with stand-ins where pictures are missing. The real rules and hooks run underneath; only what is drawn changes.
-2. Bake the 3D pieces with all the states above.
+1. Done: a playable test page (see "The test address").
+2. Done: the 3D pieces in all their states, by `node scripts/build-duel-props.mjs [plinth|runnel|jar|hose|exact name ...]` into `public/assets/duel/`, their places into `src/components/duel/table/propPlaces.json`. It uses the slate until `art/duel_iron.png` exists. The script's camera and `tableGeometry.ts` must say the same.
 3. Put each picture in as it arrives. `duel_slab1.png` first: it sets the drawing style for the rest.
 4. Weather and moving threads, then Lite Mode and phones.
 5. Only when the owner is happy: replace the duel in the game.
+
+## The test address
+
+Only for whoever may open the Dev Menu (`hasDevAccess`: a local copy, or a browser unlocked with `?dev=1`).
+
+- `?table`: the whole game, every duel on the new table.
+- `?table=3&boss=weaver&dolls=2&oz=34&laps=1`: straight into one duel (act 1-4; `zealot`, `weaver`, `begotten`, `ossifex`; poppets 0-2; ounces; Runnel to +5, +10, +15). The small **Table** panel at the bottom left sets the same, and **Old look** swaps the looks in the middle of a duel. Such a duel has its own save, so a real run is not touched; lifetime records count as in any Dev Menu duel.
+
+It is the same `DuelScreen` with `isNewTable` on: rules, hooks, lessons and cards are shared, and only the drawing differs. `src/components/duel/table/` holds the look: `tableGeometry.ts` (every number, pure), `TableBackdrop` (land, boss, slab, hands), `TableFurniture` (everything on the table but the cards), `TableRunnel`, `TableJar`, `TablePlinth`, `TableTitle`, `table.css`. A new state of the Runnel, the jar or the plinth has to be drawn in both looks until the old one goes.
+
+Blood is a second picture of the same piece, full (`_full`), uncovered to where the blood stands. So a new height or animation never needs a new bake.
+
+Still missing or a stand-in:
+
+- All the owner's pictures: slabs, iron, banner, eye. The slab is the act's stone cut by code; the banner is today's.
+- The threads to the queued cards and the banner's cords are drawn lines. They are to come from the title's rig.
+- Pressing COMMIT turns the letters red, but they cannot say COMMITTED: the carved letters have no D.
+- The eye does not blink.
+- Lite Mode wears the new look with its loops still, but its speed has not been measured. Phones have not been tried.
+- `duel_warmup.html` still holds the old look, on purpose, until this one is final.
+- The owner has not yet confirmed points 9 and 10 above on a playable table.
 
 ## Rules that hold for this work
 

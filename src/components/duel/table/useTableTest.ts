@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from 'react';
+import { ALL_CARD_LOOKUP, cloneCard, type CardDef, type Totem } from '../../../data/gameData';
+import { generateActMap, type ActMapData } from '../../../data/mapGenerator';
+import { TABLE_TEST } from './tableTest';
+
+const DECK = ['Stoat', 'Bullfrog', 'Wolf', 'Cat', 'Warren', 'Sparrow', 'Wolf', 'Stoat', 'Bullfrog', 'Cat'];
+const EFFIGY: Totem = { head: 'Canine', body: 'Airborne' };
+
+interface Game {
+  setActMap: (map: ActMapData) => void;
+  actMapRef: React.RefObject<ActMapData | null>;
+  setCurrentStageName: (name: string) => void;
+  setStage: (stage: number) => void;
+  setRunStats: (change: (prev: any) => any) => void;
+  setActiveTotem: (totem: Totem) => void;
+  setTotalOverkillDamage: (oz: number) => void;
+  pendingJarTierRef: React.RefObject<1 | 2 | 3>;
+  startNextDuel: (boss?: any, deck?: CardDef[], totem?: Totem | null, more?: any) => void;
+}
+
+/** `?table=<act>`: straight into that duel. The new table is worn for as long as `isNewTable` says. */
+export function useTableTest(game: Game) {
+  const { isOn, duel } = TABLE_TEST;
+  const [isNewTable, setIsNewTable] = useState(isOn);
+  const [isLaid, setIsLaid] = useState(false);
+  const hasBegun = useRef(false);
+
+  useEffect(() => {
+    if (!duel) return;
+    const map = generateActMap(duel.act, duel.boss ?? undefined, DECK.length, { seed: `table-${duel.act}` });
+    game.setActMap(map);
+    game.actMapRef.current = map;
+    game.setCurrentStageName(map.actTitle);
+    game.setStage(duel.act);
+    game.setRunStats((prev) => ({ ...prev, bossesDefeated: duel.act - 1, finalBossesDefeated: duel.laps }));
+    if (duel.dolls) game.setActiveTotem(EFFIGY);
+    game.setTotalOverkillDamage(duel.oz);
+    game.pendingJarTierRef.current = duel.oz >= 50 ? 3 : duel.oz >= 20 ? 2 : 1;
+    setIsLaid(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A render later, so the duel begins from everything set above
+  useEffect(() => {
+    if (!isLaid || !duel || hasBegun.current) return;
+    hasBegun.current = true;
+    const deck = DECK.filter((name) => ALL_CARD_LOOKUP[name]).map((name) => cloneCard(ALL_CARD_LOOKUP[name]));
+    game.startNextDuel(duel.boss ?? false, deck, duel.dolls ? EFFIGY : null, duel.boss ? { isDevSandboxBoss: true } : { forceEnemyTotem: duel.dolls === 2 });
+  }, [isLaid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { isNewTable, setIsNewTable };
+}

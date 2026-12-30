@@ -36,9 +36,9 @@ const subscribe = (tell: () => void) => {
 /** Bars thinner than this on each side are left black, in screen pixels */
 const MIN_BAR = 4;
 
-/** The painting that fills the stage now: every screen sets one from assets/backgrounds/ in its own style */
+/** The painting that fills the stage now: every screen sets one from assets/backgrounds/ (the new duel table from assets/duel/) in its own style */
 function findPainting(stage: HTMLElement, last: Painting | null): Painting | null {
-  const all = Array.from(stage.querySelectorAll<HTMLElement>('[style*="assets/backgrounds/"]'));
+  const all = Array.from(stage.querySelectorAll<HTMLElement>('[style*="assets/backgrounds/"], [style*="assets/duel/land"]'));
   // Asked at every render: measure only when something changed
   const mark = all.map((el) => el.style.backgroundImage).join();
   if (last && last.mark === mark && last.el.isConnected) return last;
