@@ -4,7 +4,7 @@ import * as F from '../src/utils/howdah/duel/duelRules';
 import type { Duel, FoeKind, LookoutId } from '../src/utils/howdah/duel/duelRules';
 
 /** Things a player can be told never to do, to see what each is worth. */
-export type Skill = 'guard' | 'run' | 'flee' | 'beat' | 'wait' | 'mark' | 'mend' | 'load' | 'crop' | 'wake' | 'heart' | 'calm' | 'late' | 'stations' | 'reopen' | 'shoot';
+export type Skill = 'guard' | 'run' | 'flee' | 'beat' | 'wait' | 'mark' | 'mend' | 'load' | 'crop' | 'wake' | 'heart' | 'calm' | 'late' | 'stations' | 'reopen' | 'shoot' | 'read' | 'breath';
 export interface Player {
   /** Seconds one order keeps the hands busy. Sending crew takes two clicks, so half as long again. */
   hands: number;
@@ -36,8 +36,10 @@ export interface Plan {
   duel?: Duel;
   /** Where the suturer and the drover wait when nothing is hurt. */
   posts?: [number, number];
+  /** Organs whose blows are let through, to see what the foe's plan does to someone who does not answer it. */
+  unguarded?: number[];
   /** Something done over and over instead of, or on top of, playing properly. */
-  trick?: 'runs from everything' | 'shuts everything' | 'keeps the leg and lungs shut' | 'races the heart' | 'idles the heart' | 'aims alone' | 'mashes fire' | 'crew all in the gut';
+  trick?: 'runs from everything' | 'shuts everything' | 'keeps the leg and lungs shut' | 'races the heart' | 'idles the heart' | 'aims alone' | 'mashes fire' | 'crew all in the gut' | 'aims at anything';
 }
 
 export function play(p: Player | null, plan: Plan, seed: number, limit = 300): Duel {
@@ -50,8 +52,11 @@ export function play(p: Player | null, plan: Plan, seed: number, limit = 300): D
   const order = (go: () => void, cost = 1) => { if (busy > 0) return false; go(); if (!p.pauses) busy = p.hands * cost * (.7 + .6 * rnd()); return true };
   const shut = (i: number, on: boolean) => { if (f.shut[i] !== on) { F.toggle(f, i); shutAt[i] = f.t } };
   const send = (i: number, to: number) => { const c = f.crew[i]; if (c.to === to || c.daze > 0 || c.go === 'seat' && f.shut[c.at]) return true; return order(() => F.send(f, i, to), 1.5) };
+  // a call takes one press and finds its own hands; a post takes a name and a place
+  const need = (to: number) => f.crew.some(c => c.to === to && c.daze <= 0) || F.best(f, to) < 0 || order(() => { F.summon(f, to) });
+  const post = (i: number, to: number) => f.crew[i].post === to || f.crew[i].to !== f.crew[i].post || send(i, to);
   const goal = () => can('mark') ? plan.marks?.find(m => f.foe.st[m] < (m === F.HEART || m === F.LEG ? 3 : 2)) : undefined;
-  { const g = goal(); if (g) F.setMark(f, g) }
+  let aimed = 0; { const g = goal(); if (g) F.setMark(f, g) }
   if (trick === 'aims alone') f.yours = true;
   while (!f.over && f.t < limit) {
     f.events.length = 0; busy -= dt; const e = f.foe, due = F.blowIn(f);
@@ -65,7 +70,7 @@ export function play(p: Player | null, plan: Plan, seed: number, limit = 300): D
     if (answer && f.t >= answer.at) {
       const a = answer;
       if (a.run) { if (!can('run') || F.whyNotSprint(f) || order(() => { F.sprint(f, true) })) answer = null }
-      else if (a.organ === F.SPINE || !can('guard') || trick === 'runs from everything') answer = null;
+      else if (a.organ === F.SPINE || plan.unguarded?.includes(a.organ) || !can('guard') || trick === 'runs from everything') answer = null;
       else if (trick === 'shuts everything') { if (order(() => { for (let i = 1; i < 6; i++) shut(i, true) }, 3)) answer = null }
       else if (order(() => shut(a.organ, true))) answer = null;
     }
@@ -86,17 +91,19 @@ export function play(p: Player | null, plan: Plan, seed: number, limit = 300): D
     if (f.t >= looked && busy <= 0) {
       looked = f.t + p.look * (.7 + .6 * rnd()); const hurt = f.st.map((s, i) => [s, i]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || (b[1] === F.HEART ? 1 : -1)).map(x => x[1]);
       const jobs: (() => boolean)[] = [], idle = trick === 'crew all in the gut';
-      if (f.blind > 3.5 && can('wake')) jobs.push(() => send(3, 0));
+      if (f.blind > 3.5 && can('wake')) jobs.push(() => need(0));
       const aiming = can('calm') && f.load > .7 && !f.shot && f.ash > 30 && f.look.run < F.N.steady ? 88 : 150;
-      const want = Math.min(aiming, trick === 'races the heart' ? 150 : trick === 'idles the heart' ? 46 : !can('heart') ? f.bpm : f.strain > .6 ? 100 : f.ash < 35 ? 116 : f.ash < 60 ? 104 : f.ash < 80 ? 92 : 78);
-      if (Math.abs(want - f.bpm) > 7) jobs.push(() => order(() => { f.bpm += Math.sign(want - f.bpm) * Math.min(26, Math.abs(want - f.bpm)) }));
+      const want = Math.min(aiming, trick === 'races the heart' ? 150 : trick === 'idles the heart' ? 46 : !can('heart') ? f.want : f.strain > .3 ? F.strainLine(f) - 4 : can('breath') && f.breath < F.N.short + .1 && !f.sprint && f.ash > 25 ? F.evenBeat(f) - 12 : f.ash < 35 ? 116 : f.ash < 60 ? 104 : f.ash < 80 ? 92 : 78);
+      if (Math.abs(want - f.want) > 7) jobs.push(() => order(() => { F.push(f, f.want + Math.sign(want - f.want) * Math.min(26, Math.abs(want - f.want))) }));
       if (can('flee') && f.ash < 40 && f.breath > .7 && due < 0 && !f.sprint) jobs.push(() => order(() => { F.sprint(f, true) }));
-      if (can('mend') && !idle) { if (hurt.length) jobs.push(() => send(1, hurt[0])); if (hurt.length > 1 && f.blind <= 0) jobs.push(() => send(3, hurt[1])) }
-      if (f.blood < .62 && can('crop') && !idle) jobs.push(() => send(0, F.CROP)); else if ((f.blood > .85 || !can('crop')) && can('load')) jobs.push(() => send(0, F.GUT));
-      if (can('load')) jobs.push(() => send(2, F.GUT));
-      if (idle) jobs.push(() => send(1, F.GUT), () => send(3, F.GUT));
-      else for (const c of [1, 3]) if (!f.st[f.crew[c].to] && !(c === 3 && f.blind > 0) && (can('stations') || f.crew[c].to === F.THROAT)) jobs.push(() => send(c, (plan.posts || [F.HEART, F.LUNGS])[c === 1 ? 0 : 1]));
+      if (can('mend') && !idle) { for (const h of hurt.slice(0, 2)) jobs.push(() => need(h)) }
+      // someone who listens to what it is after gets the crop going before the blood runs low
+      if (f.blood < (can('read') && f.foe.plan === 'blood' ? .8 : .62) && can('crop') && !idle) jobs.push(() => need(F.CROP));
+      if (can('load')) jobs.push(() => post(2, F.GUT));
+      if (idle) jobs.push(() => post(1, F.GUT), () => post(3, F.GUT));
+      else for (const c of [1, 3]) if (can('stations')) jobs.push(() => post(c, (plan.posts || [can('read') && f.foe.plan === 'ash' ? F.LEG : F.HEART, F.LUNGS])[c === 1 ? 0 : 1]));
       for (const j of jobs) { if (rnd() > p.notices) continue; if (busy > 0) { looked = f.t + busy; break } j() }
+      if (trick === 'aims at anything' && aimed !== f.shots) { aimed = f.shots; const live = F.MARKS.filter(m => f.foe.st[m] < 3 && m !== f.mark); F.setMark(f, live[Math.floor(rnd() * live.length)]) }
       const g = goal(); if (g && f.mark !== g && !f.yours) order(() => F.setMark(f, g));
     }
     F.step(f, dt);

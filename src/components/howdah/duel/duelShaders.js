@@ -111,22 +111,24 @@ void main(){float w=wave(b.x)*flow*step(12.,b.z);vec2 q=a.xy;float g=0.;for(int 
 `,
 lnv: `layout(location=0) in vec2 a;out vec2 q;uniform vec2 P;uniform float Z;void main(){q=a*1.32;gl_Position=clip(P+q*Z);}
 `,
-lnf: `in vec2 q;out vec4 o;uniform sampler2D view,inside;uniform vec2 sight;uniform float lid,lock,mine,hit,beat,set;
+lnf: `in vec2 q;out vec4 o;uniform sampler2D view,inside;uniform vec2 sight;uniform float lid,lock,mine,hit,beat,set,rdy,wide,puls;
 void main(){float r=length(q),a=atan(q.y,q.x);vec2 e=vec2(cos(a),sin(a));float w=(fb(e*2.3+3.)-.5)*.16+(n(e*9.)-.5)*.035,R=.965+w*.35,O=1.20+w*1.1;
- if(r>O)discard;vec2 p=q*(.84+.16*r*r);vec3 c=texture(view,vec2(p.x*.5+.5,.5-p.y*.5)).rgb;
+ vec3 gold=mix(vec3(1.35,.56,.13),vec3(1.7,1.05,.42),wide);float halo=rdy*(.20+.24*puls+.16*wide)*pow(smoothstep(1.32,O-.03,r),2.);if(r>O){if(halo<.004)discard;o=vec4(gold*halo,0.);return;}vec2 p=q*(.84+.16*r*r);vec3 c=texture(view,vec2(p.x*.5+.5,.5-p.y*.5)).rgb;
  // what the eye does to the world: soft at the edge, a little amber, brighter where it looks
  c=c*vec3(1.08,1.0,.86);c=c*1.55/(1.+c*.45)+.006;c*=mix(1.,.42,smoothstep(.66,1.,r));
  vec2 d=p-sight;float g=length(d),z=mix(mix(.17,.085,set*set),.07,lock),cr=n(p*46.)*.45+.55,ring=smoothstep(.009,.003,abs(g-z)+.004*n(p*70.))*step(.24,abs(fract(atan(d.y,d.x)/6.2832*4.+.125)-.5)),tick=(smoothstep(.0055,.002,abs(d.x))*step(z*1.15,abs(d.y))*step(abs(d.y),z*2.)+smoothstep(.0055,.002,abs(d.y))*step(z*1.15,abs(d.x))*step(abs(d.x),z*2.));
  vec3 rc=mix(vec3(.80,.74,.58),vec3(1.5,.48,.16)*(1.+.7*beat),lock);c+=rc*(ring+tick*.8)*cr*(1.-lid)*mix(.72,1.1,mine)*step(r,.93);
  c*=1.+.22*exp(-g*g*9.)*mine;c=mix(c,vec3(.5,.03,.01)*(.4+fb(q*4.)),hit*smoothstep(.2,1.,r)*.8);
  {vec2 h=q-vec2(-.42,-.56);float s=smoothstep(.20,.0,abs(length(q-vec2(.10,.12))-.90))*smoothstep(.52,.0,length(h));c+=vec3(.50,.47,.40)*s*.20*(.6+.6*n(q*5.+T*.1*still));}
+ // loaded and steady: the whole eye lights from its rim inward, and swells on her beat. Wider and paler when the foe reels
+ c+=gold*rdy*(1.-lid)*(.50+.42*puls+.12*wide)*pow(smoothstep(.55,1.,r),2.)*(.80+.35*fb(e*3.+vec2(T*.35*still,0.)));
  // the lids, when the lookout is struck
  float y=q.y+.05*sin(q.x*5.),L=1.03-lid*1.05,lm=smoothstep(L-.03,L+.02,abs(y)+.10*q.x*q.x*(1.-lid));vec3 f=texture(inside,(vec2(1010.,640.)+q*vec2(250.,215.))/SZ).rgb;
  vec3 ld=f*vec3(.46,.40,.38)*(.55+.45*smoothstep(1.,.2,r));ld*=1.-.6*smoothstep(.05,.0,abs(abs(y)-L-.02));c=mix(c,ld,lm*step(.01,lid));
  // the socket: wet flesh from her own lining, lit from above
  vec3 t=texture(inside,(vec2(1290.,640.)+e*(150.+230.*r)+q*40.)/SZ).rgb;float b=(r-R)/(O-R),k=smoothstep(-.03,.03,r-R),bump=sin(clamp(b,0.,1.)*3.1416);
- vec3 s=(t*1.25+vec3(.03,.008,.006))*(.30+.95*bump*(.62-.38*q.y))+vec3(.55,.42,.34)*pow(max(0.,bump*(.5-.55*q.y+.3*(n(e*14.+r*6.)-.5))),11.)*1.1;
- c=mix(c,s,k);c*=1.-.55*smoothstep(.10,.0,abs(r-R))*(1.-.4*k);float al=smoothstep(O,O-.05,r);o=vec4(c*al,al);}
+ vec3 s=(t*1.25+vec3(.03,.008,.006))*(.30+.95*bump*(.62-.38*q.y))+vec3(.55,.42,.34)*pow(max(0.,bump*(.5-.55*q.y+.3*(n(e*14.+r*6.)-.5))),11.)*1.1;s+=(t+.12)*gold*rdy*(.55+.6*puls)*(1.-.75*clamp(b,0.,1.));
+ c=mix(c,s,k);c*=1.-.55*smoothstep(.10,.0,abs(r-R))*(1.-.4*k);float al=smoothstep(O,O-.05,r);o=vec4(c*al+gold*halo*(1.-al),al);}
 `,
 nvv: `layout(location=0) in vec4 a;out vec2 k;void main(){k=a.zw;gl_Position=clip(a.xy);}
 `,
