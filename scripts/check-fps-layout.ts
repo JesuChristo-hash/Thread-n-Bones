@@ -9,6 +9,10 @@ const SCREEN = 'src/components/FirstPersonTestScreen.tsx';
 const PIECES = 'src/components/fps';
 const SCREEN_CAP = 2300;
 const PIECE_CAP = 900;
+const DOOR = 'src/utils/fpsRenderer.ts';
+const RENDERER = 'src/utils/fps';
+// The renderer's drawing passes are long loops that are faster left whole.
+const RENDERER_CAP = 1600;
 
 const problems: string[] = [];
 const files = (dir: string): string[] =>
@@ -33,8 +37,16 @@ for (const file of files(PIECES)) {
   }
 }
 
+if (/\b(function|const|let|class)\b/.test(read(DOOR).replace(/^\/\/.*$/gm, ''))) problems.push(`${DOOR} is only a door: re-exports, no code`);
+for (const file of files(RENDERER)) {
+  const text = read(file);
+  cap(file, RENDERER_CAP);
+  if (/from '\.\.\/fpsRenderer'/.test(text)) problems.push(`${file} goes through the door; import the piece itself`);
+  if (/from '[^']*components\//.test(text)) problems.push(`${file} imports from the page`);
+}
+
 if (problems.length) {
   console.error(problems.map((p) => `  ${p}`).join('\n'));
   process.exit(1);
 }
-console.log('first-person screen: every piece in its place');
+console.log('first-person screen and renderer: every piece in its place');
