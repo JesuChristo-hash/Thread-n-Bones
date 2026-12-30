@@ -56,7 +56,7 @@ Points 9 and 10 have not been confirmed by the owner on the newest stills. Ask w
 | Runnel | x about 946, y 208 to 556 |
 | Jar, bones under it | foot (1058, 512), bones (1058, 551) |
 | Decks | centres (953, 640) and (1069, 640) |
-| Banner | centre x 1187, top y 92 |
+| Banners | on threads: place or boss at x 81, turn and Relics at x 1212 (`TableBanners.tsx`) |
 
 Blood runs through the hose from the Runnel into the jar. (The line across the table from the plinth is gone: the owner did not want it.)
 
@@ -146,8 +146,8 @@ Blood is a second picture of the same piece, full (`_full`), uncovered to where 
 
 Still missing or a stand-in:
 
-- All the owner's pictures: slabs, iron, banner. The slab is the act's stone carved by the bake; the banner is today's, made broad.
-- The threads to the queued cards and the banner's cords are drawn lines. They are to come from the title's rig.
+- All the owner's pictures: slabs, iron, banner. The slab is the act's stone carved by the bake; the banners are cut from today's cloth (`ClothBanner`).
+- The threads to the queued cards and both banners' threads are drawn lines. They are to come from the title's rig.
 - Lite Mode wears the new look with the blood alive at 20 frames a second and the other loops still. Phones have not been tried.
 - `duel_warmup.html` still holds the old look, on purpose, until this one is final.
 - The owner has not yet confirmed points 9 and 10 above on a playable table.

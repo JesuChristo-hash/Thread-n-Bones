@@ -2,7 +2,7 @@
  * The slab itself, as a height field on the stage: whatever lies on the table has its own bed cut into it, under the same
  * light as the solid pieces. The stone is the act's picture; everything carved is a shape here.
  */
-export const slab = ({ down, far, top, plinth, runnel, jar, commit, title, button, bones, deck, piles, coffin, lanes, well }) => {
+export const slab = ({ down, far, top, plinth, runnel, jar, commit, button, bones, deck, piles, coffin, lanes, well }) => {
   const v = (a) => `vec2(${a.map((n) => n.toFixed(2)).join(',')})`;
   return `#version 300 es
 precision highp float;out vec4 o;

@@ -22,11 +22,11 @@ const Slab: React.FC<{ act: number }> = React.memo(({ act }) => (
   </>
 ));
 
-/** Who stands behind the table; the Ossifex is only his hands */
+/** Who stands behind the table, on the right above the Runnel, clear of both banners; the Ossifex is only his hands */
 const FIGURES: Record<string, { art: string; high: number; left: number; top: number }> = {
-  Zealot: { art: 'zealot', high: 560, left: 300, top: -34 },
-  'The Weaver': { art: 'weaver', high: 560, left: 306, top: -26 },
-  'The Begotten': { art: 'begotten', high: 560, left: 300, top: -30 },
+  Zealot: { art: 'zealot', high: 560, left: 1000, top: -34 },
+  'The Weaver': { art: 'weaver', high: 560, left: 1000, top: -26 },
+  'The Begotten': { art: 'begotten', high: 560, left: 1000, top: -30 },
 };
 
 /** The land, whoever stands behind the table, and the table itself. Nothing on it takes a click. */

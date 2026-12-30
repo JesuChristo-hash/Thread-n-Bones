@@ -60,11 +60,20 @@ export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
 /** How far a card lying down leans back from us, in degrees */
 export const LIE = (Math.acos(DOWN) * 180) / Math.PI;
 
-export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'title' | 'button' | 'oz' | 'bones' | 'deck' | 'eye';
+export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'button' | 'oz' | 'bones' | 'deck' | 'eye';
 /** The baked picture's place on the stage */
 export const placeOf = (piece: Piece) => {
   const [x, y, w, h] = world[piece].box;
   return { x, y, w, h };
+};
+/** The sunken field of an iron plate, inside its raised rim and its nails, counted from its picture's corner: a word on it keeps to this */
+export const fieldOf = (piece: 'button' | 'oz') => {
+  const { at, size, box } = world[piece];
+  const c = ground([at[0], at[1]]);
+  const [x, y] = [size[0] / 2 - 19, size[1] / 2 - 6.5];
+  const a = project(c.x - x, c.y + y, 4.2);
+  const b = project(c.x + x, c.y - y, 4.2);
+  return { left: a.x - box[0], top: a.y - box[1], width: b.x - a.x, height: b.y - a.y };
 };
 /** The slab's picture covers this much of the stage */
 export const SLAB = { x: 60, y: 160, w: 1160, h: 560 };

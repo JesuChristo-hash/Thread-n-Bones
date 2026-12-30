@@ -110,3 +110,16 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R2.9: swellings run through the hose from the valve to the jar while it pumps; the jar rises once the first arrives.
 - R2.10: a proposal, not a decision: the original narrow cloth with its own movement, on a standard planted beside the table.
 - R2.11: a hewn edge: straight, chamfered, with a few knocked-out chips.
+
+## Round 3, 2026-12-30, after the second rebuild
+
+- [ ] **R3.1** Words on the 3D plates still run out of their borders (View Deck, Sanctuary, the ounces, COMMIT, the stage plate): they must stay inside the sunken field.
+- [ ] **R3.2** The stage plate slides off the board.
+- [ ] **R3.3** Make the stage plate a banner; it and the relic banner hang on opposite sides. In boss duels the boss then stands on the right, above the runnel, where there is more room.
+- [ ] **R3.4** Banners hang from threads, not a pole: anchored at the top, shaken by the wind, as the old movement was.
+
+### What was built for Round 3 (ticks are the owner's to give)
+
+- R3.1: the plates are larger with one clear sunken field, and every word is laid out from that field (`fieldOf`), so it cannot reach the rim.
+- R3.2, R3.3: the stage plate is gone. `PlaceBanner` hangs on the left (place, stage, depth; or a boss's name, phase and seals), the relic banner on the right. The bosses stand on the right above the Runnel. The poppets and the plinth moved up into the freed room.
+- R3.4: the pole is gone. Both banners hang on two threads and swing from above the stage (`.tbl-hang`), harder in the storm of Act III; they hold still under the pointer. In Lite Mode they still swing, only the cloth's own ripple stops.

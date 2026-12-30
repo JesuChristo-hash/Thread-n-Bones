@@ -139,17 +139,17 @@ vec2 scene(vec3 p){vec3 S=uFrom,E=uTo;vec2 h=hoseD(p);vec2 res=vec2((h.x-7.2)*.9
 // a coffin plate: a raised rim round a sunken field, a square nail at each end
 vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 a=abs(p.xy);float c=min(b.y*.42,9.);float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);
  o+=.7*(ns(p.xy*.35)-.5)+.8*(ns(p.xy*.11+4.)-.5);
- float h=6.4*ss(1.2,-2.4,o)+1.;h=mix(h,4.2,ss(-3.6,-5.4,o));h-=.9*ss(1.1,.3,abs(o+8.))*step(13.,b.y);h+=(fbm(p.xy*.13+3.)-.5)*.9;
+ float h=6.4*ss(1.2,-2.4,o)+1.;h=mix(h,4.2,ss(-3.6,-5.4,o));h+=(fbm(p.xy*.13+3.)-.5)*.6;
  vec2 res=vec2(max(o-1.2,(p.z-h)*.45),1.);
  float cr=min(b.y*.3,4.6);vec3 q=vec3(a.x-b.x+(b.y>20.?7.:10.),p.y,p.z-6.);float n=box(q,vec3(cr*.72,cr*.72,3.2),1.);n=max(n,(abs(q.x)+abs(q.y)+q.z*1.4-cr-2.6)*.6);res=U(res,vec2(n,2.));return res;}
 #endif
 #if PIECE==6
 vec2 word(vec2 p){vec2 u=vec2(.5+p.x/uSize.x,.5-p.y/uSize.y);if(min(u.x,u.y)<0.||max(u.x,u.y)>1.)return vec2(0.);return texture(uText,u).rg;}
-vec2 scene(vec3 p){vec2 b=uSize*.5+vec2(9.,8.);vec2 a=abs(p.xy);float c=8.;float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);if(o>30.)return vec2(o-10.,0.);
+vec2 scene(vec3 p){vec2 b=uSize*.5+vec2(14.,12.);vec2 a=abs(p.xy);float c=8.;float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);if(o>30.)return vec2(o-10.,0.);
  o+=.8*(ns(p.xy*.3)-.5)+1.*(ns(p.xy*.09+4.)-.5);
  float h=9.*ss(1.4,-2.6,o)+1.;h=mix(h,3.,ss(-4.,-6.4,o));h+=(fbm(p.xy*.13+3.)-.5);
  vec2 res=vec2(max(o-1.4,(p.z-h)*.45),1.);
- vec2 w=word(p.xy);float t=3.+w.g*7.*ss(.18,.5,w.r);if(w.r>.1)res=U(res,vec2((p.z-t)*.3+(w.r<.22?1.2:0.),11.));
+ vec2 w=word(p.xy+vec2(0,2.6));float t=3.+w.g*7.*ss(.18,.5,w.r);if(w.r>.1)res=U(res,vec2((p.z-t)*.3+(w.r<.22?1.2:0.),11.));
  vec3 q=vec3(a-b+5.,p.z-9.);res=U(res,vec2(length(q)-2.6,2.));return res;}
 #endif
 #if PIECE==7

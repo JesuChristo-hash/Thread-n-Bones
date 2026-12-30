@@ -1,20 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { RitualCardDeckProps } from '../../BattleFlankUI';
 import { duelArt } from './TableBackdrop';
-import { PILE_AT, PILE_CARDS, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
+import { fieldOf, PILE_AT, PILE_CARDS, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
 
 const FULL = 'absolute inset-0 w-full h-full max-w-none pointer-events-none select-none';
 const plate = placeOf('button');
 const tray = placeOf('bones');
 const pile = placeOf('deck');
 /** A plate's own iron inside its picture */
-export const PLATE = { w: 194, h: 38 };
+export const PLATE = { w: 206, h: 43 };
+const FIELD = fieldOf('button');
 
 /** A small iron plate with a word punched in it */
 export const TableButton: React.FC<{ label: string; onClick: () => void; title?: string }> = ({ label, onClick, title }) => (
   <button type="button" onClick={onClick} title={title} className="tbl-plate relative block border-0 bg-transparent p-0 outline-none cursor-pointer" style={{ width: PLATE.w, height: PLATE.h }}>
     <img src={duelArt('plate_button')} alt="" draggable={false} className="absolute max-w-none pointer-events-none" style={{ left: (PLATE.w - plate.w) / 2, top: (PLATE.h - plate.h) / 2, width: plate.w, height: plate.h }} />
-    <span className="tbl-punched relative font-['Cinzel',_serif] text-[19.5px] font-bold uppercase leading-none tracking-[0.07em]">{label}</span>
+    <span className="tbl-punched absolute flex items-center justify-center whitespace-nowrap font-['Cinzel',_serif] text-[20.5px] font-bold uppercase leading-none tracking-[0.07em]" style={{ left: FIELD.left + (PLATE.w - plate.w) / 2, top: FIELD.top + (PLATE.h - plate.h) / 2 + 1, width: FIELD.width, height: FIELD.height }}>{label}</span>
   </button>
 );
 

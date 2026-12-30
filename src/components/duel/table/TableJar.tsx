@@ -1,13 +1,14 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { bubbleAt, breath, bubbles, useBloodLife, useRisen } from './bloodLife';
 import { duelArt } from './TableBackdrop';
-import { JAR, JAR_FULL, JAR_TOP, jarFilled, jarRadius, jarSurface, levelY, placeOf, project, VIAL, type JarTier } from './tableGeometry';
+import { JAR, JAR_FULL, fieldOf, JAR_TOP, jarFilled, jarRadius, jarSurface, levelY, placeOf, project, VIAL, type JarTier } from './tableGeometry';
 
 const jar = placeOf('jar');
 const hose = placeOf('hose');
 const FULL = 'absolute inset-0 w-full h-full max-w-none';
 /** The plate in the stone before the jar, where its ounces are written */
 const plate = placeOf('oz');
+const FIELD = fieldOf('oz');
 /** Blood runs in at one steady pace (ounces a second): a large pour quicker, so nobody waits long for it */
 const paceOf = (oz: number) => Math.max(4, Math.abs(oz) / 2.4);
 
@@ -258,8 +259,8 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
       </div>
       <div className="absolute" data-pouring={isPouring || undefined} style={{ left: plate.x, top: plate.y, width: plate.w, height: plate.h }}>
         <img src={duelArt('plate_oz')} alt="" draggable={false} className={FULL} />
-        <span className="tbl-punched absolute inset-0 flex items-baseline justify-center gap-[4px] whitespace-nowrap font-['Cinzel',_serif] font-black leading-none" style={{ paddingTop: 17 }}>
-          <span className="text-[20px]">{shownOz}</span><span className="text-[13px] tracking-[0.06em]">OZ</span>
+        <span className="tbl-punched absolute flex items-center justify-center gap-[5px] whitespace-nowrap font-['Cinzel',_serif] font-black leading-none" style={{ ...FIELD, translate: '0 1px' }}>
+          <span className="text-[21px]">{shownOz}</span><span className="text-[15.5px] tracking-[0.05em]">OZ</span>
         </span>
       </div>
       {gain !== null && <span className="tbl-gain absolute whitespace-nowrap font-['Cinzel',_serif] text-[16px] font-black text-[#f5b3a0] [text-shadow:0_1px_3px_#000,0_0_6px_#000]" style={{ left: plate.x + plate.w - 6, top: plate.y + 18 }}>+{gain}</span>}

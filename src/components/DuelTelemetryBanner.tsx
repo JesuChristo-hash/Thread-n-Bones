@@ -40,17 +40,8 @@ interface DuelTelemetryBannerProps {
   plaqueSide?: 'left' | 'right';
 }
 
-export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
-  turnNumber,
-  stage = 1,
-  isTurnOneDanger,
-  items,
-  phase,
-  itemTargetSourceSlot,
-  onUseItem,
-  isStocking = false,
-  plaqueSide = 'right',
-}) => {
+/** A crimson cloth on a corded rod, stirred by the act's own wind; what is written on it stays crisp */
+export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?: string; children: React.ReactNode }> = ({ stage, isAlarmed = false, width = 'w-[84px] sm:w-[90px]', children }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
   const swayAnimation =
@@ -70,7 +61,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   const waveDur = stage === 3 ? '2.1s' : stage === 2 ? '3.2s' : '5.8s';
 
   return (
-    <div className="relative w-[84px] sm:w-[90px] flex flex-col items-center select-none shrink-0">
+    <div className={`relative ${width} flex flex-col items-center select-none shrink-0`}>
       {/* Ornate Carved Timber & Corded Brass Banner Rod */}
       <div className="relative z-20 w-[calc(100%+18px)] h-4 flex items-center shrink-0">
         <div
@@ -147,7 +138,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
         style={{
           transformOrigin: 'top center',
           animation: swayAnimation,
-          filter: isTurnOneDanger
+          filter: isAlarmed
             ? 'drop-shadow(0 0 10px rgba(220,38,38,0.55)) drop-shadow(0 10px 14px rgba(0,0,0,0.72))'
             : 'drop-shadow(0 10px 14px rgba(0,0,0,0.72))',
         }}
@@ -156,7 +147,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
           {/* Wavy Displaced Cloth Backdrop */}
           <div
             className={`lite-plain pointer-events-none absolute inset-0 overflow-hidden shadow-[inset_0_8px_18px_rgba(0,0,0,0.62)] transition-colors duration-300 ${
-              isTurnOneDanger ? 'ring-1 ring-inset ring-red-500/70' : ''
+              isAlarmed ? 'ring-1 ring-inset ring-red-500/70' : ''
             }`}
             style={{
               filter: 'url(#duel-cloth-wave)',
@@ -242,6 +233,27 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             </>
           )}
 
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
+  turnNumber,
+  stage = 1,
+  isTurnOneDanger,
+  items,
+  phase,
+  itemTargetSourceSlot,
+  onUseItem,
+  isStocking = false,
+  plaqueSide = 'right',
+}) => {
+  const baseUrl = import.meta.env.BASE_URL || './';
+  return (
+    <ClothBanner stage={stage} isAlarmed={isTurnOneDanger}>
         <div className="relative z-10 flex flex-col items-center gap-2.5">
           {/* 1. STYLIZED TURN HEADER (ROMAN NUMERALS) */}
           <div className="w-full flex flex-col items-center pb-2 border-b border-[#7c2620]/80">
@@ -438,9 +450,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             })}
           </div>
         </div>
-        </div>
-      </div>
-    </div>
+    </ClothBanner>
   );
 };
 
