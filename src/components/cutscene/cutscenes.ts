@@ -1,10 +1,12 @@
-/** The act cutscenes that have a scene of their own, as their player (SceneCutscene) needs them. Later acts still use painted plates. */
+/** The four act cutscenes, as their player (SceneCutscene) needs them. */
 import { ACT_ONE_ART, ACT_ONE_STILLS, ACT_ONE_TITLE } from './actOneArt';
 import { SLAM, SOUND_TAIL as ONE_TAIL, STRAIN, TOTAL as ONE_TOTAL } from './actOneTimes';
 import { ACT_TWO_ART, ACT_TWO_STILLS, ACT_TWO_TITLE } from './actTwoArt';
 import { DARK_AT, DROPS, SOUND_TAIL as TWO_TAIL, TOTAL as TWO_TOTAL } from './actTwoTimes';
 import { ACT_THREE_ART, ACT_THREE_STILLS, ACT_THREE_TITLE } from './actThreeArt';
 import { DARK_AT as THREE_DARK, SOUND_TAIL as THREE_TAIL, STRIKES, TOTAL as THREE_TOTAL } from './actThreeTimes';
+import { ACT_FOUR_ART, ACT_FOUR_STILLS, ACT_FOUR_TITLE } from './actFourArt';
+import { DARK_AT as FOUR_DARK, SOUND_TAIL as FOUR_TAIL, SPLIT, TOTAL as FOUR_TOTAL } from './actFourTimes';
 import type { CutsceneScene } from './sceneKit';
 
 /** One still of a scene: which moment of it, and from when it stands, so that it keeps time with the same sound */
@@ -76,9 +78,23 @@ const CUTSCENES: Record<number, Cutscene> = {
     sound: async () => (await import('./actThreeSound')).playActThree,
     art: [ACT_THREE_ART.sky, ACT_THREE_ART.hill, ACT_THREE_ART.near, ACT_THREE_ART.foot, ...ACT_THREE_ART.wrecks],
   },
+  4: {
+    act: 4,
+    total: FOUR_TOTAL,
+    tail: FOUR_TAIL,
+    hintUntil: SPLIT,
+    rehearse: [1, 3.2, 4.2, 5.2, 6.8, 8.6, 9.6, 10.4, 12.2, 0],
+    stills: ACT_FOUR_STILLS,
+    apart: true,
+    dark: FOUR_DARK,
+    darkens: 0,
+    open: async (canvas) => (await import('./actFourScene')).createActFour({ canvas, art: ACT_FOUR_ART, title: ACT_FOUR_TITLE }),
+    sound: async () => (await import('./actFourSound')).playActFour,
+    art: [ACT_FOUR_ART.spiral, ACT_FOUR_ART.left, ACT_FOUR_ART.right, ACT_FOUR_ART.bare, ACT_FOUR_ART.face, ...ACT_FOUR_ART.things, ...ACT_FOUR_ART.limbs],
+  },
 };
 
-export const getCutscene = (act: number): Cutscene | undefined => CUTSCENES[Math.max(1, act)];
+export const getCutscene = (act: number): Cutscene => CUTSCENES[Math.min(4, Math.max(1, act))];
 
 /** What the cutscene that opens this act will ask for, to be fetched ahead of it */
 export const getCutsceneUrls = (act: number, lite: boolean): string[] => {
