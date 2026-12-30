@@ -56,7 +56,7 @@ Points 9 and 10 have not been confirmed by the owner on the newest stills. Ask w
 | Runnel | x about 946, y 208 to 556 |
 | Jar, bones under it | foot (1058, 512), bones (1058, 551) |
 | Decks | centres (953, 640) and (1069, 640) |
-| Banners | on threads: place or boss and the turn at x 96, Relics at x 1184 (`TableBanners.tsx`) |
+| Banners | on threads: place or boss and the turn at x 84, Relics at x 1196 (`TableBanners.tsx`) |
 
 Blood runs through the hose from the Runnel into the jar. (The line across the table from the plinth is gone: the owner did not want it.)
 

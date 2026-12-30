@@ -2,7 +2,7 @@ import React from 'react';
 import { ClothBanner, toRoman } from '../../DuelTelemetryBanner';
 
 /** Where the middle of each banner hangs, and how far down its rod is */
-const HANGS = { left: 96, right: 1184 };
+const HANGS = { left: 84, right: 1196 };
 const ROD_Y = 46;
 /** Both cloths are cut alike */
 export const CLOTH = { width: 'w-[118px]', high: 296 };

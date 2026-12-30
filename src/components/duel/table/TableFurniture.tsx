@@ -2,7 +2,6 @@ import React from 'react';
 import type { BloodRunnelGaugeProps } from '../../BloodRunnelGauge';
 import { RiteDrop } from '../../LineageGiftFx';
 import './table.css';
-import { PLATE } from './TablePieces';
 import { duelArt, TableHands } from './TableBackdrop';
 import { CARD_W, COFFINS, coffinOutline, FOE_TALL, LID, PILE_AT, PILES_X, placeOf, QUEUE_TOP, queueSpot, type Row, SLAB, slotMatrix, slotSpot, wellRim } from './tableGeometry';
 import { TableJar } from './TableJar';
@@ -10,8 +9,6 @@ import { TablePlinth } from './TablePlinth';
 import { RunnelWords, TableRunnel, vialSurface } from './TableRunnel';
 import { HangingBanner, PlaceBanner } from './TableBanners';
 
-const plate = placeOf('button');
-const BUTTONS = { x: plate.x + plate.w / 2, y: plate.y + plate.h / 2 };
 const BONES = placeOf('bones');
 
 /** Where a lane's slot lies: in the stone for the two rows in play, hanging before the table for the cards still waiting */
@@ -59,7 +56,7 @@ const Coffin: React.FC<{ n: 0 | 1; children: React.ReactNode }> = ({ n, children
   const rim = coffinOutline(n).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   return (
     <>
-      <div className="tbl-doll absolute hover:z-[80]" style={{ left: x, top: y - 41, transform: 'translateX(-50%)', '--lie': `${LEAN[n]}deg` } as React.CSSProperties}>{children}</div>
+      <div className="tbl-doll absolute hover:z-[80]" style={{ left: x, top: y - 56, transform: 'translateX(-50%)', '--lie': `${LEAN[n]}deg` } as React.CSSProperties}>{children}</div>
       <svg viewBox="0 0 1280 720" className="!pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
         <defs>
           <clipPath id={`tbl-coffin-${n}`}><polygon points={rim} /></clipPath>
@@ -91,7 +88,7 @@ export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth
         <div className="!pointer-events-none"><RunnelWords {...runnel} /></div>
         <Coffin n={0}>{foe}</Coffin>
         <Coffin n={1}>{own}</Coffin>
-        <div className="absolute flex flex-col gap-[1px]" style={{ left: BUTTONS.x - PLATE.w / 2, top: BUTTONS.y - PLATE.h / 2 }}>{buttons}</div>
+        {buttons}
         <div className="absolute" style={{ left: BONES.x, top: BONES.y }}>{bones}</div>
         {piles.map((pile, i) => pile && (
           <React.Fragment key={i}>

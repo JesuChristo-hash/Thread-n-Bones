@@ -137,7 +137,7 @@ vec2 scene(vec3 p){vec3 S=uFrom,E=uTo;vec2 h=hoseD(p);vec2 res=vec2((h.x-7.2)*.9
 #endif
 #if PIECE==5
 // a coffin plate: a raised rim round a sunken field, a square nail at each end
-vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 a=abs(p.xy);float c=min(b.y*.42,9.);float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);
+vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 a=abs(p.xy);float c=4.;float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);
  o+=.7*(ns(p.xy*.35)-.5)+.8*(ns(p.xy*.11+4.)-.5);
  float h=6.4*ss(1.2,-2.4,o)+1.;h=mix(h,4.2,ss(-3.6,-5.4,o));h+=(fbm(p.xy*.13+3.)-.5)*.6;
  vec2 res=vec2(max(o-1.2,(p.z-h)*.45),1.);
@@ -174,8 +174,8 @@ vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 bb=max(abs(p.xy)-b-3.,0.);float far=leng
 #if PIECE==10
 const vec4 BED=vec4(${[...coffin.half, coffin.shoulder].map((n) => n.toFixed(1)).join(',')});
 float coffin(vec2 p){p.x=abs(p.x);float w=p.y>BED.w?mix(BED.x,BED.y,(p.y-BED.w)/(BED.z-BED.w)):mix(BED.y,BED.x,(p.y+BED.z)/(BED.w+BED.z));return max((p.x-w)*.93,abs(p.y)-BED.z);}
-// a coffin's lid, nailed down: three boards, a raised cross
-vec2 scene(vec3 p){float o=coffin(p.xy);if(o>30.)return vec2(o-10.,0.);o+=1.+.9*(ns(p.xy*.2)-.5);
+// a coffin's lid, nailed down: three boards, a raised cross, drawn for a coffin 104 long
+vec2 scene(vec3 p){float o=coffin(p.xy);if(o>30.)return vec2(o-10.,0.);o+=1.+.9*(ns(p.xy*.2)-.5);p.xy*=52./BED.z;
  float h=6.*ss(1.2,-2.2,o)+1.;h-=1.6*ss(1.1,.2,abs(abs(p.x)-10.5));h-=.9*ns(vec2(p.x*.9,p.y*.05));
  vec2 res=vec2(max(o-1.,(p.z-h)*.45),14.);
  float cr=min(box(p-vec3(0,-4.,7.),vec3(3.6,34.,2.6),1.),box(p-vec3(0,14.,7.),vec3(16.,3.6,2.6),1.));res=U(res,vec2(cr*.8,1.));

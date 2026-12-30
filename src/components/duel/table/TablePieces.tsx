@@ -1,23 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { RitualCardDeckProps } from '../../BattleFlankUI';
 import { duelArt } from './TableBackdrop';
-import { fieldOf, PILE_AT, PILE_CARDS, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
+import { fieldOf, ironOf, LEFT_LEAN, PILE_AT, PILE_CARDS, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
 
 const FULL = 'absolute inset-0 w-full h-full max-w-none pointer-events-none select-none';
-const plate = placeOf('button');
 const tray = placeOf('bones');
 const pile = placeOf('deck');
-/** A plate's own iron inside its picture */
-export const PLATE = { w: 206, h: 43 };
-const FIELD = fieldOf('button');
+const PLATES = (['button', 'button_low'] as const).map((piece) => ({ art: duelArt(`plate_${piece}`), place: placeOf(piece), iron: ironOf(piece), field: fieldOf(piece) }));
 
-/** A small iron plate with a word punched in it */
-export const TableButton: React.FC<{ label: string; onClick: () => void; title?: string }> = ({ label, onClick, title }) => (
-  <button type="button" onClick={onClick} title={title} className="tbl-plate relative block border-0 bg-transparent p-0 outline-none cursor-pointer" style={{ width: PLATE.w, height: PLATE.h }}>
-    <img src={duelArt('plate_button')} alt="" draggable={false} className="absolute max-w-none pointer-events-none" style={{ left: (PLATE.w - plate.w) / 2, top: (PLATE.h - plate.h) / 2, width: plate.w, height: plate.h }} />
-    <span className="tbl-punched absolute flex items-center justify-center whitespace-nowrap font-['Cinzel',_serif] text-[20.5px] font-bold uppercase leading-none tracking-[0.07em]" style={{ left: FIELD.left + (PLATE.w - plate.w) / 2, top: FIELD.top + (PLATE.h - plate.h) / 2 + 1, width: FIELD.width, height: FIELD.height }}>{label}</span>
-  </button>
-);
+/** A small iron plate with a word punched in it, on the first or the second place under the plinth */
+export const TableButton: React.FC<{ n: 0 | 1; label: string; onClick: () => void }> = ({ n, label, onClick }) => {
+  const { art, place, iron, field } = PLATES[n];
+  return (
+    <div className="tbl-plate !pointer-events-none absolute" style={{ left: place.x, top: place.y, width: place.w, height: place.h }}>
+      <img src={art} alt="" draggable={false} className={FULL} />
+      <span aria-hidden="true" className="tbl-punched absolute flex items-center justify-center whitespace-nowrap font-['Cinzel',_serif] text-[21px] font-bold uppercase leading-none tracking-[0.07em]" style={field}>{label}</span>
+      <button type="button" onClick={onClick} aria-label={label} className="pointer-events-auto absolute border-0 bg-transparent p-0 outline-none cursor-pointer" style={iron} />
+    </div>
+  );
+};
 
 /** The Bone, as the parlor's coin has it (`BoneIcon`) */
 const BONE = 'M6.4 14.1L14.1 6.4C13.6 4.5 14.6 2.8 16.4 2.6C17.8 2.5 18.8 3.4 18.9 4.6C20.3 4.7 21.4 5.7 21.4 7.2C21.3 9 19.6 10.2 17.6 9.9L9.9 17.6C10.4 19.5 9.4 21.2 7.6 21.4C6.2 21.5 5.2 20.6 5.1 19.4C3.7 19.3 2.6 18.3 2.6 16.8C2.7 15 4.4 13.8 6.4 14.1Z';
@@ -37,12 +38,12 @@ export const TableBones: React.FC<{ bones: number; isShaking: boolean }> = ({ bo
   return (
     <div className="tbl-bones relative" data-change={change > 0 ? 'gain' : change < 0 ? 'spend' : undefined} title={`Bones: ${bones}`} style={{ width: tray.w, height: tray.h }}>
       <img src={duelArt('bones')} alt="" draggable={false} className={`${FULL} ${isShaking || change ? 'animate-bone-shake' : ''}`} />
-      <svg viewBox="0 0 24 24" className="absolute overflow-visible" style={{ left: 24, top: 24.5, width: 32, height: 28 }} preserveAspectRatio="none" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="absolute overflow-visible" style={{ left: 24, top: 24.5, width: 32, height: 28, transform: `skewX(${-LEFT_LEAN}deg)` }} preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="tbl-bone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff6e0" /><stop offset=".55" stopColor="#dccaa6" /><stop offset="1" stopColor="#93794f" /></linearGradient></defs>
         <path d={BONE} transform="translate(.7 1.3)" fill="#000" stroke="#000" strokeWidth="1.8" strokeLinejoin="round" />
         <path d={BONE} fill="url(#tbl-bone)" stroke="#2b1a0c" strokeWidth="1" strokeLinejoin="round" />
       </svg>
-      <span className="absolute flex items-center justify-center font-['Cinzel',_serif] text-[24px] font-black leading-none tbl-punched" style={{ left: 65, top: 23, width: 66, height: 32 }}>{bones}</span>
+      <span className="absolute flex items-center justify-center font-['Cinzel',_serif] text-[24px] font-black leading-none tbl-punched" style={{ left: 65, top: 23, width: 66, height: 32, transform: `skewX(${-LEFT_LEAN}deg)` }}>{bones}</span>
       {change !== 0 && <span className="tbl-gain absolute left-full top-[26px] whitespace-nowrap font-['Cinzel',_serif] text-[14px] font-black [text-shadow:0_1px_3px_#000,0_0_5px_#000]" style={{ color: change > 0 ? '#ecd6a4' : '#d9695a' }}>{change > 0 ? `+${change}` : change}</span>}
     </div>
   );

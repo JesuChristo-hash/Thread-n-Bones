@@ -11,7 +11,7 @@
 .tbl-threads { transition: opacity 0.35s; }
 
 .tbl-press { cursor: pointer; }
-.tbl-press:focus-visible, .tbl-plate:focus-visible { box-shadow: 0 0 0 2px rgba(214, 90, 70, 0.7); }
+.tbl-press:focus-visible, .tbl-plate:has(:focus-visible) { box-shadow: 0 0 0 2px rgba(214, 90, 70, 0.7); }
 .tbl-smoulder { opacity: 0; transition: opacity 0.4s; }
 .tbl-plinth[data-state="ready"] .tbl-dish .tbl-smoulder { opacity: 0.42; }
 .tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 0.85; }
@@ -96,6 +96,6 @@ html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl
 
 /* A poppet lies on the stone: a tight shadow under it, not the deep one of a hanging doll */
 .tbl-doll [class*='drop-shadow-['] { --tw-drop-shadow: drop-shadow(2px 3px 1.5px rgba(0, 0, 0, 0.9)) !important; }
-.tbl-doll > .group > span { font-size: 12px; letter-spacing: 0; }
+.tbl-doll > .group > span { font-size: 14px; letter-spacing: 0; }
 .tbl-doll > .group > :first-child { transform: scaleY(0.9) rotate(var(--lie)); }
-.tbl-doll > .group > :nth-child(2) { margin: -2px 5px 0 0; }
+.tbl-doll > .group > :nth-child(2) { margin: -3px 5px 0 0; }

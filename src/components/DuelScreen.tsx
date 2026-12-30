@@ -287,7 +287,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
         : isOssifex ? 'The Ossifex' : 'The Weaver';
   const hasOwnDoll = Boolean(activeTotem?.head && activeTotem?.body);
   const hasFoeDoll = Boolean(bossTotem && (!isBossMatch || isWeaver));
-  const dollHeight = isNewTable ? 'h-[74px]' : hasOwnDoll && hasFoeDoll ? 'h-[100px]' : 'h-[106px]';
+  const dollHeight = isNewTable ? 'h-[100px]' : hasOwnDoll && hasFoeDoll ? 'h-[100px]' : 'h-[106px]';
   const foeDoll = hasFoeDoll && bossTotem ? (
     <EffigyDoll
       uid="enemy"
@@ -820,9 +820,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               dolls={[foeDoll, ownDoll]}
               plinth={{ isPricked: isTalismanPricked, isOurs: phase === 'PLAY', onPrick: handleTalismanPrick }}
               buttons={<>
-                <TableButton onClick={openViewDeck} label="View Deck" />
-                <TableButton onClick={() => setShowPauseMenu(true)} label="Sanctuary" />
-                {showDevTools && <TableButton onClick={openDevMenu} label="Dev Tools" title="Development Tools" />}
+                <TableButton n={0} onClick={openViewDeck} label="View Deck" />
+                <TableButton n={1} onClick={() => setShowPauseMenu(true)} label="Sanctuary" />
+                {showDevTools && <button type="button" onClick={openDevMenu} title="Development Tools" className="absolute left-3 top-[640px] border border-[#5a4030] bg-black/60 px-2 py-1 font-mono text-[12px] text-[#d8b482] cursor-pointer">Dev Tools</button>}
               </>}
               runnel={{ scale, winTarget, isOverkill, isScaleHeavySlam, scaleRumble, isAmpouleCracked, turnNumber, shuntPulseId, shuntVentedOz, bleedNext, bleedPulse, lite: liteMode }}
               isRiteOpening={giftOpening === 'eldritch'}

@@ -72,6 +72,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
   const pumpRef = useRef({ isOn: false, began: -1e9, ended: 0 });
   const target = winTarget <= 5 ? 5 : winTarget <= 10 ? 10 : 15;
   const neck = project(JAR.x, JAR.y, JAR_TOP[tier] - 8);
+  const foot = project(JAR.x, JAR.y, 0);
   const neckY = neck.y - jar.y;
 
   useLayoutEffect(() => {
@@ -208,9 +209,9 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
         className="tbl-jar absolute pointer-events-auto"
         data-pouring={isPouring || undefined}
         title={`Blood Bank: ${oz} oz Overkill Blood`}
-        style={{ left: 1006, top: neck.y - 18, width: 116, height: 522 - neck.y }}
+        style={{ left: neck.x - 58, top: neck.y - 18, width: 116, height: foot.y + 64 - neck.y }}
       >
-        <div className="pointer-events-none absolute" style={{ left: jar.x - 1006, top: jar.y - neck.y + 18, width: jar.w, height: jar.h }}>
+        <div className="pointer-events-none absolute" style={{ left: jar.x - neck.x + 58, top: jar.y - neck.y + 18, width: jar.w, height: jar.h }}>
           <img src={duelArt(`jar_${tier}`)} alt="" draggable={false} className={FULL} />
           <img ref={bloodRef} src={duelArt(`jar_${tier}_full`)} alt="" draggable={false} className={FULL} style={{ clipPath: 'inset(100% 0 0 0)' }} />
           <div className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%' }}>
@@ -259,7 +260,7 @@ export const TableJar: React.FC<Props> = ({ oz, tier, winTarget, lite }) => {
       </div>
       <div className="absolute" data-pouring={isPouring || undefined} style={{ left: plate.x, top: plate.y, width: plate.w, height: plate.h }}>
         <img src={duelArt('plate_oz')} alt="" draggable={false} className={FULL} />
-        <span className="tbl-punched absolute flex items-center justify-center gap-[5px] whitespace-nowrap font-['Cinzel',_serif] font-black leading-none" style={{ ...FIELD, translate: '0 1px' }}>
+        <span className="tbl-punched absolute flex items-center justify-center gap-[5px] whitespace-nowrap font-['Cinzel',_serif] font-black leading-none" style={FIELD}>
           <span className="text-[21px]">{shownOz}</span><span className="text-[15.5px] tracking-[0.05em]">OZ</span>
         </span>
       </div>

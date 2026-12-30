@@ -46,17 +46,20 @@ export const slotSpot = (row: 'foe' | 'own', lane: number) => {
   const { x, y } = slotMiddle(row, lane);
   return project(x, y, SLOT_DEEP);
 };
-/** Lays a 112x160 box, its corner at the stage's, into a slot exactly as the camera sees it (`project`, as one matrix) */
-export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
-  const m = slotMiddle(row, lane);
-  const x0 = m.x - CARD_LONG_W / 2;
-  const y0 = m.y + CARD_LONG_H / 2;
+/** Lays a flat w x h box, its corner at the stage's, on the table: its middle at x, y, z there, `long` times as long as it is high */
+const layFlat = (x: number, y: number, z: number, w: number, h: number, long: number) => {
+  const x0 = x - w / 2;
+  const y0 = y + (h * long) / 2;
   // With w = 1/k: w = w0 - v * FLAT / FAR, x = x0 + u, y = y0 - v
-  const w0 = (FAR + FLAT * y0 - DOWN * SLOT_DEEP) / FAR;
+  const w0 = (FAR + FLAT * y0 - DOWN * z) / FAR;
   const wv = -FLAT / FAR;
-  const long = CARD_LONG_H / CARD_H;
-  const cells = [1, 0, 0, 0, 640 * wv * long, (516 * wv + DOWN) * long, 0, wv * long, 0, 0, 1, 0, 640 * w0 + x0, 516 * w0 - DOWN * y0 - FLAT * SLOT_DEEP, 0, w0];
+  const cells = [1, 0, 0, 0, 640 * wv * long, (516 * wv + DOWN) * long, 0, wv * long, 0, 0, 1, 0, 640 * w0 + x0, 516 * w0 - DOWN * y0 - FLAT * z, 0, w0];
   return `matrix3d(${cells.map((c) => +c.toFixed(7)).join(',')})`;
+};
+/** Lays a card's 112x160 box into its slot exactly as the camera sees it */
+export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
+  const { x, y } = slotMiddle(row, lane);
+  return layFlat(x, y, SLOT_DEEP, CARD_LONG_W, CARD_H, CARD_LONG_H / CARD_H);
 };
 /** How tall a card in the foe's row looks for its width there, against one that is flat to the eye */
 export const FOE_TALL = (() => {
@@ -72,21 +75,36 @@ export const queueSpot = (lane: number) => {
   return { x: far.x, scale: far.k };
 };
 
-export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'button' | 'oz' | 'bones' | 'deck' | 'eye';
+export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | Plate | 'bones' | 'deck' | 'eye';
 /** The baked picture's place on the stage */
 export const placeOf = (piece: Piece) => {
   const [x, y, w, h] = world[piece].box;
   return { x, y, w, h };
 };
-/** The sunken field of an iron plate, inside its raised rim and its nails, counted from its picture's corner: a word on it keeps to this */
-export const fieldOf = (piece: 'button' | 'oz') => {
+type Plate = 'button' | 'button_low' | 'oz';
+/**
+ * The sunken field of an iron plate, inside its raised rim and its nails: a word in this box lies in the iron at the iron's own
+ * angle and never reaches the rim. Its corner is the plate's picture's. It is drawn longer by what the camera shortens.
+ */
+export const fieldOf = (piece: Plate) => {
   const { at, size, box } = world[piece];
-  const c = ground([at[0], at[1]]);
-  const [x, y] = [size[0] / 2 - 19, size[1] / 2 - 6.5];
-  const a = project(c.x - x, c.y + y, 4.2);
-  const b = project(c.x + x, c.y - y, 4.2);
+  const c = ground(at);
+  const [width, height] = [size[0] - 38, (size[1] - 13) * DOWN];
+  return { left: 0, top: 0, width, height, transformOrigin: '0 0', transform: `translate(${-box[0]}px, ${-box[1]}px) ${layFlat(c.x, c.y, 4.2, width, height, 1 / DOWN)}` };
+};
+/** A plate's own iron inside its picture, which is what takes the click */
+export const ironOf = (piece: Plate) => {
+  const { at, size, box } = world[piece];
+  const c = ground(at);
+  const [x, y] = [size[0] / 2, size[1] / 2];
+  const [a, b] = [project(c.x - x, c.y + y, 7), project(c.x + x, c.y - y, 0)];
   return { left: a.x - box[0], top: a.y - box[1], width: b.x - a.x, height: b.y - a.y };
 };
+/** How far upright things in the left column lean with the table's lines, in degrees */
+export const LEFT_LEAN = (() => {
+  const [a, b] = [world.bones.at, world.plinth.at];
+  return (Math.atan2(b[0] - a[0], a[1] - b[1]) * 180) / Math.PI;
+})();
 /** The slab's picture covers this much of the stage */
 export const SLAB = { x: 60, y: 140, w: 1160, h: 580 };
 

@@ -138,3 +138,19 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R4.3: a waiting card hangs right over its slot, as wide as the slot's far end (`queueSpot`).
 - R4.4: the bosses sit across the table, in the middle, larger, their waiting cards hanging before them. They lean to a free lane so that no card hides the face (`seatOf`).
 - R4.5: a slot is cut longer in the stone than a card is, by what the camera takes away, so a card in play keeps its shape (`lanes.card`, `slotMatrix`). The draw piles likewise. The slab's far edge moved up for it.
+
+## Round 5, 2026-12-30, after the fourth rebuild ("okay this is really good we're almost there")
+
+- [ ] R5.1 "spacing the right side board elements evenly"
+- [ ] R5.2 "the poppets & there slots could be bigger on both boss and regular duels"
+- [ ] R5.3 "the commit, view deck and sacntuary buttons need their angle refined (and oz's should match angle too)"
+- [ ] R5.4 "the right side gauge and jar+ozs should move up, the gauge should be in line with the main duel field card slots. (like centered, cause its currently too low.)"
+- [ ] R5.5 "the decks are also low they should have the same bottom clearance as the left side elements"
+
+### What was built for Round 5 (ticks are the owner's to give)
+
+- Everything on the slab stands on straight lines of the table: the left side on one (x -376 in the solid world), the right side on two, the Runnel over one pile (310), the jar and its ounces over the other (427), with even gaps from the slots to the rim.
+- R5.2: coffins, lids and poppets are a third larger, in every duel.
+- R5.3: each plate is baked at its own place, all as wide as COMMIT's, and its word is laid on the iron by the table's camera (`fieldOf`), the ounces too. The bones' number leans along.
+- R5.4: the Runnel reaches from the top of the foe's slots to the bottom of ours; jar and ounces moved up with it.
+- R5.5: the piles end level with the bone dish.
