@@ -88,7 +88,7 @@ export function play(p: Player | null, plan: Plan, seed: number, limit = 300): D
       const jobs: (() => boolean)[] = [], idle = trick === 'crew all in the gut';
       if (f.blind > 3.5 && can('wake')) jobs.push(() => send(3, 0));
       const aiming = can('calm') && f.load > .7 && !f.shot && f.ash > 30 && f.look.run < F.N.steady ? 88 : 150;
-      const want = Math.min(aiming, trick === 'races the heart' ? 150 : trick === 'idles the heart' ? 46 : !can('heart') ? 72 : f.strain > .6 ? 100 : f.ash < 35 ? 116 : f.ash < 60 ? 104 : f.ash < 80 ? 92 : 78);
+      const want = Math.min(aiming, trick === 'races the heart' ? 150 : trick === 'idles the heart' ? 46 : !can('heart') ? f.bpm : f.strain > .6 ? 100 : f.ash < 35 ? 116 : f.ash < 60 ? 104 : f.ash < 80 ? 92 : 78);
       if (Math.abs(want - f.bpm) > 7) jobs.push(() => order(() => { f.bpm += Math.sign(want - f.bpm) * Math.min(26, Math.abs(want - f.bpm)) }));
       if (can('flee') && f.ash < 40 && f.breath > .7 && due < 0 && !f.sprint) jobs.push(() => order(() => { F.sprint(f, true) }));
       if (can('mend') && !idle) { if (hurt.length) jobs.push(() => send(1, hurt[0])); if (hurt.length > 1 && f.blind <= 0) jobs.push(() => send(3, hurt[1])) }

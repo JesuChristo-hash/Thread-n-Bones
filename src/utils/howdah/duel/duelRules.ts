@@ -30,6 +30,8 @@ export const LOOKOUTS: Record<LookoutId, Lookout> = {
 };
 
 export const N = {
+  /** The beat a fight starts at: enough to hold off the ash for a while, never for good. */
+  bpm: 88,
   start: 100, ashSpeed: 10.2, ashGrow: .02, strike: .34, reel: 3.4, reelHit: 1.7,
   /** A valve shut no sooner than this before the blow catches it: the foe reels in full. Shut early it only holds. */
   late: 1.1, reelHeld: 1.9,
@@ -94,6 +96,18 @@ export const ATTACKS: Record<AttackId, { hits: number; from: number; near: boole
   swipe: { hits: SPINE, from: HEART, near: true, call: 'It’s coming for me! Run!' },
 };
 
+/** What a player can be in charge of besides valves and firing. While it is not theirs it runs itself, or stays out of the fight. */
+export type Job = 'heart' | 'run' | 'crew' | 'fine';
+/** Kinder foes for the fights that teach. They never learn new tricks half way, and they fall sooner. */
+const pup = (order: AttackId[], leg: number, more: Partial<FoeKind> = {}): FoeKind => ({ ...STALKER, order, tough: { ...STALKER.tough, [LEG]: leg }, wind: 4, rest: 5.4, restMin: 4.4, press: .004, angry: 999, mend: 20, top: 12.4, ...more });
+export const PUPS: FoeKind[] = [
+  pup(['ram', 'spit', 'ram', 'bite', 'spit', 'ram'], 6),
+  pup(['ram', 'spit', 'bite', 'ram', 'rear', 'spit'], 9, { top: 12.8, rest: 4.2, restMin: 3.2 }),
+  pup(['swipe', 'ram', 'swipe', 'spit'], 8, { top: 14, rest: 4.6, restMin: 3.6 }),
+  pup(['ram', 'spit', 'swipe', 'bite', 'ram', 'rear'], 7, { top: 13.2, rest: 4.6, restMin: 3.6 }),
+  pup(['ram', 'spit', 'rear', 'swipe', 'bite', 'ram', 'spit', 'swipe'], 8, { top: 13, rest: 4.6, restMin: 3.2, press: .008, angry: 80, mend: 16 }),
+];
+
 export interface Hand {
   job: 'butcher' | 'suturer' | 'stoker' | 'drover';
   /** The organ they are working in, or -1 on the way; then `road` is the vein they are in and `s` how far along it from the heart. */
@@ -108,7 +122,12 @@ export interface Foe {
 }
 export interface FightEvent { k: string; i?: number; d?: number; hard?: boolean; rank?: number; kind?: AttackId; shut?: boolean; won?: boolean; c?: Hand; on?: boolean }
 export interface Duel {
-  look: Lookout; calm: boolean; t: number; over: string; won: boolean; down: boolean; turn: number;
+  look: Lookout; calm: boolean;
+  /** Jobs that are not the player's yet: they look after themselves. */
+  hers: Job[]; think: number;
+  /** How much faster than usual the ash comes. */
+  gale: number;
+  t: number; over: string; won: boolean; down: boolean; turn: number;
   /** The beat you set, and the beat she is really at. */
   bpm: number; rate: number;
   /** Where in the present beat we are, 0 to 1. */
@@ -132,12 +151,12 @@ export const spotAt = (x: number, y: number): number => {
   for (const k in SPOTS) { const s = SPOTS[k], d = Math.hypot((x - s[0]) / s[2], (y - s[1]) / s[3]); if (d < m) { m = d; best = +k } }
   return best;
 };
-const centre = (i: number): Point => ({ x: SPOTS[i][0], y: SPOTS[i][1] });
+export const centre = (i: number): Point => ({ x: SPOTS[i][0], y: SPOTS[i][1] });
 
 export function make(lookout: LookoutId = 'thrip', start = 0, is: FoeKind = STALKER): Duel {
   const look = LOOKOUTS[lookout], at = centre(look.likes), jobs: [Hand['job'], number][] = [['butcher', GUT], ['suturer', HEART], ['stoker', LEG], ['drover', LUNGS]];
   return {
-    look, calm: false, t: 0, over: '', won: false, down: false, turn: start, bpm: 72, rate: 72, ph: 0, blood: 1, air: 1, strain: 0,
+    look, calm: false, hers: [], think: 0, gale: 0, t: 0, over: '', won: false, down: false, turn: start, bpm: N.bpm, rate: N.bpm, ph: 0, blood: 1, air: 1, strain: 0,
     st: [0, 0, 0, 0, 0, 0, 0], shut: Array(7).fill(false), shutFor: Array(7).fill(0), breath: 1, sprint: false, surge: 0, ranFor: 0, spent: 0,
     ash: N.start, gap: 34, load: .35, blind: 0, crew: jobs.map(([job, i]) => ({ job, at: i, to: i, go: 'seat', road: i, s: 0, k: 0, daze: 0 })),
     foe: { is, st: [0, 0, 0, 0, 0, 0, 0], hurt: [0, 0, 0, 0, 0, 0, 0], blood: 1, tears: [], mode: 'run', kind: 'ram', mt: 0, rest: 9, mend: is.mend, speed: 10, called: false },
@@ -159,6 +178,7 @@ const crewAt = (f: Duel, i: number) => f.crew.filter(c => c.at === i && c.daze <
 const aid = (f: Duel, i: number, by: number) => !f.shut[i] && crewAt(f, i).length ? by : 1;
 const them = (i: number) => i === LUNGS ? 'them' : 'it';
 
+export const mine = (f: Duel, job: Job): boolean => !f.hers.includes(job);
 /** 1 while she has blood enough, less as it runs thin. */
 export const vigour = (f: Duel): number => clamp(N.faint + (1 - N.faint) * f.blood / N.thin, 0, 1);
 export const speed = (f: Duel): number => f.down ? 3 : 10 * clamp(.76 + (f.bpm - 40) * .0076, .7, 1.4) * (1 + N.sprint * f.surge) * (f.spent > 0 ? .74 : 1)
@@ -376,9 +396,18 @@ function stepFoe(f: Duel, dt: number) {
   else if (e.mt <= 0) { e.mode = 'run'; e.called = false; e.rest = Math.max(e.is.restMin, e.is.rest - f.t * e.is.press) }
 }
 
+/** What is not the player's to do yet, done plainly and no better than that, one thing at a time. Nobody goes up to wake the lookout. */
+function keepHouse(f: Duel, dt: number) {
+  if ((f.think -= dt) > 0) return; f.think = 1;
+  if (!mine(f, 'heart')) { const want = f.strain > .4 ? 88 : f.ash < 45 ? 112 : f.ash < 70 ? 104 : 94; f.bpm += clamp(want - f.bpm, -5, 5) }
+  if (mine(f, 'crew')) return;
+  const hurt = [HEART, LEG, LUNGS, GUT, THROAT, CROP].filter(i => f.st[i]).sort((a, b) => f.st[b] - f.st[a]);
+  const want = [f.blood < .7 || f.crew[0].to === CROP && f.blood < .92 ? CROP : GUT, hurt[0] ?? HEART, GUT, hurt[1] ?? LUNGS];
+  for (const i of [3, 1, 2, 0]) if (f.crew[i].to !== want[i] && f.crew[i].daze <= 0 && send(f, i, want[i]) === '') return;
+}
 export function step(f: Duel, dt: number) {
   if (f.over || dt <= 0) return;
-  f.t += dt; const e = f.foe;
+  f.t += dt; const e = f.foe; if (f.hers.length) keepHouse(f, dt);
   if (f.call && (f.call.t -= dt) <= 0) f.call = null;
   // her body
   const lungs = [1, .8, .5, .1][f.st[LUNGS]] * (f.shut[LUNGS] ? .15 : 1); f.air += (lungs - f.air) * Math.min(1, dt * (lungs < f.air ? .16 : .5));
@@ -402,7 +431,7 @@ export function step(f: Duel, dt: number) {
   if (f.shot && (f.shot.t -= dt) <= 0) land(f);
   // the race: a beast gathering itself for a close blow draws level, but cannot run flat out while it does,
   // and one with the ash at its heels finds more speed, unless its leg is torn
-  const scared = f.ash + f.gap < N.fearAt && e.st[LEG] < 2, ashAt = N.ashSpeed + f.t * N.ashGrow;
+  const scared = f.ash + f.gap < N.fearAt && e.st[LEG] < 2, ashAt = N.ashSpeed + f.gale + f.t * N.ashGrow;
   const v = speed(f), close = e.mode === 'wind' && ATTACKS[e.kind].near, top = e.is.top * N.foeLeg[e.st[LEG]] * [1, .97, .9, .8][e.st[LUNGS]] * (e.mode === 'reel' ? .85 : close ? N.crouch : 1) * (scared ? N.fear : 1);
   const want = close ? 4 : e.mode === 'reel' ? -8 : e.mode === 'strike' ? 0 : 30;
   const ve = e.speed = Math.max(clamp(v + (want - f.gap) * (close ? N.closing : .45), 2, top), scared ? Math.min(top, ashAt + 1.5) : 0); f.gap = clamp(f.gap + (ve - v) * dt, -160, 70);
@@ -418,29 +447,35 @@ export function step(f: Duel, dt: number) {
 /** The one thing most worth doing now. */
 export function advice(f: Duel): string {
   const e = f.foe, who = f.look.n, on = (i: number) => f.crew.some(c => c.to === i), a = ATTACKS[e.kind], i = a.hits;
+  const fine = mine(f, 'fine'), runs = mine(f, 'run'), beats = mine(f, 'heart'), orders = mine(f, 'crew');
   if (blowIn(f) >= 0) {
-    if (e.mode === 'wind' && e.mt > N.flight + .4 && f.lined && f.mark === a.from && !whyNot(f)) return `Fire on a heartbeat now, and a hit on its ${NAME[a.from]} breaks the blow. Or ${i === SPINE ? 'run' : `shut the ${NAME[i]}`}.`;
+    if (fine && e.mode === 'wind' && e.mt > N.flight + .4 && f.lined && f.mark === a.from && !whyNot(f)) return `Fire on a heartbeat now, and a hit on its ${NAME[a.from]} breaks the blow. Or ${i === SPINE ? 'run' : `shut the ${NAME[i]}`}.`;
     if (f.sprint) return a.near ? 'Keep running until the blow falls short.' : `Running won’t stop spit. Click the ${NAME[i]} to shut ${them(i)}.`;
-    if (i === SPINE) return whyNotSprint(f) ? `She can’t run. Be ready to wake ${who}.` : 'Press R to run from it. Shutting won’t help.';
+    if (i === SPINE) return whyNotSprint(f) ? `She can’t run. ${orders ? `Be ready to wake ${who}` : `${who} is about to be knocked out`}.` : 'Press R to run from it. Shutting won’t help.';
     if (f.shut[i]) return `Good. Keep the ${NAME[i]} shut until the blow lands.`;
+    const flee = a.near && runs && !whyNotSprint(f) ? ', or press R to run' : '';
+    if (!fine) return `Click the ${NAME[i]} to shut ${them(i)}${flee}.`;
     // a hand needs a moment, so the word comes a little before the line flares
-    return blowIn(f) <= N.late + .3 ? `Now! Click the ${NAME[i]} to shut ${them(i)}.` : `Get ready to shut the ${NAME[i]} when the line flares${a.near && !whyNotSprint(f) ? ', or press R to run' : ''}.`;
+    return blowIn(f) <= N.late + .3 ? `Now! Click the ${NAME[i]} to shut ${them(i)}.` : `Get ready to shut the ${NAME[i]} when the line flares${flee}.`;
   }
   if (f.sprint && f.breath < .35) return 'Her breath is going. Press R to ease off.';
-  if (f.blind > 0) return on(SPINE) ? `Help is on the way to ${who}. Listen for the blow.` : `${who} is down. Click a name, then the spine, to wake them.`;
+  if (f.blind > 0) return !orders ? `${who} is out cold for a while: no lens, no warnings, no shots.` : on(SPINE) ? `Help is on the way to ${who}. Listen for the blow.` : `${who} is down. Click a name, then the spine, to wake them.`;
   const s = f.shut.findIndex(Boolean); if (s > 0 && e.mode !== 'strike') return `Click the ${NAME[s]} again to open ${them(s)}. ${s === LUNGS ? 'They need' : 'It needs'} blood.`;
-  if (f.strain > .5) return 'Her heart is straining. Drag it down.';
-  if (f.ash < 45 && !f.sprint) return whyNotSprint(f) || f.breath < .5 ? f.bpm < 105 ? 'The ash is close. Drag the heart up to speed her up.' : 'The ash is close. Let her breathe, then run.' : 'The ash is close. Press R to run from it.';
-  let w = -1; f.st.forEach((x, k) => { if (x && !on(k) && (w < 0 || x > f.st[w])) w = k }); if (w >= 0) return `The ${NAME[w]} ${w === LUNGS ? 'are' : 'is'} hurt. Click a name, then the ${NAME[w]}, to mend ${them(w)}.`;
+  if (beats && f.strain > .5) return 'Her heart is straining. Drag it down.';
+  if (runs && f.ash < 45 && !f.sprint && !whyNotSprint(f) && f.breath >= .5) return 'The ash is close. Press R to run from it.';
+  if (beats && f.ash < 62 && !f.sprint && f.bpm < 104 && f.strain < .3) return `The ash is ${f.ash < 45 ? 'close' : 'gaining'}. Drag the heart up past 105 to speed her up.`;
+  if (runs && f.ash < 45 && !f.sprint) return 'The ash is close. Let her breathe, then run.';
+  if (orders) { let w = -1; f.st.forEach((x, k) => { if (x && !on(k) && (w < 0 || x > f.st[w])) w = k }); if (w >= 0) return `The ${NAME[w]} ${w === LUNGS ? 'are' : 'is'} hurt. Click a name, then the ${NAME[w]}, to mend ${them(w)}.` }
   if (f.load >= 1 && !f.shot) {
     if (f.crew.some(c => c.at === THROAT)) return 'Get the crew out of the throat before you fire.';
     if (!f.lined && !f.sprint && 1 - (1 - f.look.run) * shake(f) < N.steady) return `Loaded, but her heart shakes the sight. Drag it below ${steadyBelow(f)} to shoot.`;
     if (!f.lined) return f.sprint && f.look.run < N.steady ? `Loaded, but ${who} can’t hold the sight at a run. Press R to ease off.` : `Loaded. Wait for ${who} to steady the sight.`;
+    if (!fine) return 'Steady! Press F to fire.';
     return f.look.fires ? `Steady. ${who} will fire, or press F on a heartbeat to hit harder.` : 'Steady! Press F to fire, on a heartbeat if you can.';
   }
-  if (f.blood < N.thin + .05 && !on(CROP)) return 'Her blood runs thin, and she weakens. Send someone to the crop to make more.';
-  if (!on(GUT)) return 'Nobody is loading. Send someone to the gut.';
-  if (f.bpm > 112 && f.ash > 85) return 'The ash is far back. Slow the heart to save blood.';
+  if (orders && f.blood < N.thin + .05 && !on(CROP)) return 'Her blood runs thin, and she weakens. Send someone to the crop to make more.';
+  if (orders && !on(GUT)) return 'Nobody is loading. Send someone to the gut.';
+  if (beats && f.bpm > 112 && f.ash > 85) return 'The ash is far back. Slow the heart to save blood.';
   return 'Loading. Watch the lens for the next blow.';
 }
 export const toggle = (f: Duel, i: number): boolean => { if (i < 1 || i > 5) return false; f.shut[i] = !f.shut[i]; ev(f, 'valve', { i, shut: f.shut[i] }); return true };
