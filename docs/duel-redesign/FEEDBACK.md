@@ -1,0 +1,69 @@
+# The owner's notes on the new table
+
+Tick a line only once the owner has seen it and agrees. "Asked" is the owner's own wording; "Found" is what the code or a test showed; "Plan" is only a proposal.
+
+## Round 1, 2026-12-30, after playing the first playable table. Nothing here is fixed yet.
+
+### Broken
+
+- [ ] **1. Asked: the eye in the plinth doesn't track and sits outside the eye.**
+  Found: confirmed. The baked picture already holds a white eyeball in its lids; `TablePlinth` draws a second, moving iris about 6 pixels lower, clipped by a larger almond than the baked opening, so it lies over the lower lid. Up and down it hardly moves (2.6 pixels at most). It follows `mousemove` only, so never a finger.
+  Plan: bake an empty socket. The whole ball lies behind it and is cut by the baked opening itself, moves clearly both ways and listens to the pointer. A blink belongs here too.
+- [ ] **2. Asked: the jars snap to fill new volume instead of steadily rising.**
+  Found: `useJarCount` counts whole ounces for at most about 0.3 s and the surface jumps with each; the first ounce jumps to 18% (`getJarFill`), and jar 1 is full at 12.5 oz though it is used up to 19.
+  Plan: the surface gets its own eased height, as the Runnel's has, rising for as long as it pours; the number follows it. Refit jar 1 to its real range. `getJarFill` and `useJarCount` are shared with the old look.
+- [ ] **3. Asked: plinth press is barely registered visually.**
+  Found: the press is 2 pixels and 0.8% smaller (`.tbl-dish` in `table.css`), and hovering already lights nearly everything, so nothing is left for the press.
+  Plan: hover only smoulders. A press sinks the dish into its ring with the ring's shadow over it, the light runs outward from the eye, blood wells up, and it stays down and lit until the turn is over.
+
+### Look of the solid pieces
+
+- [ ] **4. Asked: the angle for the plinth is too hard.**
+  Found: every solid piece is seen from 51 degrees (a circle is .775 as high as wide) while the cards lie flat to the eye, so the plinth looks as if it stood in another picture.
+  Plan: look from further above for all pieces at once, never the plinth alone. Try .85, .90 and .94 side by side. `DOWN` in `tableGeometry.ts`, `E` and `SE` in `build-duel-props.mjs` and the slab must stay the same camera. Settle this first: everything below is baked with it.
+- [ ] **5. Asked: jars 2 and 3 are far less detailed than their 2D counterparts.**
+  Plan: compare with `JAR_TIERS` and `BloodBankVessel`, and `looks/today_all_states.jpg`, part by part. Jar 2: brass bands, thumbscrew, stepped foot. Jar 3: iron cage with rivets, double valve, clawed foot. Etched marks and real stoppers on all three.
+- [ ] **6. Asked: the blood gauge and jar blood doesn't look like blood, it looks like dull red paint.**
+  Found: it is one flat red with a flat ellipse on top.
+  Plan: nearly black where it is deep, red only where light comes through at the glass; a wet, sharp highlight; a dark surface with a thin bright rim climbing the glass; a film left behind when it falls; slow clots and bubbles. The same blood in vial, hose and jar.
+- [ ] **7. Asked: current 3D elements are generally underwhelming in their visual presentation.**
+  Found: iron is slate from a stand-in, every edge has the same light, and highlights are missing, so metal, stone and glass look alike.
+  Plan: separate the materials (iron with cold highlights, warm brass, clear glass with reflections and thickness), a stronger light from the top left, real contact shadows on the slab, and more relief in the plinth.
+
+### Places
+
+- [ ] **8. Asked: the jars are too close to the decks.**
+  Found: the jar's foot is at y 512, the bone counter at 551 and the decks begin at about 580, all in one column.
+- [ ] **9. Asked: the edge of the board by the enemy has their card spaces too close to the edge.**
+  Found: the table's far edge is at y 200 and the foe's row begins at 208.
+  Plan: a clear margin of stone, about 24 pixels or more. The queue, the hands and whoever stands behind the table move with it.
+- [ ] **10. Asked: the stage/depth element looks weird floating where it is, just sorta with no place to be.**
+  Plan: it gets a body of its own on the table, for example cut into the slab's border, where a boss's name and phases then stand too. Never loose words over the painting.
+- [ ] **11. Asked: banner placement feels wrong.**
+  Found: it hangs in the empty dark beside the table, tied to nothing that can be seen.
+  Plan: show the owner two or three places as stills before building one.
+- [ ] **12. Asked: the red pip running through the center of the board is not needed.**
+  Read as the line of blood from the plinth to the Runnel (`VEIN` in `TableBackdrop.tsx`). Remove it, its lit copy and its groove.
+
+### Clashing with the new design
+
+- [ ] **13. Asked: the decks are not angled/3D and look out of place.**
+  Plan: two solid stacks seen by the table's camera, thickness by the cards left, lying in the slab. This replaces the old rule for the piles only: cards in play and in the hand still never tilt.
+- [ ] **14. View Deck button**
+- [ ] **15. Sanctuary button**
+- [ ] **16. COMMIT / COMMITTED text** (still cannot say COMMITTED: the carved letters have no D)
+- [ ] **17. Bone counter**
+- [ ] **18. Poppets, player's and enemy's**
+- [ ] **19. Stage/depth element** (together with 10)
+  Found for 14 to 19: these are the old flat pieces laid on top, with their own light, outlines and shadows.
+  Plan: each becomes a thing on the table, in the same materials and light as the solid pieces. The poppets lie on the stone with weight and shadow; their picture itself is not repainted or stretched.
+
+## Order of work
+
+1. The angle (4), as stills to choose from, together with a layout that settles 8 to 13.
+2. Materials, blood and light (6, 7), shown on the plinth and jar 1 first.
+3. Bake all pieces again with the new detail (5) and an empty eye socket (1).
+4. Movement: eye, press, filling (1, 2, 3).
+5. The remaining pieces (13 to 19).
+
+Everything under "What the real pieces do today" in `HANDOFF.md` must survive, as must `mayDoRef` and `data-duel-part`.

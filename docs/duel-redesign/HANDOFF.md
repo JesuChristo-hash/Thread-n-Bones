@@ -4,6 +4,8 @@ Written 2026-12-30 for a fresh session on another machine. Branch `duel-redesign
 
 **Where it stands:** the new table can be played on a test address, over the game's real duel; players still get the old one. The solid pieces are baked in every state. None of the owner's new pictures is in yet, so stand-ins fill in (see "The test address").
 
+**Read `FEEDBACK.md` next:** the owner has played it and most of the look is to change. Where that list and this file disagree, the list wins.
+
 **Wait for the owner to say they are ready before starting.** Until then: read, look at the pictures, ask nothing that is answered here.
 
 ## Look at these first
