@@ -3808,7 +3808,7 @@ export default function App() {
   });
 
   const { isNewTable, setIsNewTable } = useTableTest({
-    setActMap, actMapRef, setCurrentStageName, setStage, setRunStats, setActiveTotem, setTotalOverkillDamage, pendingJarTierRef, startNextDuel,
+    setActMap, actMapRef, setCurrentStageName, setStage, setRunStats, setActiveTotem, setTotalOverkillDamage, pendingJarTierRef, setScale, startNextDuel,
   });
 
   const handleDevForce = (type: string) => {

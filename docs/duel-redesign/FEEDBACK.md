@@ -166,3 +166,19 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R6.1: the word's light is baked close round the letters and never reaches the plate's rim.
 - R6.2: under the pointer the cuts burn, the eye heats and the stone round the plinth takes the light, in slow beats.
 - R6.3: the piles are baked without a letter. The letter floats over its pile by itself (`PileLetter`), and a drawn card leaves from the top card's place, out from under it (`HandFlight`).
+
+## Round 7, 2026-12-30
+
+- [ ] R7.1 "the S & c above the decks should be just a tiny little couple pixels lower and the S just like one pixel down more than the C"
+- [ ] R7.2 "move the plinth also just at iny little bit 1-2 pixels upwards"
+- [ ] R7.3 "the plinth press/unpress animation is isntant, and the glow effect once clicked turns on light its an led light instead of a glowing cursed artifact"
+- [ ] R7.4 "make sure the string is wrapped around the wooden poles holding up the banners like we do in other areas of the game"
+- [ ] R7.5 "Show me the 3 different blood gauge sizes and the different jars" (a request for stills)
+- [ ] R7.6 "the game had arrows flip with the CONTINUE banner to signify like 'moving forward' on the map from the duel. the arrows were on the third row which we eliminated from this"
+
+### What was built for Round 7 (ticks are the owner's to give)
+
+- R7.1: C two pixels lower, S three. R7.2: the plinth 1.6 pixels up; the slabs were baked again to match.
+- R7.3: the press is a movement through six baked depths (`plinth_sink1` to `4` between up and down), and it rises again slowly. The light is `CursedLight`: blood pumped along the cuts, hot where new, dark where it has stood, each stretch glowing in its own time.
+- R7.4: thread wound five times round each end of the rod, with a knot and its cut ends.
+- R7.6: on a win the seals in the foe's slots turn over to point down the road and light runs up every lane (`TableSeals`), gold for a boss. `?table=1&lead=4` begins one blow from winning.

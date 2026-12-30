@@ -43,7 +43,7 @@ interface DuelTelemetryBannerProps {
 }
 
 /** A crimson cloth on a corded rod, stirred by the act's own wind; what is written on it stays crisp */
-export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?: string; high?: number; children: React.ReactNode }> = ({ stage, isAlarmed = false, width = 'w-[84px] sm:w-[90px]', high, children }) => {
+export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?: string; high?: number; bands?: number[]; children: React.ReactNode }> = ({ stage, isAlarmed = false, width = 'w-[84px] sm:w-[90px]', high, bands = [10, 32, 68, 90], children }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
   const swayAnimation =
@@ -75,7 +75,7 @@ export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?:
             boxShadow: '0 5px 10px rgba(0,0,0,0.9), inset 0 -1px 2px rgba(0,0,0,0.7)',
           }}
         />
-        {[10, 32, 68, 90].map((p) => (
+        {bands.map((p) => (
           <span
             key={p}
             className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[7px] h-[14px] rounded-[2px]"

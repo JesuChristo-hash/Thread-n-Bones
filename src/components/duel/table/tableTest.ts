@@ -6,6 +6,7 @@
  *   &dolls=0|1|2                            poppets out: none, yours, both
  *   &oz=34                                  ounces in the jar (20 and 50 bring the larger jars)
  *   &laps=0|1|2                             Ossifexes beaten: the Runnel then runs to +5, +10, +15
+ *   &lead=4                                 where the Runnel stands at the start: one blow from winning, say
  * A duel begun this way belongs to no run: nothing is saved and a saved run is not touched.
  */
 import { hasDevAccess } from '../../../utils/devAccess';
@@ -19,6 +20,7 @@ export interface TableTest {
   dolls: 0 | 1 | 2;
   oz: number;
   laps: 0 | 1 | 2;
+  lead: number;
 }
 
 const between = (raw: string | null, low: number, high: number, other: number) => {
@@ -39,6 +41,7 @@ export const readTableTest = (search: string): { isOn: boolean; duel: TableTest 
       dolls: between(q.get('dolls'), 0, 2, 2) as 0 | 1 | 2,
       oz: between(q.get('oz'), 0, 400, 9),
       laps: between(q.get('laps'), 0, 2, 0) as 0 | 1 | 2,
+      lead: between(q.get('lead'), -4, 14, 0),
     },
   };
 };

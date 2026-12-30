@@ -4,32 +4,53 @@ import { ClothBanner, toRoman } from '../../DuelTelemetryBanner';
 /** Where the middle of each banner hangs, and how far down its rod is */
 const HANGS = { left: 84, right: 1196 };
 const ROD_Y = 46;
-/** Both cloths are cut alike */
-export const CLOTH = { width: 'w-[118px]', high: 296 };
-/** From the middle of a rod to the thread at each end, and how far apart the two are at the top, out of sight */
-const THREADS = [58, 40];
+/** Both cloths are cut alike; brass cord holds them to the rod where no thread is wound */
+export const CLOTH = { width: 'w-[118px]', high: 296, bands: [32, 68] };
+/** From the middle of a rod to where the thread is wound round it at each end, and how far apart the two are at the top, out of sight */
+const THREADS = [53.5, 40];
+/** The rod's upper and lower edge */
+const ROD = [ROD_Y + 3.5, ROD_Y + 12.5];
+const TURNS = [-5.2, -2.6, 0, 2.6, 5.2];
+
+/** The thread's end: down on to the rod, five turns round it, each going away under the rod, and a knot with its two cut ends */
+const Tied: React.FC<{ end: -1 | 1 }> = ({ end }) => {
+  const x = end * THREADS[0];
+  const [over, under] = [ROD[0] - 1.2, ROD[1] + 1.2];
+  const mid = (over + under) / 2;
+  const turn = (o: number, i: number) => {
+    const lean = 1.5 + 0.25 * Math.sin(i * 7.3 + end);
+    return `M${x + o - lean} ${over} C${x + o - lean + 0.7} ${over + 3.6} ${x + o + lean + 0.7} ${under - 3.6} ${x + o + lean} ${under}`;
+  };
+  const down = `M${end * THREADS[1]} -44 L${x - 1.2} ${over + 0.6}`;
+  const tails = [`M${x + 0.5} ${mid + 1}C${x - 2} ${mid + 4} ${x - 3.4} ${mid + 8} ${x - 2.6} ${mid + 13}`, `M${x + 0.5} ${mid + 1}C${x + 3} ${mid + 4} ${x + 2.4} ${mid + 9} ${x + 4} ${mid + 16}`];
+  const strand = (d: string, key: string | number, wide = 2.3) => (
+    <g key={key}>
+      <path d={d} stroke="#120203" strokeWidth={wide + 1.5} /><path d={d} stroke="url(#tbl-thread)" strokeWidth={wide} /><path d={d} stroke="#d2543f" strokeWidth={wide * 0.42} strokeDasharray="1.3 1.5" opacity=".55" />
+    </g>
+  );
+  return (
+    <g fill="none">
+      <path d={down} stroke="#120203" strokeWidth="3.6" /><path d={down} stroke="#83160f" strokeWidth="2.1" /><path d={down} stroke="#c9503c" strokeWidth=".9" strokeDasharray="1.6 1.9" opacity=".6" />
+      <path d={`M${x - 8} ${ROD[1] + 1.6}h16`} stroke="#000" strokeWidth="3" opacity=".5" />
+      {TURNS.map((o, i) => strand(turn(o, i), i))}
+      {tails.map((d, i) => strand(d, `t${i}`, 1.7))}
+      {strand(`M${x - 3.4} ${mid + 1.2}Q${x} ${mid - 1.6} ${x + 3.6} ${mid + 0.6}`, 'knot', 2.7)}
+    </g>
+  );
+};
 
 /**
  * A banner on two threads that come down from above the stage: it swings from up there, in the act's own wind.
  * Stand-in threads, as in `TableHands`: the real ones are to come from the title's rig.
  */
 export const HangingBanner: React.FC<{ side: 'left' | 'right'; act: number; children: React.ReactNode }> = ({ side, act, children }) => {
-  const [low, high] = THREADS;
   return (
     <div className="tbl-hang absolute hover:z-[80]" data-side={side} data-wind={act} style={{ left: HANGS[side], top: 0, width: 0, transformOrigin: '0 -40px' }}>
-      <svg aria-hidden="true" className="pointer-events-none absolute overflow-visible" style={{ left: 0, top: 0 }} width="1" height="1">
-        {[-1, 1].map((end) => {
-          const d = `M${end * high} -44 L${end * low} ${ROD_Y + 7}`;
-          return (
-            <g key={end}>
-              <path d={d} stroke="#140304" strokeWidth="3.4" /><path d={d} stroke="#7d1512" strokeWidth="1.8" />
-              <rect x={end * low - 3.4} y={ROD_Y + 1} width="6.8" height="14" rx="2.4" fill="#5e100e" stroke="#140304" strokeWidth="1.2" />
-              <path d={`M${end * low - 3} ${ROD_Y + 5}l6 2M${end * low - 3} ${ROD_Y + 9}l6 2`} stroke="#b0402f" strokeWidth="1" />
-            </g>
-          );
-        })}
-      </svg>
       <div className="absolute" style={{ left: 0, top: ROD_Y, transform: 'translateX(-50%)' }}>{children}</div>
+      <svg aria-hidden="true" className="pointer-events-none absolute overflow-visible" style={{ left: 0, top: 0 }} width="1" height="1">
+        <defs><linearGradient id="tbl-thread" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={ROD[0] - 2} y2={ROD[1] + 2}><stop offset="0" stopColor="#8f1d14" /><stop offset=".3" stopColor="#b52a1c" /><stop offset="1" stopColor="#4a0b0a" /></linearGradient></defs>
+        <Tied end={-1} /><Tied end={1} />
+      </svg>
     </div>
   );
 };
@@ -77,7 +98,7 @@ export const PlaceBanner: React.FC<Props> = ({ act, name, stage, depth, turn, is
     return all;
   }, []);
   return (
-    <ClothBanner stage={act} isAlarmed={isAlarmed} width={CLOTH.width} high={CLOTH.high}>
+    <ClothBanner stage={act} isAlarmed={isAlarmed} width={CLOTH.width} bands={CLOTH.bands} high={CLOTH.high}>
       <div className="relative z-10 w-[108px] flex flex-col items-center font-['Cinzel',_serif]">
         <h2 className="w-full flex flex-col items-center gap-[5px] pb-3 border-b border-[#8f3027]/80 font-black uppercase">
           {lines.map((line, i) => <span key={i} className={`whitespace-nowrap leading-none tracking-[0.03em] ${GOLD}`} style={{ fontSize: Math.min(20, 142 / line.length) }}>{line}</span>)}

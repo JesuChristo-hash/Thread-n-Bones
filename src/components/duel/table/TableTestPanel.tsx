@@ -15,6 +15,7 @@ export const TableTestPanel: React.FC<{ isNewTable: boolean; onLook: (isNew: boo
     dolls: now?.dolls ?? 2,
     oz: now?.oz ?? 9,
     laps: now?.laps ?? 0,
+    lead: (now?.lead || '') as number | '',
   });
   const row = (label: string, key: keyof typeof pick, options: [string | number, string][]) => (
     <div className={ROW}>
@@ -39,6 +40,7 @@ export const TableTestPanel: React.FC<{ isNewTable: boolean; onLook: (isNew: boo
           {row('Poppets', 'dolls', [[0, 'None'], [1, 'Yours'], [2, 'Both']])}
           {row('Jar', 'oz', [[0, 'Empty'], [9, '9'], [34, '34'], [96, '96']])}
           {row('Runnel', 'laps', [[0, '+5'], [1, '+10'], [2, '+15']])}
+          {row('Lead', 'lead', [['', 'None'], [4, 'One blow from winning']])}
           <div className={ROW}>
             <span className="w-14 text-[#8f7a60]">Pour in</span>
             {[1, 5, 15].map((oz) => <button key={oz} type="button" className={chip(false)} onClick={() => onPour(oz)}>+{oz} oz</button>)}

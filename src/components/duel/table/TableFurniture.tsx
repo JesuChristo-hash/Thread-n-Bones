@@ -6,6 +6,7 @@ import { duelArt, TableHands } from './TableBackdrop';
 import { CARD_W, COFFINS, coffinOutline, FOE_TALL, LID, PILE_AT, PILES_X, placeOf, QUEUE_TOP, queueSpot, type Row, SLAB, slotMatrix, slotSpot, wellRim } from './tableGeometry';
 import { PileLetter } from './TablePieces';
 import { TableJar } from './TableJar';
+import { TableSeals } from './TableSeals';
 import { TablePlinth } from './TablePlinth';
 import { RunnelWords, TableRunnel, vialSurface } from './TableRunnel';
 import { HangingBanner, PlaceBanner } from './TableBanners';
@@ -46,6 +47,8 @@ interface Props {
   piles: [React.ReactNode, React.ReactNode];
   /** How many cards each pile shows; the letter floats over the last of them */
   pileCounts: [number, number];
+  /** The duel is won and the way on is open */
+  won: 'duel' | 'boss' | null;
   /** Which queued cards hang from the hands; null when someone stands behind the table instead */
   hangs: boolean[] | null;
 }
@@ -75,11 +78,12 @@ const Coffin: React.FC<{ n: 0 | 1; children: React.ReactNode }> = ({ n, children
 const PILE_DEEP = 6.5;
 
 /** Everything on the new table that is not a card in play. The solid pieces lie under the cards, the rest over them. */
-export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth, buttons, runnel, isRiteOpening, jar, banner, bones, piles, pileCounts, hangs }) => {
+export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth, buttons, runnel, isRiteOpening, jar, banner, bones, piles, pileCounts, won, hangs }) => {
   const [foe, own] = dolls;
   const blood = vialSurface(runnel.scale, runnel.winTarget);
   return (
     <>
+      {won && <TableSeals slab={Math.max(1, Math.min(4, slab))} isBoss={won === 'boss'} />}
       <div className="absolute inset-0 z-[8] pointer-events-none">
         <TablePlinth {...plinth} />
         <TableRunnel {...runnel} />

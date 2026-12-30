@@ -40,6 +40,8 @@ const jarAt = ground(world.jar.at);
 const jobs = [];
 const add = (piece, name, shared, looks) => jobs.push({ piece, name, box: (world[piece] ?? world.button).box, looks: Object.entries(looks).map(([as, more]) => ({ as, all: { ...shared, ...more } })) });
 for (const down of [0, 1]) add('plinth', down ? 'plinth_down' : 'plinth', { at: ground(world.plinth.at), down }, { '': {}, _full: { lit: 1 } });
+// On its way down, so that a press is a movement
+for (const n of [1, 2, 3, 4]) add('plinth', `plinth_sink${n}`, { at: ground(world.plinth.at), down: n / 5 }, { '': {} });
 add('plinth', 'plinth_half', { at: ground(world.plinth.at), blink: 0.4 }, { '': {} });
 add('plinth', 'plinth_shut', { at: ground(world.plinth.at), blink: 0.02 }, { '': {} });
 for (const target of [5, 10, 15])

@@ -15,6 +15,7 @@ interface Game {
   setActiveTotem: (totem: Totem) => void;
   setTotalOverkillDamage: (oz: number) => void;
   pendingJarTierRef: React.RefObject<1 | 2 | 3>;
+  setScale: (scale: number) => void;
   startNextDuel: (boss?: any, deck?: CardDef[], totem?: Totem | null, more?: any) => void;
 }
 
@@ -45,6 +46,7 @@ export function useTableTest(game: Game) {
     hasBegun.current = true;
     const deck = DECK.filter((name) => ALL_CARD_LOOKUP[name]).map((name) => cloneCard(ALL_CARD_LOOKUP[name]));
     game.startNextDuel(duel.boss ?? false, deck, duel.dolls ? EFFIGY : null, duel.boss ? { isDevSandboxBoss: true } : { forceEnemyTotem: duel.dolls === 2 });
+    if (duel.lead) game.setScale(Math.min(duel.lead, 4 + duel.laps * 5));
   }, [isLaid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { isNewTable, setIsNewTable };

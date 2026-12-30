@@ -80,16 +80,17 @@ export const TablePile: React.FC<RitualCardDeckProps> = ({ glyphAlt, alt, disabl
   );
 };
 
-const LETTERS = [{ pile: 'S', art: 'letter_s', w: 50 }, { pile: 'C', art: 'letter_c', w: 43 }] as const;
+/** `low`: by eye, how many pixels lower than the middle of the card each looks right */
+const LETTERS = [{ pile: 'S', art: 'letter_s', w: 50, low: 3 }, { pile: 'C', art: 'letter_c', w: 43, low: 2 }] as const;
 const LETTER_H = 68;
 /** The bone letter of a pile, by itself above it, with its shadow on whatever lies under it. `HandFlight` keeps it over the card drawn from there. */
 export const PileLetter: React.FC<{ n: 0 | 1; count: number }> = ({ n, count }) => {
-  const { pile: name, art, w } = LETTERS[n];
+  const { pile: name, art, w, low } = LETTERS[n];
   const lie = (up: number): React.CSSProperties => ({ width: w, height: LETTER_H, transformOrigin: '0 0', transform: letterOver(n, count, up, w, LETTER_H) });
   return (
     <div aria-hidden="true" data-pile-letter={name} className="tbl-letter pointer-events-none absolute inset-0 z-[12]">
-      <img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ ...lie(0), filter: 'brightness(0) blur(1.6px)', opacity: 0.6, translate: '4px 4px' }} />
-      <div className="tbl-letter-floats absolute inset-0" style={{ animationDelay: `${-1.7 * n}s` }}><img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={lie(9)} /></div>
+      <img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ ...lie(0), filter: 'brightness(0) blur(1.6px)', opacity: 0.6, translate: `4px ${4 + low}px` }} />
+      <div className="tbl-letter-floats absolute inset-0" style={{ animationDelay: `${-1.7 * n}s` }}><img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ ...lie(9), translate: `0 ${low}px` }} /></div>
     </div>
   );
 };

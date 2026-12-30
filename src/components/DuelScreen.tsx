@@ -828,6 +828,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               bones={bonesPlaque}
               piles={[sacrificePile, creaturePile]}
               pileCounts={[sacrificeCount, deck.length]}
+              won={battleWonAction ? (battleWonIsBoss ? 'boss' : 'duel') : null}
               hangs={!isBossMatch || isOssifex ? (enemyBoard.some((c) => c?.isMassive) ? [] : enemyQueue.map((c, i) => Boolean(c) && !c?.isDying && !isEnemyRetracting && droppingQueueLane !== i && !bossState.activeDialogue)) : null}
             />
           )}

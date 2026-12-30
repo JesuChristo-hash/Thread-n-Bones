@@ -61,6 +61,12 @@ export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
   const { x, y } = slotMiddle(row, lane);
   return layFlat(x, y, SLOT_DEEP, CARD_LONG_W, CARD_H, CARD_LONG_H / CARD_H);
 };
+/** The seal carved in the middle of a slot, as the stage sees it: `at` is a point of it in the table's own units, up being away from us */
+export const sealIn = (row: 'foe' | 'own', lane: number) => {
+  const { x, y } = slotMiddle(row, lane);
+  const at = (qx: number, qy: number) => project(x + qx, y + qy, 0);
+  return { ...at(0, 0), at };
+};
 /** How tall a card in the foe's row looks for its width there, against one that is flat to the eye */
 export const FOE_TALL = (() => {
   const { y } = slotMiddle('foe', 0);
