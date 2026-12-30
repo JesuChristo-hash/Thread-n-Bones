@@ -15,7 +15,7 @@ echo "www.myfriendsaretulpas.com" > public/CNAME
 # 1b. Nothing goes live with a failing check. SKIP_TOB_GATE=1 is for the owner of the site only, never for an agent.
 if [ "$SKIP_TOB_GATE" = "1" ]; then
   echo "[!] SKIP_TOB_GATE=1: deploying without the checks."
-elif ! npm run --silent tob:gate -- --no-build; then
+elif ! npm run --silent tob:gate -- --no-build || ! npx tsx scripts/check-mega-looks.ts; then
   echo "[!] A check failed (see above). Nothing was built or deployed." >&2
   exit 1
 fi
@@ -39,9 +39,12 @@ rm -rf dist/.git
 
 # 4. Sync source code to origin/main
 echo "[*] Syncing source code to origin/main..."
-git add .
-# Commit only if working tree has changes to prevent git from throwing a non-zero exit
-git diff --quiet && git diff --staged --quiet || git commit -m "chore: sync stable build" -q
+# Source and build never share a commit. Each is made only if it has something in it, since an empty one is an error.
+git reset -q
+git add -A -- . ':!dist'
+git diff --staged --quiet || git commit -m "chore: sync source" -q
+git add -A -- dist
+git diff --staged --quiet || git commit -m "chore: sync stable build" -q
 git push origin main
 
 # 5. run this command --> " ./deploy.sh "

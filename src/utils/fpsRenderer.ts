@@ -3253,7 +3253,10 @@ export function renderDungeonFrame({
       }
       state.staticLmW = lmW;
       state.staticLmH = lmH;
-      const sLights = state.staticLights;
+      // The layer in play keeps its own lamps; the layout itself has none once it is split into layers
+      const sLights = state.cachedLayerMap.get(activeBaseKey)?.staticLights ?? state.staticLights;
+      // Sector 08's lamps overlap in one white room and would burn it out at full strength
+      const lampGain = layout.id === 'megastructure-08' ? 0.36 : 1;
       for (let li = 0; li < sLights.length; li++) {
         const sl = sLights[li];
         const minLx = Math.max(0, Math.floor((sl.x - sl.radius) * 2));
@@ -3270,7 +3273,7 @@ export function renderDungeonFrame({
             const d2 = ldx * ldx + ldy * ldy;
             const frac = d2 * sl.invRadiusSq;
             if (frac < 1) {
-              const att = (1 - frac) * sl.intensity;
+              const att = (1 - frac) * sl.intensity * lampGain;
               const idx = rowOff + lx;
               state.staticLmR[idx] += sl.r * att;
               state.staticLmG[idx] += sl.g * att;

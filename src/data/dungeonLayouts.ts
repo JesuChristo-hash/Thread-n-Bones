@@ -1289,7 +1289,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-01',
       title: 'SECTOR 01 // SPATIAL LOOP',
-      subtitle: 'ELEV -02 // LOOPBACK HUB',
+      subtitle: 'LOOPBACK HUB',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -1828,7 +1828,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-02',
       title: 'SECTOR 02 // UPLINK RELAY DECK',
-      subtitle: 'ELEV -03 // COMPUTER CORE',
+      subtitle: 'COMPUTER CORE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -2111,7 +2111,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-03',
       title: 'SECTOR 03 // RECURSION CONDUIT',
-      subtitle: 'ELEV -04 // INFINITE STAIRWELL',
+      subtitle: 'INFINITE STAIRWELL',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -2590,7 +2590,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       turnBackZones: buildNorthTurnBack('04-R0-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R0'),
-      elevLabelOverride: 'ELEV -05 // CORE ACCESS LOCKED (0/3)',
+      elevLabelOverride: 'ELEV -05.0 // CORE ACCESS LOCKED (0/3)',
       customLights: lightsR0,
     };
 
@@ -2606,7 +2606,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       id: '04-R1',
       turnBackZones: buildNorthTurnBack('04-R1-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R1'),
-      elevLabelOverride: 'ELEV -05 // POWER DEGRADED (1/3)',
+      elevLabelOverride: 'ELEV -05.0 // POWER DEGRADED (1/3)',
       customLights: lightsR1,
     };
 
@@ -2622,7 +2622,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       id: '04-R2',
       turnBackZones: buildNorthTurnBack('04-R2-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R2'),
-      elevLabelOverride: 'ELEV -05 // BROWNOUT (2/3)',
+      elevLabelOverride: 'ELEV -05.0 // BROWNOUT (2/3)',
       customLights: lightsR2,
     };
 
@@ -2647,7 +2647,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       turnBackZones: [],
       portalSwaps: [gantryEnterPortal],
-      elevLabelOverride: 'ELEV -05 // EMERGENCY RED — CORE BREACH OPEN',
+      elevLabelOverride: 'ELEV -05.0 // EMERGENCY RED — CORE BREACH OPEN',
       customLights: lightsOpen,
     };
 
@@ -2666,14 +2666,14 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [bh04B],
       turnBackZones: [],
       portalSwaps: [gantryExitPortal],
-      elevLabelOverride: 'ELEV -05 // ABYSSAL GANTRY CHAMBER',
+      elevLabelOverride: 'ELEV -05.0 // ABYSSAL GANTRY CHAMBER',
       customLights: lightsAbyss,
     };
 
     return {
       id: 'megastructure-04',
       title: 'SECTOR 04 // CORE ACCESS CONDUIT',
-      subtitle: 'ELEV -05 // RECURSION PERIMETER',
+      subtitle: 'RECURSION PERIMETER',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3035,7 +3035,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-06',
       title: 'SECTOR 06 // COLD-STORAGE DATA TRENCH',
-      subtitle: 'ELEV -07 // COLD-STORAGE ARCHIVE',
+      subtitle: 'COLD-STORAGE ARCHIVE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3298,7 +3298,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-07',
       title: 'SECTOR 07 // ABYSS GANTRY',
-      subtitle: 'ELEV -08 // VOID CROSSING',
+      subtitle: 'VOID CROSSING',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3702,7 +3702,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-08',
       title: 'SECTOR 08 // LOOPBACK CHAMBER',
-      subtitle: 'ELEV -09 // HONEYPOT SANDBOX',
+      subtitle: 'HONEYPOT SANDBOX',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3927,7 +3927,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     ];
 
     const inscriptions9: DungeonInscription[] = [
-      { x: 22, y: 36, text: 'ELEV -10 // INJECTION CORE — FACILITY SPENT. NO ACTIVE ALARMS.' },
+      { x: 22, y: 36, text: 'ELEV -10.0 // INJECTION CORE — FACILITY SPENT. NO ACTIVE ALARMS.' },
       { x: 22, y: 26, kind: 'CRITICAL', text: 'OUTBOUND OPTICAL SPIRE AHEAD // ROOT KEY CONSOLE ACTIVE' },
     ];
 
@@ -4036,7 +4036,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
       scenery: sceneryIntro,
       terminals: [],
       inscriptions: [
-        { x: 22, y: 38, text: 'ELEV -10 // PROCESSIONAL APPROACH — PROCEED NORTH TO INJECTION CORE' },
+        { x: 22, y: 38, text: 'ELEV -10.0 // PROCESSIONAL APPROACH — PROCEED NORTH TO INJECTION CORE' },
       ],
       exit: { x: 22, y: 7, label: 'CATHEDRAL THRESHOLD' },
       bulkheads: [],
@@ -4079,7 +4079,7 @@ export function buildMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-09',
       title: 'SECTOR 09 // INJECTION CORE',
-      subtitle: 'ELEV -10 // OUTBOUND OPTICAL SPIRE',
+      subtitle: 'OUTBOUND OPTICAL SPIRE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,

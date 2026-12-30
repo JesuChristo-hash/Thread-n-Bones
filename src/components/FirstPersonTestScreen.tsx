@@ -792,6 +792,9 @@ function circleIntersectsBox(
   return dx * dx + dy * dy < r * r;
 }
 
+/** A height on the facility's plaques: sign, two digits, one decimal, as in "-05.0" */
+const formatElev = (metres: number): string => `${metres < 0 ? '-' : '+'}${Math.abs(metres).toFixed(1).padStart(4, '0')}`;
+
 const PLAYER_RADIUS = 0.24;
 const WALK_SPEED = 2.95;
 const SPRINT_SPEED = 4.25;
@@ -3189,17 +3192,17 @@ export default function FirstPersonTestScreen({
                 : depth === 2
                   ? 'SECTOR 02 // UPLINK RELAY DECK'
                   : depth === 3
-                    ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
+                    ? 'SECTOR 03 // ELEV -04.0 — RECURSION CONDUIT'
                     : depth === 4
-                      ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
+                      ? 'SECTOR 04 // ELEV -05.0 — HELIX SHAFT'
                       : depth === 5
                         ? 'SECTOR 05 // QUARANTINE WARD — PORT 443 AIRLOCK'
                         : depth === 6
                           ? 'SECTOR 06 // COOLANT RESERVOIR — DATA TRENCH'
                           : depth === 7
-                            ? 'SECTOR 07 // KUIPER RELAY ARRAY — ELEV -08.0M'
+                            ? 'SECTOR 07 // KUIPER RELAY ARRAY — ELEV -08.0'
                             : depth === 8
-                              ? 'SECTOR 08 // LOOPBACK CHAMBER — ELEV -09.0M'
+                              ? 'SECTOR 08 // LOOPBACK CHAMBER — ELEV -09.0'
                               : 'SECTOR 09 // INJECTION CORE — OUTBOUND OPTICAL SPIRE';
         showWhisper(megaArrival, 4800, 'CRITICAL');
       }
@@ -5717,7 +5720,7 @@ export default function FirstPersonTestScreen({
       st.shockCd = st.stage >= 3 ? 0.9 : 1.4;
       if (st.stage >= 3) {
         st.endlessCd = 2.6;
-        showWhisper('FIREWALL <33% // OVERDRIVE SHOCKWAVES & ENDLESS ANTIBODIES -- DESTROY CORE', 4000, 'CRITICAL');
+        showWhisper('SHIELD DOWN // ANTIBODIES WILL NOT STOP -- DESTROY THE CORE', 4000, 'CRITICAL');
       } else {
         showWhisper('ANTIBODIES PURGED // FIREWALL SHIELD DROPPED', 2800);
       }
@@ -5968,7 +5971,7 @@ export default function FirstPersonTestScreen({
           : isInvuln
             ? 'HOST CONTAMINATED // SUPRA FIREWALL INITIALIZING'
             : st.stage >= 3
-              ? 'HOST CONTAMINATED // CORE OVERDRIVE (<33%) -- ENDLESS ANTIBODIES'
+              ? 'HOST CONTAMINATED // CORE OVERDRIVE'
               : 'HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443',
         tone: 'LOCKDOWN',
         coreHp: core.hp,
@@ -9040,7 +9043,7 @@ export default function FirstPersonTestScreen({
                 papC.phase = 'READY';
                 papC.timer = 14.0;
                 try { ChiptuneAudio.playNachtPapReady?.(); } catch {}
-                showWhisper('OVERCLOCK FORGE // WEAPON READY ? CLAIM AT BENCH', 2200, 'CRITICAL');
+                showWhisper('OVERCLOCK FORGE // WEAPON READY // CLAIM AT BENCH', 2200, 'CRITICAL');
               }
             } else if (papC.phase === 'READY') {
               papC.timer -= dt;
@@ -10120,7 +10123,7 @@ export default function FirstPersonTestScreen({
                 c.hpRegenDelay = 99;
                 c.hpRegenerating = false;
                 c.hurtFlash = 1.0;
-                showWhisper('DOWNED // 30s BLEED-OUT ? HOLD OUT FOR REVIVE', 3200, 'CRITICAL');
+                showWhisper('DOWNED // 30s BLEED-OUT // HOLD OUT FOR REVIVE', 3200, 'CRITICAL');
                 try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
               } else {
                 c.hp = 1;
@@ -12021,7 +12024,7 @@ export default function FirstPersonTestScreen({
           const glitches = [
             'CH-R // DIRECTIVE ACTIVE',
             'HEMISPHERE SYNC // FAULT',
-            'ELEV +04.2M // OVERFLOW',
+            'ELEV +04.2 // OVERFLOW',
             'CH-R CARRIER // 0.00 DB',
           ];
           sim.elevOverrideText = glitches[Math.floor(Math.random() * glitches.length)];
@@ -12047,7 +12050,7 @@ export default function FirstPersonTestScreen({
                     const fl = mapCfg.floorLabels?.[cam.x >= 32 ? 1 : 0] ?? (cam.x >= 32 ? '2F UPPER DECK' : '1F GROUND');
                     return `${fl} // ${mapCfg.shortName}`;
                   })()
-                : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
+                : `ELEV ${formatElev(Number(relElev))} // LAYER ${activeGeo.layerId}`;
         }
       }
 
@@ -12897,7 +12900,7 @@ export default function FirstPersonTestScreen({
                 <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
                   <span className="text-[#64748b]">SIDEARM // UNARMED</span>
                   <span className="text-[#94a3b8]">
-                    {layout.id === 'mega-nacht-test' ? 'WALL MOUNT [25,19]' : 'LOCKER [13,24]'}
+                    {layout.id === 'mega-nacht-test' ? 'SEE WALL MOUNT' : 'FIND A LOCKER'}
                   </span>
                 </div>
               )}
@@ -13124,7 +13127,7 @@ export default function FirstPersonTestScreen({
                 ? 'ELEV 0.0M // SANDBOX RANGE-01'
                 : layout.id === 'mega-nacht-test'
                   ? '1F GROUND // OUTPOST NACHT'
-                  : `ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
+                  : `ELEV ${formatElev(-1 - (layout.megaDepth ?? 0))} // LAYER ${layout.megaLayerId || '00-A'}`}
             </div>
             <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
               {layout.title}
@@ -14049,11 +14052,11 @@ export default function FirstPersonTestScreen({
               className="relative w-full max-w-lg bg-[#070b10] border border-[#2a3b4f] border-t-2 border-t-[#38bdf8] p-5 shadow-[0_0_40px_rgba(0,0,0,0.95)]"
             >
               <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#38bdf8] whitespace-nowrap">
                     AUXILIARY SENSOR // WALL ECHO
                   </div>
-                  <h3 className="text-sm font-bold uppercase tracking-[0.1em] whitespace-nowrap text-[#e2e8f0] mt-1">
+                  <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-balance text-[#e2e8f0] mt-1">
                     {layout.title}
                   </h3>
                 </div>
