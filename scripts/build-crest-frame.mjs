@@ -11,8 +11,8 @@ import { ROOT, ffmpeg, readPixels } from './crestFiles.mjs';
 const OUT = path.join(ROOT, 'public/assets/cardbases');
 const [W, H] = [250, 364];
 /** Old copper, and the most of it any pixel takes. */
-const VERDIGRIS = [54, 124, 92];
-const MOST = 0.86;
+const VERDIGRIS = [54, 132, 97];
+const MOST = 0.88;
 
 const read = (file) => readPixels(path.join(OUT, file));
 const plain = await read('card_base_NOCOST.png');
