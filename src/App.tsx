@@ -41,7 +41,9 @@ const FirstPersonTestScreen = React.lazy(() => import('./components/FirstPersonT
 const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaScreen'));
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
-const HowdahScreen = React.lazy(() => import('./components/HowdahScreen'));
+// ?howdah is the duel from inside her; the older fights stay at ?howdah&old, ?howdah&race and ?howdah&body
+const isOldHowdah = /[?&](old|race|body)\b/.test(window.location.search);
+const HowdahScreen = React.lazy<React.ComponentType<{ onExit: () => void }>>(() => isOldHowdah ? import('./components/HowdahScreen') : import('./components/howdah/HowdahDuel'));
 const CavernsOfTobScreen = React.lazy(() => {
   void loadTobTitleArt();
   return import('./components/CavernsOfTobScreen');
@@ -2329,6 +2331,9 @@ export default function App() {
       if (ChiptuneAudio.currentTrack !== 'nacht-bunker') {
         ChiptuneAudio.playNachtBunker?.(0.6);
       }
+    } else if (screen === 'HOWDAH' && !isOldHowdah) {
+      // her heartbeat is the music: the player fires on it
+      ChiptuneAudio.stop?.();
     } else if (screen === 'HOWDAH') {
       if (ChiptuneAudio.currentTrack !== 'battle') {
         ChiptuneAudio.playBattle?.(1.0);
