@@ -11,7 +11,7 @@ import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
-import CrestSocket from './CrestSocket';
+import { BloodMoon, getBloodMoonUrls } from './boss/BloodMoon';
 import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
@@ -254,6 +254,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     zeroPowerShakingCard,
   } = ctx;
 
+  // The Blood Moon's painting is large and wanted at one moment, two phases on: it is fetched as the Ossifex's duel opens
+  const awaitsBloodMoon = isBossMatch && bossState.type === 'BoneLord';
+  React.useEffect(() => {
+    if (awaitsBloodMoon) getBloodMoonUrls().forEach((url) => { new Image().src = url; });
+  }, [awaitsBloodMoon]);
+
   // The Lineage's gift is acted out once, as the duel opens
   const handRowRef = useHandGlide(hand);
   const giftOpening = turnNumber === 1 && !bossIntroBanner ? lineageGift : null;
@@ -261,6 +267,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
   return (
         <div
           ref={duelFieldRef}
+          data-duel-stage
           style={{
             backgroundColor: '#100c0a',
             backgroundImage: `radial-gradient(ellipse at center, rgba(0,0,0,0.1) 0%, rgba(10,7,5,0.55) 90%), url('${
@@ -1329,8 +1336,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               </div> {/* Closes FIXED LEFT FLANK */}
 
               {/* FIXED-WIDTH CENTER BATTLEFIELD: Absolute dead-center in the arena */}
-                    <div data-table-column className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
-                  <div className={`w-full flex flex-col items-center justify-start ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
+                    <div data-table-column data-arrive="table" className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
+                  <div className={`w-full flex flex-col items-center justify-start ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling && !isBloodMoonDropping ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
                       {/* Opponent Field: Massive Boss 8-Zone Monolith OR Standard Rows 1 & 2 */}
                     {(() => {
                       const massiveBoss = enemyBoard.find(c => c?.isMassive);
@@ -1344,9 +1351,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                         const isZeroPower = zeroPowerShakingCard?.isPlayer === false;
 
                         let bossAnimClass = '';
-                        if (isBloodMoonDropping) {
-                          bossAnimClass = 'anim-blood-moon-drop z-50';
-                        } else if (isAttacking) {
+                        if (isAttacking) {
                           // Massive monolith always slams straight forward, ignoring lane strike angles
                           bossAnimClass = 'animate-lunge-e-straight z-50';
                         } else if (isZeroPower) {
@@ -1362,99 +1367,27 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                         const defBorder = isDefending && !isDamaged ? 'ring-2 ring-red-600/70 shadow-[0_0_20px_rgba(239,68,68,0.7)]' : '';
 
                         return (
-                          <div className="relative w-full max-w-[420px] sm:max-w-[500px] h-[300px] sm:h-[332px] my-1 flex items-center justify-center overflow-visible select-none z-20">
-                            <div
-                              className={`relative w-full h-full rounded-sm overflow-hidden bg-cover bg-center shadow-[0_0_35px_rgba(185,28,28,0.35)] ${
-                                isEnemyRetracting
-                                  ? 'transition-all duration-700 ease-in-out -translate-y-28 opacity-0 pointer-events-none'
-                                  : `${bossAnimClass}${defBorder}`
-                              }`}
-                              style={{
-                                backgroundImage: `url(${BASE}/assets/cardbases/blood_moon.webp)`,
-                                backgroundSize: '100% 100%',
-                              }}
-                            >
-                              {/* Pulsing Crimson Atmospheric Aura */}
-                              <div className="lite-still absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(220,38,38,0.18)_0%,transparent_75%)] animate-pulse pointer-events-none" />
-                              {tribeStrikeVfx
-                                .filter(v => v.targetIsPlayer === false && v.isMassiveTarget)
-                                .map(v => (
-                                  <TribeAttackVfx
-                                    key={v.id}
-                                    styleType={v.style}
-                                    direction={v.direction}
-                                    className="!inset-[8%]"
-                                  />
-                                ))}
-
-                              {/* 5 Sigil Icons Centered Between Sockets Under Card Art */}
-                              <div
-                                className="absolute flex items-center justify-between z-20 pointer-events-auto"
-                                style={{
-                                  left: '25%',
-                                  width: '50%',
-                                  top: '81.0%',
-                                  transform: 'translateY(-50%)',
-                                }}
-                              >
-                                {massiveBoss.sigils?.map((sigilName, sIdx) => {
-                                  return (
-                                    <div
-                                      key={`moon-sigil-${sIdx}`}
-                                        onClick={() => {
-                                          if (typeof setSigilDetailModal === 'function') {
-                                            const desc = (SIGIL_DESCRIPTIONS as Record<string, string>)[sigilName] || '';
-                                            setSigilDetailModal({ name: sigilName, desc });
-                                          }
-                                        }}
-                                        className="w-1/5 flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 select-none"
-                                    >
-                                      <CrestSocket
-                                        sigil={sigilName}
-                                        base={BASE}
-                                        label={getSigilDisplayName(sigilName)}
-                                        className="w-7 h-7 sm:w-8 sm:h-8 shadow-[0_2px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.85)]"
-                                      />
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              {/* Attack Number Centered in Left Stone Socket */}
-                              <div
-                                className="absolute pointer-events-none z-20 flex items-center justify-center select-none w-16 h-16"
-                                style={{
-                                  left: '17.6%',
-                                  top: '81.6%',
-                                  transform: 'translate(-50%, -50%)',
-                                }}
-                              >
-                                <span className="font-['Cinzel',_serif] font-black text-2xl sm:text-3xl text-[#ebd9bf] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
-                                  {massiveBoss.attack}
-                                </span>
-                              </div>
-
-                              {/* Health Number Centered in Right Stone Socket */}
-                              <div
-                                className="absolute pointer-events-none z-20 flex items-center justify-center select-none w-16 h-16"
-                                style={{
-                                  left: '82.2%',
-                                  top: '81.6%',
-                                  transform: 'translate(-50%, -50%)',
-                                }}
-                              >
-                                <span
-                                  className={`font-['Cinzel',_serif] font-black text-2xl sm:text-3xl leading-none transition-colors duration-150 ${
-                                    isHpFlashing
-                                      ? 'text-white drop-shadow-[0_0_12px_rgba(255,255,255,1)]'
-                                      : 'text-red-500 drop-shadow-[0_2px_6px_rgba(220,38,38,0.95)]'
-                                  }`}
-                                >
-                                  {massiveBoss.health}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+                          <BloodMoon
+                            key={massiveBoss.id}
+                            attack={massiveBoss.attack}
+                            health={massiveBoss.health}
+                            maxHealth={ALL_CARD_LOOKUP['BLOOD MOON'].health}
+                            crests={massiveBoss.sigils ?? []}
+                            className={`${bossAnimClass} ${defBorder}`}
+                            isLeaving={isEnemyRetracting}
+                            isHpFlashing={isHpFlashing}
+                            isArriving={isBloodMoonDropping}
+                            isCovered={isPhaseTransition || bossPhaseBreaking !== null || Boolean(activeItemVfx)}
+                            lite={liteMode}
+                            triggerSfx={triggerSfx}
+                            onCrest={(name) => setSigilDetailModal({ name, desc: (SIGIL_DESCRIPTIONS as Record<string, string>)[name] || '' })}
+                          >
+                            {tribeStrikeVfx
+                              .filter(v => v.targetIsPlayer === false && v.isMassiveTarget)
+                              .map(v => (
+                                <TribeAttackVfx key={v.id} styleType={v.style} direction={v.direction} className="!inset-[8%]" />
+                              ))}
+                          </BloodMoon>
                         );
                       }
 

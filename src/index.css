@@ -967,33 +967,26 @@
    BLOOD MOON: CELESTIAL DESCENT & SCREEN-CRACK RIG
    ========================================================================= */
 
-@keyframes bloodMoonDescent {
-  0% {
-    transform: translateY(-220px) scale(0.5);
-    opacity: 0;
-    filter: brightness(3.5) contrast(2) drop-shadow(0 0 80px #ff0000);
-  }
-  50% {
-    opacity: 0.95;
-    filter: brightness(2) contrast(1.8) drop-shadow(0 0 50px #ff1100);
-  }
-  75% {
-    transform: translateY(18px) scale(1.08);
-    filter: brightness(1.6) contrast(1.5) drop-shadow(0 0 35px #cc0000);
-  }
-  88% {
-    transform: translateY(-6px) scale(0.97);
-  }
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-    filter: brightness(1) contrast(1.1) drop-shadow(0 0 25px rgba(220, 20, 60, 0.85));
-  }
+/* The Blood Moon (components/boss/BloodMoon.tsx): it breathes, and now and then strips of it slip aside for a moment */
+@keyframes blood-moon-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
-
-.anim-blood-moon-drop {
-  animation: bloodMoonDescent 1.5s cubic-bezier(0.18, 0.9, 0.32, 1) forwards !important;
+.blood-moon-glow {
+  background: radial-gradient(circle, rgba(255, 70, 40, 0.34) 0%, rgba(230, 30, 30, 0.26) 60%, transparent 76%);
+  transform: scale(1.22);
+  animation: blood-moon-breathe 5.2s ease-in-out infinite;
 }
+@keyframes blood-moon-slip {
+  0%, 91% { opacity: 0; transform: none; }
+  91.1%, 92.4% { opacity: 1; transform: translateX(var(--slip)); }
+  92.5%, 93.6% { opacity: 1; transform: translateX(calc(var(--slip) * -0.55)); }
+  93.7%, 95% { opacity: 0; transform: none; }
+  95.1%, 96% { opacity: 1; transform: translateX(calc(var(--slip) * 0.7)); }
+  96.1%, 100% { opacity: 0; transform: none; }
+}
+.blood-moon-slip { opacity: 0; animation: blood-moon-slip 6.4s step-end infinite; }
+@media (prefers-reduced-motion: reduce) { .blood-moon-glow, .blood-moon-slip { animation: none; } }
 /* Micro-hitstop & heavy impact board recoil */
 @keyframes heavy-board-recoil {
   0%   { transform: translate(0, 0) scale(1); filter: brightness(1); }
