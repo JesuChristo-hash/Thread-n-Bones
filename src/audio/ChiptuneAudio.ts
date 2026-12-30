@@ -104,6 +104,7 @@ const MUSIC_VOL_KEY = 'sacrificial_scales_music_vol';
 const SFX_VOL_KEY = 'sacrificial_scales_sfx_vol';
 const MUSIC_HEADROOM = 0.55;
 const SFX_HEADROOM = 0.48;
+const SCENE_HEADROOM = 0.8;
 
 let arcLanceBuf: AudioBuffer | null = null;
 let arcLanceLoading = false;
@@ -395,6 +396,35 @@ export const ChiptuneAudio: any = {
     } catch {
       g.setValueAtTime(1.0, now);
     }
+  },
+
+  /** For a scene with a sound of its own: the music sinks away, and comes back slowly */
+  hushMusic(hushed: boolean) {
+    if (!this.ctx || !this.musicDuckGain) return;
+    const now = this.ctx.currentTime;
+    const g = this.musicDuckGain.gain;
+    const from = g.value;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(from, now);
+    g.linearRampToValueAtTime(hushed ? 0 : 1, now + (hushed ? 0.5 : 2.2));
+  },
+
+  /** Plays a scene's sound, mixed beforehand, from `offset` seconds in. It has its own way out, since the effects' one takes the low end off. Returns a hand to stop it. */
+  playScene(sound: AudioBuffer, offset = 0): (() => void) | null {
+    if (!this.ctx || this.sfxVolume <= 0.001 || offset >= sound.duration) return null;
+    const ctx: AudioContext = this.ctx;
+    const out = ctx.createGain();
+    out.gain.value = this.sfxVolume * SCENE_HEADROOM;
+    out.connect(ctx.destination);
+    const source = ctx.createBufferSource();
+    source.buffer = sound;
+    source.connect(out);
+    source.start(0, Math.max(0, offset));
+    source.onended = () => out.disconnect();
+    return () => {
+      out.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      source.stop(ctx.currentTime + 0.4);
+    };
   },
 
   playWoodTick(pitchRatio = 1) {

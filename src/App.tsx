@@ -15,12 +15,12 @@ import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, i
 export { getStageBgClass };
 import { getCrestSheetUrls } from './components/CrestSocket';
 import { getMerchantUrls } from './components/event/MerchantFigure';
+import { getActOneUrls } from './components/cutscene/actOneArt';
 import { getBossArtUrls } from './components/boss/BossFigure';
 import { makeBossIntro, type BossIntro, type IntroducedBoss } from './components/boss/bossIntros';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
 import { warmArtLook } from './utils/cardArtLooks';
 import ActWeather from './components/ActWeather';
-import ActCutscene from './components/ActCutscene';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './components/DuelTelemetryBanner';
 import BloodRunnelGauge from './components/BloodRunnelGauge';
 import type { ShatterEvent } from './components/BrittleShatter';
@@ -2033,6 +2033,7 @@ export default function App() {
 
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
+        ...getActOneUrls(liteMode),
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
@@ -2056,8 +2057,6 @@ export default function App() {
         // Neither is a card of its own in the lookup: each takes another's place in mid-duel
         getCardArtUrl(CARD_FLAMING_SKELETON),
         getCardArtUrl({ ...ALL_CARD_LOOKUP['Experiment'], isTransformed: true }),
-        `${BASE}/assets/props/cemeteryback.jpeg`,
-        `${BASE}/assets/props/cemeteryfront.png`,
         ...Object.values(ALL_CARD_LOOKUP)
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
@@ -4803,6 +4802,7 @@ export default function App() {
         getEventScreenBgStyle,
         getTouchDragLiftPx,
         isLossSequenceActive,
+        isScreenCovered,
         items,
         liteMode,
         lossQuote,

@@ -647,18 +647,18 @@ No body, no second hand. Isolated subject with a transparent background. Crisp s
 
 ## Part 3. The act cutscenes
 
-**Today:** all four are the same 6.4-second push towards three stacked plates, with the act's title fading in on a strip across the middle. Nothing happens in any of them.
+**Today:** Act I is done. The other three are the same 6.4-second push towards three stacked plates, with the act's title fading in on a strip across the middle. Nothing happens in any of them.
 
 **Instead:** one thing happens in each, and the title is part of the place rather than printed over it.
 
 | Act | What happens | Where the title is |
 | --- | --- | --- |
-| I. The Veiled Approach | The camera walks to the cemetery gate; it swings open by itself and a lantern beyond it goes out | Carved into the stone arch, uncovered as the fog slides off it |
-| II. The Weeping Ossuary | The camera sinks past the giant ribs to the water, and something large passes underneath | A reflection in the black water, broken by falling drops until it settles |
-| III. The Storm-Wracked Chapel | Darkness. Three lightning strikes, each showing the chapel nearer. In the last, someone stands in the doorway | The leaded glass of the great window, lit only by the lightning |
-| IV. The End of the World | The ground cracks and everything loose is dragged into the spiral, gravestones first | Put together out of flying debris, held for a moment, then pulled apart into the eye |
+| I. The Veiled Approach (built) | The camera walks to the cemetery gate; red threads come out of the tree, take hold of the doors and drag them open; a lantern goes out; the threads let go and the gate slams behind you | Carved into the stone beam, burning a dark red as the fog slides off it |
+| II. The Weeping Ossuary | The camera sinks past the giant ribs to the water, and something large and unknown passes underneath | A reflection in the black water, broken by falling drops until it settles |
+| III. The Storm-Wracked Chapel | Darkness. Three lightning strikes, each showing the chapel nearer. The last one burns the title into the great window | The leaded glass of the great window, lit only by the lightning |
+| IV. The End of the World | The ground cracks and everything loose is dragged into the spiral, gravestones first | Put together out of flying debris, held for a moment, then pulled apart into the eye, where Ossifex waits: the only cutscene he is in |
 
-**Art needed, about 16 pictures:** for each act a new back, middle and front plate, plus one moving piece (the gate's two leaves, the shape under the water, the figure in the doorway, a sheet of loose debris). I will write these prompts once the Ossifex and the crypt are approved, so that they match. The final two acts can follow the first two.
+**Art needed:** eight more pictures, two or three to an act. Their prompts are written and match Act I.
 
 ---
 

@@ -280,6 +280,7 @@ export interface ViewportPreFpsOverlaysCtx {
   blood: number;
   currentScaleRef: React.MutableRefObject<number>;
   isLossSequenceActive: boolean;
+  isScreenCovered: boolean;
   items: (ItemId | null)[];
   liteMode: boolean;
   lossQuote: string;
@@ -311,6 +312,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
     getEventScreenBgStyle,
     getTouchDragLiftPx,
     isLossSequenceActive,
+    isScreenCovered,
     items,
     liteMode,
     lossQuote,
@@ -420,7 +422,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
     })()}
 
     {/* Full-Viewport Act Transition Cutscene (portaled to document.body) */}
-    {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} onDone={() => setActCutscene(null)} />}
+    {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} covered={isScreenCovered} lite={liteMode} onDone={() => setActCutscene(null)} />}
 
     {/* Achievement Unsealed Pop-Up Notification */}
     <AchievementToast toast={activeAchievementToast} />

@@ -756,9 +756,9 @@ const EVENT_BACKGROUND_FILES = [
   'begottenboss.jpg',
 ];
 
-// The painted plates of the cutscene that opens each act
+// The painted plates of the cutscene that opens each act. Act I's are fetched at the start of the game (getActOneUrls).
 const ACT_CUTSCENE_PLATES: Record<number, string[]> = {
-  1: ['cemeteryback.jpeg', 'cemetarymid.png', 'cemeterymid.png', 'cemeteryfront.png'],
+  1: [],
   2: ['ossuaryback.jpeg', 'ossuarymid.png', 'ossuaryfront.png'],
   3: ['chapelback.jpeg', 'chapelmid.png', 'chapelfront.png'],
   4: ['endback.jpeg', 'endmid.png', 'endfront.png'],

@@ -2,9 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { holdTransition } from '../utils/transitionGate';
 import { createPortal } from 'react-dom';
 import ActWeather from './ActWeather';
+import ActOneCutscene from './cutscene/ActOneCutscene';
 
 interface ActCutsceneProps {
   act: number;
+  /** The smoke is closing or shut */
+  covered: boolean;
+  lite: boolean;
   onDone: () => void;
 }
 
@@ -54,7 +58,6 @@ interface ActCopy {
   bgBot: string;
   mistRgba: string;
   backAsset: string;
-  moonPlate?: PlateSpec;
   midPlate: PlateSpec;
   frontPlate: PlateSpec;
   focalX: number;
@@ -63,46 +66,6 @@ interface ActCopy {
 
 // Titles mirror ACT_THEMES in src/data/mapGenerator.ts.
 const ACT_COPY: Record<number, ActCopy> = {
-  1: {
-    numeral: 'I',
-    title: 'The Veiled Approach',
-    sub: 'Mist Cloaked Cemetery',
-    accent: '#e8dfc9',
-    rule: 'rgba(218,205,176,0.72)',
-    glow: 'rgba(130,118,98,0.42)',
-    bg: 'radial-gradient(ellipse 95% 75% at 50% 28%, #211f28 0%, #0d0c11 58%, #030205 100%)',
-    bgTop: '#211f28',
-    bgMid: '#0d0c11',
-    bgBot: '#030205',
-    mistRgba: 'rgba(208,204,196,0.22)',
-    backAsset: 'assets/props/cemeteryback.jpeg',
-    moonPlate: {
-      asset: 'assets/props/cemetarymid.png',
-      natW: 573,
-      natH: 578,
-      widthFrac: 0.14,
-      cxFrac: 0.835,
-      bottomFrac: 0.39,
-    },
-    midPlate: {
-      asset: 'assets/props/cemeterymid.png',
-      natW: 1808,
-      natH: 592,
-      widthFrac: 1.06,
-      cxFrac: 0.5,
-      bottomFrac: 0.96,
-    },
-    frontPlate: {
-      asset: 'assets/props/cemeteryfront.png',
-      natW: 1584,
-      natH: 672,
-      widthFrac: 1.05,
-      cxFrac: 0.5,
-      bottomFrac: 1.05,
-    },
-    focalX: 50,
-    focalY: 54,
-  },
   2: {
     numeral: 'II',
     title: 'The Weeping Ossuary',
@@ -336,9 +299,8 @@ const MobileCutsceneCanvas: React.FC<{
   backSrc: string;
   midSrc: string;
   frontSrc: string;
-  moonSrc: string | null;
   viewport: ViewportMetrics;
-}> = ({ act, copy, backSrc, midSrc, frontSrc, moonSrc, viewport }) => {
+}> = ({ act, copy, backSrc, midSrc, frontSrc, viewport }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
@@ -349,11 +311,9 @@ const MobileCutsceneCanvas: React.FC<{
     let backImg: HTMLImageElement | null = null;
     let midImg: HTMLImageElement | null = null;
     let frontImg: HTMLImageElement | null = null;
-    let moonImg: HTMLImageElement | null = null;
     let backReadyAt: number | null = null;
     let midReadyAt: number | null = null;
     let frontReadyAt: number | null = null;
-    let moonReadyAt: number | null = null;
     const startMs = performance.now();
 
     const loadPlate = (src: string, onReady: (img: HTMLImageElement) => void) => {
@@ -395,12 +355,6 @@ const MobileCutsceneCanvas: React.FC<{
       frontImg = img;
       frontReadyAt = performance.now();
     });
-    if (moonSrc) {
-      loadPlate(moonSrc, (img) => {
-        moonImg = img;
-        moonReadyAt = performance.now();
-      });
-    }
 
     const drawFrame = (now: number) => {
       if (cancelled) return;
@@ -452,29 +406,6 @@ const MobileCutsceneCanvas: React.FC<{
         ctx.translate(anchorX, anchorY + backShiftY);
         ctx.scale(backScale, backScale);
         ctx.drawImage(backImg, -focalOffX, -focalOffY, stage.width, stage.height);
-
-        // Act 1: Blood Moon rising in upper-right sky behind mid/front trees
-        if (act === 1 && copy.moonPlate && moonImg && moonReadyAt !== null) {
-          const mBox = computePlateBox(stage, copy.moonPlate);
-          const moonAlpha = Math.min(1, (now - moonReadyAt) / 300);
-          const moonPulse = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin((elapsed / 3.4) * Math.PI * 2));
-          const mcx = -focalOffX + mBox.x + mBox.w * 0.5;
-          const mcy = -focalOffY + mBox.y + mBox.h * 0.5;
-          const mr = mBox.w * 1.15;
-
-          ctx.save();
-          ctx.globalAlpha = alpha * moonAlpha;
-          const mGrad = ctx.createRadialGradient(mcx, mcy, mBox.w * 0.18, mcx, mcy, mr);
-          mGrad.addColorStop(0, `rgba(220,38,38,${(0.46 * moonPulse).toFixed(3)})`);
-          mGrad.addColorStop(0.5, `rgba(153,27,27,${(0.18 * moonPulse).toFixed(3)})`);
-          mGrad.addColorStop(1, 'rgba(153,27,27,0)');
-          ctx.fillStyle = mGrad;
-          ctx.beginPath();
-          ctx.arc(mcx, mcy, mr, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.drawImage(moonImg, -focalOffX + mBox.x, -focalOffY + mBox.y, mBox.w, mBox.h);
-          ctx.restore();
-        }
 
         // Act 3: Intermittent storm lightning behind chapel ruins
         if (act === 3) {
@@ -634,7 +565,7 @@ const MobileCutsceneCanvas: React.FC<{
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [act, copy, backSrc, midSrc, frontSrc, moonSrc]);
+  }, [act, copy, backSrc, midSrc, frontSrc]);
 
   return (
     <canvas
@@ -646,14 +577,17 @@ const MobileCutsceneCanvas: React.FC<{
   );
 };
 
-export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
-  const a = Math.min(4, Math.max(1, act));
+/** Act I has its own scene; the later acts still push in on three painted plates */
+const ActCutscene: React.FC<ActCutsceneProps> = ({ act, covered, lite, onDone }) =>
+  act <= 1 ? <ActOneCutscene covered={covered} lite={lite} onDone={onDone} /> : <PlateCutscene act={act} onDone={onDone} />;
+
+const PlateCutscene: React.FC<Pick<ActCutsceneProps, 'act' | 'onDone'>> = ({ act, onDone }) => {
+  const a = Math.min(4, Math.max(2, act));
   const copy = ACT_COPY[a];
   const baseUrl = import.meta.env.BASE_URL || './';
   const backSrc = `${baseUrl}${copy.backAsset}`;
   const midSrc = `${baseUrl}${copy.midPlate.asset}`;
   const frontSrc = `${baseUrl}${copy.frontPlate.asset}`;
-  const moonSrc = copy.moonPlate ? `${baseUrl}${copy.moonPlate.asset}` : null;
 
   const [leaving, setLeaving] = useState(false);
   const [imagesReady, setImagesReady] = useState(false);
@@ -716,7 +650,6 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
     }, 950);
 
     const urls = [backSrc, midSrc, frontSrc];
-    if (moonSrc) urls.push(moonSrc);
     Promise.all(urls.map(decodeImg)).then(() => {
       window.clearTimeout(safety);
       if (!cancelled) setImagesReady(true);
@@ -726,7 +659,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
       cancelled = true;
       window.clearTimeout(safety);
     };
-  }, [backSrc, midSrc, frontSrc, moonSrc, isMobile]);
+  }, [backSrc, midSrc, frontSrc, isMobile]);
 
   // The smoke stays down until the plates are painted, and the title does not start behind it
   useLayoutEffect(() => {
@@ -770,10 +703,6 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
 
   const midBox = useMemo(() => computePlateBox(stage, copy.midPlate), [stage, copy.midPlate]);
   const frontBox = useMemo(() => computePlateBox(stage, copy.frontPlate), [stage, copy.frontPlate]);
-  const moonBox = useMemo(
-    () => (copy.moonPlate ? computePlateBox(stage, copy.moonPlate) : null),
-    [stage, copy.moonPlate]
-  );
 
   // Exact pixel positions inside the 1376x768 stage frame for desktop Act 4 vortex
   const vortexCx = stage.width * (VORTEX_CX_PCT / 100);
@@ -816,7 +745,6 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
           backSrc={backSrc}
           midSrc={midSrc}
           frontSrc={frontSrc}
-          moonSrc={moonSrc}
           viewport={viewport}
         />
       ) : (
@@ -855,38 +783,6 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
                   draggable={false}
                   className="block w-full h-full object-fill select-none"
                 />
-
-                {/* Act 1: Blood Moon rising in upper-right sky behind mausoleums & dead tree */}
-                {a === 1 && moonSrc && moonBox && (
-                  <>
-                    <div
-                      className="absolute rounded-full pointer-events-none act-cut-ember-pulse"
-                      style={{
-                        left: `${moonBox.x + moonBox.w * 0.5 - moonBox.w * 1.15}px`,
-                        top: `${moonBox.y + moonBox.h * 0.5 - moonBox.w * 1.15}px`,
-                        width: `${moonBox.w * 2.3}px`,
-                        height: `${moonBox.w * 2.3}px`,
-                        background:
-                          'radial-gradient(circle, rgba(220,38,38,0.46) 0%, rgba(153,27,27,0.18) 48%, transparent 74%)',
-                      }}
-                    />
-                    <img
-                      src={moonSrc}
-                      alt=""
-                      aria-hidden="true"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="absolute block select-none pointer-events-none"
-                      style={{
-                        left: `${moonBox.x}px`,
-                        top: `${moonBox.y}px`,
-                        width: `${moonBox.w}px`,
-                        height: `${moonBox.h}px`,
-                      }}
-                    />
-                  </>
-                )}
 
                 {/* Act 3: Intermittent storm lightning sheet flashing behind chapel ruins */}
                 {a === 3 && (
