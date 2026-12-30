@@ -1,0 +1,10 @@
+import React,{useState,useEffect} from 'react';import {createRoot} from 'react-dom/client';import '../../../src/index.css';
+import {BloodRunnelGauge} from '../../../src/components/BloodRunnelGauge';import {BloodBankVessel,BoneOssuaryPlaque} from '../../../src/components/DuelTelemetryBanner';
+const base:any={scale:0,winTarget:5,isOverkill:false,isScaleHeavySlam:false,scaleRumble:false,isAmpouleCracked:false,turnNumber:1};
+const R:any[]=[['0, turn I',{}],['+3, turn I (strains)',{scale:3}],['+4 burst, 3 oz shunted',{scale:4,isAmpouleCracked:true,isTurnOneDanger:true,shuntPulseId:1,shuntVentedOz:3}],['+4, turn II, scarred',{scale:4,isAmpouleCracked:true,turnNumber:2}],['+2, turn II, unlatched',{scale:2,turnNumber:2}],['-3, turn III',{scale:-3,turnNumber:3}],['bleeding out -2',{scale:-1,turnNumber:4,bleedNext:2,bleedPulse:{id:1,oz:2}}],['won, overkill',{scale:5,turnNumber:3,isOverkill:true}],['target +10',{scale:6,winTarget:10,turnNumber:3}],['target +15',{scale:0,winTarget:15,turnNumber:1}]];
+const J:any[]=[[1,0],[1,3],[1,19],[2,20],[2,45],[3,50],[3,180]];
+const App=()=>{const[on,set]=useState(false);const[oz,setOz]=useState(3);useEffect(()=>{(window as any).go=()=>{set(true);setOz(11)}},[]);
+const cell=(k:string,n:any,w=150)=><div key={k} style={{width:w,display:'flex',flexDirection:'column',alignItems:'center',gap:26}}><div>{n}</div><div style={{color:'#d9c39a',font:'12px sans-serif',textAlign:'center'}}>{k}</div></div>;
+return <div style={{width:1600,paddingTop:34}}><div style={{display:'flex',alignItems:'flex-end'}}>{R.map(([k,p])=>cell(k,on||!p.shuntPulseId?<BloodRunnelGauge {...base} {...p}/>:<BloodRunnelGauge {...base} scale={3}/>))}</div>
+<div style={{display:'flex',alignItems:'flex-end',marginTop:60}}>{J.map(([t,o])=>cell(`jar ${t}, ${o} oz`,<BloodBankVessel tier={t} displayBloodOz={o}/>,170))}{cell('jar 1, 3 to 11 oz, pouring',<BloodBankVessel tier={1} displayBloodOz={oz} isOverkill={on}/>,190)}{cell('bones',<div style={{width:94}}><BoneOssuaryPlaque bones={on?4:2} boneShaking={false}/></div>,170)}</div></div>};
+createRoot(document.getElementById('root')!).render(<App/>);
