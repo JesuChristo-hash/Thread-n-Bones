@@ -756,28 +756,18 @@ const EVENT_BACKGROUND_FILES = [
   'begottenboss.jpg',
 ];
 
-// The painted plates of the cutscenes that still have them. The others say themselves what they need (getCutsceneUrls).
-const ACT_CUTSCENE_PLATES: Record<number, string[]> = {
-  1: [],
-  2: [],
-  3: [],
-  4: ['endback.jpeg', 'endmid.png', 'endfront.png'],
-};
-
 const getActMapPlate = (act: number): string =>
   act <= 1 ? 'fullbg1.jpeg' : act >= 4 ? 'fullbg4.jpeg' : 'fullbg23.jpeg';
 
-/** Everything one act draws that the shared boot art does not cover, then the plates that open the next act. */
+/** Everything one act draws that the shared boot art does not cover. The next cutscene says itself what it needs (getCutsceneUrls). */
 export const getActAssetUrls = (act: number, bossType?: string): string[] => {
   const a = Math.max(1, Math.min(4, act));
-  const next = a === 4 ? 1 : a + 1;
   const urls = [
     getArenaBackground(a, false),
     `${BASE}/assets/props/${getActMapPlate(a)}`,
     ...EVENT_BACKGROUND_FILES.map(f => `${BASE}/assets/backgrounds/${getEventBackgroundFile(f, a)}`),
     getArenaBackground(a, true, bossType),
     `${BASE}/assets/backgrounds/gameover.jpg`,
-    ...ACT_CUTSCENE_PLATES[next].map(f => `${BASE}/assets/props/${f}`),
   ];
   return Array.from(new Set(urls));
 };

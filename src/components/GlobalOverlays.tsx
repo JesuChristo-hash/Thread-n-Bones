@@ -2,7 +2,8 @@ import React, { type JSX } from 'react';
 import MapScreen from './MapScreen';
 import { getLapName } from '../engine/gameRules';
 import { type RenderCardOptions } from './CardView';
-import ActCutscene from './ActCutscene';
+import { getCutscene } from './cutscene/cutscenes';
+import SceneCutscene from './cutscene/SceneCutscene';
 import { RitualSlateButton, SigilInspectionModal, RitualReliquaryShell, RitualBrassSlider } from './BattleFlankUI';
 import type { NachtCoopConfig } from '../utils/nachtCoop';
 import { ActMapData } from '../data/mapGenerator';
@@ -422,7 +423,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
     })()}
 
     {/* Full-Viewport Act Transition Cutscene (portaled to document.body) */}
-    {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} covered={isScreenCovered} lite={liteMode} onDone={() => setActCutscene(null)} />}
+    {actCutscene !== null && <SceneCutscene key={actCutscene} cutscene={getCutscene(actCutscene)} covered={isScreenCovered} lite={liteMode} onDone={() => setActCutscene(null)} />}
 
     {/* Achievement Unsealed Pop-Up Notification */}
     <AchievementToast toast={activeAchievementToast} />
