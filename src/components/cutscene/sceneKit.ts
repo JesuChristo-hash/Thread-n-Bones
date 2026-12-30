@@ -142,3 +142,61 @@ export const drawTitle = (text: string) => {
   x.fillText(text, c.width / 2, 120 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
   return c;
 };
+
+// ---------- rain, as it falls on the map, the duels and the events of the same act ----------
+
+export interface RainTier {
+  count: number;
+  /** Stage pixels a second, and how long and wide a streak is */
+  speed: number;
+  long: number;
+  wide: number;
+  alpha: number;
+  /** Where it lands */
+  floor: number;
+}
+/** How bright rain is at a place */
+export type RainLight = (x: number, y: number) => number;
+
+/** Streaks as triangles: x, y, how far across, how bright. `slant`: how far to the left it is blown for each step down. */
+export function rainStreaks(t: number, tiers: RainTier[], half: number, slant: number, light: RainLight): Float32Array {
+  const out: number[] = [];
+  const top = -400;
+  let i = 0;
+  for (const r of tiers) {
+    const drops = Math.round((r.count * half) / 640);
+    const run = r.floor - top + r.long;
+    for (let k = 0; k < drops; k++) {
+      i += 1;
+      const speed = r.speed * (0.85 + 0.3 * chance(i));
+      const go = (t * speed) / run + chance(i + 400);
+      const round = Math.floor(go);
+      const y = top + (go - round) * run;
+      const x0 = (chance(i * 3 + round * 7.31) * 2.5 - 1) * (half + 60);
+      const x = x0 - slant * (y - top);
+      if (Math.abs(x) > half + 40) continue;
+      const a = Math.min(y, r.floor);
+      const b = Math.max(top, y - r.long);
+      if (a <= b) continue;
+      const lit = r.alpha * light(x, a) * (0.7 + 0.6 * chance(i + 900));
+      if (lit < 0.01) continue;
+      const xa = x + slant * (y - a);
+      const xb = x + slant * (y - b);
+      const w = r.wide;
+      out.push(xa - w, a, -1, lit, xa + w, a, 1, lit, xb - w, b, -1, 0, xb - w, b, -1, 0, xa + w, a, 1, lit, xb + w, b, 1, 0);
+    }
+  }
+  return new Float32Array(out);
+}
+export const RAIN_SHADER = {
+  v: `#version 300 es
+in vec4 pos; uniform vec2 half_; out vec2 k; void main(){k=pos.zw;gl_Position=vec4(pos.x/half_.x,-pos.y/half_.y,0,1);}`,
+  f: SHADER_HEAD + `in vec2 k; out vec4 o; void main(){float a=(1.-k.x*k.x)*k.y;o=vec4(vec3(.74,.85,.93)*a,a*.5);}`,
+};
+/** Rain on flat water: the slopes of many small rings. `cell` is how far apart they fall, `rate` how often. */
+export const SHADER_POCKS = `
+vec2 pocks(vec2 w,float cell,float rate){
+  vec2 n=vec2(0.); for(int l=0;l<2;l++){ float s=float(l)*17.3; vec2 v=w+s*31.; vec2 id=floor(v/cell); float r=h21(id+s), go=time*rate+r, turn=floor(go), ph=go-turn;
+    vec2 c=(id+.32+.36*vec2(h21(id+turn*1.7),h21(id.yx+turn*3.1+s)))*cell, q=v-c; float d=length(q)+.01, k=(d-ph*cell*.30)/(cell*.035+.6); n+=q/d*exp(-k*k)*(1.-ph)*(1.-ph)*step(.35,h21(id+turn)); }
+  return n;
+}`;

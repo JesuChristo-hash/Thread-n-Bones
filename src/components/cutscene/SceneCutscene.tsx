@@ -206,7 +206,9 @@ export default function SceneCutscene({ cutscene, covered, lite, onDone }: Props
       const images = stillsRef.current?.children;
       if (images) {
         cutscene.stills.forEach((still, i) => {
-          (images[i] as HTMLElement).style.opacity = t >= still.from ? '1' : '0';
+          const next = cutscene.stills[i + 1]?.from ?? Infinity;
+          const lit = !cutscene.apart ? 1 : Math.min(1, (t - still.from) / 0.25, Math.max(0, (next - 0.12 - t) / 0.45));
+          (images[i] as HTMLElement).style.opacity = t >= still.from ? String(lit) : '0';
         });
         stillsRef.current!.style.opacity = String(Math.min(1, Math.max(0, (cutscene.dark - t) / Math.max(0.001, cutscene.darkens))));
       }
@@ -257,7 +259,7 @@ export default function SceneCutscene({ cutscene, covered, lite, onDone }: Props
               alt=""
               draggable={false}
               className="absolute inset-0 w-full h-full object-cover"
-              style={{ opacity: 0, transition: 'opacity 600ms ease-out' }}
+              style={{ opacity: 0, transition: cutscene.apart ? undefined : 'opacity 600ms ease-out' }}
             />
           ))}
         </div>

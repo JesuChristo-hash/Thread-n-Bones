@@ -3,7 +3,7 @@
  * water's own measure. The water is flat, `high` below the eye, and meets the picture's horizon at `hy`.
  */
 import { TITLE_SHADERS } from '../title/titleShaders';
-import { SHADER_FULL, SHADER_HEAD } from './sceneKit';
+import { SHADER_FULL, SHADER_HEAD, SHADER_POCKS } from './sceneKit';
 
 const HEAD = SHADER_HEAD;
 
@@ -55,7 +55,7 @@ void main(){
 
   // The water. Height is never drawn, only its slopes, by where they throw what the water shows.
   water: HEAD + `
-uniform sampler2D mirror, title; uniform float hy, high, step_, shore, glow, lit, broke, beam, head, bodyAt; uniform vec4 word; uniform vec4 drops[6]; out vec4 o;` + BONES + `
+uniform sampler2D mirror, title; uniform float hy, high, step_, shore, glow, lit, broke, beam, head, bodyAt; uniform vec4 word; uniform vec4 drops[6]; uniform float gust; out vec4 o;` + BONES + SHADER_POCKS + `
 const float DEEP=985.;
 // what goes by underneath: x along it back from its head, y across it
 vec2 along(vec2 w){ float s=head-w.x; float mid=bodyAt+60.*sin(w.x*.0031-time*1.05); return vec2(s,(w.y-mid)); }
@@ -70,6 +70,8 @@ void main(){
   { // it is never quite still
     vec2 q=w*vec2(.010,.0052); float t=time*.55; float a=fbm(q+vec2(t*.5,t)), b=fbm(q+vec2(.05+t*.5,t)), c=fbm(q+vec2(t*.5,.05+t)); n+=vec2(b-a,c-a)*.34*(.6+1.1*smoothstep(0.,1.,up/34.));
   }
+  // light rain comes in through the hole, and the wind with it combs the water
+  { float dim=smoothstep(4.2,1.2,D); vec2 r=pocks(w,74.,1.05)*dim; n+=r*.30; n.x+=gust*.10*sin(w.x*.031+w.y*.017-time*5.2+3.*vn(w*.006))*dim; }
   float crest=0.;
   for(int i=0;i<6;i++){ vec4 d=drops[i]; if(d.z<0.||d.w<=0.) continue; vec2 q=w-d.xy; q.y*=.62; float r=length(q)+.001, front=d.z*(250.-22.*d.z), k=(r-front)/(26.+34.*d.z);
     float a=d.w*exp(-d.z*1.05)*exp(-k*k*.55)*smoothstep(0.,.10,d.z)/(1.+r*.0022); float s=sin(k*4.4)*a; n+=q/r*s*.30; crest+=max(0.,s)*a; 

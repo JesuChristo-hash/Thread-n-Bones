@@ -8,7 +8,7 @@
 import { coil, DARK, knot, makeRope, mesh, ropeLine, snapRope, stepRope, strip, type Outline, type Point, type Rope } from '../title/titleRig';
 import { ACT_TWO_SHADERS } from './actTwoShaders';
 import { BREAK, CLOSES, COMES, COVERS, DARK_AT, DROPS, SINK, TAUT, TITLE_BURNS, TOTAL, UNDER } from './actTwoTimes';
-import { chance, clamp, drawTitle, loadImage, mix, openStage, outlineOf, part, pictureOf, Program, smooth, type CutsceneScene } from './sceneKit';
+import { chance, clamp, drawTitle, loadImage, mix, openStage, outlineOf, part, pictureOf, Program, RAIN_SHADER, rainStreaks, smooth, type CutsceneScene } from './sceneKit';
 
 export interface ActTwoOptions {
   canvas: HTMLCanvasElement;
@@ -32,6 +32,9 @@ const HALL_FOOT = 850 / 862;
 const DEEP = 985;
 const WORD = { y: 88, w: 790, h: 176 };
 const AWAY = 0.93;
+
+/** The wind outside reaches down here in breaths */
+const gustAt = (t: number) => 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.83 + 0.4) * Math.sin(t * 0.31 + 1.2)) + 0.5 * Math.exp(-(((t - 5.2) * 1.4) ** 2));
 
 interface Pose {
   t: number;
@@ -96,6 +99,7 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
     water: new Program(gl, S.full, S.water),
     thread: new Program(gl, S.thread.v, S.thread.f),
     mote: new Program(gl, S.mote.v, S.mote.f),
+    rain: new Program(gl, RAIN_SHADER.v, RAIN_SHADER.f),
     under: new Program(gl, S.full, S.under),
     finish: new Program(gl, S.full, S.finish),
   };
@@ -178,13 +182,16 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
         if (t - STEP < pullAt && t >= pullAt) r.hit = 8;
         if (pulled >= 1) r.hit = Math.max(r.hit, 1.6 * part(t, pullAt, cutAt));
         r.hit *= Math.exp(-STEP * 4);
-        const hold = pulled > 0 ? (q: Float64Array) => {
+        const wind = gustAt(t);
+        const hold = (q: Float64Array) => {
           for (let j = 1; j < r.n - 1; j++) {
+            // blown a little to the left, as the rain is
+            q[j * 4] -= (1 - pulled) * wind * 0.010 * (1 + 0.8 * Math.sin(t * 3.1 + j * 0.5 + i * 2)) * Math.sin((j / (r.n - 1)) * Math.PI);
             const e = j / (r.n - 1);
             q[j * 4] += (mix(a[0], b[0], e) - q[j * 4]) * 0.2 * pulled;
             q[j * 4 + 1] += (mix(a[1], b[1], e) - q[j * 4 + 1]) * 0.2 * pulled;
           }
-        } : null;
+        };
         stepRope(r, a, b, gap * mix(1.004 + 0.006 * chance(i + 3), 1.0006, pulled), STEP, { hold, weight: mix(0.8, 0.2, pulled), drag: 3.4 });
         r.b = b;
       } else {
@@ -253,7 +260,8 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
     gl.drawArrays(kind, 0, data.length / each);
   };
 
-  const beamAt = (t: number) => 0.92 + 0.08 * Math.sin(t * 0.9) - 0.55 * smooth(COMES + 0.3, COVERS, t);
+  // dark clouds pass over the hole, then something passes over us
+  const beamAt = (t: number) => 0.80 + 0.20 * Math.sin(t * 1.25 + 0.6) * Math.sin(t * 0.47 + 1.4) - 0.48 * smooth(COMES + 0.3, COVERS, t);
   const redAt = (t: number) => smooth(TITLE_BURNS[0], TITLE_BURNS[1] + 0.3, t) * (1 - smooth(UNDER, COVERS, t));
 
   /** One standing picture. Upside down (`mirrored`) it is folded over the line where it meets the water. */
@@ -370,6 +378,19 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
     send(new Float32Array(out), 4, 0, gl.POINTS);
   };
 
+  const drawRain = (p: Pose) => {
+    const t = p.t;
+    const beam = beamAt(t);
+    const fade = 1 - smooth(CLOSES - 0.35, CLOSES, t);
+    const lit = (x: number) => fade * (0.42 + 0.85 * beam * Math.exp(-((x / 330) ** 2)));
+    use(programs.rain);
+    send(rainStreaks(t, [
+      { count: 90, speed: 620, long: 26, wide: 0.8, alpha: 0.30, floor: waterAt(p, 5) },
+      { count: 60, speed: 900, long: 42, wide: 1.1, alpha: 0.34, floor: waterAt(p, 2.4) },
+      { count: 22, speed: 1350, long: 74, wide: 1.6, alpha: 0.36, floor: 400 },
+    ], halfWidth, 0.10 + 0.07 * gustAt(t), lit), 4, 0, gl.TRIANGLES);
+  };
+
   const drawWater = (p: Pose) => {
     const t = p.t;
     const q = use(programs.water);
@@ -386,7 +407,7 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
       hy: p.hy, high: p.high, step_: p.gone, shore: waterAt(p, HALL_FAR),
       glow: t < TITLE_BURNS[0] ? 0 : mix(0.98, 0.84 + 0.05 * Math.sin(t * 2.9), part(t, TITLE_BURNS[1], TITLE_BURNS[1] + 1)),
       lit: mix(0, 1.25, part(t, TITLE_BURNS[0], TITLE_BURNS[1])),
-      broke, beam: beamAt(t),
+      broke, beam: beamAt(t), gust: gustAt(t),
       head: mix(-1050, 900, part(t, COMES, COVERS)) + 700 * Math.max(0, t - COVERS),
       bodyAt: (depth + AWAY + 0.05) * DEEP,
       word: [-p.x * 0.8, WORD.y + (p.hy + 112) * 0.6 + Math.sin(t * 1.3) * 1.5 + 130 * smooth(SINK, CLOSES, t), WORD.w, WORD.h],
@@ -424,6 +445,7 @@ export async function createActTwo({ canvas, art, title, halfWidth: startHalf = 
         drawThreads(p, i, false);
         if (i === 5) drawMotes(p);
       }
+      drawRain(p);
     } else {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
