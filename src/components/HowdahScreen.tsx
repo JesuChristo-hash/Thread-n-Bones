@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playSound } from '../audio/ChiptuneAudio';
 import type { SoundEffectType } from '../audio/ChiptuneAudio';
 import {
-  BODY_BPM_MAX, BODY_BPM_MIN, BODY_COLLAPSE_TIME, BODY_FALTER_STRAIN, BODY_LITRES_PER_BLOOD, BODY_STRAIN_BPM,
+  BODY_BPM_MAX, BODY_BPM_MIN, BODY_CLOT_BPM, BODY_COLLAPSE_TIME, BODY_FALTER_STRAIN,
+  BODY_LITRES_PER_BLOOD, BODY_LOW_O2_WARN, BODY_STRAIN_BPM,
   BREATH_CHOKE, CREW_HP, DOOR_CHEW_TIME, DOOR_ROT_MULT, FOE_ROSTER, ORGANS,
   RACE_ASH_KILL_MARROW, RACE_CHOKE_LEAD, RACE_RUINED_LEGS_CHARGE_MULT, RACE_START_LEAD, RACE_WARN_LEAD,
   SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
@@ -38,7 +39,7 @@ import type { OrganState, UiIconKind } from './howdah/howdahSprites';
 
 const CUE_SOUNDS: Record<SoundCue, SoundEffectType> = {
   shoot: 'bone', hit: 'hit', heavy: 'heavy_hit', scab: 'armor', miss: 'flip', ticks: 'needle_stitch',
-  feed: 'cauldron_devour', dead: 'sacrifice', mended: 'play', falter: 'talisman_prick',
+  feed: 'cauldron_devour', dead: 'sacrifice', mended: 'play', falter: 'talisman_prick', air_alarm: 'item_bone_horn',
 };
 const PULSE_ROWS: PulseOrgan[] = ['lungs', 'gut', 'scab', 'legs', 'crop'];
 const SLOT_KEYS = ['1', '2', '3', '4'];
@@ -338,7 +339,9 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
   const bodyBeatRef = useRef(0.4);
   const bodyBleedSndRef = useRef(1.5);
   const bodyBeatToggleRef = useRef(false);
+  const bodyAirSndRef = useRef(1.2);
   const bodyAimMissUntilRef = useRef(0);
+  const bodyPointerRef = useRef<{ x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<HowdahAnim | null>(null);
   if (!animRef.current) {
@@ -488,6 +491,15 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               playSound('blood_drain');
             }
           }
+          if (getRoom(f.you, 'lungs').hp <= 0 || f.you.breath < BODY_LOW_O2_WARN) {
+            bodyAirSndRef.current -= dt;
+            if (bodyAirSndRef.current <= 0) {
+              bodyAirSndRef.current = 3.6;
+              playSound(f.you.breath <= 2 ? 'bell' : 'whoosh');
+            }
+          } else {
+            bodyAirSndRef.current = 1.2;
+          }
         }
         const missLeft = bodyAimMissUntilRef.current - now;
         const aimMissPulse = missLeft > 0 ? Math.min(1, missLeft / 450) : 0;
@@ -507,6 +519,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           aimDragTo: ui.bodyAimDragTo,
           aimMissPulse,
           feedAsk: ui.feedAsk,
+          pointer: bodyPointerRef.current,
         });
 
         // Scrolling ECG heartbeat trace in the bottom strip (irregular/dropped beats under strain)
@@ -1525,6 +1538,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       aimDragTo: bodyAimDragTo,
       aimMissPulse: missLeft > 0 ? Math.min(1, missLeft / 450) : 0,
       feedAsk,
+      pointer: bodyPointerRef.current,
     });
     const triggerAimMiss = () => {
       bodyAimMissUntilRef.current = performance.now() + 2200;
@@ -1544,6 +1558,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
     };
     const onBodyMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       const pt = toBodyPt(e, e.currentTarget);
+      bodyPointerRef.current = pt;
       setBodyHover(hitTestBodyPoint(fight.current, makePic(), pt.x, pt.y));
     };
     const onBodyDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1672,6 +1687,10 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
       }
       if (hit.kind === 'organ' && hit.side === 'you') {
         if (aiming !== null) { triggerAimMiss(); return; }
+        const fallenHere = you.crew.find((c) => c.room === hit.room && c.collapsed > 0 && c.carriedBy === null);
+        if (fallenHere && (selected.length === 0 || hit.room !== 'crop')) {
+          rescueCollapsed(fallenHere.id); return;
+        }
         if (selected.length === 0) { refuse('Select a crew face first, then click an organ'); return; }
         if (hit.room === 'maw' && selected.length === 1) {
           askFeed(selected[0]); return;
@@ -1710,7 +1729,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
           <canvas
             ref={canvasRef}
             onPointerMove={onBodyMove}
-            onPointerLeave={() => setBodyHover(null)}
+            onPointerLeave={() => { bodyPointerRef.current = null; setBodyHover(null); }}
             onPointerDown={onBodyDown}
             onContextMenu={(e) => e.preventDefault()}
             onWheel={onBodyWheel}
@@ -1747,7 +1766,7 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
               <div className="w-[460px] bg-[#140d0b]/96 border border-[#ba8332] px-6 py-5 shadow-2xl">
                 <h1 className={`${HEAD} text-[20px] text-[#fff2b8] mb-2`}>Her Body Is the Controls</h1>
                 <ul className="space-y-1.5 text-[12.5px] leading-[1.35] text-[#dfd1b8] mb-4">
-                  <li><b className="text-[#ffaba0]">Drag her Heart</b> (or ↑/↓) to set her pace. Even top speed cannot feed everything — above {BODY_STRAIN_BPM} BPM strain builds until it falters and tears.</li>
+                  <li><b className="text-[#ffaba0]">Drag her Heart</b> (or ↑/↓) to set her rhythm. Above {BODY_STRAIN_BPM} BPM surges weapons, legs &amp; air while building strain; at or below {BODY_CLOT_BPM} BPM wounds clot on their own and strain drains fast.</li>
                   <li><b className="text-[#ffe2a0]">Click or drag a Clamp</b> on an artery to ration blood and slow bleeding wounds.</li>
                   <li><b className="text-[#ebc25b]">Click a Belly Sac</b> (or 1–3), then click one of <b>{foe.name}’s</b> organs to aim.</li>
                   <li><b className="text-[#9be894]">Space</b> pauses and unpauses at any time. Every order works while paused.</li>
@@ -1878,9 +1897,11 @@ export default function HowdahScreen({ onExit }: { onExit: () => void }) {
                     {bloodLitres} <span className="text-[11px] font-bold text-[#9c786e]">/ {maxLitres} L</span>
                   </div>
                 </div>
-                <div className="shrink-0">
-                  <div className="text-[9px] font-bold tracking-[0.08em] text-[#78a6b8]">O₂</div>
-                  <div className={`text-[18px] font-black tabular-nums leading-none ${you.breath < BREATH_CHOKE ? 'text-[#ff8a7a]' : 'text-[#9ee3f7]'}`}>
+                <div className={`shrink-0 ${getRoom(you, 'lungs').hp <= 0 || you.breath < BODY_LOW_O2_WARN ? 'bg-[#3d1010] border border-[#ff5c4d] px-2 py-0.5' : ''}`}>
+                  <div className={`text-[9px] font-bold tracking-[0.08em] ${getRoom(you, 'lungs').hp <= 0 || you.breath < BODY_LOW_O2_WARN ? 'text-[#ffaba0]' : 'text-[#78a6b8]'}`}>
+                    {getRoom(you, 'lungs').hp <= 0 ? 'LUNGS DEAD!' : you.breath < BODY_LOW_O2_WARN ? 'LOW O₂!' : 'O₂'}
+                  </div>
+                  <div className={`text-[18px] font-black tabular-nums leading-none ${getRoom(you, 'lungs').hp <= 0 || you.breath < BODY_LOW_O2_WARN ? 'text-[#fff2b8]' : 'text-[#9ee3f7]'}`}>
                     {Math.ceil(you.breath)}%
                   </div>
                 </div>

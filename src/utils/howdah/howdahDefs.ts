@@ -155,28 +155,36 @@ export const RACE_ASH_KILL_MARROW = 18;
 
 // --- Body-as-UI vascular prototype (?howdah&body) ------------------------------------------
 export const BODY_BPM_MIN = 40;
-export const BODY_BPM_NORMAL = 75;
+/** At or below this BPM, open wounds clot and close on their own and strain drains fast. */
+export const BODY_CLOT_BPM = 60;
+export const BODY_BPM_NORMAL = 70;
 export const BODY_BPM_MAX = 150;
 export const BODY_LITRES_PER_BLOOD = 12;
 /** Maximum fraction of total clamped-organ capacity cardiac output can feed at once. */
-export const BODY_VENOUS_RETURN_CAP = 0.75;
-/** Safe continuous BPM ceiling; beating faster builds heart strain. */
-export const BODY_STRAIN_BPM = 92;
-/** Strain gained per second per BPM above BODY_STRAIN_BPM (150 BPM falters ~9s, tears ~15s). */
-export const BODY_STRAIN_GAIN = 0.115;
-/** Strain cooled per second at or below BODY_STRAIN_BPM (base + per BPM below). */
-export const BODY_STRAIN_BASE_COOL = 2.4;
-export const BODY_STRAIN_COOL = 0.22;
+export const BODY_VENOUS_RETURN_CAP = 0.80;
+/** Safe continuous BPM ceiling; beating faster builds heart strain (slowly near 70, fast near 150). */
+export const BODY_STRAIN_BPM = 70;
+export const BODY_STRAIN_LINEAR = 0.036;
+export const BODY_STRAIN_QUAD = 3.6;
+export const BODY_MILD_COOL_BASE = 1.2;
+export const BODY_MILD_COOL_SLOPE = 0.15;
+export const BODY_RECOVERY_COOL_BASE = 12.0;
+export const BODY_RECOVERY_COOL_SLOPE = 0.45;
+/** Autonomous wound clotting rate per second at or below BODY_CLOT_BPM (0 above). */
+export const BODY_CLOT_RATE_BASE = 13;
+export const BODY_CLOT_RATE_SLOPE = 0.65;
 /** Strain threshold where the heart falters (uneven beat and lost flow). */
 export const BODY_FALTER_STRAIN = 60;
 /** Flow multiplier applied during falter spasms. */
 export const BODY_FALTER_FLOW_MULT = 0.62;
+/** Loud warning threshold when lungs fail or oxygen drops below this percentage. */
+export const BODY_LOW_O2_WARN = 40;
+/** Primary anoxic damage per second at 0% O2 (100 HP lasts ~18.5s >= 15s; others stagger). */
+export const BODY_ANOXIA_DPS = 5.4;
 /** Seconds a collapsed crewmember survives at 0 HP waiting to be dragged to the Crop. */
 export const BODY_COLLAPSE_TIME = 20;
 /** HP restored when a collapsed crewmember is dragged into the Crop. */
 export const BODY_REVIVE_HP = 28;
-/** Metabolic breath burned per second at normal heart rate (scales linearly with BPM). */
-export const BODY_HEART_BREATH_COST = 3.2;
 /** Residual fraction of wound bleeding that still oozes when an organ's vessel clamp is pinched shut. */
 export const BODY_CLAMP_BLEED_FLOOR = 0.2;
 /** Arterial travel time in seconds from the heart to each clamped organ (near -> far). */

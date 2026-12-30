@@ -5,7 +5,7 @@
  */
 import {
   BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_COLLAPSE_TIME, BODY_FALTER_STRAIN,
-  BODY_LITRES_PER_BLOOD, BODY_STRAIN_BPM, BREATH_CHOKE, CREW_HP, ORGANS,
+  BODY_LITRES_PER_BLOOD, BODY_LOW_O2_WARN, BODY_STRAIN_BPM, BREATH_CHOKE, CREW_HP, ORGANS,
   RACE_CHOKE_LEAD, TRADES, WEAPONS,
 } from '../../utils/howdah/howdahDefs';
 import type { OrganCondition, OrganId, PulseOrgan, Side } from '../../utils/howdah/howdahDefs';
@@ -53,6 +53,7 @@ export interface BodyPicture {
   aimDragTo: { x: number; y: number } | null;
   aimMissPulse: number;
   feedAsk: number | null;
+  pointer: { x: number; y: number } | null;
 }
 
 interface Pt { x: number; y: number }
@@ -109,9 +110,9 @@ const ORGAN_FRAMES: Record<OrganId, { cx: number; cy: number; rx: number; ry: nu
   heart:  { cx: 0.52, cy: 0.39, rx: 0.048, ry: 0.098 },
   lungs:  { cx: 0.68, cy: 0.28, rx: 0.064, ry: 0.092 },
   gut:    { cx: 0.44, cy: 0.81, rx: 0.072, ry: 0.082 },
-  throat: { cx: 0.79, cy: 0.46, rx: 0.048, ry: 0.058 },
-  eye:    { cx: 0.90, cy: 0.26, rx: 0.030, ry: 0.052 },
-  maw:    { cx: 0.92, cy: 0.55, rx: 0.048, ry: 0.078 },
+  throat: { cx: 0.785, cy: 0.44, rx: 0.048, ry: 0.056 },
+  eye:    { cx: 0.885, cy: 0.235, rx: 0.025, ry: 0.042 },
+  maw:    { cx: 0.925, cy: 0.545, rx: 0.048, ry: 0.072 },
 };
 
 const ORGAN_BASE_COL: Record<OrganId, string> = {
@@ -160,23 +161,26 @@ export function getBodyOrganCenter(side: Side, id: OrganId, youLead: number, foe
 
 function getOrganPoly(side: Side, id: OrganId, youLead: number, foeLead: number, cond: OrganCondition, scalePulse = 1): Pt[] {
   const { cx, cy, rx, ry } = getOrganCenterAndRadii(side, id, youLead, foeLead);
-  const condScale = cond === 'dead' ? 0.68 : cond === 'mangled' ? 0.84 : 1;
+  // Dead organs keep their full size & recognisable outline (only mangled slightly compacts)
+  const condScale = cond === 'mangled' ? 0.92 : 1;
   const s = condScale * scalePulse;
 
   return ORGAN_POLY_OFFSETS[id].map((o, i) => {
     let dx = o.x * rx * s;
     let dy = o.y * ry * s;
     if (cond === 'bruised') {
-      if (i === 1) { dx *= 0.86; dy *= 0.72; }
-      if (i === 2) { dx *= 1.07; dy *= 1.05; }
+      if (i === 1) { dx *= 0.86; dy *= 0.74; }
+      if (i === 2) { dx *= 1.06; dy *= 1.04; }
     } else if (cond === 'torn') {
-      if (i === 1) { dx *= 0.42; dy *= 0.36; }
-      if (i === 2) { dx *= 1.09; dy *= 1.06; }
+      if (i === 1) { dx *= 0.48; dy *= 0.42; }
+      if (i === 2) { dx *= 1.08; dy *= 1.05; }
     } else if (cond === 'mangled') {
-      if (i === 1 || i === 4) { dx *= 0.35; dy *= 0.32; }
-      if (i === 2 || i === 5) { dx *= 1.15; dy *= 1.08; }
+      if (i === 1 || i === 4) { dx *= 0.44; dy *= 0.40; }
+      if (i === 2 || i === 5) { dx *= 1.12; dy *= 1.06; }
     } else if (cond === 'dead') {
-      if (i % 2 === 1) { dx *= 0.56; dy *= 0.56; }
+      // Gentle upper-wall sag while preserving full organ silhouette and size
+      if (i === 1) dy *= 0.92;
+      if (i === 4) dy *= 0.96;
     }
     return { x: cx + dx, y: cy + dy };
   });
@@ -187,8 +191,17 @@ function getWeaponSacPos(b: Beast, slot: number, youLead: number, foeLead: numbe
   const count = Math.max(1, b.weapons.length);
   const span = b.side === 'you' ? [0.40, 0.54, 0.68] : [0.39, 0.53, 0.67];
   const nx = span[slot] ?? (0.38 + (slot / count) * 0.34);
-  const ny = b.side === 'you' ? 0.96 : 0.84;
+  const ny = b.side === 'you' ? 0.935 : 0.84;
   return { x: box.x + nx * box.w, y: box.y + box.h * ny };
+}
+
+function getWeaponSacRadius(b: Beast, slot: number): number {
+  const w = b.weapons[slot];
+  if (!w) return b.side === 'you' ? 21 : 14;
+  const def = WEAPONS[w.id];
+  const frac = clamp01(w.charge / Math.max(0.1, def.charge));
+  const baseR = b.side === 'you' ? 21 : 14;
+  return baseR * (0.72 + frac * 0.62);
 }
 
 const bezPt = (p0: Pt, p1: Pt, p2: Pt, t: number): Pt => {
@@ -271,35 +284,37 @@ function traceSmoothClosed(g: CanvasRenderingContext2D, pts: Pt[]) {
   g.closePath();
 }
 
-/** Mother Tallow: heavy humped war-beast with skull, hinged jaw, muscular neck, deep belly & rump. */
+/** Mother Tallow: heavy humped war-beast with clear brow, snout, hinged jaw, and neck constriction. */
 function traceMotherTallowOutline(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, inset = 0) {
   const bx = x + inset;
   const by = y + inset * 0.8;
   const bw = w - inset * 2;
   const bh = h - inset * 1.6;
-  const pts: Pt[] = [
-    { x: bx - bw * 0.01, y: by + bh * 0.48 }, // tail root
-    { x: bx + bw * 0.05, y: by + bh * 0.25 }, // rear rump crest
-    { x: bx + bw * 0.16, y: by + bh * 0.17 }, // lower back saddle
-    { x: bx + bw * 0.26, y: by + bh * 0.06 }, // rear dorsal hump rise
-    { x: bx + bw * 0.40, y: by + bh * 0.01 }, // peak hump
-    { x: bx + bw * 0.53, y: by + bh * 0.06 }, // forward shoulder arch
-    { x: bx + bw * 0.67, y: by + bh * 0.13 }, // heavy withers
-    { x: bx + bw * 0.78, y: by + bh * 0.19 }, // muscular neck dip
-    { x: bx + bw * 0.85, y: by + bh * 0.12 }, // thick skull brow
-    { x: bx + bw * 0.96, y: by + bh * 0.18 }, // upper nasal bridge
-    { x: bx + bw * 1.03, y: by + bh * 0.35 }, // blunt snout tip
-    { x: bx + bw * 0.99, y: by + bh * 0.49 }, // upper lip
-    { x: bx + bw * 1.01, y: by + bh * 0.64 }, // jutting chin / mandible
-    { x: bx + bw * 0.87, y: by + bh * 0.71 }, // jaw hinge
-    { x: bx + bw * 0.76, y: by + bh * 0.67 }, // underside of neck
-    { x: bx + bw * 0.66, y: by + bh * 0.89 }, // deep chest keel
-    { x: bx + bw * 0.48, y: by + bh * 0.97 }, // hanging belly
-    { x: bx + bw * 0.28, y: by + bh * 0.93 }, // groin flank
-    { x: bx + bw * 0.12, y: by + bh * 0.87 }, // rear thigh swell
-    { x: bx + bw * 0.02, y: by + bh * 0.72 }, // haunch rear
-  ];
-  traceSmoothClosed(g, pts);
+  const px = (nx: number) => bx + bw * nx;
+  const py = (ny: number) => by + bh * ny;
+
+  g.beginPath();
+  g.moveTo(px(0.01), py(0.50)); // tail root
+  g.quadraticCurveTo(px(0.03), py(0.26), px(0.14), py(0.21)); // rounded rump
+  g.quadraticCurveTo(px(0.22), py(0.17), px(0.28), py(0.09)); // rise into hump
+  g.quadraticCurveTo(px(0.42), py(0.00), px(0.58), py(0.09)); // dorsal hump
+  g.quadraticCurveTo(px(0.67), py(0.14), px(0.71), py(0.21)); // shoulders into neck nape
+  g.lineTo(px(0.79), py(0.21)); // distinct neck bridge
+  g.quadraticCurveTo(px(0.83), py(0.09), px(0.90), py(0.11)); // prominent bony brow ridge
+  g.quadraticCurveTo(px(0.95), py(0.13), px(0.97), py(0.21)); // nasal bridge drop
+  g.lineTo(px(1.035), py(0.26)); // upper snout tip
+  g.lineTo(px(1.035), py(0.40)); // squared muzzle front
+  g.lineTo(px(0.97), py(0.43)); // nostril / upper lip tuck
+  g.lineTo(px(0.955), py(0.465)); // distinct mouth cleft
+  g.lineTo(px(1.015), py(0.50)); // upper front of hinged lower jaw
+  g.lineTo(px(1.005), py(0.65)); // blunt chin
+  g.quadraticCurveTo(px(0.92), py(0.72), px(0.835), py(0.68)); // heavy lower mandible
+  g.lineTo(px(0.80), py(0.59)); // jaw hinge underside
+  g.lineTo(px(0.72), py(0.61)); // constricted neck underside
+  g.quadraticCurveTo(px(0.67), py(0.83), px(0.58), py(0.91)); // deep chest keel
+  g.quadraticCurveTo(px(0.41), py(0.96), px(0.22), py(0.89)); // belly curve
+  g.quadraticCurveTo(px(0.08), py(0.85), px(0.01), py(0.68)); // rear haunch
+  g.closePath();
 }
 
 /** The Gaunt (and foes): thin, bony, starved profile with angular spine spikes & tucked concave waist. */
@@ -365,7 +380,7 @@ function getCrewPositions(b: Beast, youLead: number, foeLead: number): Array<{ i
     counts.set(c.room, idx + 1);
     const base = getBodyOrganCenter(b.side, c.room, youLead, foeLead);
     const offX = (idx - 0.5) * (b.side === 'you' ? 24 : 15);
-    const offY = b.side === 'you' ? (c.collapsed > 0 ? 18 : 10) : 6;
+    const offY = b.side === 'you' ? (c.collapsed > 0 ? 6 : 10) : 6;
     if (c.path.length > 0 && c.dest !== c.room) {
       const target = getBodyOrganCenter(b.side, c.dest, youLead, foeLead);
       const fromR = b.rooms.find((r) => r.id === c.room);
@@ -397,25 +412,38 @@ export function hitTestBodyPoint(s: Fight, pic: BodyPicture, x: number, y: numbe
     const { mid } = getVesselGeometry('you', id, youLead, foeLead);
     if (Math.hypot(x - mid.x, y - mid.y) <= 18) return { kind: 'clamp', id, x: mid.x, y: mid.y };
   }
-  // 2. Mother Tallow weapon sacs
+  // 2. Mother Tallow weapon sacs (match swollen visual ellipse + stalk)
   for (let i = 0; i < s.you.weapons.length; i++) {
     const p = getWeaponSacPos(s.you, i, youLead, foeLead);
-    if (Math.hypot(x - p.x, y - p.y) <= 26) return { kind: 'weapon', side: 'you', slot: i, x: p.x, y: p.y };
+    const rad = getWeaponSacRadius(s.you, i);
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const rx = rad * 1.15 + 6;
+    const ry = rad * 0.95 + 6;
+    const inBulb = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1;
+    const inStalk = Math.abs(dx) <= 14 && y >= p.y - 26 && y <= p.y;
+    if (inBulb || inStalk) return { kind: 'weapon', side: 'you', slot: i, x: p.x, y: p.y };
   }
-  // 3. Mother Tallow crew figures (larger hit radius for collapsed crew needing urgent rescue)
+  // 3. Mother Tallow crew figures (collapsed bounding box covers rotated sprite + countdown bar)
   const crewPts = getCrewPositions(s.you, youLead, foeLead);
   for (let i = crewPts.length - 1; i >= 0; i--) {
     const cp = crewPts[i];
     const c = s.you.crew.find((k) => k.id === cp.id);
-    if (Math.hypot(x - cp.x, y - cp.y) <= (c && c.collapsed > 0 ? 18 : 14)) {
+    if (c && c.collapsed > 0) {
+      if (Math.abs(x - cp.x) <= 22 && y >= cp.y - 26 && y <= cp.y + 16) {
+        return { kind: 'crew', id: cp.id, room: cp.room, x: cp.x, y: cp.y };
+      }
+    } else if (Math.hypot(x - cp.x, y - cp.y) <= 14) {
       return { kind: 'crew', id: cp.id, room: cp.room, x: cp.x, y: cp.y };
     }
   }
-  // 4. Mother Tallow Heart first (throttle drag priority), then remaining organs
-  const heartPoly = getOrganPoly('you', 'heart', youLead, foeLead, getOrganCondition(getRoom(s.you, 'heart')));
-  if (pointInPoly(x, y, heartPoly)) {
-    const hc = getBodyOrganCenter('you', 'heart', youLead, foeLead);
-    return { kind: 'organ', side: 'you', room: 'heart', x: hc.x, y: hc.y };
+  // 4. Mother Tallow Heart first — always grabbable at full healthy outline even when dead
+  const heartHealthyPoly = getOrganPoly('you', 'heart', youLead, foeLead, 'healthy');
+  const heartCurPoly = getOrganPoly('you', 'heart', youLead, foeLead, getOrganCondition(getRoom(s.you, 'heart')));
+  const hc = getOrganCenterAndRadii('you', 'heart', youLead, foeLead);
+  const inHeartPad = Math.hypot(x - hc.cx, y - hc.cy) <= Math.max(hc.rx, hc.ry) * 0.92;
+  if (pointInPoly(x, y, heartCurPoly) || pointInPoly(x, y, heartHealthyPoly) || inHeartPad) {
+    return { kind: 'organ', side: 'you', room: 'heart', x: hc.cx, y: hc.cy };
   }
   for (const r of s.you.rooms) {
     if (r.id === 'heart') continue;
@@ -425,16 +453,20 @@ export function hitTestBodyPoint(s: Fight, pic: BodyPicture, x: number, y: numbe
       return { kind: 'organ', side: 'you', room: r.id, x: c.x, y: c.y };
     }
   }
-  // 5. Airways checked AFTER all organs so doors/vents NEVER steal a click from an organ
+  // 5. Airways only clickable when sealed/open or when pointer is right near them (never floating)
   for (const v of getVents(s.you)) {
-    if (!pic.paused && pic.hover?.kind !== 'vent' && !isVentOpen(s.you, v.room)) continue;
     const p = getVentPos('you', v.room, youLead, foeLead);
-    if (Math.hypot(x - p.x, y - p.y) <= 12) return { kind: 'vent', room: v.room, x: p.x, y: p.y };
+    const open = isVentOpen(s.you, v.room);
+    const near = Math.hypot(x - p.x, y - p.y) <= 24;
+    if (!open && !near) continue;
+    if (Math.hypot(x - p.x, y - p.y) <= 13) return { kind: 'vent', room: v.room, x: p.x, y: p.y };
   }
   for (const d of getDoors(s.you)) {
-    if (!pic.paused && pic.hover?.kind !== 'door' && !isDoorClosed(s.you, d.a, d.b)) continue;
     const p = getDoorPos('you', d.a, d.b, youLead, foeLead);
-    if (Math.hypot(x - p.x, y - p.y) <= 10) return { kind: 'door', a: d.a, b: d.b, key: d.key, x: p.x, y: p.y };
+    const closed = isDoorClosed(s.you, d.a, d.b);
+    const near = Math.hypot(x - p.x, y - p.y) <= 24;
+    if (!closed && !near) continue;
+    if (Math.hypot(x - p.x, y - p.y) <= 11) return { kind: 'door', a: d.a, b: d.b, key: d.key, x: p.x, y: p.y };
   }
   // 6. Enemy organs (or whole dark silhouette when blind)
   const fBox = getBox('foe', youLead, foeLead);
@@ -539,53 +571,75 @@ function drawAshWall(g: CanvasRenderingContext2D, pic: BodyPicture) {
   }
 }
 
-function drawLegsAndTail(g: CanvasRenderingContext2D, b: Beast, box: { x: number; y: number; w: number; h: number }, groundY: number, pic: BodyPicture, blindSilhouette: boolean) {
+function drawLimbPair(
+  g: CanvasRenderingContext2D,
+  b: Beast,
+  box: { x: number; y: number; w: number; h: number },
+  groundY: number,
+  pic: BodyPicture,
+  blindSilhouette: boolean,
+  layer: 'far' | 'near',
+) {
   const isYou = b.side === 'you';
   const gait = getGaitLabel(b);
-  const legCol = blindSilhouette ? '#14100f' : gait === 'drag' ? tintByVitals('#6e2e29', b, false) : tintByVitals(isYou ? '#5c3b2c' : '#3a4a54', b, false);
+  const baseHex = isYou ? (layer === 'far' ? '#3d261c' : '#563728') : (layer === 'far' ? '#27323a' : '#3a4a54');
+  const legCol = blindSilhouette ? '#14100f' : gait === 'drag' ? tintByVitals(layer === 'far' ? '#4d201d' : '#6e2e29', b, false) : tintByVitals(baseHex, b, false);
   const hoofCol = blindSilhouette ? '#14100f' : tintByVitals('#211714', b, false);
-
-  // Tail
-  g.strokeStyle = legCol;
-  g.lineWidth = isYou ? 15 : 6;
-  g.lineCap = 'round';
-  g.beginPath();
-  const tx0 = box.x + (isYou ? 6 : 16);
-  const ty0 = box.y + box.h * (isYou ? 0.56 : 0.52);
-  const wave = pic.still ? 0 : Math.sin(pic.now * (isYou ? 5.2 : 7.5)) * (isYou ? 7 : 5);
-  g.moveTo(tx0, ty0);
-  g.quadraticCurveTo(tx0 - (isYou ? 30 : 28), ty0 + (isYou ? 26 : 10) + wave, tx0 - (isYou ? 62 : 52), ty0 + (isYou ? 12 : -4) + wave * 1.4);
-  g.stroke();
-
-  // Jointed legs (rear pairs behind body, front pairs under chest/shoulder)
   const freq = gait === 'gallop' ? (b.spur > 0 ? 11.5 : 8) : gait === 'labour' ? 5.6 : gait === 'limp' ? 4.2 : 2.3;
   const amp = gait === 'gallop' ? (b.spur > 0 ? 22 : 16) : gait === 'labour' ? 11 : gait === 'limp' ? 7 : 3;
-  const xs = isYou ? [0.13, 0.24, 0.62, 0.72] : [0.12, 0.20, 0.59, 0.66];
 
-  for (let i = 0; i < xs.length; i++) {
-    const hipX = box.x + xs[i] * box.w;
-    const hipY = box.y + box.h * (isYou ? 0.76 : 0.68);
-    const ph = (pic.still ? i * 1.4 : pic.now * freq) + i * 1.6;
+  // Far limbs slightly forward behind torso; near limbs visibly socketed onto hip & shoulder
+  const specs = layer === 'far'
+    ? (isYou ? [{ x: 0.25, y: 0.64, rear: true, ph: 1.6 }, { x: 0.70, y: 0.60, rear: false, ph: 4.8 }]
+             : [{ x: 0.21, y: 0.56, rear: true, ph: 1.6 }, { x: 0.66, y: 0.52, rear: false, ph: 4.8 }])
+    : (isYou ? [{ x: 0.16, y: 0.63, rear: true, ph: 0.0 }, { x: 0.61, y: 0.58, rear: false, ph: 3.1 }]
+             : [{ x: 0.13, y: 0.55, rear: true, ph: 0.0 }, { x: 0.58, y: 0.51, rear: false, ph: 3.1 }]);
+
+  for (const sp of specs) {
+    const hipX = box.x + sp.x * box.w;
+    const hipY = box.y + sp.y * box.h;
+    const ph = (pic.still ? sp.ph * 0.8 : pic.now * freq) + sp.ph;
     const swing = gait === 'drag' ? -box.w * 0.06 + Math.sin(ph) * amp : Math.sin(ph) * amp;
-    const lift = gait === 'drag' ? 0 : Math.max(0, -Math.cos(ph)) * (gait === 'limp' && i % 2 === 0 ? 2 : 7);
+    const lift = gait === 'drag' ? 0 : Math.max(0, -Math.cos(ph)) * (gait === 'limp' && sp.rear ? 2 : 7);
     const fx = hipX + swing;
     const fy = groundY - lift;
-    const kx = (hipX + fx) * 0.5 + (gait === 'drag' ? -12 : i < 2 ? (isYou ? -10 : -14) : (isYou ? 10 : 12));
-    const ky = (hipY + fy) * 0.5 + (isYou ? -2 : -5);
+    const kx = (hipX + fx) * 0.5 + (gait === 'drag' ? -12 : sp.rear ? (isYou ? -10 : -14) : (isYou ? 10 : 12));
+    const ky = (hipY + fy) * 0.5 + (isYou ? 6 : -2);
+
+    // Tapered muscular thigh/shoulder socket -> angled knee/hock -> shin
+    const dx1 = kx - hipX, dy1 = ky - hipY, len1 = Math.hypot(dx1, dy1) || 1;
+    const nx1 = -dy1 / len1, ny1 = dx1 / len1;
+    const topW = isYou ? (sp.rear ? 26 : 22) : (sp.rear ? 10 : 8);
+    const kneeW = isYou ? 13 : 5;
+    g.fillStyle = legCol;
+    g.beginPath();
+    g.moveTo(hipX - nx1 * topW, hipY - ny1 * topW);
+    g.lineTo(kx - nx1 * kneeW, ky - ny1 * kneeW);
+    g.lineTo(kx + nx1 * kneeW, ky + ny1 * kneeW);
+    g.lineTo(hipX + nx1 * topW, hipY + ny1 * topW);
+    g.closePath();
+    g.fill();
+    if (layer === 'near' && !blindSilhouette) {
+      g.strokeStyle = 'rgba(20,10,8,0.58)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(hipX, hipY, topW * 0.9, -Math.PI * 0.85, -Math.PI * 0.05);
+      g.stroke();
+    }
 
     g.strokeStyle = legCol;
-    g.lineWidth = isYou ? (i % 2 === 0 ? 22 : 16) : (i % 2 === 0 ? 8 : 6);
+    g.lineWidth = isYou ? 16 : 6;
+    g.lineCap = 'round';
     g.lineJoin = 'round';
     g.beginPath();
-    g.moveTo(hipX, hipY);
-    g.lineTo(kx, ky);
+    g.moveTo(kx, ky);
     g.lineTo(fx, fy);
     g.stroke();
 
     // Heavy flat hooves / bony claws
     g.fillStyle = hoofCol;
     if (isYou) {
-      g.fillRect(fx - 10, fy - 4, 22, 7);
+      g.fillRect(fx - 11, fy - 4, 24, 7);
     } else {
       g.beginPath();
       g.moveTo(fx - 4, fy - 2);
@@ -597,6 +651,23 @@ function drawLegsAndTail(g: CanvasRenderingContext2D, b: Beast, box: { x: number
   }
   g.lineCap = 'butt';
   g.lineJoin = 'miter';
+}
+
+function drawTail(g: CanvasRenderingContext2D, b: Beast, box: { x: number; y: number; w: number; h: number }, pic: BodyPicture, blindSilhouette: boolean) {
+  const isYou = b.side === 'you';
+  const gait = getGaitLabel(b);
+  const col = blindSilhouette ? '#14100f' : gait === 'drag' ? tintByVitals('#6e2e29', b, false) : tintByVitals(isYou ? '#5c3b2c' : '#3a4a54', b, false);
+  g.strokeStyle = col;
+  g.lineWidth = isYou ? 15 : 6;
+  g.lineCap = 'round';
+  g.beginPath();
+  const tx0 = box.x + (isYou ? 10 : 16);
+  const ty0 = box.y + box.h * (isYou ? 0.50 : 0.52);
+  const wave = pic.still ? 0 : Math.sin(pic.now * (isYou ? 5.2 : 7.5)) * (isYou ? 7 : 5);
+  g.moveTo(tx0, ty0);
+  g.quadraticCurveTo(tx0 - (isYou ? 30 : 28), ty0 + (isYou ? 26 : 10) + wave, tx0 - (isYou ? 62 : 52), ty0 + (isYou ? 12 : -4) + wave * 1.4);
+  g.stroke();
+  g.lineCap = 'butt';
 }
 
 function drawArteries(g: CanvasRenderingContext2D, b: Beast, pic: BodyPicture) {
@@ -714,8 +785,7 @@ function drawWeaponSacs(g: CanvasRenderingContext2D, s: Fight, b: Beast, pic: Bo
     const hot = w.fed && (frac >= 0.78 || w.queued > 0);
     const tremor = hot && !pic.still ? Math.sin(pic.now * 34 + slot * 2) * 2.5 : 0;
     const p = getWeaponSacPos(b, slot, pic.youLead, pic.foeLead);
-    const baseR = isYou ? 21 : 14;
-    const rad = baseR * (0.72 + frac * 0.62);
+    const rad = getWeaponSacRadius(b, slot);
     const col = def.ticks ? '#b8327e' : def.rot ? '#7ba82a' : def.pierce ? '#c93a32' : '#c9934c';
     const hov = pic.hover?.kind === 'weapon' && pic.hover.side === b.side && pic.hover.slot === slot;
     const isAim = isYou && pic.aiming === slot;
@@ -768,13 +838,13 @@ function drawWeaponSacs(g: CanvasRenderingContext2D, s: Fight, b: Beast, pic: Bo
 
 function drawOrganAnatomy(g: CanvasRenderingContext2D, b: Beast, r: Room, cx: number, cy: number, rx: number, ry: number, cond: OrganCondition, pic: BodyPicture) {
   const isYou = b.side === 'you';
-  if (cond === 'dead') {
-    // Collapsed hollow husk inside dead organ
-    g.fillStyle = '#191615';
+  const dead = cond === 'dead';
+  if (dead) {
+    // Muted collapsed cleft line inside dead organ — internal silhouette still renders below in grey
+    g.fillStyle = '#252220';
     g.beginPath();
-    g.ellipse(cx, cy, rx * 0.42, ry * 0.34, 0.2, 0, Math.PI * 2);
+    g.ellipse(cx, cy, rx * 0.72, ry * 0.66, 0.12, 0, Math.PI * 2);
     g.fill();
-    return;
   }
 
   if (r.id === 'lungs') {
@@ -813,17 +883,17 @@ function drawOrganAnatomy(g: CanvasRenderingContext2D, b: Beast, r: Room, cx: nu
     g.moveTo(cx - rx * 0.25, cy - ry * 0.35);
     g.quadraticCurveTo(cx + rx * 0.2, cy + ry * 0.05, cx - rx * 0.1, cy + ry * 0.62);
     g.stroke();
-    // Physical vertical throttle slider on Mother Tallow's heart
-    if (isYou && r.hp > 0) {
+    // Physical vertical throttle slider on Mother Tallow's heart (always visible even when dead)
+    if (isYou) {
       const norm = (b.heartRate - BODY_BPM_MIN) / (BODY_BPM_MAX - BODY_BPM_MIN);
-      g.strokeStyle = 'rgba(255,242,184,0.72)';
+      g.strokeStyle = dead ? 'rgba(235,215,180,0.85)' : 'rgba(255,242,184,0.72)';
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(cx + rx * 0.05, cy - ry * 0.58);
       g.lineTo(cx + rx * 0.05, cy + ry * 0.58);
       g.stroke();
       const hy = cy + ry * 0.54 - norm * (ry * 1.08);
-      g.fillStyle = b.heartStrain >= BODY_FALTER_STRAIN ? '#ff473d' : b.heartRate > BODY_STRAIN_BPM ? '#ff9f66' : '#fff2b8';
+      g.fillStyle = dead ? '#ff8a7a' : b.heartStrain >= BODY_FALTER_STRAIN ? '#ff473d' : b.heartRate > BODY_STRAIN_BPM ? '#ff9f66' : '#fff2b8';
       g.fillRect(cx + rx * 0.05 - 6, hy - 3.5, 12, 7);
       g.strokeStyle = '#120a09';
       g.lineWidth = 1.2;
@@ -1006,11 +1076,11 @@ function drawOrgan(g: CanvasRenderingContext2D, s: Fight, b: Beast, r: Room, pic
   const poly = getOrganPoly(b.side, r.id, pic.youLead, pic.foeLead, cond, pulseScale);
   const hov = pic.hover?.kind === 'organ' && pic.hover.side === b.side && pic.hover.room === r.id;
   const targeted = !isYou && s.you.weapons.some((w) => w.target === r.id);
-  const missHighlight = !isYou && pic.aimMissPulse > 0;
+  const aimHighlight = !isYou && (pic.aiming !== null || pic.aimMissPulse > 0);
+  const airDanger = isYou && r.id === 'lungs' && (r.hp <= 0 || b.breath < BODY_LOW_O2_WARN);
 
-  let fill = cond === 'dead' ? '#363230' : tintByVitals(ORGAN_BASE_COL[r.id], b, true);
+  let fill = cond === 'dead' ? '#4a4542' : tintByVitals(ORGAN_BASE_COL[r.id], b, true);
   if (r.id === 'heart' && cond !== 'dead' && strainFrac > 0) {
-    // Heart visibly darkens purplish-black as strain climbs
     fill = mixHex(fill, '#320a1b', strainFrac * 0.78);
   }
   if (r.maxHp > 0 && r.pulse <= 0 && cond !== 'dead' && r.id !== 'heart' && r.id !== 'eye') {
@@ -1025,29 +1095,45 @@ function drawOrgan(g: CanvasRenderingContext2D, s: Fight, b: Beast, r: Room, pic
   g.fill();
   g.strokeStyle =
     hov ? '#fff2b8'
-      : missHighlight ? '#ffea80'
-        : r.id === 'heart' && (b.heartFaltering || b.heartStrain >= BODY_FALTER_STRAIN) ? '#ff5c4d'
-          : cond === 'mangled' ? '#ff6a5c'
-            : targeted ? '#ebc25b'
-              : cond === 'dead' ? '#1c1918' : '#1a0e0c';
-  g.lineWidth = hov || missHighlight ? 4 : targeted || cond === 'mangled' ? 2.6 : 2;
+      : aimHighlight ? (pic.aimMissPulse > 0 ? '#ffea80' : '#ebc25b')
+        : airDanger ? '#ff473d'
+          : r.id === 'heart' && (b.heartFaltering || b.heartStrain >= BODY_FALTER_STRAIN) ? '#ff5c4d'
+            : cond === 'mangled' ? '#ff6a5c'
+              : targeted ? '#ebc25b'
+                : cond === 'dead' ? '#1c1918' : '#1a0e0c';
+  g.lineWidth = hov || pic.aimMissPulse > 0 || airDanger ? 4 : aimHighlight || targeted || cond === 'mangled' ? 2.6 : 2;
   g.stroke();
 
+  if (cond === 'dead') g.globalAlpha = 0.55;
   drawOrganAnatomy(g, b, r, cx, cy, rx * pulseScale, ry * pulseScale, cond, pic);
+  g.globalAlpha = 1;
   drawOrganConditionMarks(g, cx, cy, rx * pulseScale, ry * pulseScale, cond);
 
-  // Corner target brackets when player missed an aim click
-  if (missHighlight) {
+  // Corner target brackets appear immediately when aiming starts (stronger pulse on miss)
+  if (aimHighlight) {
     const pad = 6;
     const x0 = cx - rx - pad, y0 = cy - ry - pad, x1 = cx + rx + pad, y1 = cy + ry + pad;
-    g.strokeStyle = '#fff2b8';
-    g.lineWidth = 2.6;
+    g.strokeStyle = pic.aimMissPulse > 0 ? '#fff2b8' : '#ebc25b';
+    g.lineWidth = pic.aimMissPulse > 0 ? 3.2 : 2.1;
     g.beginPath();
     g.moveTo(x0, y0 + 10); g.lineTo(x0, y0); g.lineTo(x0 + 10, y0);
     g.moveTo(x1 - 10, y0); g.lineTo(x1, y0); g.lineTo(x1, y0 + 10);
     g.moveTo(x0, y1 - 10); g.lineTo(x0, y1); g.lineTo(x0 + 10, y1);
     g.moveTo(x1 - 10, y1); g.lineTo(x1, y1); g.lineTo(x1, y1 - 10);
     g.stroke();
+  }
+
+  // Loud pulsing double alarm ring on Lungs when dead or O2 < 40% (visible even with no labels)
+  if (airDanger) {
+    const blink = pic.still ? 1 : 0.45 + 0.55 * Math.abs(Math.sin(pic.now * 6.5));
+    g.save();
+    g.strokeStyle = blink > 0.72 ? '#fff2b8' : '#ff473d';
+    g.lineWidth = 3.2;
+    g.globalAlpha = blink;
+    g.beginPath();
+    g.ellipse(cx, cy, rx + 11, ry + 11, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
   }
   g.restore();
 
@@ -1091,7 +1177,21 @@ function drawOrgan(g: CanvasRenderingContext2D, s: Fight, b: Beast, r: Room, pic
     g.stroke();
   });
 
-  if (!pic.hideLabels && pic.paused && isYou) {
+  if (!pic.hideLabels && isYou && airDanger) {
+    const warn = r.hp <= 0 ? 'LUNGS DEAD — MEND!' : `LOW O₂ · ${Math.ceil(b.breath)}%`;
+    g.font = '900 10.5px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const tw = Math.ceil(g.measureText(warn).width) + 12;
+    const by = Math.round(cy - ry - 34);
+    g.fillStyle = '#541210';
+    g.fillRect(Math.round(cx - tw / 2), by, tw, 16);
+    g.strokeStyle = '#ff6a5c';
+    g.lineWidth = 1.6;
+    g.strokeRect(Math.round(cx - tw / 2) + 0.5, by + 0.5, tw - 1, 15);
+    g.fillStyle = '#fff2b8';
+    g.fillText(warn, cx, by + 8.5);
+  } else if (!pic.hideLabels && pic.paused && isYou) {
     g.font = '800 9.5px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -1155,13 +1255,15 @@ function drawCrewFigures(g: CanvasRenderingContext2D, b: Beast, pic: BodyPicture
   g.imageSmoothingEnabled = prevSmooth;
 }
 
+/** Airways render ONLY while sealed/open OR when pointer hovers directly nearby (zero floating marks). */
 function drawAirways(g: CanvasRenderingContext2D, b: Beast, pic: BodyPicture) {
   if (b.side !== 'you') return;
   for (const v of getVents(b)) {
+    const p = getVentPos('you', v.room, pic.youLead, pic.foeLead);
     const open = isVentOpen(b, v.room);
     const hov = pic.hover?.kind === 'vent' && pic.hover.room === v.room;
-    if (!pic.paused && !hov && !open) continue;
-    const p = getVentPos('you', v.room, pic.youLead, pic.foeLead);
+    const near = Boolean(pic.pointer && Math.hypot(pic.pointer.x - p.x, pic.pointer.y - p.y) <= 24);
+    if (!open && !hov && !near) continue;
     g.fillStyle = open ? '#e37d2b' : '#2c221d';
     g.strokeStyle = hov ? '#fff2b8' : '#8f7d68';
     g.lineWidth = 1.6;
@@ -1169,14 +1271,24 @@ function drawAirways(g: CanvasRenderingContext2D, b: Beast, pic: BodyPicture) {
     g.strokeRect(p.x - 7, p.y - 3, 14, 6);
   }
   for (const d of getDoors(b)) {
+    const p = getDoorPos('you', d.a, d.b, pic.youLead, pic.foeLead);
     const closed = isDoorClosed(b, d.a, d.b);
     const hov = pic.hover?.kind === 'door' && pic.hover.key === getDoorKey(d.a, d.b);
-    if (!pic.paused && !hov && !closed) continue;
-    const p = getDoorPos('you', d.a, d.b, pic.youLead, pic.foeLead);
+    const near = Boolean(pic.pointer && Math.hypot(pic.pointer.x - p.x, pic.pointer.y - p.y) <= 24);
+    if (!closed && !hov && !near) continue;
+    const pa = getBodyOrganCenter('you', d.a, pic.youLead, pic.foeLead);
+    const pb = getBodyOrganCenter('you', d.b, pic.youLead, pic.foeLead);
+    g.save();
+    g.strokeStyle = closed ? 'rgba(201,58,50,0.45)' : 'rgba(214,164,88,0.35)';
+    g.lineWidth = 1.2;
+    g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y); g.stroke();
+    g.setLineDash([]);
+    g.restore();
+
     g.fillStyle = closed ? '#c93a32' : '#d6a458';
     g.strokeStyle = hov ? '#fff2b8' : '#120a09';
     g.lineWidth = 1.4;
-    // Double-bar sphincter slit (not a circle)
     g.fillRect(p.x - 5, p.y - 3, 10, 2.5);
     g.fillRect(p.x - 5, p.y + 0.5, 10, 2.5);
     g.strokeRect(p.x - 5, p.y - 3, 10, 6);
@@ -1189,15 +1301,17 @@ function drawBeast(g: CanvasRenderingContext2D, s: Fight, b: Beast, pic: BodyPic
   const groundY = isYou ? YOU_GROUND_Y : FOE_GROUND_Y;
   const trace = isYou ? traceMotherTallowOutline : traceGauntOutline;
 
-  drawLegsAndTail(g, b, box, groundY, pic, blindSilhouette);
+  drawTail(g, b, box, pic, blindSilhouette);
+  drawLimbPair(g, b, box, groundY, pic, blindSilhouette, 'far');
 
   trace(g, box.x, box.y, box.w, box.h, 0);
   if (blindSilhouette) {
     g.fillStyle = '#140f0e';
     g.fill();
-    g.strokeStyle = pic.aimMissPulse > 0 ? '#ffea80' : '#332622';
-    g.lineWidth = pic.aimMissPulse > 0 ? 3.5 : 2;
+    g.strokeStyle = pic.aiming !== null || pic.aimMissPulse > 0 ? '#ffea80' : '#332622';
+    g.lineWidth = pic.aiming !== null || pic.aimMissPulse > 0 ? 3.5 : 2;
     g.stroke();
+    drawLimbPair(g, b, box, groundY, pic, blindSilhouette, 'near');
     return;
   }
 
@@ -1213,6 +1327,20 @@ function drawBeast(g: CanvasRenderingContext2D, s: Fight, b: Beast, pic: BodyPic
   g.fill();
   g.restore();
 
+  // Jaw-hinge crease & nostril mark on Mother Tallow's head
+  if (isYou) {
+    g.strokeStyle = 'rgba(20,10,8,0.65)';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.arc(box.x + box.w * 0.855, box.y + box.h * 0.56, 20, Math.PI * 0.55, Math.PI * 1.15);
+    g.stroke();
+    g.fillStyle = '#170d0b';
+    g.beginPath();
+    g.ellipse(box.x + box.w * 1.005, box.y + box.h * 0.34, 4.5, 2.5, -0.35, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  drawLimbPair(g, b, box, groundY, pic, blindSilhouette, 'near');
   drawArteries(g, b, pic);
   for (const r of b.rooms) drawOrgan(g, s, b, r, pic);
   if (isYou) drawVesselClamps(g, b, pic);
@@ -1309,19 +1437,25 @@ export function drawBodyFight(g: CanvasRenderingContext2D, s: Fight, pic: BodyPi
   if (!pic.hideLabels) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    const roomSeen = new Map<string, number>();
     for (const f of s.fx) {
       if (!f.text) continue;
       if (f.side === 'foe' && blind) continue;
-      const c = getBodyOrganCenter(f.side, f.room, pic.youLead, pic.foeLead);
-      const y = c.y - 16 - (pic.still ? 10 : f.t * 24);
+      const key = `${f.side}:${f.room}`;
+      const idx = roomSeen.get(key) ?? 0;
+      roomSeen.set(key, idx + 1);
+      const c = getOrganCenterAndRadii(f.side, f.room, pic.youLead, pic.foeLead);
+      // Float BELOW-RIGHT of the organ so paused organ labels & Lungs warnings above never collide
+      const x = c.cx + c.rx * 0.48;
+      const y = c.cy + c.ry + 12 + idx * 15 + (pic.still ? 2 : f.t * 14);
       g.globalAlpha = Math.max(0, Math.min(1, (1.4 - f.t) * 2));
-      g.font = '800 14px system-ui, sans-serif';
+      g.font = '800 13px system-ui, sans-serif';
       g.strokeStyle = '#0c0908';
       g.lineWidth = 3;
       const label = /^[-+]\d+$/.test(f.text) ? `${Number(f.text) * BODY_LITRES_PER_BLOOD} L` : f.text;
-      g.strokeText(label, c.x, y);
+      g.strokeText(label, x, y);
       g.fillStyle = f.kind === 'miss' ? '#8ed2e8' : f.kind === 'scab' ? '#e3d5b5' : f.kind === 'feed' ? '#9be894' : '#ff8a7a';
-      g.fillText(label, c.x, y);
+      g.fillText(label, x, y);
       g.globalAlpha = 1;
     }
   }

@@ -11,9 +11,11 @@ import {
   RACE_AIM_PER_GAP, RACE_ASH_BLOOD_DRAIN, RACE_CHOKE_LEAD, RACE_CREW_GAIN, RACE_DRAG_RATE,
   RACE_EXTRA_PULSE_GAIN, RACE_GAP_FREE, RACE_MAX_AIM_PENALTY, RACE_RUINED_LEGS_CHARGE_MULT,
   RACE_START_LEAD, RACE_WARN_LEAD,
-  BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_CLAMP_BLEED_FLOOR, BODY_COLLAPSE_TIME,
-  BODY_FALTER_FLOW_MULT, BODY_FALTER_STRAIN, BODY_HEART_BREATH_COST, BODY_LITRES_PER_BLOOD,
-  BODY_REVIVE_HP, BODY_STRAIN_BASE_COOL, BODY_STRAIN_BPM, BODY_STRAIN_COOL, BODY_STRAIN_GAIN,
+  BODY_ANOXIA_DPS, BODY_BPM_MAX, BODY_BPM_MIN, BODY_BPM_NORMAL, BODY_CLAMP_BLEED_FLOOR,
+  BODY_CLOT_BPM, BODY_CLOT_RATE_BASE, BODY_CLOT_RATE_SLOPE, BODY_COLLAPSE_TIME,
+  BODY_FALTER_FLOW_MULT, BODY_FALTER_STRAIN, BODY_LITRES_PER_BLOOD, BODY_LOW_O2_WARN,
+  BODY_MILD_COOL_BASE, BODY_MILD_COOL_SLOPE, BODY_RECOVERY_COOL_BASE, BODY_RECOVERY_COOL_SLOPE,
+  BODY_REVIVE_HP, BODY_STRAIN_BPM, BODY_STRAIN_LINEAR, BODY_STRAIN_QUAD,
   BODY_VENOUS_RETURN_CAP, BODY_VESSEL_DELAY,
   ROT_BITE, ROT_GROWTH, ROT_HURT, ROT_SPREAD_AT, ROT_SPREAD_CHANCE, ROT_START, ROT_STARVE,
   SCAB_REGROW, SHOT_FLIGHT, SHOT_GAP, SPUR_BLOOD_COST, SPUR_COOLDOWN, SPUR_DURATION, SPUR_GAIN,
@@ -81,6 +83,8 @@ export interface Beast {
   heartRate: number;
   heartStrain: number;
   heartFaltering: boolean;
+  lowAirWarned: boolean;
+  lungsDeadWarned: boolean;
   flowOut: number;
   clamps: Record<PulseOrgan, number>;
   organFill: Record<PulseOrgan, number>;
@@ -90,7 +94,7 @@ export interface Shot { id: number; from: Side; weapon: WeaponId; target: OrganI
 export type FxKind = 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead';
 export interface Fx { id: number; kind: FxKind; side: Side; room: OrganId; t: number; text: string }
 export interface LogLine { id: number; at: number; text: string; tone: 'good' | 'bad' | 'plain' }
-export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended' | 'falter';
+export type SoundCue = 'shoot' | 'hit' | 'heavy' | 'scab' | 'miss' | 'ticks' | 'feed' | 'dead' | 'mended' | 'falter' | 'air_alarm';
 export type FightWeather = 'ash_clear' | 'cinder_squall' | 'spore_drift' | 'blood_eclipse';
 export type TinctureKind = 'salve' | 'bellows_oil' | 'ash_bile';
 export interface Fight {
@@ -273,7 +277,7 @@ function makeBeast(side: Side, def: BeastDef): Beast {
     doorsClosed: {}, doorChew: {}, ventsOpen: {},
     holdFire: false, thinkAt: 0, hasFed: false,
     lead: RACE_START_LEAD, spur: 0, spurCooldown: 0, ashStage: 0, ashKilled: false,
-    heartRate: BODY_BPM_NORMAL, heartStrain: 0, heartFaltering: false, flowOut: 0,
+    heartRate: BODY_BPM_NORMAL, heartStrain: 0, heartFaltering: false, lowAirWarned: false, lungsDeadWarned: false, flowOut: 0,
     clamps: { lungs: 0.5, scab: 0.5, gut: 0.6, legs: 0.5, crop: 0 },
     organFill: { lungs: 0, scab: 0, gut: 0, legs: 0, crop: 0 },
     vesselWave: { lungs: [], scab: [], gut: [], legs: [], crop: [] },
@@ -314,10 +318,8 @@ export const isPulseOrgan = (id: OrganId): id is PulseOrgan =>
 
 export function getHeartDrive(bpm: number): number {
   const clamped = Math.max(BODY_BPM_MIN, Math.min(BODY_BPM_MAX, bpm));
-  if (clamped <= BODY_BPM_NORMAL) {
-    return 0.46 + 0.32 * ((clamped - BODY_BPM_MIN) / (BODY_BPM_NORMAL - BODY_BPM_MIN));
-  }
-  return 0.78 + 0.54 * Math.pow((clamped - BODY_BPM_NORMAL) / (BODY_BPM_MAX - BODY_BPM_NORMAL), 0.78);
+  const t = (clamped - BODY_BPM_MIN) / (BODY_BPM_MAX - BODY_BPM_MIN);
+  return 0.36 + 1.08 * Math.pow(t, 1.35);
 }
 
 export function getBodyMaxFlow(b: Beast, faltering = b.heartFaltering): number {
@@ -379,9 +381,14 @@ function stepBodyFlow(s: Fight, b: Beast, dt: number) {
     b.heartStrain = 0;
     b.heartFaltering = false;
   } else if (b.heartRate > BODY_STRAIN_BPM) {
-    b.heartStrain += (b.heartRate - BODY_STRAIN_BPM) * BODY_STRAIN_GAIN * dt;
+    const over = (b.heartRate - BODY_STRAIN_BPM) / (BODY_BPM_MAX - BODY_STRAIN_BPM);
+    const gain = BODY_STRAIN_LINEAR * (b.heartRate - BODY_STRAIN_BPM) + BODY_STRAIN_QUAD * Math.pow(over, 2.1);
+    b.heartStrain += gain * dt;
+  } else if (b.heartRate <= BODY_CLOT_BPM) {
+    const cool = BODY_RECOVERY_COOL_BASE + (BODY_CLOT_BPM - b.heartRate) * BODY_RECOVERY_COOL_SLOPE;
+    b.heartStrain = Math.max(0, b.heartStrain - cool * dt);
   } else {
-    const cool = BODY_STRAIN_BASE_COOL + (BODY_STRAIN_BPM - b.heartRate) * BODY_STRAIN_COOL;
+    const cool = BODY_MILD_COOL_BASE + (BODY_STRAIN_BPM - b.heartRate) * BODY_MILD_COOL_SLOPE;
     b.heartStrain = Math.max(0, b.heartStrain - cool * dt);
   }
   if (prevStrain < BODY_FALTER_STRAIN && b.heartStrain >= BODY_FALTER_STRAIN) {
@@ -461,10 +468,12 @@ export function getBodyBreathDelta(s: Fight, b: Beast): number {
   const lungs = getRoom(b, 'lungs');
   const haste = isCrewed(b, 'lungs') ? 1 + CREW_HASTE : 1;
   const weatherBreath = s.weather === 'cinder_squall' ? 1.25 : 1;
-  const breathLoss = BREATH_LOSS * (mods?.breathLossMult ?? 1) * weatherBreath;
-  const drive = b.heartRate / BODY_BPM_NORMAL;
-  const lungsSupply = lungs.pulse > 0 ? BREATH_GAIN * (0.65 + 0.35 * lungs.pulse) * haste : -breathLoss;
-  return lungsSupply - BODY_HEART_BREATH_COST * drive;
+  const lossMult = (mods?.breathLossMult ?? 1) * weatherBreath;
+  const fill = lungs.hp > 0 ? b.organFill.lungs : 0;
+  const t = (b.heartRate - BODY_BPM_MIN) / (BODY_BPM_MAX - BODY_BPM_MIN);
+  const metabolic = (1.55 + 2.45 * t) * lossMult;
+  const supply = fill > 0.15 ? (0.55 + 3.65 * fill) * haste : -1.25 * lossMult;
+  return supply - metabolic;
 }
 
 export function getBodyWoundDrainRate(s: Fight, b: Beast, r: Room): number {
@@ -472,7 +481,8 @@ export function getBodyWoundDrainRate(s: Fight, b: Beast, r: Room): number {
   const base = WOUND_DRAIN * (mods?.woundDrainMult ?? 1) * (s.weather === 'blood_eclipse' ? 1.3 : 1);
   const clamp = isPulseOrgan(r.id) ? b.clamps[r.id] : 1;
   const clampFactor = BODY_CLAMP_BLEED_FLOOR + (1 - BODY_CLAMP_BLEED_FLOOR) * clamp;
-  const rateFactor = 0.4 + 0.85 * (b.heartRate / BODY_BPM_NORMAL);
+  const t = (b.heartRate - BODY_BPM_MIN) / (BODY_BPM_MAX - BODY_BPM_MIN);
+  const rateFactor = 0.28 + 1.57 * t;
   return base * rateFactor * clampFactor;
 }
 
@@ -497,8 +507,8 @@ export function describeBodyOrgan(s: Fight, b: Beast, id: OrganId): string {
     ? (r.hp <= 0 ? `${name}: dead. Failed.` : `${name}: ${cond}. ${r.hp} more hit${r.hp === 1 ? '' : 's'} and ${many ? 'they fail' : 'it fails'}.`)
     : `${name}: ${cond}.`;
   let detail = '';
-  if (id === 'heart') detail = `${Math.round(b.heartRate)} BPM (${b.flowOut.toFixed(1)} flow) · ${Math.round(b.heartStrain)}% strain${b.heartFaltering ? ' FALTERING' : ''} (safe ≤ ${BODY_STRAIN_BPM} BPM; falters at ${BODY_FALTER_STRAIN}%).`;
-  else if (id === 'lungs') detail = `${Math.round(b.breath)}% O₂ (${getBodyBreathDelta(s, b) >= 0 ? '+' : ''}${getBodyBreathDelta(s, b).toFixed(1)}/s). Below ${BREATH_CHOKE}% crew choke.`;
+  if (id === 'heart') detail = `${Math.round(b.heartRate)} BPM (${b.flowOut.toFixed(1)} flow) · ${Math.round(b.heartStrain)}% strain${b.heartFaltering ? ' FALTERING' : ''} (≤ ${BODY_CLOT_BPM} clots wounds & cools; > ${BODY_STRAIN_BPM} surges & strains; falters at ${BODY_FALTER_STRAIN}%).`;
+  else if (id === 'lungs') detail = `${Math.round(b.breath)}% O₂ (${getBodyBreathDelta(s, b) >= 0 ? '+' : ''}${getBodyBreathDelta(s, b).toFixed(1)}/s). Warning below ${BODY_LOW_O2_WARN}%; chokes below ${BREATH_CHOKE}%.`;
   else if (id === 'legs') detail = `${Math.round(getDodge(b) * 100)}% dodge. Ruined legs drag toward the ash and slow weapon charge by ${Math.round((1 - RACE_RUINED_LEGS_CHARGE_MULT) * 100)}%.`;
   else if (id === 'scab') detail = `${b.scab}/${getMaxScab(b)} hide plates (regrows every ${getScabRegrow(b).toFixed(1)}s).`;
   else if (id === 'gut') detail = `Flow ${b.organFill.gut.toFixed(1)} feeds ${b.weapons.filter((w) => w.fed).length}/${b.weapons.length} sacs.`;
@@ -601,6 +611,9 @@ export const getStride = (b: Beast): number => {
     }
     if (legs.pulse > 0 && isCrewed(b, 'legs')) {
       stride += RACE_CREW_GAIN + getStationMasteryRank(b, 'legs') * 0.08;
+    }
+    if (b.flowOut > 0 && legs.pulse >= base && !b.heartFaltering && b.heartRate > 95) {
+      stride += ((b.heartRate - 95) / (BODY_BPM_MAX - 95)) * 0.68;
     }
   }
   if (b.spur > 0) stride += SPUR_GAIN;
@@ -912,6 +925,24 @@ function stepBody(s: Fight, b: Beast, dt: number) {
   }
   b.breath = airSum / Math.max(1, b.rooms.length);
   b.breathSynced = b.breath;
+  if (s.body) {
+    if (lungs.hp <= 0 && !b.lungsDeadWarned) {
+      b.lungsDeadWarned = true;
+      if (b.side === 'you') s.cues.push('air_alarm');
+      show(s, 'heavy', b.side, 'lungs', 'LUNGS DEAD!');
+      say(s, b.side === 'you' ? 'Your lungs collapse! Mend them before the crew suffocate!' : `${b.name}'s lungs collapse!`, toneFor(b.side));
+    } else if (lungs.hp > 0 && b.lungsDeadWarned) {
+      b.lungsDeadWarned = false;
+    }
+    if (b.breath < BODY_LOW_O2_WARN && !b.lowAirWarned) {
+      b.lowAirWarned = true;
+      if (b.side === 'you') s.cues.push('air_alarm');
+      show(s, 'heavy', b.side, 'lungs', 'LOW O₂!');
+      say(s, b.side === 'you' ? `Oxygen below ${BODY_LOW_O2_WARN}%! Open the lungs clamp and pump air!` : `${b.name} is gasping for air.`, toneFor(b.side));
+    } else if (b.breath >= BODY_LOW_O2_WARN + 5 && b.lowAirWarned) {
+      b.lowAirWarned = false;
+    }
+  }
   b.frenzy = Math.max(0, b.frenzy - dt);
   if (b.hasFed && b.frenzy <= 0 && mods?.hungerDrain) b.blood -= mods.hungerDrain * dt;
 
@@ -931,7 +962,14 @@ function stepBody(s: Fight, b: Beast, dt: number) {
   const rotGrow = ROT_GROWTH * (s.weather === 'spore_drift' ? 1.35 : 1);
 
   for (const r of b.rooms) {
-    if (r.wound > 0) b.blood -= (s.body ? getBodyWoundDrainRate(s, b, r) : woundDrain) * dt;
+    if (r.wound > 0) {
+      b.blood -= (s.body ? getBodyWoundDrainRate(s, b, r) : woundDrain) * dt;
+      if (s.body && b.heartRate <= BODY_CLOT_BPM) {
+        const clamp = isPulseOrgan(r.id) ? b.clamps[r.id] : 1;
+        const clot = (BODY_CLOT_RATE_BASE + (BODY_CLOT_BPM - b.heartRate) * BODY_CLOT_RATE_SLOPE) * (clamp <= 0.35 ? 1.35 : 1);
+        r.wound = Math.max(0, r.wound - clot * dt);
+      }
+    }
     if (r.rot <= 0) continue;
     const rotDelta = r.air < rotStarves ? -(ROT_STARVE + (isVentOpen(b, r.id) ? VENT_ROT_SNUFF : 0)) : rotGrow;
     r.rot = Math.max(0, Math.min(100, r.rot + dt * rotDelta));
@@ -1076,6 +1114,14 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
     }
   }
 
+  const chokingRank = new Map<number, number>();
+  if (s.body) {
+    const gaspers = b.crew
+      .filter((k) => k.collapsed <= 0 && k.task !== 'collapsed' && getRoom(b, k.room).air < BREATH_CHOKE)
+      .sort((a, z) => (a.hp + a.id * 0.01) - (z.hp + z.id * 0.01));
+    gaspers.forEach((k, idx) => chokingRank.set(k.id, idx));
+  }
+
   for (const c of b.crew) {
     if (c.collapsed > 0 || c.task === 'collapsed') continue;
     let carrying: Crew | undefined;
@@ -1126,7 +1172,9 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
     } else if (c.task === 'burn') {
       r.rot = Math.max(0, r.rot - BURN_RATE * (s.weather === 'spore_drift' ? 0.85 : 1) * twice('stoker') * dt);
     } else if (c.task === 'staunch') {
-      r.wound = Math.max(0, r.wound - STAUNCH_RATE * (b.def.mods?.staunchRateMult ?? 1) * twice('suturer') * dt);
+      const clamp = isPulseOrgan(r.id) ? b.clamps[r.id] : 1;
+      const bodyStaunchMult = !s.body ? 1 : b.heartRate <= BODY_CLOT_BPM ? 1.2 : Math.max(0.25, 1 - ((b.heartRate - BODY_CLOT_BPM) / 100) * (0.4 + 0.6 * clamp));
+      r.wound = Math.max(0, r.wound - STAUNCH_RATE * bodyStaunchMult * (b.def.mods?.staunchRateMult ?? 1) * twice('suturer') * dt);
     } else if (c.task === 'mend') {
       r.mend += (dt / MEND_TIME) * twice('suturer');
       if (r.mend >= 1) { r.mend = 0; r.hp++; if (b.side === 'you') s.cues.push('mended'); }
@@ -1137,7 +1185,17 @@ function stepCrew(s: Fight, b: Beast, dt: number) {
       if (hurt && b.def.mods?.cropBloodDrain) b.blood -= b.def.mods.cropBloodDrain * dt;
     }
     if (r.rot > 0 && c.trade !== 'stoker') c.hp -= ROT_HURT * dt;
-    if (r.air < BREATH_CHOKE) c.hp -= CHOKE_HURT * dt;
+    if (r.air < BREATH_CHOKE) {
+      if (!s.body) {
+        c.hp -= CHOKE_HURT * dt;
+      } else if (r.air > 2) {
+        if (c.hp > 94) c.hp = Math.max(94, c.hp - 0.8 * dt);
+      } else {
+        const rank = chokingRank.get(c.id) ?? 0;
+        const rankMult = rank === 0 ? 1.0 : rank === 1 ? 0.48 : rank === 2 ? 0.28 : 0.18;
+        c.hp -= BODY_ANOXIA_DPS * rankMult * dt;
+      }
+    }
   }
   const meal = b.crew.find((c) => c.collapsed <= 0 && c.fated && !c.path.length && c.room === 'maw');
   if (meal) swallow(s, b, meal);
@@ -1228,7 +1286,8 @@ export function getWeaponChargeRate(s: Fight, b: Beast): number {
   const weatherCharge = s.weather === 'blood_eclipse' ? 1.15 : s.weather === 'cinder_squall' ? 1.1 : 1;
   const gutHaste = isCrewed(b, 'gut') ? 1 + CREW_HASTE + getStationMasteryRank(b, 'gut') * MASTERY_HASTE_PER_RANK : 1;
   const legsMult = s.race && getRoom(b, 'legs').hp <= 0 ? RACE_RUINED_LEGS_CHARGE_MULT : 1;
-  return (b.frenzy > 0 ? FRENZY_RATE : 1) * gutHaste * rotBoost * weatherCharge * legsMult;
+  const bodyPace = !s.body ? 1 : (0.72 + 0.58 * ((b.heartRate - BODY_BPM_MIN) / (BODY_BPM_MAX - BODY_BPM_MIN))) * (b.heartFaltering ? 0.62 : 1);
+  return (b.frenzy > 0 ? FRENZY_RATE : 1) * gutHaste * rotBoost * weatherCharge * legsMult * bodyPace;
 }
 
 function stepWeapons(s: Fight, b: Beast, dt: number) {
@@ -1500,11 +1559,20 @@ function thinkBodyFor(b: Beast) {
   }
   if (gut) setVesselClamp(b, 'gut', gut.wound > 0 && b.blood < b.maxBlood * 0.35 ? 0.65 : 1);
 
-  if (b.heartStrain >= 46) setHeartRate(b, 74);
-  else if (b.lead < 26 && b.heartStrain < 50) setHeartRate(b, 114);
-  else if (bleedingRooms >= 2 || b.breath < 40) setHeartRate(b, 64);
-  else if (b.blood > b.maxBlood * 0.65 && b.breath > 52 && b.heartStrain < 38) setHeartRate(b, 108);
-  else setHeartRate(b, 80);
+  const sinking = b.heartRate <= BODY_CLOT_BPM;
+  if (sinking) {
+    if (b.heartStrain > 22) {
+      setHeartRate(b, 58);
+    } else {
+      setHeartRate(b, b.lead < 26 ? 104 : 92);
+    }
+  } else if (b.heartStrain >= 58) {
+    setHeartRate(b, 58);
+  } else if (b.lead < 26) {
+    setHeartRate(b, 104);
+  } else {
+    setHeartRate(b, 92);
+  }
 }
 
 function thinkFor(s: Fight, b: Beast) {
