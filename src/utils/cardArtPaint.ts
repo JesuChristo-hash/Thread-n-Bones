@@ -70,10 +70,10 @@ const paintClone = (src: Pixels, salt: number): Pixels => {
 };
 
 // ---- Crested: something looks out of it ----
-const GLOW: RGB = [52, 176, 132];
-const CORE: RGB = [190, 248, 216];
+const GLOW: RGB = [46, 200, 148];
+const CORE: RGB = [208, 255, 230];
 
-/** Only the eyes change, and only as far as the pixels beside each mark: no light falls on the body. */
+/** Only the eyes change: each mark, the pixels beside it, and a faint ring that stops there. No light falls on the body. */
 const paintCrest = (src: Pixels, eyes: number[][]): Pixels => {
   const out: Pixels = { ...src, data: new Uint8ClampedArray(src.data) };
   const d = out.data;
@@ -82,7 +82,15 @@ const paintCrest = (src: Pixels, eyes: number[][]): Pixels => {
     if (i >= 0 && d[i + 3]) blend(d, i, to, share);
   };
   // A swarm's eyes lie so close together that their edges would join into one green patch
-  const edge = eyes.length > 6 ? 0.35 : 0.9;
+  const edge = eyes.length > 6 ? 0.45 : 0.95;
+  if (eyes.length <= 6) {
+    for (const [x, y] of eyes) {
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const far = Math.hypot(dx, dy);
+        if (far > 1 && far < 2.3) colour(x + dx, y + dy, GLOW, far < 1.5 ? 0.42 : 0.2);
+      }
+    }
+  }
   for (const [x, y] of eyes) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) colour(x + dx, y + dy, GLOW, edge);
   // The eyes themselves go on last, so a neighbour's edge never dulls them
   for (const [x, y] of eyes) colour(x, y, CORE, 1);
@@ -137,13 +145,14 @@ export const paintBackdrop = (src: Pixels, look: ArtLook): Pixels => {
         blot(d, i, stain(x, y, 30, 311) + (hash(x, y, 5) - 0.5) * 0.03, 0.57, [74, 38, 48], 0.42);
         blot(d, i, stain(x + 70, y, 17, 97) + (hash(x, y, 6) - 0.5) * 0.03, 0.66, [92, 52, 50], 0.4);
       } else if (look === 'crest') {
-        // The wall goes a cool, even sage, with only the painting's own shading on it. The band round it is far darker
+        // The wall goes a cool, dusky green, a little deeper towards its edges but never a spot of light. The band round it is far darker
         // than the wall, which is how it is told apart, and keeps its blue and gold
         // The floor runs out to the stone at its near edge
         const flare = Math.max(0, y / h - 0.935) * 1.6;
         const floor = y > h * 0.83 && x > w * (0.095 - flare) && x < w * (0.915 + flare);
         const wall = floor ? 1 : Math.min(1, Math.max(0, (light(d, i) - 0.5) / 0.2));
-        tint(d, i, [146, 162, 146], 0.72 * wall, 1 - 0.25 * wall);
+        const dusk = Math.min(1, Math.hypot((x / w - 0.5) * 1.3, y / h - 0.5) / 0.62) ** 2;
+        tint(d, i, [130, 160, 144], 0.82 * wall, 1 - (0.33 + 0.2 * dusk) * wall);
       } else tint(d, i, [150, 96, 66], 0.7, 0.5);
     }
   }
