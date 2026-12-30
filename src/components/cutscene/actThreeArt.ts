@@ -3,7 +3,7 @@ import { BURST, STRIKES } from './actThreeTimes';
 /** Made by scripts/build-act-three.mjs, never by hand */
 const at = (file: string) => `${import.meta.env.BASE_URL || './'}assets/cutscenes/act3/${file}.webp`;
 
-export const ACT_THREE_TITLE = ['THE', 'STORM-', 'WRACKED', 'CHAPEL'];
+export const ACT_THREE_TITLE = ['THE', 'STORM', 'WRACKED', 'CHAPEL'];
 export const ACT_THREE_WRECKS = ['angel', 'dome', 'cross', 'tower', 'rock_1', 'rock_2', 'rock_3', 'rock_4', 'rock_5', 'rock_6'] as const;
 export const ACT_THREE_ART = { sky: at('sky'), hill: at('hill'), near: at('near'), foot: at('foot'), wrecks: ACT_THREE_WRECKS.map(at) };
 
