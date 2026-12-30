@@ -756,10 +756,10 @@ const EVENT_BACKGROUND_FILES = [
   'begottenboss.jpg',
 ];
 
-// The painted plates of the cutscene that opens each act. Act I's are fetched at the start of the game (getActOneUrls).
+// The painted plates of the cutscenes that still have them. The others say themselves what they need (getCutsceneUrls).
 const ACT_CUTSCENE_PLATES: Record<number, string[]> = {
   1: [],
-  2: ['ossuaryback.jpeg', 'ossuarymid.png', 'ossuaryfront.png'],
+  2: [],
   3: ['chapelback.jpeg', 'chapelmid.png', 'chapelfront.png'],
   4: ['endback.jpeg', 'endmid.png', 'endfront.png'],
 };
@@ -783,9 +783,9 @@ export const getActAssetUrls = (act: number, bossType?: string): string[] => {
 };
 
 /** Streams an act's art two files at a time so it never competes with play. Returns a cancel function. */
-export const preloadActAssets = (act: number, bossType?: string): (() => void) => {
+export const preloadActAssets = (act: number, bossType?: string, more: string[] = []): (() => void) => {
   let cancelled = false;
-  const queue = getActAssetUrls(act, bossType);
+  const queue = [...getActAssetUrls(act, bossType), ...more];
   const worker = async () => {
     while (queue.length > 0 && !cancelled) await preloadAssetUrl(queue.shift()!);
   };

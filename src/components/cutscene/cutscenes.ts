@@ -1,0 +1,69 @@
+/** The act cutscenes that have a scene of their own, as their player (SceneCutscene) needs them. Later acts still use painted plates. */
+import { ACT_ONE_ART, ACT_ONE_STILLS, ACT_ONE_TITLE } from './actOneArt';
+import { SLAM, SOUND_TAIL as ONE_TAIL, STRAIN, TOTAL as ONE_TOTAL } from './actOneTimes';
+import { ACT_TWO_ART, ACT_TWO_STILLS, ACT_TWO_TITLE } from './actTwoArt';
+import { DARK_AT, DROPS, SOUND_TAIL as TWO_TAIL, TOTAL as TWO_TOTAL } from './actTwoTimes';
+import type { CutsceneScene } from './sceneKit';
+
+/** One still of a scene: which moment of it, and from when it stands, so that it keeps time with the same sound */
+export interface CutsceneStill {
+  file: string;
+  moment: number;
+  from: number;
+}
+export interface Cutscene {
+  act: number;
+  /** In seconds, and how long the sound may ring on after it */
+  total: number;
+  tail: number;
+  /** The way to skip it is shown until then */
+  hintUntil: number;
+  /** One moment of every kind of painting in it, shown once behind the smoke, or its first time would stall */
+  rehearse: number[];
+  /** For Lite Mode, reduced motion and machines the scene is too much for */
+  stills: CutsceneStill[];
+  /** When the stills go black, and how many seconds that takes */
+  dark: number;
+  darkens: number;
+  open: (canvas: HTMLCanvasElement) => Promise<CutsceneScene>;
+  sound: () => Promise<(ctx: BaseAudioContext, out: AudioNode) => () => void>;
+  /** What the living scene is painted with */
+  art: string[];
+}
+
+const CUTSCENES: Record<number, Cutscene> = {
+  1: {
+    act: 1,
+    total: ONE_TOTAL,
+    tail: ONE_TAIL,
+    hintUntil: STRAIN,
+    rehearse: [2, 4.6, 5.4, 6.9, 9.2, 0],
+    stills: ACT_ONE_STILLS,
+    dark: SLAM,
+    darkens: 0,
+    open: async (canvas) => (await import('./actOneScene')).createActOne({ canvas, art: ACT_ONE_ART, title: ACT_ONE_TITLE }),
+    sound: async () => (await import('./actOneSound')).playActOne,
+    art: Object.values(ACT_ONE_ART),
+  },
+  2: {
+    act: 2,
+    total: TWO_TOTAL,
+    tail: TWO_TAIL,
+    hintUntil: DROPS[2].at,
+    rehearse: [1.2, 4.4, 7.4, 9.45, 10, 0],
+    stills: ACT_TWO_STILLS,
+    dark: DARK_AT,
+    darkens: 0.55,
+    open: async (canvas) => (await import('./actTwoScene')).createActTwo({ canvas, art: ACT_TWO_ART, title: ACT_TWO_TITLE }),
+    sound: async () => (await import('./actTwoSound')).playActTwo,
+    art: [ACT_TWO_ART.hall, ...ACT_TWO_ART.ribs],
+  },
+};
+
+export const getCutscene = (act: number): Cutscene | undefined => CUTSCENES[Math.max(1, act)];
+
+/** What the cutscene that opens this act will ask for, to be fetched ahead of it */
+export const getCutsceneUrls = (act: number, lite: boolean): string[] => {
+  const scene = CUTSCENES[act];
+  return !scene ? [] : lite ? scene.stills.map((s) => s.file) : scene.art;
+};

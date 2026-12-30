@@ -647,18 +647,18 @@ No body, no second hand. Isolated subject with a transparent background. Crisp s
 
 ## Part 3. The act cutscenes
 
-**Today:** Act I is done. The other three are the same 6.4-second push towards three stacked plates, with the act's title fading in on a strip across the middle. Nothing happens in any of them.
+**Today:** Acts I and II are done. The other two are the same 6.4-second push towards three stacked plates, with the act's title fading in on a strip across the middle. Nothing happens in any of them.
 
 **Instead:** one thing happens in each, and the title is part of the place rather than printed over it.
 
 | Act | What happens | Where the title is |
 | --- | --- | --- |
 | I. The Veiled Approach (built) | The camera walks to the cemetery gate; red threads come out of the tree, take hold of the doors and drag them open; a lantern goes out; the threads let go and the gate slams behind you | Carved into the stone beam, burning a dark red as the fog slides off it |
-| II. The Weeping Ossuary | The camera sinks past the giant ribs to the water, and something large and unknown passes underneath | A reflection in the black water, broken by falling drops until it settles |
+| II. The Weeping Ossuary (built) | The camera sinks under the giant ribs to black water; something enormous slides past beneath it, drags the red threads until they snap, and the water closes over us | A reflection in the water, dark red, scrambled by the drop that wakes it until it settles; whatever passes puts it out letter by letter |
 | III. The Storm-Wracked Chapel | Darkness. Three lightning strikes, each showing the chapel nearer. The last one burns the title into the great window | The leaded glass of the great window, lit only by the lightning |
 | IV. The End of the World | The ground cracks and everything loose is dragged into the spiral, gravestones first | Put together out of flying debris, held for a moment, then pulled apart into the eye, where Ossifex waits: the only cutscene he is in |
 
-**Art needed:** eight more pictures, two or three to an act. Their prompts are written and match Act I.
+**Art needed:** six more pictures, three to an act. Their prompts are written and match Act I.
 
 ---
 

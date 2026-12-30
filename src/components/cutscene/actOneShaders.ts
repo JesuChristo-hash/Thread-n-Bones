@@ -3,18 +3,7 @@
  * The pictures are measured in 1600x900 units. Everything is written straight in the picture's own colours.
  */
 import { TITLE_SHADERS } from '../title/titleShaders';
-
-const HEAD = `#version 300 es
-precision highp float;
-uniform vec2 res, half_; uniform float time;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
-vec2 world(){return vec2(gl_FragCoord.x/res.x-.5,.5-gl_FragCoord.y/res.y)*2.*half_;}
-const vec3 MIST=vec3(.60,.66,.72);
-`;
-const FULL = `#version 300 es
-in vec2 a; void main(){gl_Position=vec4(a,0,1);}`;
+import { SHADER_FULL as FULL, SHADER_HEAD as HEAD } from './sceneKit';
 
 export const ACT_ONE_SHADERS = {
   full: FULL,
