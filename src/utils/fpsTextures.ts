@@ -1731,7 +1731,12 @@ function buildGenericSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
-export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false): BiomeTextureSet {
+export function buildMegastructureTextures(
+  style: MegaStyle = 'SUMP',
+  corrupted = false,
+  /** The number stencilled on the walls, where a style is shared by several sectors. */
+  stencilCode?: string
+): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
@@ -2833,9 +2838,10 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
     '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
     '4': ['10010', '10010', '10010', '11111', '00010', '00010', '00010'],
     '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    '9': ['01110', '10001', '10001', '01111', '00001', '00001', '01110'],
   };
   const codeStr =
-    style === 'SUMP'
+    stencilCode ? stencilCode : style === 'SUMP'
       ? '00'
       : style === 'TRENCH'
         ? '01'
@@ -3121,7 +3127,11 @@ export function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   if (existing) return existing;
   let built: BiomeTextureSet;
   if (theme.megastructure) {
-    built = buildMegastructureTextures(theme.megaStyle ?? 'SUMP', theme.id === 'biome-megastructure-07');
+    built = buildMegastructureTextures(
+      theme.megaStyle ?? 'SUMP',
+      theme.id === 'biome-megastructure-07',
+      /^biome-megastructure-0[09]$/.test(theme.id) ? theme.id.slice(-2) : undefined
+    );
   } else if (theme.isBossSanctum || theme.biome === 'SANCTUM') {
     built = buildSanctumTextures(theme);
   } else if (theme.biome === 'FOREST') {

@@ -41,6 +41,7 @@ import {
   type NachtPerkId,
   type NachtWallBuyDef,
 } from '../data/dungeonLayouts';
+import { getWardStage, setWardStage } from '../data/megaLooks';
 import MegaMapEditorModal from './MegaMapEditorModal';
 import {
   readMegaStoryState,
@@ -2268,16 +2269,7 @@ export default function FirstPersonTestScreen({
     megaEnemyAiRef.current = createMegaEnemyAiMap(list);
     megaProjectilesRef.current = [];
     if (ly.id === 'megastructure-05') {
-      if (ly.megaLayers?.['05-WARD']) {
-        ly.megaLayers['05-WARD'].customLights = [
-          { x: 16.5, y: 27.0, r: 0.68, g: 0.88, b: 0.96, radius: 5.5, intensity: 0.65 },
-          { x: 16.5, y: 16.5, r: 0.34, g: 0.82, b: 0.98, radius: 7.5, intensity: 0.78 },
-          { x: 10.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
-          { x: 22.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
-          { x: 16.5, y: 10.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
-          { x: 16.5, y: 22.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
-        ];
-      }
+      setWardStage(ly, 'CLINICAL');
       s05SiegeRef.current = {
         lockedIn: false,
         rising: false,
@@ -5516,6 +5508,7 @@ export default function FirstPersonTestScreen({
 
     // Once core is destroyed, let the player fall into the open central shaft briefly before Sector 06 loads
     if (st.breached) {
+      setWardStage(layoutRef.current, 'SPENT');
       if (
         !st.hatchTriggered &&
         !sim.exited &&
@@ -5704,20 +5697,14 @@ export default function FirstPersonTestScreen({
       st.shockCharge = 0;
       core.state = 'ALERT';
       core.telegraphCharge = 0;
-      if (layoutRef.current.megaLayers?.['05-WARD']) {
-        layoutRef.current.megaLayers['05-WARD'].customLights = [
-          { x: 16.5, y: 16.5, r: 0.98, g: 0.16, b: 0.14, radius: 8.5, intensity: 1.18 },
-          { x: 10.5, y: 16.5, r: 0.98, g: 0.18, b: 0.14, radius: 8.0, intensity: 0.96 },
-          { x: 22.5, y: 16.5, r: 0.98, g: 0.18, b: 0.14, radius: 8.0, intensity: 0.96 },
-          { x: 16.5, y: 10.0, r: 0.98, g: 0.22, b: 0.14, radius: 8.0, intensity: 0.96 },
-          { x: 16.5, y: 22.0, r: 0.98, g: 0.22, b: 0.14, radius: 8.0, intensity: 0.96 },
-        ];
-      }
       screenShakeRef.current = { timer: 0.45, duration: 0.45, intensity: 11 };
       spawnS05AntibodyWave(2);
       showWhisper('SUPRA FIREWALL 33% // HARD SHIELD ENGAGED -- PURGE ANTIBODIES', 3600, 'CRITICAL');
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
     }
+
+    // The ward gives way with its core: amber at two thirds, red at one, and coming apart at the last sixth
+    setWardStage(layoutRef.current, getWardStage(st.stage, core.hp / core.maxHp));
 
     const addsLeft = megaEnemiesRef.current.filter(
       (e) => e.kind !== 'FIREWALL_CORE' && e.state !== 'DEAD'

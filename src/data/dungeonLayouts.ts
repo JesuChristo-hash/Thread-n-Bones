@@ -1,3 +1,4 @@
+import { dressMegaSector } from './megaLooks';
 import { createSeededRng } from '../utils/seededRng';
 import type { ActBossType } from './mapGenerator';
 import type { PortalPlaneSpec } from '../utils/portalMath';
@@ -50,7 +51,144 @@ export interface DungeonSceneryProp {
     | 'PERK_RELOAD'
     | 'PERK_OVERDRIVE'
     | 'PAP_MACHINE'
-    | 'NACHT_RADIO';
+    | 'NACHT_RADIO'
+    | MegaDecorKind;
+  /** Decor only: height of its foot (or, hung from above, of its top) in place of the floor or ceiling. */
+  z?: number;
+  /** Decor only: size against the kind's own, 1 if left out. */
+  scale?: number;
+  /** Decor only: colour of its light, 0 to 1 a channel. */
+  tint?: [number, number, number];
+}
+
+/** Dressing for the campaign sectors: drawn by src/utils/fpsMegaDecor.ts, never solid, never interactive. */
+export type MegaDecorKind =
+  | 'LIGHT_SHAFT'
+  | 'VOID_SHARD'
+  | 'CABLE_DROP'
+  | 'HANG_LAMP'
+  | 'DECK_LAMP'
+  | 'STEAM_PLUME'
+  | 'DATA_RACK'
+  | 'CARGO_STACK'
+  | 'BIO_TANK'
+  | 'GURNEY'
+  | 'WARD_CURTAIN'
+  | 'COLOSSUS'
+  | 'VOTIVE_RACK'
+  | 'SIGIL_BANNER';
+
+export type MegaPattern =
+  | 'SOLID'
+  | 'TUBE_X'
+  | 'TUBE_Y'
+  | 'LINE_X'
+  | 'LINE_Y'
+  | 'GRID'
+  | 'DISC'
+  | 'RING'
+  | 'HAZARD'
+  | 'TILE'
+  | 'GRATE'
+  | 'RIB'
+  | 'CHEVRON'
+  | 'CROSS'
+  | 'SIGIL';
+
+/** A lamp's own temper: steady, breathing with the layer's alarm, or on a failing circuit. */
+export type MegaLampMode = 'PULSE' | 'FLICKER';
+
+export interface MegaLight {
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  radius: number;
+  intensity: number;
+  mode?: MegaLampMode;
+}
+
+/** A band on the walls: glowing (`em` > 0) or painted (`em` 0). */
+export interface MegaTrim {
+  z0: number;
+  z1: number;
+  /** What z0 and z1 are measured from; the sector's own zero if left out. */
+  from?: 'FLOOR' | 'CEIL';
+  rgb: [number, number, number];
+  em: number;
+  pattern?: MegaPattern;
+  mix?: number;
+  u0?: number;
+  u1?: number;
+  /** Only every n-th tile along the wall. */
+  every?: number;
+  phase?: number;
+  halo?: number;
+  haloGain?: number;
+  /** Lit slits: columns a tile, rows a metre, share of them lit. */
+  windows?: [number, number, number];
+  cells?: number[];
+  box?: [number, number, number, number];
+  facing?: 'X' | 'Y';
+  skipFeatures?: boolean;
+  overFeatures?: boolean;
+  mode?: MegaLampMode;
+}
+
+/** A tile-sized fitting in the ceiling or the floor. */
+export interface MegaPanel {
+  on: 'CEIL' | 'FLOOR';
+  pattern: MegaPattern;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  every?: [number, number];
+  rgb: [number, number, number];
+  em: number;
+  /** The light it throws: radius and strength. */
+  glow?: [number, number];
+  mode?: MegaLampMode;
+}
+
+/** How a dressed layer is lit and finished (src/data/megaLooks.ts). A layer without one draws the plain way. */
+export interface MegaLook {
+  ambient: [number, number, number];
+  fog: [number, number, number];
+  fogDensity: number;
+  /** How far one sees against the plain renderer: 2 is twice as far. */
+  view?: number;
+  lantern?: [number, number, number, number];
+  /** Haze up high: where it starts, over how many metres, and at most how thick. */
+  haze?: [number, number, number];
+  /** A stairwell without end: metres a turn. Bands repeat with it, and haze is measured from the eye. */
+  shaft?: number;
+  pitHaze?: number;
+  /** Up to where lamps light a wall in full, over how many metres they fade, what is left at the end. */
+  lampReach?: [number, number, number];
+  /** How much far surfaces lose their texture, 1 as in the plain renderer. */
+  flat?: number;
+  wallTint?: [number, number, number];
+  floorTint?: [number, number, number];
+  ceilTint?: [number, number, number];
+  trims?: MegaTrim[];
+  panels?: MegaPanel[];
+  /** Polish of the floor: how clearly the ceiling's lamps show in it. */
+  sheen?: number;
+  /** A light under the nose of every step: colour and strength. */
+  stepLight?: [number, number, number, number];
+  beamGlow?: [number, number, number, number];
+  pulseHz?: number;
+  pulseMin?: number;
+  /** Corruption growing over walls and floor, 0 to 1. */
+  veins?: number;
+  /** Warning lamps that sweep round where they stand. */
+  beacons?: Array<{ x: number; y: number; rgb: [number, number, number]; radius: number; intensity: number; hz: number }>;
+  strip?: [number, number, number, number];
+  sky?: { ceilTop: string; ceilBottom: string };
+  skyWindows?: number;
+  pit?: { depth: number; rgb: [number, number, number]; lamps: number; lampRgb: [number, number, number] };
 }
 
 export interface MegaTerminal {
@@ -161,15 +299,8 @@ export interface MegaLayerVariant {
   turnBackZones?: MegaTurnBackZone[];
   wallHeightScaleOverride?: number;
   elevLabelOverride?: string;
-  customLights?: Array<{
-    x: number;
-    y: number;
-    r: number;
-    g: number;
-    b: number;
-    radius: number;
-    intensity: number;
-  }>;
+  customLights?: MegaLight[];
+  look?: MegaLook;
 }
 
 export function isSolidDungeonTile(code: number): boolean {
@@ -232,7 +363,14 @@ export function getBiomeForAct(act: number): DungeonBiome {
 
 export const MEGASTRUCTURE_SECTOR_COUNT = 10;
 
+/** A campaign sector, built and dressed (src/data/megaLooks.ts). */
 export function getMegastructureSector(depth = 0): DungeonLayout {
+  const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
+  return dressMegaSector(buildMegastructureSector(clamped), clamped);
+}
+
+/** The bare sector: where one can walk, before any light or decor. Checks compare the dressed one with it. */
+export function buildMegastructureSector(depth = 0): DungeonLayout {
   const S = 32;
   const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
   const wrap = (n: number) => ((n % S) + S) % S;
