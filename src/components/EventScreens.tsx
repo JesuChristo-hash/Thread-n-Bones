@@ -163,6 +163,7 @@ export default function EventScreens({ ctx }: { ctx: {
     isCampfireSafe,
     isEventBusy,
     isScreenCovered,
+    actCutscene,
     isTotemFadingOut,
     itemChoices,
     items,
@@ -876,6 +877,7 @@ export default function EventScreens({ ctx }: { ctx: {
           lapName={getLapName(finalBossesDefeated)}
           activeVows={activeVows}
           liteMode={liteMode}
+          covered={isScreenCovered || actCutscene !== null}
           postBossPortal={ctx.postBossPortal || null}
           onPawnThud={() => triggerSfx('pawn_land')}
           onSelectNode={handleSelectMapNode}

@@ -410,11 +410,11 @@ export const ChiptuneAudio: any = {
   },
 
   /** Plays a scene's sound, mixed beforehand, from `offset` seconds in. It has its own way out, since the effects' one takes the low end off. Returns a hand to stop it. */
-  playScene(sound: AudioBuffer, offset = 0): (() => void) | null {
+  playScene(sound: AudioBuffer, offset = 0, level = 1): (() => void) | null {
     if (!this.ctx || this.sfxVolume <= 0.001 || offset >= sound.duration) return null;
     const ctx: AudioContext = this.ctx;
     const out = ctx.createGain();
-    out.gain.value = this.sfxVolume * SCENE_HEADROOM;
+    out.gain.value = this.sfxVolume * SCENE_HEADROOM * level;
     out.connect(ctx.destination);
     const source = ctx.createBufferSource();
     source.buffer = sound;
@@ -424,6 +424,36 @@ export const ChiptuneAudio: any = {
     return () => {
       out.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
       source.stop(ctx.currentTime + 0.4);
+    };
+  },
+
+  /** Keeps a sound going round under a screen (the map's weather), at the effects' volume. `follow` takes a changed volume over; `stop` lets it die away. */
+  playBed(sound: AudioBuffer, level = 1): { follow: () => void; stop: () => void } | null {
+    if (!this.ctx) return null;
+    const ctx: AudioContext = this.ctx;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(ctx.destination);
+    const source = ctx.createBufferSource();
+    source.buffer = sound;
+    source.loop = true;
+    source.connect(out);
+    source.start();
+    source.onended = () => out.disconnect();
+    let heard = -1;
+    const follow = () => {
+      if (heard === this.sfxVolume) return;
+      heard = this.sfxVolume;
+      out.gain.setTargetAtTime(heard * SCENE_HEADROOM * level, ctx.currentTime, 0.4);
+    };
+    follow();
+    return {
+      follow,
+      stop: () => {
+        out.gain.cancelScheduledValues(ctx.currentTime);
+        out.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+        source.stop(ctx.currentTime + 1);
+      },
     };
   },
 
