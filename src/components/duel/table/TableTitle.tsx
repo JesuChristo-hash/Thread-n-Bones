@@ -34,7 +34,7 @@ export const TableTitle: React.FC<Props> = ({ name, stage, depth, boss }) => (
   <div className="absolute pointer-events-none select-none font-['Cinzel',_serif]" style={{ left: plate.x, top: plate.y, width: plate.w, height: plate.h }}>
     <img src={duelArt('plate_title')} alt="" draggable={false} className="absolute inset-0 w-full h-full max-w-none" />
     <div className="absolute inset-x-0 top-[19px] h-[66px] flex flex-col items-center justify-center gap-[8px]">
-      <h2 className="tbl-punched whitespace-nowrap font-bold uppercase leading-none" style={name.length > 16 ? { fontSize: name.length > 21 ? 17 : 19.5, letterSpacing: '0.02em' } : { fontSize: 22.5, letterSpacing: '0.05em' }}>{name}</h2>
+      <h2 className="tbl-punched whitespace-nowrap font-bold uppercase leading-none" style={name.length > 16 ? { fontSize: name.length > 21 ? 15 : 19.5, letterSpacing: '0.02em' } : { fontSize: 22.5, letterSpacing: '0.05em' }}>{name}</h2>
       {boss ? (
         <div className={LOW}>
           {Array.from({ length: boss.phases }, (_, i) => i + 1).map((n) => (
