@@ -3,7 +3,7 @@
  * stood; afterwards every stretch of it glows and fades in its own time, and each heartbeat runs out through it from the start.
  * What may glow is read from two baked pictures, unlit and lit.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { duelArt } from './TableBackdrop';
 
 const BEAT_S = 2.1;
@@ -114,6 +114,8 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
   const ref = useRef<HTMLCanvasElement>(null);
   const haloRef = useRef<HTMLCanvasElement>(null);
   const front = useRef(0);
+  // Where the pictures may not be read, the lit one simply comes up
+  const [isPlain, setIsPlain] = useState(false);
   const glowRef = useRef(onGlow);
   glowRef.current = onGlow;
   const [fx, fy] = from;
@@ -177,10 +179,11 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
         if (front.current === 0 && goal === 0) cancelAnimationFrame(frame);
       };
       frame = requestAnimationFrame(step);
-    }).catch(() => undefined);
+    }).catch(() => { if (!isGone) { setIsPlain(true); glowRef.current?.(reach * 0.6); } });
     return () => { isGone = true; cancelAnimationFrame(frame); };
   }, [dark, lit, fx, fy, reach, wait, runs, least]);
 
+  if (isPlain) return <img src={duelArt(lit)} alt="" draggable={false} className="absolute inset-0 w-full h-full max-w-none" style={{ opacity: reach, transition: `opacity ${runs}s` }} />;
   return (
     <>
       <canvas ref={ref} width={1} height={1} aria-hidden="true" className="absolute inset-0 w-full h-full" />
