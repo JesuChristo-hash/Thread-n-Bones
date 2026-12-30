@@ -16,7 +16,7 @@ in vec2 a; void main(){gl_Position=vec4(a,0,1);}`,
 
   // The crypt, the ribs, and the one who stands in front of them
   scene: HEAD + `
-uniform sampler2D back, lord, hand; uniform vec2 hl, hr; uniform vec4 rBack, rLord; uniform float showL, showR; uniform sampler2D lord2, hooks; uniform sampler2D cuffs; uniform float light, eyes, push; uniform vec2 lamp; uniform float lampOn;
+uniform sampler2D back, lord, hand; uniform vec2 hl, hr; uniform vec4 rBack, rLord; uniform float showL, showR; uniform sampler2D lord2, hooks, arm; uniform float showA; uniform vec2 swing; uniform sampler2D cuffs; uniform float light, eyes, push; uniform vec2 lamp; uniform float lampOn;
 out vec4 o;
 vec2 at(vec4 r, vec2 p){return (p-r.xy)/r.zw+.5;}
 uniform vec2 bendL[5], bendR[5], bendH[5];
@@ -32,8 +32,12 @@ vec4 raw(sampler2D s, vec2 uv, float lod){return textureLod(s,clamp(uv,.001,.999
 vec4 tex(sampler2D s, vec2 uv, float lod){ vec4 t=raw(s,uv,lod); if(gold<=0.) return t;
   float red=(t.r-max(t.g,t.b))/max(t.r,.02); float k=smoothstep(.24,.42,red)*smoothstep(.05,.14,t.r)*gold;
   t.rgb=mix(t.rgb,t.r*mix(vec3(1.30,.86,.25),vec3(1.22,.98,.52),smoothstep(.45,.85,t.r)),k); return t; }
-// The same figure twice: arms down, and with the right arm raised. Only his right side differs, so only that side is blended.
-vec4 him(vec2 uv, float lod){ vec4 a=tex(lord,uv,lod); float k=showR*smoothstep(.49,.41,uv.x); if(k<=0.) return a; return mix(a,tex(lord2,uv*vec2(2.,1.),lod),k); }
+// The raised arm is a piece of its own that turns on its elbow: from the stage to where it lies in its picture
+const vec2 ELBOW=vec2(133.,633.);
+vec2 unswung(vec2 uv){ vec2 d=uv*vec2(2000.,1125.)-ELBOW; return ELBOW+vec2(d.x*swing.x+d.y*swing.y,d.y*swing.x-d.x*swing.y); }
+// The same figure twice: arms down, and with the right sleeve raised. Only his right side differs, so only that side is blended.
+vec4 him(vec2 uv, float lod){ vec4 a=tex(lord,uv,lod); float k=showR*smoothstep(.49,.41,uv.x); if(k>0.) a=mix(a,tex(lord2,uv*vec2(2.,1.),lod),k);
+  if(showA<=0.||uv.x>.40) return a; vec4 g=tex(arm,unswung(uv)/vec2(440.,720.),lod); g.a*=showA; float w=g.a+a.a*(1.-g.a); return vec4((g.rgb*g.a+a.rgb*a.a*(1.-g.a))/max(w,1e-4),w); }
 const vec2 HP[5]=vec2[5](vec2(50.,316.),vec2(102.,218.),vec2(183.,148.),vec2(306.,148.),vec2(396.,315.));
 const vec2 HT[5]=vec2[5](vec2(76.,430.),vec2(121.,356.),vec2(208.,273.),vec2(346.,212.),vec2(458.,340.));
 int hook(vec2 q){ int n=0; float best=1e9; for(int i=0;i<5;i++){ float r=seg(q,HP[i],HT[i]); if(r<best){best=r;n=i;} } return n; }
@@ -57,7 +61,7 @@ void main(){
   float up=him(uv+vec2(0,-9.)*px,2.5).a, sL=him(uv+vec2(-9.,-3.)*px,2.5).a, sR=him(uv+vec2(9.,-3.)*px,2.5).a;
   float near=showR*smoothstep(.27,.21,uv.x)*smoothstep(.50,.36,uv.y);
   float rim=clamp((1.-up)*.9+(1.-min(sL,sR))*.6,0.,1.); rim*=rim*smoothstep(.35,.8,him(uv,3.2).a);
-  if(showR>0.){ vec2 hq=uv*vec2(2000.,1125.); float hd=1e9; for(int i=0;i<5;i++) hd=min(hd,seg(hq,HP[i],HT[i])); rim*=mix(1.,smoothstep(24.,60.,hd),showR); }
+  if(showA>0.){ vec2 hq=unswung(uv); float hd=1e9; for(int i=0;i<5;i++) hd=min(hd,seg(hq,HP[i],HT[i])); rim*=mix(1.,smoothstep(24.,60.,hd),showA); }
   float tone=dot(l.rgb,vec3(.33));
   vec3 body=pow(max(l.rgb,0.),vec3(1.1))*vec3(.80,.78,.74)*mix(1.,mix(.45,1.02,near),smoothstep(.05,.42,length((p-face)/rLord.zw)));
   body+=l.rgb*vec3(.9,.16,.1)*exp(-dot(p-face,p-face)/9000.)*eyes*(1.-gold);
@@ -67,10 +71,10 @@ void main(){
   float low=smoothstep(.62,1.02,uv.y+fogB*.16-.08);
   c=mix(c,body,l.a*mix(smoothstep(0.,.09,uv.x),1.,showR*smoothstep(.62,.46,uv.y))*smoothstep(1.,.91,uv.x)*(1.-low*.85)*(1.-smoothstep(.84,.98,uv.y)));
   // the hooked ends of the raised hand, each on its own joint
-  if(showR>0.&&uv.x<.26&&uv.y<.43){ vec2 q=uv*vec2(2000.,1125.); const vec2 HS=vec2(520.,480.); vec4 h=vec4(0.); vec2 from=q;
+  vec2 aq=unswung(uv); if(showA>0.&&aq.x<520.&&aq.y<484.){ vec2 q=aq; const vec2 HS=vec2(520.,480.); vec4 h=vec4(0.); vec2 from=q;
     for(int f=0;f<5;f++){ vec2 d=q-HP[f]; float a=-bendH[f].y, c0=cos(a), s0=sin(a); vec2 src=HP[f]+vec2(d.x*c0-d.y*s0,d.x*s0+d.y*c0)*(1.+bendH[f].x); if(hook(src)!=f) continue; vec4 g=tex(hooks,src/HS,0.); if(g.a>h.a){h=g;from=src;} }
     float hu=tex(hooks,(from+vec2(0.,-9.))/HS,1.5).a, ht=dot(h.rgb,vec3(.33)); vec3 hb=pow(max(h.rgb,0.),vec3(1.1))*vec3(.82,.80,.76)*1.04+sky*(1.-hu)*.22+vec3(1.,.72,.42)*ht*.9*lampOn*exp(-dot(p-lamp,p-lamp)/9000.);
-    c=mix(c,hb,h.a*showR); }
+    c=mix(c,hb,h.a*showA); }
   // mist round his robe
   c=mix(c,sky*(.13+.12*fogB),smoothstep(60.,360.,p.y+fogB*150.-75.)*.72);
   // his hands, nearer than the rest of him, and their shadow

@@ -21,7 +21,7 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const TEXTURES = ['bone_surface', 'gold_surface', 'back', 'lord', 'hands', 'lord2', 'hooks', 'cuffs', 'front', 'thread', 'amp', 'bones'] as const;
+const TEXTURES = ['bone_surface', 'gold_surface', 'back', 'lord', 'hands', 'lord2', 'arm', 'hooks', 'cuffs', 'front', 'thread', 'amp', 'bones'] as const;
 /** Every picture the scene needs, for the preloader */
 export const TITLE_SCENE_ART = TEXTURES.map((name) => `assets/title/${name}.webp`);
 /** The outlines the threads are wound round, read from the pictures themselves */
@@ -88,9 +88,20 @@ const bent = (f: Finger, [x, y]: Point, up: number, lean: number): Point => {
   return [f.k[0] + (dx * c - dy * s) * q, f.k[1] + (dx * s + dy * c) * q];
 };
 
-const average = (fingers: Finger[], axis: 0 | 1) => fingers.reduce((sum, f) => sum + f.c[axis], 0) / fingers.length;
-/** From where the hanging hand is to where the raised one is, in picture pixels */
-const TO_RAISED: Point = [average(HOOKS, 0) - average(LEFT, 0), average(HOOKS, 1) - average(LEFT, 1)];
+/** The middle of each palm, where the two hands lie on each other as one takes over from the other */
+const PALM_HANGING: Point = [580, 665];
+const PALM_RAISED: Point = [222, 330];
+/** The raised arm (arm.webp, cut out of lord2.webp) turns on this elbow, the same one as in the scene's shader */
+const ELBOW: Point = [133, 633];
+/** How far it is turned down when it takes over from the hanging hand: there the two hands lie on each other */
+const ARM_DOWN = 1.25;
+const swung = ([x, y]: Point, angle: number): Point => {
+  const dx = x - ELBOW[0];
+  const dy = y - ELBOW[1];
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [ELBOW[0] + dx * c - dy * s, ELBOW[1] + dx * s + dy * c];
+};
 
 /** Six candle wicks on the heap of skulls, as parts of that picture */
 const WICKS = new Float32Array([0.139, 0.2941, 0.17, 0.2259, 0.196, 0.3553, 0.51, 0.4, 0.8355, 0.3341, 0.866, 0.2165]);
@@ -513,13 +524,16 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
       fw * FRONT_SHAPE,
     ];
 
-    // The hanging left hand goes up to where the raised one is, so that its fingers can hand over their threads
+    // One swing from the elbow: the hanging left hand starts it, and low in the dark of the robe, where the two hands
+    // lie on each other, the raised arm takes over its threads and carries them the rest of the way up
     const px = lw / 2000;
-    const raised = smooth(0.38, 0.62, m);
-    const lift = smooth(0, 0.5, m);
+    const raised = smooth(0.17, 0.31, m);
+    const lift = smooth(0, 0.3, m);
+    const turned = ARM_DOWN * (1 - smooth(0.08, 0.92, m));
+    const palm = swung(PALM_RAISED, turned);
     const hl: Point = [
-      mix(-42, TO_RAISED[0] * px, lift) + (near[0] - mid[0] + Math.sin(clock * 0.5) * 3) * (1 - raised),
-      mix(-84, TO_RAISED[1] * px, lift) + (near[1] - mid[1] + Math.sin(clock * 0.62) * 4) * (1 - raised),
+      mix(-42, (palm[0] - PALM_HANGING[0]) * px, lift) + (near[0] - mid[0] + Math.sin(clock * 0.5) * 3) * (1 - raised),
+      mix(-84, (palm[1] - PALM_HANGING[1]) * px, lift) + (near[1] - mid[1] + Math.sin(clock * 0.62) * 4) * (1 - raised),
     ];
     const hr: Point = [
       mix(42, 22, m) + near[0] - mid[0] + Math.sin(clock * 0.46 + 1) * 3,
@@ -534,16 +548,9 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
       let lean = 0.04 * Math.sin(clock * 0.8 + i * 1.3) + freed * (i - 2) * -0.16;
       bendH[i * 2] = up + 0.16 * flex[i] - freed * 0.1;
       bendH[i * 2 + 1] = lean + 0.04 * flex[i];
-      if (lift > 0) {
-        // reaching for the same place as the raised hand's finger
-        const f = LEFT[i];
-        const g = bent(HOOKS[i], HOOKS[i].c, bendH[i * 2], bendH[i * 2 + 1]);
-        const a = [f.c[0] - f.k[0], f.c[1] - f.k[1]];
-        const b = [g[0] - hl[0] / px - f.k[0], g[1] - hl[1] / px - f.k[1]];
-        const w = smooth(0.3, 1, lift);
-        up = mix(up, clamp(Math.hypot(a[0], a[1]) / Math.hypot(b[0], b[1]) - 1, -0.35, 0.8), w);
-        lean = mix(lean, clamp(Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]), -0.7, 0.7), w);
-      }
+      // the hanging fingers draw in as the hand turns over
+      up += 0.75 * smooth(0.05, 0.3, m);
+      lean += (i - 2) * -0.1 * lift;
       bendL[i * 2] = up;
       bendL[i * 2 + 1] = lean;
       bendR[i * 2] = REST + 0.05 * wave(2.4) - freed * 0.06;
@@ -553,11 +560,11 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
     // ----- the crypt and its lord -----
     gl.disable(gl.BLEND);
     let p = use(programs.scene, T.scene);
-    bind(p, { back: tex.back, lord: tex.lord, hand: tex.hands, lord2: tex.lord2, hooks: tex.hooks, cuffs: tex.cuffs });
+    bind(p, { back: tex.back, lord: tex.lord, hand: tex.hands, lord2: tex.lord2, arm: tex.arm, hooks: tex.hooks, cuffs: tex.cuffs });
     gl.uniform2fv(p.at('bendL'), bendL);
     gl.uniform2fv(p.at('bendR'), bendR);
     gl.uniform2fv(p.at('bendH'), bendH);
-    p.set({ hl, hr, rBack: back, showL: 1 - raised, showR: raised, rLord: lord, light, eyes, lamp: [lamp.x, lamp.y], lampOn: lamp.on * light });
+    p.set({ hl, hr, rBack: back, showL: 1 - raised, showA: raised, showR: smooth(0.2, 0.7, m), swing: [Math.cos(turned), Math.sin(turned)], rLord: lord, light, eyes, lamp: [lamp.x, lamp.y], lampOn: lamp.on * light });
     fill();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -569,7 +576,7 @@ export async function createTitleScene(options: TitleSceneOptions, signal: Abort
     ];
     const onLeft = (i: number, q: Point, rest = false) => onHim(bent(LEFT[i], q, rest ? REST : bendL[i * 2], rest ? 0 : bendL[i * 2 + 1]), hl);
     const onRight = (i: number, q: Point, rest = false) => onHim(bent(RIGHT[i], q, rest ? REST : bendR[i * 2], rest ? 0 : bendR[i * 2 + 1]), hr);
-    const onHook = (i: number, q: Point, rest = false) => onHim(bent(HOOKS[i], q, rest ? REST : bendH[i * 2], rest ? 0 : bendH[i * 2 + 1]));
+    const onHook = (i: number, q: Point, rest = false) => onHim(swung(bent(HOOKS[i], q, rest ? REST : bendH[i * 2], rest ? 0 : bendH[i * 2 + 1]), turned));
     const fingertip = (id: string, rest = false): Point => {
       const i = Number(id[1]);
       if (id[0] === 'R') return onRight(i, RIGHT[i].c, rest);
