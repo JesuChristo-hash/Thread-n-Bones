@@ -430,7 +430,7 @@ export function hitTestBodyPoint(s: Fight, pic: BodyPicture, x: number, y: numbe
     const cp = crewPts[i];
     const c = s.you.crew.find((k) => k.id === cp.id);
     if (c && c.collapsed > 0) {
-      if (Math.abs(x - cp.x) <= 22 && y >= cp.y - 26 && y <= cp.y + 16) {
+      if (Math.abs(x - cp.x) <= 28 && y >= cp.y - 30 && y <= cp.y + 20) {
         return { kind: 'crew', id: cp.id, room: cp.room, x: cp.x, y: cp.y };
       }
     } else if (Math.hypot(x - cp.x, y - cp.y) <= 14) {
@@ -448,9 +448,11 @@ export function hitTestBodyPoint(s: Fight, pic: BodyPicture, x: number, y: numbe
   for (const r of s.you.rooms) {
     if (r.id === 'heart') continue;
     const poly = getOrganPoly('you', r.id, youLead, foeLead, getOrganCondition(r));
-    if (pointInPoly(x, y, poly)) {
-      const c = getBodyOrganCenter('you', r.id, youLead, foeLead);
-      return { kind: 'organ', side: 'you', room: r.id, x: c.x, y: c.y };
+    const oc = getOrganCenterAndRadii('you', r.id, youLead, foeLead);
+    const inLabel = pic.paused && !pic.hideLabels
+      && Math.abs(x - oc.cx) <= 48 && y >= oc.cy - oc.ry - 20 && y <= oc.cy - oc.ry + 2;
+    if (pointInPoly(x, y, poly) || inLabel) {
+      return { kind: 'organ', side: 'you', room: r.id, x: oc.cx, y: oc.cy };
     }
   }
   // 5. Airways only clickable when sealed/open or when pointer is right near them (never floating)
@@ -1435,6 +1437,16 @@ export function drawBodyFight(g: CanvasRenderingContext2D, s: Fight, pic: BodyPi
   drawProjectilesAndTooltip(g, s, pic);
 
   if (!pic.hideLabels) {
+    const labelBoxes: { cx: number; cy: number; hw: number; hh: number }[] = [];
+    for (const r of s.you.rooms) {
+      const oc = getOrganCenterAndRadii('you', r.id, pic.youLead, pic.foeLead);
+      if (r.id === 'lungs' && (r.hp <= 0 || s.you.breath < BODY_LOW_O2_WARN)) {
+        labelBoxes.push({ cx: oc.cx, cy: oc.cy - oc.ry - 26, hw: 74, hh: 13 });
+      } else if (pic.paused) {
+        labelBoxes.push({ cx: oc.cx, cy: oc.cy - oc.ry - 11.5, hw: 58, hh: 11 });
+      }
+    }
+
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const roomSeen = new Map<string, number>();
@@ -1445,9 +1457,51 @@ export function drawBodyFight(g: CanvasRenderingContext2D, s: Fight, pic: BodyPi
       const idx = roomSeen.get(key) ?? 0;
       roomSeen.set(key, idx + 1);
       const c = getOrganCenterAndRadii(f.side, f.room, pic.youLead, pic.foeLead);
-      // Float BELOW-RIGHT of the organ so paused organ labels & Lungs warnings above never collide
-      const x = c.cx + c.rx * 0.48;
-      const y = c.cy + c.ry + 12 + idx * 15 + (pic.still ? 2 : f.t * 14);
+      const drift = pic.still ? 2 : f.t * 12;
+      let x: number;
+      let y: number;
+      if (f.side === 'you') {
+        if (f.room === 'crop') {
+          x = c.cx - c.rx - 28;
+          y = c.cy - 8 + idx * 15 + drift;
+        } else if (f.room === 'scab') {
+          x = c.cx - c.rx * 0.42;
+          y = c.cy + c.ry + 14 + idx * 15 + drift;
+        } else if (f.room === 'heart') {
+          x = c.cx + c.rx + 30;
+          y = c.cy + 6 + idx * 15 + drift;
+        } else if (f.room === 'lungs') {
+          x = c.cx - 24;
+          y = c.cy + c.ry + 14 + idx * 15 + drift;
+        } else if (f.room === 'gut') {
+          x = c.cx + c.rx + 32;
+          y = c.cy - 8 + idx * 15 + drift;
+        } else if (f.room === 'throat') {
+          x = c.cx - 22;
+          y = c.cy + c.ry + 14 + idx * 15 + drift;
+        } else if (f.room === 'eye') {
+          x = c.cx + c.rx + 26;
+          y = c.cy - 4 + idx * 15 + drift;
+        } else {
+          x = c.cx + c.rx * 0.35;
+          y = c.cy + c.ry + 13 + idx * 15 + drift;
+        }
+        for (let pass = 0; pass < 3; pass++) {
+          let moved = false;
+          for (const box of labelBoxes) {
+            if (Math.abs(x - box.cx) < box.hw + 26 && Math.abs(y - box.cy) < box.hh + 9) {
+              y = box.cy + box.hh + 11;
+              moved = true;
+            }
+          }
+          if (!moved) break;
+        }
+      } else {
+        x = c.cx + c.rx * 0.35;
+        y = c.cy + c.ry + 13 + idx * 15 + drift;
+      }
+      x = Math.max(28, Math.min(BODY_FIELD_W - 28, x));
+      y = Math.max(16, Math.min(BODY_FIELD_H - 12, y));
       g.globalAlpha = Math.max(0, Math.min(1, (1.4 - f.t) * 2));
       g.font = '800 13px system-ui, sans-serif';
       g.strokeStyle = '#0c0908';
