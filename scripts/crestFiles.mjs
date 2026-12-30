@@ -24,7 +24,7 @@ export const ffmpeg = (args, input) =>
     p.stdin.on('error', () => {});
     p.stdin.end(input);
   });
-const pixels = (file) => ffmpeg(['-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
+export const readPixels = (file) => ffmpeg(['-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
 
 /** Drawings that are cut off flat or round on their sheet sit so that the seam does the cutting. */
 const FIRST = {
@@ -35,7 +35,7 @@ const FIRST = {
 /** Every crest in the order of the sheets, its pixels, where it sits, and where it would sit had nobody moved it. */
 export const readCrests = async () => {
   const slugs = fs.readdirSync(MASTERS).filter((f) => /^[a-z]+\.png$/.test(f)).map((f) => f.slice(0, -4)).sort();
-  const arts = await Promise.all(slugs.map((s) => pixels(path.join(MASTERS, `${s}.png`))));
+  const arts = await Promise.all(slugs.map((s) => readPixels(path.join(MASTERS, `${s}.png`))));
   const saved = fs.existsSync(PLACES) ? JSON.parse(fs.readFileSync(PLACES, 'utf8')) : {};
   const first = Object.fromEntries(slugs.map((s, i) => [s, FIRST[s] ?? defaultPlace(arts[i])]));
   return {

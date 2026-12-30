@@ -70,46 +70,22 @@ const paintClone = (src: Pixels, salt: number): Pixels => {
 };
 
 // ---- Crested: something looks out of it ----
-const GLOW: RGB = [38, 214, 158];
-const CORE: RGB = [226, 255, 240];
+const GLOW: RGB = [52, 176, 132];
+const CORE: RGB = [190, 248, 216];
 
-/** The gold of a rare's halo, disc and rays. The creature's own edge is its dark outline, never this. */
-const isHaloGold = (d: Uint8ClampedArray, i: number): boolean => d[i] > 100 && d[i] - d[i + 2] > 60 && d[i + 1] > d[i] * 0.42;
-
+/** Only the eyes change, and only as far as the pixels beside each mark: no light falls on the body. */
 const paintCrest = (src: Pixels, eyes: number[][]): Pixels => {
   const out: Pixels = { ...src, data: new Uint8ClampedArray(src.data) };
   const d = out.data;
-  for (let y = 0; y < src.h; y++) {
-    for (let x = 0; x < src.w; x++) {
-      const i = at(src, x, y);
-      if (!src.data[i + 3]) continue;
-      // Barely touched: its own colours are what it is known by
-      tint(d, i, [120, 166, 156], 0.14, 0.92);
-      // Lit from behind: the outline catches the glow. A halo has its own light, and its rays would turn solid green
-      const above = at(src, x, y - 1);
-      const rim = above < 0 || src.data[above + 3] < 40;
-      if (rim && src.data[i + 3] > 200 && !isHaloGold(src.data, i)) blend(d, i, GLOW, 0.62);
-    }
-  }
-  // A swarm of eyes shares one glow between them, or the whole creature would turn to light
-  const reach = eyes.length > 6 ? 3.6 : 6.6;
-  const lit: Array<[number, RGB, number]> = [];
-  for (const [ex, ey] of eyes) {
-    for (let dy = -7; dy <= 7; dy++) {
-      for (let dx = -7; dx <= 7; dx++) {
-        const i = at(out, ex + dx, ey + dy);
-        if (i < 0 || !d[i + 3]) continue;
-        const far = Math.hypot(dx, dy * 1.15);
-        if (far <= 0.5) lit.push([i, CORE, 1]);
-        else if (far < 1.3) lit.push([i, [128, 255, 204], 0.95]);
-        else if (far < 2.3) blend(d, i, GLOW, eyes.length > 6 ? 0.45 : 0.72);
-        else if (far < reach) blend(d, i, GLOW, 0.4 * (1 - (far - 2.3) / (reach - 2.3)));
-      }
-    }
-  }
-  // The eyes themselves go on last, so a neighbour's glow never dulls them
-  for (const [i, colour, share] of lit) blend(d, i, colour, share);
-  for (const [ex, ey] of eyes) blend(d, at(out, ex, ey), CORE, 1);
+  const colour = (x: number, y: number, to: RGB, share: number) => {
+    const i = at(out, x, y);
+    if (i >= 0 && d[i + 3]) blend(d, i, to, share);
+  };
+  // A swarm's eyes lie so close together that their edges would join into one green patch
+  const edge = eyes.length > 6 ? 0.35 : 0.9;
+  for (const [x, y] of eyes) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) colour(x + dx, y + dy, GLOW, edge);
+  // The eyes themselves go on last, so a neighbour's edge never dulls them
+  for (const [x, y] of eyes) colour(x, y, CORE, 1);
   return out;
 };
 
@@ -161,10 +137,13 @@ export const paintBackdrop = (src: Pixels, look: ArtLook): Pixels => {
         blot(d, i, stain(x, y, 30, 311) + (hash(x, y, 5) - 0.5) * 0.03, 0.57, [74, 38, 48], 0.42);
         blot(d, i, stain(x + 70, y, 17, 97) + (hash(x, y, 6) - 0.5) * 0.03, 0.66, [92, 52, 50], 0.4);
       } else if (look === 'crest') {
-        // Cold mist with next to no colour in it: pale enough behind the shoulders for a black goat, dark enough round it
-        // for a swan. The frame is green already, and the eyes must stay the brightest thing here
-        const far = Math.hypot((x / w - 0.5) * 1.35, y / h - 0.52);
-        tint(d, i, [124, 143, 137], 0.88, 0.28 + Math.max(0, 0.6 - far) * 0.98);
+        // The wall goes a cool, even sage, with only the painting's own shading on it. The band round it is far darker
+        // than the wall, which is how it is told apart, and keeps its blue and gold
+        // The floor runs out to the stone at its near edge
+        const flare = Math.max(0, y / h - 0.935) * 1.6;
+        const floor = y > h * 0.83 && x > w * (0.095 - flare) && x < w * (0.915 + flare);
+        const wall = floor ? 1 : Math.min(1, Math.max(0, (light(d, i) - 0.5) / 0.2));
+        tint(d, i, [146, 162, 146], 0.72 * wall, 1 - 0.25 * wall);
       } else tint(d, i, [150, 96, 66], 0.7, 0.5);
     }
   }
