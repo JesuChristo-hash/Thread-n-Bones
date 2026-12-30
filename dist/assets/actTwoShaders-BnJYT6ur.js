@@ -1,4 +1,4 @@
-import{h as e,m as t,p as n,u as r}from"./index-DJqm3GOS.js";var i=t,a=`
+import{h as e,m as t,p as n,u as r}from"./index-CmmsfwAo.js";var i=t,a=`
 uniform sampler2D bone;
 vec4 bones(float s, float y, float g, float apart, float soft){
   vec4 c=vec4(0.); float k0=floor(s/apart); if(abs(y)>g*1.04) return c;
