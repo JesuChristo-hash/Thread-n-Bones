@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom';
 import { ChiptuneAudio } from '../../audio/ChiptuneAudio';
 import { holdTransition } from '../../utils/transitionGate';
 import { prefersReducedMotion } from '../event/arrivalPlayer';
-import { ACT_ONE_ART, ACT_ONE_STILLS, ACT_ONE_TITLE, STILLS_DARK } from './actOneArt';
-import type { ActOneScene } from './actOneScene';
-import { playActOne } from './actOneSound';
-import { SOUND_TAIL, STRAIN, TOTAL } from './actOneTimes';
+import type { Cutscene } from './cutscenes';
+import type { CutsceneScene } from './sceneKit';
 
 interface Props {
+  /** It stays the same one for as long as this is mounted */
+  cutscene: Cutscene;
   /** The smoke is closing or shut: nothing begins behind it */
   covered: boolean;
   lite: boolean;
@@ -34,17 +34,17 @@ let livingFailed = false;
 const later = (ms: number) => new Promise<void>((done) => { window.setTimeout(done, ms); });
 
 /**
- * Act I: threads drag the cemetery gate open, and it slams behind you. The living scene (`actOneScene`) or, in Lite
- * Mode, for reduced motion and wherever it cannot run, four stills of it that keep time with the same sound.
+ * Plays the scene that opens an act: the living one or, in Lite Mode, for reduced motion and wherever it cannot run,
+ * four stills of it that keep time with the same sound.
  */
-export default function ActOneCutscene({ covered, lite, onDone }: Props) {
+export default function SceneCutscene({ cutscene, covered, lite, onDone }: Props) {
   const [living, setLiving] = useState(() => !lite && !livingFailed && !prefersReducedMotion());
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [hint, setHint] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stillsRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<ActOneScene | null>(null);
+  const sceneRef = useRef<CutsceneScene | null>(null);
   const soundRef = useRef<AudioBuffer | null>(null);
   const stopSoundRef = useRef<(() => void) | null>(null);
   /** When it began, by performance.now() */
@@ -78,39 +78,39 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
       return;
     }
     const mixed = (async () => {
-      const mix = new OfflineAudioContext(2, Math.ceil(rate * (TOTAL + SOUND_TAIL)), rate);
-      playActOne(mix, mix.destination);
+      const put = await cutscene.sound();
+      const mix = new OfflineAudioContext(2, Math.ceil(rate * (cutscene.total + cutscene.tail)), rate);
+      put(mix, mix.destination);
       const sound = await mix.startRendering();
       if (gone) return;
       soundRef.current = sound;
       startSound();
-    })().catch((e) => console.warn('Act I plays without its sound:', e));
+    })().catch((e) => console.warn(`Act ${cutscene.act}'s cutscene plays without its sound:`, e));
     void Promise.race([mixed, later(SOUND_WAIT_MS)]).then(() => !gone && setSoundIn(true));
     return () => {
       gone = true;
     };
-  }, [startSound]);
+  }, [startSound, cutscene]);
 
   // The picture
   const [pictureIn, setPictureIn] = useState(false);
   useEffect(() => {
     let gone = false;
-    let scene: ActOneScene | null = null;
+    let scene: CutsceneScene | null = null;
     const canvas = canvasRef.current;
     if (living && canvas) {
       (async () => {
-        const [{ createActOne }] = await Promise.all([import('./actOneScene'), document.fonts.load('40px Cinzel').catch(() => [])]);
+        await document.fonts.load('40px Cinzel').catch(() => []);
         if (gone) return;
-        const made = await createActOne({ canvas, art: ACT_ONE_ART, title: ACT_ONE_TITLE });
+        const made = await cutscene.open(canvas);
         if (gone) return made.destroy();
         scene = made;
-        // Every kind of painting once behind the smoke, or its first time would stall
-        for (const t of [2, 4.6, 5.4, 6.9, 9.2, 0]) scene.show(t);
+        for (const t of cutscene.rehearse) scene.show(t);
         sceneRef.current = scene;
         setPictureIn(true);
       })().catch((e) => {
         if (gone) return;
-        console.warn('Act I cannot move here, showing its stills:', e);
+        console.warn(`Act ${cutscene.act}'s cutscene cannot move here, showing its stills:`, e);
         livingFailed = true;
         setLiving(false);
       });
@@ -123,7 +123,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
       sceneRef.current = null;
       scene?.destroy();
     };
-  }, [living]);
+  }, [living, cutscene]);
 
   useEffect(() => {
     if (pictureIn && soundIn) setReady(true);
@@ -132,7 +132,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
     return () => window.clearTimeout(giveUp);
   }, [pictureIn, soundIn, ready]);
 
-  /** `cut`: the player skipped it, so its sound goes too. At its own end the slam may ring out. */
+  /** `cut`: the player skipped it, so its sound goes too. At its own end it may ring out. */
   const finish = useCallback((cut: boolean) => {
     if (doneRef.current) return;
     doneRef.current = true;
@@ -175,7 +175,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
     const start = startRef.current;
     startSound();
     const showHint = window.setTimeout(() => setHint(true), ARM_MS);
-    const hideHint = window.setTimeout(() => setHint(false), STRAIN * 1000);
+    const hideHint = window.setTimeout(() => setHint(false), cutscene.hintUntil * 1000);
     let request = 0;
     let before = 0;
     let slow = 0;
@@ -183,7 +183,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
     const frame = (now: number) => {
       request = requestAnimationFrame(frame);
       const t = Math.max(0, (now - start) / 1000);
-      if (t >= TOTAL) return finish(false);
+      if (t >= cutscene.total) return finish(false);
       const scene = sceneRef.current;
       if (scene) {
         scene.show(t);
@@ -205,10 +205,10 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
       }
       const images = stillsRef.current?.children;
       if (images) {
-        ACT_ONE_STILLS.forEach((still, i) => {
+        cutscene.stills.forEach((still, i) => {
           (images[i] as HTMLElement).style.opacity = t >= still.from ? '1' : '0';
         });
-        stillsRef.current!.style.visibility = t >= STILLS_DARK ? 'hidden' : '';
+        stillsRef.current!.style.opacity = String(Math.min(1, Math.max(0, (cutscene.dark - t) / Math.max(0.001, cutscene.darkens))));
       }
     };
     request = requestAnimationFrame(frame);
@@ -217,7 +217,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
       window.clearTimeout(showHint);
       window.clearTimeout(hideHint);
     };
-  }, [running, finish, startSound]);
+  }, [running, finish, startSound, cutscene]);
 
   // Leaving any other way (the page moves on without it) takes the sound along
   useEffect(() => () => {
@@ -241,7 +241,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
   return createPortal(
     <div
       onClick={skip}
-      data-cutscene-act={1}
+      data-cutscene-act={cutscene.act}
       data-cutscene-mode={living ? 'living' : 'stills'}
       className="fixed inset-0 z-[250] flex items-center justify-center overflow-hidden select-none cursor-pointer pointer-events-auto bg-black"
       style={{ opacity: leaving ? 0 : 1, transition: `opacity ${FADE_MS}ms ease-in` }}
@@ -250,7 +250,7 @@ export default function ActOneCutscene({ covered, lite, onDone }: Props) {
         <canvas ref={canvasRef} className="block shrink-0" />
       ) : (
         <div ref={stillsRef} className="relative shrink-0 overflow-hidden">
-          {ACT_ONE_STILLS.map((still) => (
+          {cutscene.stills.map((still) => (
             <img
               key={still.file}
               src={still.file}

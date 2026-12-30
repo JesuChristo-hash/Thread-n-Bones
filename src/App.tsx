@@ -15,7 +15,7 @@ import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, i
 export { getStageBgClass };
 import { getCrestSheetUrls } from './components/CrestSocket';
 import { getMerchantUrls } from './components/event/MerchantFigure';
-import { getActOneUrls } from './components/cutscene/actOneArt';
+import { getCutsceneUrls } from './components/cutscene/cutscenes';
 import { getBossArtUrls } from './components/boss/BossFigure';
 import { makeBossIntro, type BossIntro, type IntroducedBoss } from './components/boss/bossIntros';
 import CardView, { getArchBackdropUrl, getArtLook, type RenderCardOptions } from './components/CardView';
@@ -2033,7 +2033,7 @@ export default function App() {
 
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
-        ...getActOneUrls(liteMode),
+        ...getCutsceneUrls(1, liteMode),
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
@@ -2132,8 +2132,9 @@ export default function App() {
   const preloadBoss = actMap?.bossType;
   useEffect(() => {
     if (!preloadAct || !isRitualReady) return;
-    return preloadActAssets(preloadAct, preloadBoss);
-  }, [preloadAct, preloadBoss, isRitualReady]);
+    // ...and what the next act's cutscene is made of
+    return preloadActAssets(preloadAct, preloadBoss, getCutsceneUrls(preloadAct + 1, liteMode));
+  }, [preloadAct, preloadBoss, isRitualReady, liteMode]);
   const [devInspectCard, setDevInspectCard] = useState<CardDef | null>(null);
   const [devAlterCard, setDevAlterCard] = useState<CardDef | null>(null);
 

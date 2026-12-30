@@ -3,32 +3,16 @@
  *   node scripts/build-act-one.mjs "<folder of masters>"   cuts the painted hill into sky and ground and hangs the doors
  *   node scripts/build-act-one.mjs                         only the stills, taken from the living scene itself
  * Run it again after any change to src/components/cutscene/ or to the title's threads (title/titleRig, titleShaders).
- * Needs a Chromium that Playwright can find, and a graphics card: the scene refuses to be drawn without one.
  */
-import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { buildAct } from './cutsceneArt.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'public/assets/cutscenes/act1');
-const { chromium } = createRequire(import.meta.url)('playwright');
-const HOST = 'http://cutscene.invalid/';
 /** The masters by name: the hill, the gate with an open doorway, the door with the lock, the door without */
-const MASTERS = [
+const masters = [
   'Gemini_Generated_Image_a0f4bd56fdbc00ba.jpeg',
   'Gemini_Generated_Image_3351f47607711fb6.png',
   'Gemini_Generated_Image_08f11d0de70131f0.png',
   'Gemini_Generated_Image_91b62a000700ff11.png',
 ];
-const TYPES = { '.webp': 'image/webp', '.png': 'image/png', '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
-const save = (name, data) => {
-  const bytes = Buffer.from(data.split(',')[1], 'base64');
-  if (!data.startsWith('data:image/webp') || bytes.length < 20000) throw new Error(`${name} came out blank`);
-  writeFileSync(join(out, `${name}.webp`), bytes);
-  console.log(name, `${Math.round(bytes.length / 1024)} KB`);
-};
 
 /** Runs in the page. Heights are read off the hill at 1600 wide: G is the ground's own line, T one above all that stands on it. */
 const cut = async([h,g,dl,dr])=>{
@@ -77,51 +61,4 @@ const doors=[];for(const[src,hx0,hx1,from]of[[dl,18,94,[860,960]],[dr,606,684,[8
 return{sky:sc.toDataURL('image/webp',.86),ground:gc.toDataURL('image/webp',.84),gate:tc.toDataURL('image/webp',.84),left:doors[0].toDataURL('image/webp',.86),right:doors[1].toDataURL('image/webp',.86)}
 };
 
-mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
-try {
-  const masters = process.argv[2];
-  if (masters) {
-    const page = await browser.newPage();
-    const pictures = MASTERS.map((f) => `data:${TYPES[extname(f)]};base64,${readFileSync(join(masters, f)).toString('base64')}`);
-    for (const [name, data] of Object.entries(await page.evaluate(cut, pictures))) save(name, data);
-    await page.close();
-  }
-
-  const bundle = await build({
-    stdin: {
-      contents: `import { createActOne } from './src/components/cutscene/actOneScene'; import * as art from './src/components/cutscene/actOneArt'; Object.assign(window, { createActOne, art });`,
-      resolveDir: root,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'iife',
-    write: false,
-    logLevel: 'error',
-    define: { 'import.meta.env.BASE_URL': JSON.stringify(HOST) },
-  });
-  const page = await browser.newPage();
-  await page.route(`${HOST}**`, (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === '/') {
-      const face = `@font-face{font-family:Cinzel;src:url(/assets/fonts/Thread-Bone-Serif.ttf)}`;
-      return route.fulfill({ contentType: 'text/html', body: `<style>${face}</style><canvas width="2150" height="900"></canvas>` });
-    }
-    return route.fulfill({ contentType: TYPES[extname(path)], body: readFileSync(join(root, 'public', path)) });
-  });
-  await page.goto(HOST);
-  await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  const stills = await page.evaluate(async () => {
-    const { createActOne, art } = window;
-    await document.fonts.load('40px Cinzel');
-    const canvas = document.querySelector('canvas');
-    const scene = await createActOne({ canvas, art: art.ACT_ONE_ART, title: art.ACT_ONE_TITLE, halfWidth: 860 });
-    return art.ACT_ONE_STILLS.map((still) => {
-      scene.show(still.moment);
-      return canvas.toDataURL('image/webp', 0.86);
-    });
-  });
-  stills.forEach((data, i) => save(`still_${i + 1}`, data));
-} finally {
-  await browser.close();
-}
+await buildAct({ act: 1, masters, cut, folder: process.argv[2] });

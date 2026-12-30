@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { holdTransition } from '../utils/transitionGate';
 import { createPortal } from 'react-dom';
 import ActWeather from './ActWeather';
-import ActOneCutscene from './cutscene/ActOneCutscene';
+import { getCutscene } from './cutscene/cutscenes';
+import SceneCutscene from './cutscene/SceneCutscene';
 
 interface ActCutsceneProps {
   act: number;
@@ -66,38 +67,6 @@ interface ActCopy {
 
 // Titles mirror ACT_THEMES in src/data/mapGenerator.ts.
 const ACT_COPY: Record<number, ActCopy> = {
-  2: {
-    numeral: 'II',
-    title: 'The Weeping Ossuary',
-    sub: 'Sodden Scrap Heap',
-    accent: '#c9dce9',
-    rule: 'rgba(148,178,204,0.68)',
-    glow: 'rgba(46,74,100,0.48)',
-    bg: 'radial-gradient(ellipse 95% 75% at 50% 24%, #18232e 0%, #090e14 60%, #020305 100%)',
-    bgTop: '#18232e',
-    bgMid: '#090e14',
-    bgBot: '#020305',
-    mistRgba: 'rgba(138,172,198,0.16)',
-    backAsset: 'assets/props/ossuaryback.jpeg',
-    midPlate: {
-      asset: 'assets/props/ossuarymid.png',
-      natW: 1584,
-      natH: 672,
-      widthFrac: 0.98,
-      cxFrac: 0.5,
-      bottomFrac: 0.98,
-    },
-    frontPlate: {
-      asset: 'assets/props/ossuaryfront.png',
-      natW: 1584,
-      natH: 672,
-      widthFrac: 1.04,
-      cxFrac: 0.5,
-      bottomFrac: 1.02,
-    },
-    focalX: 50,
-    focalY: 52,
-  },
   3: {
     numeral: 'III',
     title: 'The Storm-Wracked Chapel',
@@ -577,12 +546,14 @@ const MobileCutsceneCanvas: React.FC<{
   );
 };
 
-/** Act I has its own scene; the later acts still push in on three painted plates */
-const ActCutscene: React.FC<ActCutsceneProps> = ({ act, covered, lite, onDone }) =>
-  act <= 1 ? <ActOneCutscene covered={covered} lite={lite} onDone={onDone} /> : <PlateCutscene act={act} onDone={onDone} />;
+/** The first acts have scenes of their own; the later ones still push in on three painted plates */
+const ActCutscene: React.FC<ActCutsceneProps> = ({ act, covered, lite, onDone }) => {
+  const own = getCutscene(act);
+  return own ? <SceneCutscene cutscene={own} covered={covered} lite={lite} onDone={onDone} /> : <PlateCutscene act={act} onDone={onDone} />;
+};
 
 const PlateCutscene: React.FC<Pick<ActCutsceneProps, 'act' | 'onDone'>> = ({ act, onDone }) => {
-  const a = Math.min(4, Math.max(2, act));
+  const a = Math.min(4, Math.max(3, act));
   const copy = ACT_COPY[a];
   const baseUrl = import.meta.env.BASE_URL || './';
   const backSrc = `${baseUrl}${copy.backAsset}`;

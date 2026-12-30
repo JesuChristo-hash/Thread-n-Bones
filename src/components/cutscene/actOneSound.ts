@@ -2,114 +2,13 @@
  * The sound of Act I's cutscene, all made here: wind, footsteps, threads, rust, crows, and the gate. Everything is
  * laid out at once against the picture's own times. The caller gives the way out and gets back a hand to stop it.
  */
-import { DOORS_OPEN, LAMP_OUT, LET_GO, LOCK, SLAM, SNAPS, STEPS_IN, STEPS_THROUGH, STRAIN, SWING, THREADS_COME, TOTAL } from './actOneTimes';
+import { makeSoundKit } from './soundKit';
+import { DOORS_OPEN, LAMP_OUT, LET_GO, LOCK, SLAM, SNAPS, STEPS_IN, STEPS_THROUGH, STRAIN, SWING, THREADS_COME } from './actOneTimes';
 
 export function playActOne(ctx: BaseAudioContext, out: AudioNode, volume = 1): () => void {
-  const t0 = ctx.currentTime + 0.03;
-  const rate = ctx.sampleRate;
-  const sources: AudioScheduledSourceNode[] = [];
-  const gain = (v: number, to: AudioNode) => {
-    const g = ctx.createGain();
-    g.gain.value = v;
-    g.connect(to);
-    return g;
-  };
-  const pan = (v: number, to: AudioNode) => {
-    const p = ctx.createStereoPanner();
-    p.pan.value = v;
-    p.connect(to);
-    return p;
-  };
-  const buffer = (seconds: number, fill: (d: Float32Array, i: number, n: number) => void, channels = 1) => {
-    const b = ctx.createBuffer(channels, Math.ceil(rate * seconds), rate);
-    for (let c = 0; c < channels; c++) {
-      const d = b.getChannelData(c);
-      for (let i = 0; i < d.length; i++) fill(d, i, d.length);
-    }
-    return b;
-  };
-
-  const master = gain(volume * 0.7, out);
-  const limit = ctx.createDynamicsCompressor();
-  limit.threshold.value = -9;
-  limit.ratio.value = 8;
-  limit.attack.value = 0.002;
-  limit.release.value = 0.18;
-  limit.connect(master);
-  const dry = gain(0.95, limit);
   // a wide, dark, open place
-  const space = ctx.createConvolver();
-  let low = 0;
-  space.buffer = buffer(2.6, (d, i, n) => {
-    const x = i / n;
-    low += (0.32 - 0.24 * x) * ((Math.random() * 2 - 1) * Math.pow(1 - x, 3.2) - low);
-    d[i] = low * 1.6;
-  }, 2);
-  space.connect(gain(0.5, limit));
-  const wet = gain(1, space);
-
-  const white = buffer(2, (d, i) => { d[i] = Math.random() * 2 - 1; });
-  let b0 = 0;
-  const brown = buffer(4, (d, i) => {
-    b0 = (b0 + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-    d[i] = b0 * 3.5;
-  });
-
-  type Env = Array<[number, number]>;
-  /** Noise or a tone through a filter, shaped by points in time (seconds from its start) */
-  const shape = (g: AudioParam, at: number, env: Env) => {
-    g.setValueAtTime(0.0001, at);
-    for (const [s, v] of env) g.linearRampToValueAtTime(Math.max(v, 0.0001), at + s);
-  };
-  const noise = (at: number, env: Env, o: { from?: AudioBuffer; type?: BiquadFilterType; f: number; to?: number; q?: number; echo?: number; side?: number; speed?: number }) => {
-    const s = ctx.createBufferSource();
-    s.buffer = o.from ?? white;
-    s.loop = true;
-    s.playbackRate.value = o.speed ?? 1;
-    const f = ctx.createBiquadFilter();
-    f.type = o.type ?? 'bandpass';
-    f.Q.value = o.q ?? 1;
-    const length = env[env.length - 1][0];
-    f.frequency.setValueAtTime(o.f, t0 + at);
-    if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + at + length);
-    const g = ctx.createGain();
-    shape(g.gain, t0 + at, env);
-    s.connect(f);
-    f.connect(g);
-    const p = pan(o.side ?? 0, dry);
-    g.connect(p);
-    if (o.echo) g.connect(gain(o.echo, wet));
-    s.start(t0 + at, Math.random() * 1.5);
-    s.stop(t0 + at + length + 0.05);
-    sources.push(s);
-    return f;
-  };
-  const tone = (at: number, env: Env, o: { type?: OscillatorType; f: number; to?: number; over?: number; echo?: number; side?: number }) => {
-    const s = ctx.createOscillator();
-    s.type = o.type ?? 'sine';
-    const length = env[env.length - 1][0];
-    s.frequency.setValueAtTime(o.f, t0 + at);
-    if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t0 + at + (o.over ?? length));
-    const g = ctx.createGain();
-    shape(g.gain, t0 + at, env);
-    s.connect(g);
-    g.connect(pan(o.side ?? 0, dry));
-    if (o.echo) g.connect(gain(o.echo, wet));
-    s.start(t0 + at);
-    s.stop(t0 + at + length + 0.05);
-    sources.push(s);
-    return s;
-  };
-  const play = (at: number, b: AudioBuffer, v: number, side = 0, echo = 0.4, speed = 1) => {
-    const s = ctx.createBufferSource();
-    s.buffer = b;
-    s.playbackRate.value = speed;
-    const g = gain(v, pan(side, dry));
-    g.connect(gain(echo, wet));
-    s.connect(g);
-    s.start(t0 + at);
-    sources.push(s);
-  };
+  const k = makeSoundKit(ctx, out, volume, { seconds: 2.6, bright: 0.32, loud: 0.5 });
+  const { t0, gain, pan, dry, wet, brown, noise, tone, play, string, creak, shape, sources } = k;
 
   // ---------- wind: a low bed, and a thin voice in the branches that rises with the gusts ----------
   noise(0, [[1.2, 0.34], [4.6, 0.30], [5.4, 0.48], [6.6, 0.32], [LET_GO, 0.26], [LET_GO + 0.25, 0.09], [SLAM - 0.02, 0.07], [SLAM + 0.02, 0.0001]], { from: brown, type: 'lowpass', f: 420, echo: 0.1 });
@@ -128,23 +27,6 @@ export function playActOne(ctx: BaseAudioContext, out: AudioNode, volume = 1): (
   });
 
   // ---------- threads: a plucked string, as on the menu, but low and under far more weight ----------
-  const string = (hz: number, seconds: number, bright: number) => {
-    const n = Math.round(rate / hz);
-    const line = new Float32Array(n);
-    let last = 0;
-    for (let i = 0; i < n; i++) {
-      last += bright * ((Math.random() * 2 - 1) - last);
-      line[i] = last;
-    }
-    let p = 0;
-    return buffer(seconds, (d, i, all) => {
-      const next = (p + 1) % n;
-      const v = line[p];
-      line[p] = (line[p] * 0.5 + line[next] * 0.5) * 0.9965;
-      p = next;
-      d[i] = v * Math.min(1, i / 40) * Math.pow(1 - i / all, 0.6);
-    });
-  };
   // they come down the stair with a dry whisper
   noise(THREADS_COME, [[0.3, 0.035], [0.9, 0.055], [1.35, 0.0001]], { type: 'highpass', f: 4200, echo: 0.4 });
   const notes = [73.4, 82.4, 98, 110, 123.5, 146.8];
@@ -158,33 +40,6 @@ export function playActOne(ctx: BaseAudioContext, out: AudioNode, volume = 1): (
   notes.slice(0, 4).forEach((f, i) => tone(STRAIN - 0.05, [[0.35, 0.018], [LOCK - STRAIN, 0.045], [LOCK - STRAIN + 0.09, 0.0001]], { type: 'sawtooth', f, to: f * 1.045, side: i % 2 ? 0.4 : -0.4, echo: 0.5 }));
 
   // ---------- rust: a hinge sticks and slips, faster as it gives ----------
-  const creak = (seconds: number, speed: (x: number) => number, body: number[], loud: (x: number) => number) => {
-    let phase = 0;
-    let hit = 0;
-    let slip = 1;
-    const ring = body.map(() => [0, 0]);
-    return buffer(seconds, (d, i, n) => {
-      const x = i / n;
-      phase += (speed(x) * slip) / rate;
-      if (phase >= 1) {
-        phase -= 1;
-        hit = 0.6 + Math.random() * 0.6;
-        slip = 0.86 + Math.random() * 0.28;
-      }
-      const push = hit * (0.6 + 0.4 * Math.random());
-      hit *= 0.86;
-      let v = 0;
-      body.forEach((f, k) => {
-        const w = (2 * Math.PI * f * (1 + 0.10 * Math.sin(x * 9 + k))) / rate;
-        const r = 0.9965 - k * 0.0006;
-        const y = 2 * r * Math.cos(w) * ring[k][0] - r * r * ring[k][1] + push * 0.03;
-        ring[k][1] = ring[k][0];
-        ring[k][0] = y;
-        v += y / (1 + k * 0.5);
-      });
-      d[i] = Math.tanh(v * 0.9) * loud(x) * Math.min(1, i / 400) * Math.min(1, (n - i) / 900);
-    });
-  };
   play(STRAIN, creak(LOCK - STRAIN + 0.02, (x) => 16 + 34 * x, [310, 690, 1240], (x) => 0.4 + 0.6 * x), 0.17, -0.1, 0.5);
   DOORS_OPEN.forEach((open, side) => {
     const from = SWING + side * 0.11;
@@ -224,8 +79,8 @@ export function playActOne(ctx: BaseAudioContext, out: AudioNode, volume = 1): (
     const rasp = ctx.createOscillator();
     rasp.type = 'square';
     rasp.frequency.value = 74 + i * 5;
-    const deep = gain(0.5, limit);
-    deep.disconnect();
+    const deep = ctx.createGain();
+    deep.gain.value = 0.5;
     const g = ctx.createGain();
     shape(g.gain, t0 + at, [[0.03, 0.10 - i * 0.008], [0.17, 0.08 - i * 0.008], [0.28, 0.0001]]);
     const throat = ctx.createGain();
@@ -269,16 +124,5 @@ export function playActOne(ctx: BaseAudioContext, out: AudioNode, volume = 1): (
   tone(2.85, [[0.02, 0.05], [2.2, 0.0001]], { f: 164.8, echo: 0.8 });
   tone(2.85, [[0.02, 0.04], [2.2, 0.0001]], { f: 174.6, echo: 0.8 });
 
-  let over = false;
-  return () => {
-    if (over) return;
-    over = true;
-    const now = ctx.currentTime;
-    if (now > t0 + TOTAL + 4) return;
-    master.gain.setValueAtTime(master.gain.value, now);
-    master.gain.linearRampToValueAtTime(0, now + 0.08);
-    for (const s of sources) {
-      try { s.stop(now + 0.1); } catch { /* it had not begun */ }
-    }
-  };
+  return k.stop;
 }
