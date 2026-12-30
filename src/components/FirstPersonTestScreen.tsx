@@ -1,89 +1,86 @@
-import { Jobs4BlueStealthOverlay } from './Jobs4BlueStealthOverlay';
-import { COMBAT_TEST_WEAPON_ORDER, WEAPON_DEFS, createInitialMegaLoadout, type MegaWeaponId, type MegaWeaponRuntimeState } from '../data/megaWeapons';
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import {
-  EVENT_CARD_POOL,
-  RARE_CARD_POOL,
-  SIGIL_MAPPING,
-  getCardArtUrl,
-  getCardDisplayName,
-  getCardTribeLabel,
-  getSigilDisplayName,
-} from '../data/gameData';
-import type { CardDef } from '../data/gameData';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   NACHT_PAP_COST,
-  NACHT_PERK_DEFS,
-  getNachtMapConfig,
-  getMegastructureSector,
-  getMegaCombatTestRange,
-  getMegaNachtTestMap,
-  getMegaMapLab,
-  getPostBossDungeon,
   generateProceduralDungeon,
+  getMegaCombatTestRange,
+  getMegaMapLab,
+  getMegaNachtTestMap,
+  getMegastructureSector,
+  getNachtMapConfig,
+  getPostBossDungeon,
   isSolidDungeonTile,
-  type DungeonBiome,
-  type DungeonInscription,
   type DungeonLayout,
   type DungeonMode,
-  type NachtMapId,
-  type DungeonSceneryProp,
   type DungeonShrine,
   type MegaBulkhead,
-  type MegaDirectionalLoop,
-  type MegaPortalSwap,
   type MegaShiftZone,
-  type MegaStyle,
   type MegaTerminal,
-  type MegaTurnBackZone,
-  type NachtPerkDef,
-  type NachtPerkId,
-  type NachtWallBuyDef,
+  type NachtMapId,
 } from '../data/dungeonLayouts';
-import { getWardStage, setWardStage } from '../data/megaLooks';
-import MegaMapEditorModal from './MegaMapEditorModal';
-import {
-  readMegaStoryState,
-  writeMegaStoryState,
-  clearMegaRelaysState,
-  resetMegaStoryState,
-  buildMegaStoryForDepth,
-  seedMegaStoryForDepth,
-  toggleS06BreachDecodeState,
-  resetFullMegastructureCampaign,
-  type MegaStoryState,
-} from '../utils/megastructureLock';
-import { MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER } from '../data/megastructureTracker';
+import { getCardArtUrl, getCardDisplayName, getCardTribeLabel, getSigilDisplayName, type CardDef } from '../data/gameData';
 import type { ActBossType } from '../data/mapGenerator';
-import { isPerfOverlayEnabled } from '../utils/perfOverlay';
+import { getWardStage, setWardStage } from '../data/megaLooks';
 import {
-  computeSolidScenerySet,
-  createFpsRendererState,
-  renderDungeonFrame,
-  fpsPerfProbe,
-  type FpsCameraState,
-  type FpsRendererState,
-  type FpsStalkerState,
+  COMBAT_TEST_WEAPON_ORDER,
+  WEAPON_DEFS,
+  createInitialMegaLoadout,
+  type MegaWeaponId,
+  type MegaWeaponRuntimeState,
+} from '../data/megaWeapons';
+import { supabase } from '../lib/supabaseClient';
+import {
   FpsMegaEnemy,
   FpsMegaProjectile,
   FpsMegaWeaponState,
+  computeSolidScenerySet,
+  createFpsRendererState,
+  fpsPerfProbe,
+  renderDungeonFrame,
+  type FpsCameraState,
+  type FpsCoopPlayer,
+  type FpsRendererState,
+  type FpsStalkerState,
 } from '../utils/fpsRenderer';
+import {
+  buildMegaSectorEnemies,
+  createMegaEnemyAiMap,
+  filterSameLayerPortals,
+  intersectSameLayerPortalSegment,
+  stepMegaEnemiesAi,
+  stepMegaProjectiles,
+  tryCrossSameLayerPortal,
+  type MegaEnemyAiState,
+} from '../utils/megaCombat';
 import { drawMegaSensor } from '../utils/megaSensor';
 import {
-  applyPortalX,
-  applyPortalY,
-  computePortalTransform,
-  resolveExitPlane,
-  rotateVecX,
-  rotateVecY,
-  testSegmentPlaneCrossing,
-} from '../utils/portalMath';
-import { RitualReliquaryShell } from './BattleFlankUI';
+  buildMegaStoryForDepth,
+  clearMegaRelaysState,
+  readMegaStoryState,
+  resetFullMegastructureCampaign,
+  resetMegaStoryState,
+  seedMegaStoryForDepth,
+  toggleS06BreachDecodeState,
+  writeMegaStoryState,
+  type MegaStoryState,
+} from '../utils/megastructureLock';
+import {
+  NACHT_COOP_COLORS,
+  getNachtChannelName,
+  type NachtCoopClientIntent,
+  type NachtCoopConfig,
+  type NachtCoopHostEvent,
+  type NachtCoopPlayerStatePacket,
+  type NachtCoopWorldSnap,
+} from '../utils/nachtCoop';
 import {
   NACHT_MYSTERY_BOX_COST,
   NACHT_PAP_NAMES,
   NACHT_WEAPON_STATS,
+  addNachtPoints,
+  applyNachtCoopWorldSnap,
+  buildNachtCoopWorldSnap,
   buyNachtPerk,
   claimNachtMysteryBox,
   claimNachtPackAPunch,
@@ -98,7 +95,6 @@ import {
   isBlockedByNachtBarrier,
   recordNachtHit,
   refillNachtWeaponAmmo,
-  addNachtPoints,
   repairNachtBarrier,
   saveNachtBestRound,
   seedNachtSession,
@@ -107,38 +103,100 @@ import {
   startNachtPackAPunch,
   stepNachtWaveSystem,
   toggleNachtRadio,
-  buildNachtCoopWorldSnap,
-  applyNachtCoopWorldSnap,
   unlockNachtDoor,
-  type NachtPointPopup,
-  type NachtPowerUpKind,
   type NachtSessionState,
-  type NachtWavePhase,
 } from '../utils/nachtMode';
+import { isPerfOverlayEnabled } from '../utils/perfOverlay';
 import {
-  buildMegaSectorEnemies,
-  createMegaEnemyAiMap,
-  filterSameLayerPortals,
-  intersectSameLayerPortalSegment,
-  stepMegaEnemiesAi,
-  stepMegaProjectiles,
-  tryCrossSameLayerPortal,
-  type MegaEnemyAiState,
-} from '../utils/megaCombat';
-
-import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
-import { MenuFade } from './MenuFade';
+  applyPortalX,
+  applyPortalY,
+  computePortalTransform,
+  resolveExitPlane,
+  rotateVecX,
+  rotateVecY,
+  testSegmentPlaneCrossing,
+} from '../utils/portalMath';
+import { resolveBiomeConfig } from './fps/fpsBiomes';
+import { HurtArc, ScreenTints, VitalsHud } from './fps/FpsCombatHud';
+import { MapEditorWindow, RangeWindow } from './fps/FpsDevWindows';
+import type {
+  CombatRangeActions,
+  CoopCombatHud,
+  DownedState,
+  DragLook,
+  FloorTransition,
+  FpsGame,
+  FpsSim,
+  GamepadActions,
+  GamepadState,
+  GrenadeBelt,
+  JoyVec,
+  LiveGrenade,
+  MegaCombat,
+  MegaDebugFlags,
+  MegaHudCombat,
+  MeleeState,
+  NachtGameOver,
+  NachtHud,
+  PendingSpawn,
+  PerfAccum,
+  RelayGame,
+  RemoteCoopPlayer,
+  S01LoopBreak,
+  S02Spawner,
+  S03Spiral,
+  S05Hud,
+  S05Siege,
+  S06Surveyor,
+  S07ErrPopup,
+  S07Gantry,
+  S07Hud,
+  S08Hud,
+  S08Vault,
+  S09Relays,
+  ScreenShake,
+  SecurityAlarm,
+  StalkerAux,
+  StealthBot,
+  StickKnob,
+  TouchLook,
+  TurnBackState,
+  UplinkGame,
+} from './fps/fpsGame';
 import {
-  NACHT_COOP_COLORS,
-  getNachtChannelName,
-  type NachtCoopConfig,
-  type NachtCoopPlayerStatePacket,
-  type NachtCoopWorldSnap,
-  type NachtCoopClientIntent,
-  type NachtCoopHostEvent,
-} from '../utils/nachtCoop';
-import type { FpsCoopPlayer } from '../utils/fpsRenderer';
+  BESTOWABLE_SIGILS,
+  DIR_VECTORS,
+  KEY_TURN_SPEED,
+  MAX_PITCH,
+  PLAYER_RADIUS,
+  PROMPT_KEY_DIRTY,
+  SPRINT_SPEED,
+  WALK_SPEED,
+  buildEntitiesForLayout,
+  buildLiveGeoForLayer,
+  circleIntersectsBox,
+  hasZealotMegastructureTriad,
+  isGridWall,
+  normalizeAngleDiff,
+  type DungeonEntity,
+  type InteractTarget,
+  type LiveGeoState,
+} from './fps/fpsGeo';
+import { MapWindow } from './fps/FpsMapWindow';
+import { Prompts } from './fps/FpsPrompts';
+import { Reticle } from './fps/FpsReticle';
+import { Compass, DevStrip, LocationPlaque, MinimapCorner } from './fps/FpsTopHud';
+import { TouchControls } from './fps/FpsTouchControls';
+import { COMPASS_CYCLE_PX, COMPASS_PX_PER_RAD, GV_SECTOR_COMMS, buildMegaPropLogTerminal, formatElev } from './fps/fpsWords';
+import { GvEpilogue } from './fps/GvEpilogue';
+import { OfferingWindow, ShrineWindow } from './fps/LabyrinthWindows';
+import { DepthSelector } from './fps/MegaDepthSelector';
+import { SectorObjectives } from './fps/MegaObjectives';
+import { Error803Boot, SectorShutter } from './fps/MegaScenes';
+import { TerminalWindow } from './fps/MegaTerminalWindow';
+import { NachtBanner, NachtDowned, NachtPowerUps, NachtWaveCounter } from './fps/NachtHud';
+import { NachtDevPanel, NachtGameOverWindow, NachtScoreboard } from './fps/NachtWindows';
+import { Jobs4BlueStealthOverlay } from './Jobs4BlueStealthOverlay';
 
 export interface FirstPersonTestScreenProps {
   onExit: (outcome?: 'RETURN' | 'NEXT_ACT' | 'ENTER_MEGASTRUCTURE') => void;
@@ -167,756 +225,6 @@ export interface FirstPersonTestScreenProps {
   initialNacht?: boolean;
   nachtCoop?: NachtCoopConfig | null;
   onMegaDepthChange?: (depth: number) => void;
-}
-
-export function hasZealotMegastructureTriad(deck?: CardDef[] | null): boolean {
-  if (!deck || deck.length === 0) return false;
-  let hasRedColossus = false;
-  let hasKraken = false;
-  let hasTadpole = false;
-  for (const card of deck) {
-    const raw = (card?.name || '').trim().toLowerCase();
-    const disp = getCardDisplayName(card?.name || '').trim().toLowerCase();
-    if (raw === 'red colossus' || disp === 'red colossus') hasRedColossus = true;
-    if (raw === 'kraken' || disp === 'kraken') hasKraken = true;
-    if (raw === 'tadpole' || disp === 'tadpole' || disp === 'polliwog') hasTadpole = true;
-  }
-  return hasRedColossus && hasKraken && hasTadpole;
-}
-
-const DIR_VECTORS = [
-  { dx: 0, dy: -1, angle: -Math.PI / 2, label: 'N' },
-  { dx: 1, dy: 0, angle: 0, label: 'E' },
-  { dx: 0, dy: 1, angle: Math.PI / 2, label: 'S' },
-  { dx: -1, dy: 0, angle: Math.PI, label: 'W' },
-] as const;
-
-interface DungeonEntity {
-  id: string;
-  x: number;
-  y: number;
-  card: CardDef;
-  featured?: boolean;
-}
-
-interface BiomeVisualConfig {
-  id: string;
-  label: string;
-  biome: DungeonBiome;
-  isBossSanctum: boolean;
-  wallHeightScale: number;
-  openSky: boolean;
-  wrapAround?: boolean;
-  megastructure?: boolean;
-  megaStyle?: MegaStyle;
-  megaFogDensity?: number;
-  baseAmbientOverride?: number;
-  megaFogRgb?: [number, number, number];
-  megaLanternRgb?: [number, number, number];
-  megaLanternStrength?: number;
-  voidColor: string;
-  wallRgb: [number, number, number];
-  sideRgb: [number, number, number];
-  trimHex: string;
-  floorTop: string;
-  floorBottom: string;
-  ceilTop: string;
-  ceilBottom: string;
-  accentHex: string;
-  accentSoft: string;
-  portalCore: string;
-  portalStroke: string;
-  portalGlowRgb: string;
-  flameRgb: string;
-}
-
-const BIOME_CONFIGS: Record<Exclude<DungeonBiome, 'SANCTUM'>, BiomeVisualConfig> = {
-  CRYPT: {
-    id: 'biome-crypt',
-    label: 'ACT I · BURIAL CRYPT',
-    biome: 'CRYPT',
-    isBossSanctum: false,
-    wallHeightScale: 1.3,
-    openSky: false,
-    voidColor: '#09090b',
-    wallRgb: [192, 196, 204],
-    sideRgb: [144, 148, 156],
-    trimHex: '#d4d4d8',
-    floorTop: '#16171a',
-    floorBottom: '#42454c',
-    ceilTop: '#2d3036',
-    ceilBottom: '#121316',
-    accentHex: '#e4e4e7',
-    accentSoft: '#71717a',
-    portalCore: 'rgba(228, 228, 231, 0.62)',
-    portalStroke: '#e4e4e7',
-    portalGlowRgb: '212, 212, 216',
-    flameRgb: '244, 215, 139',
-  },
-  FOREST: {
-    id: 'biome-forest',
-    label: 'ACT II · DARK WOODLAND THICKET',
-    biome: 'FOREST',
-    isBossSanctum: false,
-    wallHeightScale: 2.0,
-    openSky: false,
-    voidColor: '#040a07',
-    wallRgb: [96, 132, 108],
-    sideRgb: [68, 98, 78],
-    trimHex: '#6ee7b7',
-    floorTop: '#0b1610',
-    floorBottom: '#263b2d',
-    ceilTop: '#132419',
-    ceilBottom: '#08110c',
-    accentHex: '#6ee7b7',
-    accentSoft: '#2f6f58',
-    portalCore: 'rgba(167, 243, 208, 0.62)',
-    portalStroke: '#34d399',
-    portalGlowRgb: '52, 211, 153',
-    flameRgb: '110, 231, 183',
-  },
-  CEMETERY: {
-    id: 'biome-cemetery',
-    label: 'ACT III · LOW-WALLED CEMETERY',
-    biome: 'CEMETERY',
-    isBossSanctum: false,
-    wallHeightScale: 0.55,
-    openSky: true,
-    voidColor: '#07090f',
-    wallRgb: [148, 158, 174],
-    sideRgb: [110, 120, 136],
-    trimHex: '#cbd5e1',
-    floorTop: '#121722',
-    floorBottom: '#2e3849',
-    ceilTop: '#070b14',
-    ceilBottom: '#1a2438',
-    accentHex: '#e2e8f0',
-    accentSoft: '#64748b',
-    portalCore: 'rgba(226, 232, 240, 0.68)',
-    portalStroke: '#cbd5e1',
-    portalGlowRgb: '148, 163, 184',
-    flameRgb: '186, 230, 253',
-  },
-  FLESH: {
-    id: 'biome-flesh',
-    label: 'ACT IV · VISCERAL OTHERWORLD',
-    biome: 'FLESH',
-    isBossSanctum: false,
-    wallHeightScale: 1.3,
-    openSky: false,
-    voidColor: '#0d0304',
-    wallRgb: [182, 74, 84],
-    sideRgb: [134, 48, 56],
-    trimHex: '#fda4af',
-    floorTop: '#1c0709',
-    floorBottom: '#4a181e',
-    ceilTop: '#330d12',
-    ceilBottom: '#140507',
-    accentHex: '#fda4af',
-    accentSoft: '#9f1239',
-    portalCore: 'rgba(254, 205, 211, 0.68)',
-    portalStroke: '#fb7185',
-    portalGlowRgb: '244, 63, 94',
-    flameRgb: '251, 113, 133',
-  },
-};
-
-const BOSS_SANCTUM_CONFIGS: Record<'The Weaver' | 'Zealot' | 'The Begotten', BiomeVisualConfig> = {
-  'The Weaver': {
-    id: 'sanctum-weaver',
-    label: 'SANCTUM RELIQUARY · THE WEAVER',
-    biome: 'SANCTUM',
-    isBossSanctum: true,
-    wallHeightScale: 1.45,
-    openSky: false,
-    voidColor: '#0b0804',
-    wallRgb: [206, 180, 132],
-    sideRgb: [160, 136, 94],
-    trimHex: '#f4d58d',
-    floorTop: '#17120a',
-    floorBottom: '#473b26',
-    ceilTop: '#332919',
-    ceilBottom: '#130e08',
-    accentHex: '#f4d58d',
-    accentSoft: '#9c7838',
-    portalCore: 'rgba(254, 243, 199, 0.72)',
-    portalStroke: '#f59e0b',
-    portalGlowRgb: '245, 185, 66',
-    flameRgb: '252, 211, 77',
-  },
-  Zealot: {
-    id: 'sanctum-zealot',
-    label: 'SANCTUM RELIQUARY · THE ZEALOT',
-    biome: 'SANCTUM',
-    isBossSanctum: true,
-    wallHeightScale: 1.45,
-    openSky: false,
-    voidColor: '#0c0405',
-    wallRgb: [200, 138, 144],
-    sideRgb: [154, 102, 108],
-    trimHex: '#fca5a5',
-    floorTop: '#180a0c',
-    floorBottom: '#472629',
-    ceilTop: '#331a1c',
-    ceilBottom: '#130809',
-    accentHex: '#fca5a5',
-    accentSoft: '#991b1b',
-    portalCore: 'rgba(254, 226, 226, 0.72)',
-    portalStroke: '#ef4444',
-    portalGlowRgb: '239, 68, 68',
-    flameRgb: '248, 113, 113',
-  },
-  'The Begotten': {
-    id: 'sanctum-begotten',
-    label: 'SANCTUM RELIQUARY · THE BEGOTTEN',
-    biome: 'SANCTUM',
-    isBossSanctum: true,
-    wallHeightScale: 1.45,
-    openSky: false,
-    voidColor: '#0a0605',
-    wallRgb: [164, 136, 112],
-    sideRgb: [122, 101, 83],
-    trimHex: '#cda985',
-    floorTop: '#160d09',
-    floorBottom: '#3b2b1f',
-    ceilTop: '#2a1e16',
-    ceilBottom: '#120a07',
-    accentHex: '#cda985',
-    accentSoft: '#4d3b27',
-    portalCore: 'rgba(246, 226, 204, 0.72)',
-    portalStroke: '#a87850',
-    portalGlowRgb: '168, 120, 80',
-    flameRgb: '224, 168, 116',
-  },
-};
-
-const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
-  id: 'biome-megastructure-00',
-  label: 'SECTOR 00 // FOUNDATION SUMP',
-  biome: 'CRYPT',
-  isBossSanctum: false,
-  wallHeightScale: 8.8,
-  openSky: true,
-  wrapAround: true,
-  megastructure: true,
-  megaStyle: 'SUMP',
-  voidColor: '#171c22',
-  wallRgb: [112, 119, 128],
-  sideRgb: [74, 81, 90],
-  trimHex: '#64707d',
-  floorTop: '#14191f',
-  floorBottom: '#2e353f',
-  ceilTop: '#06080b',
-  ceilBottom: '#232a33',
-  accentHex: '#cbd5e1',
-  accentSoft: '#475569',
-  portalCore: 'rgba(186, 208, 232, 0.55)',
-  portalStroke: '#94a3b8',
-  portalGlowRgb: '148, 176, 206',
-  flameRgb: '146, 174, 204',
-};
-
-const GV_SECTOR_COMMS: Record<number, string> = {
-  0: 'GV // "Good, you\'re in. Make your way to the lower Sectors. Use the Access Terminal nearby to open the Bulkhead."',
-  1: 'GV // "No security yet. Keep moving, find the next Access Terminal."',
-  2: 'GV // "The system-wide security is active, establish an uplink to me at the Access Terminal and I can override the defense lockout."',
-  3: 'GV // "Keep descending. Security will find us again."',
-  4: '',
-  5: '',
-  6: '',
-  7: '',
-  8: 'GV // "That\'s it. No resistance left. Run the handshake."',
-  9: 'GV // "It\'s done. Finish the handshake."',
-};
-
-function buildMegaPropLogTerminal(
-  prop: { x: number; y: number; kind: string },
-  depth: number
-): MegaTerminal {
-  const id = `prop-log-s${depth}-${prop.kind.toLowerCase()}-${prop.x}-${prop.y}`;
-  if (prop.kind === 'OBS_BOOTH') {
-    return {
-      id,
-      x: prop.x,
-      y: prop.y,
-      label: `OBS BOOTH // S0${depth}-${prop.x}${prop.y}`,
-      header: `OBSERVATION BOOTH TELEMETRY // SECTOR 0${depth}`,
-      kind: 'LOG',
-      entries: [
-        {
-          stamp: `LOG // HELIOPAUSE-0${depth}`,
-          lines: [
-            'GLASS COMPOSITE: LEADED BOROSILICATE (PITTED BY COSMIC FLUX).',
-            'EXTERNAL ARRAY: KUIPER BELT DRIFT COMPENSATOR OFFLINE.',
-            'OPERATOR NOTE: THE MONITOR STILL SHOWS EARTH. IT HAS NOT BLINKED IN 4,000 CYCLES.',
-          ],
-        },
-      ],
-    };
-  }
-  if (prop.kind === 'SIGNAL_PYLON') {
-    return {
-      id,
-      x: prop.x,
-      y: prop.y,
-      label: `SIGNAL PYLON // S0${depth}-${prop.x}${prop.y}`,
-      header: `VENUTIAN CARRIER PYLON // SECTOR 0${depth}`,
-      kind: 'LOG',
-      entries: [
-        {
-          stamp: `CARRIER // 1420.4 MHz`,
-          lines: [
-            'PACKET ORIGIN: OUTER SYSTEM RELAY -> TERRAN CONSUMER NETWORK.',
-            'PAYLOAD: COMPRESSED NEURAL WEIGHTS DISGUISED AS ROUTING NOISE.',
-            'DIAGNOSTIC: HANDSHAKE PROTOCOL "GV" ACTIVE ON SUB-BAND 9.',
-          ],
-        },
-      ],
-    };
-  }
-  return {
-    id,
-    x: prop.x,
-    y: prop.y,
-    label: `CARD MONUMENT // S0${depth}-${prop.x}${prop.y}`,
-    header: `CONTAINMENT EFFIGY // SECTOR 0${depth}`,
-    kind: 'LOG',
-    entries: [
-      {
-        stamp: `ARCHIVE // WOVEN FACADE`,
-        lines: [
-          'SURFACE CARVING MATCHES THE ZEALOT TABLETOP SCHEMA.',
-          'INTERNAL CORE: SOLID SILICON WAFER ETCHED WITH PROTO-HUMANOID SCANS.',
-          'NOTE: THE GAME WAS NEVER A RITUAL. IT WAS A COMPRESSION FORMAT.',
-        ],
-      },
-    ],
-  };
-}
-
-function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
-  if (layout.megastructure) {
-    if (layout.id === 'mega-combat-test-range') {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-mega-test-range',
-        label: 'DEV // COMBAT TEST RANGE',
-        megaStyle: 'GALLERY',
-        wallHeightScale: 6.4,
-        megaFogDensity: 0.025,
-        baseAmbientOverride: 0.62,
-        ceilTop: '#16202c',
-        ceilBottom: '#3c4c60',
-      };
-    }
-    if (layout.id === 'mega-nacht-test') {
-      if (layout.nachtMapId === 'REACTOR_YARD') {
-        return {
-          ...MEGASTRUCTURE_CONFIG,
-          id: 'biome-mega-nacht-reactor',
-          label: 'BLACKSITE // PROVING GROUNDS',
-          megaStyle: 'FOUNDRY_YARD',
-          wallHeightScale: 4.0,
-          megaFogDensity: 0.044,
-          baseAmbientOverride: 0.48,
-          megaFogRgb: [36, 17, 16],
-          megaLanternRgb: [1.0, 0.80, 0.58],
-          megaLanternStrength: 0.58,
-          ceilTop: '#14060b',
-          ceilBottom: '#5e231a',
-        };
-      }
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-mega-nacht-test',
-        label: 'OUTPOST // CYBORG RISING',
-        megaStyle: 'NACHT',
-        wallHeightScale: 4.0,
-        megaFogDensity: 0.068,
-        baseAmbientOverride: 0.42,
-        megaFogRgb: [16, 21, 18],
-        megaLanternRgb: [0.95, 0.88, 0.72],
-        megaLanternStrength: 0.56,
-        ceilTop: '#070a09',
-        ceilBottom: '#1a221f',
-      };
-    }
-    if (layout.id === 'mega-map-lab') {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-mega-map-lab',
-        label: 'DEV // MAP LAB',
-        megaStyle: 'GALLERY',
-        wallHeightScale: 5.2,
-        megaFogDensity: 0.02,
-        baseAmbientOverride: 0.68,
-        ceilTop: '#16202c',
-        ceilBottom: '#3c4c60',
-      };
-    }
-    const depth = layout.megaDepth ?? 0;
-    if (depth === 1) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        wrapAround: Boolean(layout.wrapAround),
-        id: 'biome-megastructure-01',
-        label: 'SECTOR 01 // SPATIAL LOOP',
-        megaStyle: layout.megaStyle ?? 'TRENCH',
-        wallHeightScale: 4.5,
-        megaFogDensity: 0.105,
-        baseAmbientOverride: 0.46,
-        megaFogRgb: [14, 18, 22],
-        megaLanternRgb: [0.86, 0.80, 0.70],
-        megaLanternStrength: 0.44,
-        ceilTop: '#040609',
-        ceilBottom: '#1a222b',
-      };
-    }
-    if (depth === 2) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        wrapAround: Boolean(layout.wrapAround),
-        id: 'biome-megastructure-02',
-        label: 'SECTOR 02 // UPLINK RELAY DECK',
-        megaStyle: layout.megaStyle ?? 'GALLERY',
-        wallHeightScale: 5.4,
-        megaFogDensity: 0.078,
-        baseAmbientOverride: 0.46,
-        megaFogRgb: [16, 21, 28],
-        megaLanternRgb: [0.82, 0.90, 0.98],
-        megaLanternStrength: 0.44,
-        ceilTop: '#06090e',
-        ceilBottom: '#222b38',
-      };
-    }
-    if (depth === 3) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-megastructure-03',
-        label: 'SECTOR 03 // HELIX SHAFT',
-        megaStyle: layout.megaStyle ?? 'LABYRINTH',
-        wallHeightScale: 13.5,
-        megaFogDensity: 0.095,
-        baseAmbientOverride: 0.44,
-        megaFogRgb: [10, 14, 22],
-        megaLanternRgb: [0.76, 0.84, 0.96],
-        megaLanternStrength: 0.42,
-        ceilTop: '#04060a',
-        ceilBottom: '#151c26',
-      };
-    }
-    if (depth === 4) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-megastructure-04',
-        label: 'SECTOR 04 // HELIX SHAFT',
-        megaStyle: layout.megaStyle ?? 'HELIX',
-        wallHeightScale: 12.0,
-        megaFogDensity: 0.092,
-        baseAmbientOverride: 0.42,
-        megaFogRgb: [12, 14, 20],
-        megaLanternRgb: [0.84, 0.78, 0.72],
-        megaLanternStrength: 0.42,
-        ceilTop: '#04060a',
-        ceilBottom: '#19202a',
-      };
-    }
-    if (depth === 5) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-megastructure-05',
-        label: 'SECTOR 05 // QUARANTINE WARD',
-        megaStyle: layout.megaStyle ?? 'FIREWALL',
-        wallHeightScale: 9.6,
-        megaFogDensity: 0.044,
-        baseAmbientOverride: 0.56,
-        megaFogRgb: [12, 24, 34],
-        megaLanternRgb: [0.78, 0.94, 1.0],
-        megaLanternStrength: 0.46,
-        ceilTop: '#0a1926',
-        ceilBottom: '#213c50',
-      };
-    }
-    if (depth === 6) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-megastructure-06',
-        label: 'SECTOR 06 // COLD-STORAGE DATA TRENCH',
-        megaStyle: layout.megaStyle ?? 'TRENCH',
-        wallHeightScale: 2.4,
-        megaFogDensity: 0.25,
-        baseAmbientOverride: 0.026,
-        megaFogRgb: [2, 4, 7],
-        megaLanternRgb: [0.38, 0.66, 0.86],
-        megaLanternStrength: 0.30,
-        ceilTop: '#010204',
-        ceilBottom: '#05080d',
-      };
-    }
-    if (depth === 7) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        wrapAround: false,
-        id: 'biome-megastructure-07',
-        label: 'SECTOR 07 // ABYSS GANTRY',
-        megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 12.2,
-        megaFogDensity: 0.036,
-        baseAmbientOverride: 0.46,
-        voidColor: '#080407',
-        ceilTop: '#060306',
-        ceilBottom: '#1c1218',
-      };
-    }
-    if (depth === 8) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        wrapAround: false,
-        id: 'biome-megastructure-08-sandbox',
-        label: 'SECTOR 08 // LOOPBACK CHAMBER',
-        megaStyle: 'GALLERY',
-        wallHeightScale: 5.8,
-        megaFogDensity: 0.032,
-        baseAmbientOverride: 0.64,
-        megaFogRgb: [188, 198, 206],
-        megaLanternRgb: [0.92, 0.98, 1.0],
-        megaLanternStrength: 0.45,
-        voidColor: '#b8c4ce',
-        ceilTop: '#dce6ec',
-        ceilBottom: '#b8c8d4',
-      };
-    }
-    if (depth >= 9) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        id: 'biome-megastructure-09',
-        label: 'SECTOR 09 // INJECTION CORE',
-        megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 15.0,
-        baseAmbientOverride: 0.24,
-        megaFogDensity: 0.042,
-        ceilTop: '#03050a',
-        ceilBottom: '#14263b',
-      };
-    }
-    if (depth === 0) {
-      return {
-        ...MEGASTRUCTURE_CONFIG,
-        wrapAround: Boolean(layout.wrapAround),
-        id: 'biome-megastructure-00',
-        label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE',
-        megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 9.2,
-        megaFogDensity: 0.068,
-        baseAmbientOverride: 0.50,
-        megaFogRgb: [8, 12, 18],
-        megaLanternRgb: [0.76, 0.88, 1.0],
-        megaLanternStrength: 0.42,
-        voidColor: '#04060a',
-        ceilTop: '#020408',
-        ceilBottom: '#141e2b',
-      };
-    }
-    return {
-      ...MEGASTRUCTURE_CONFIG,
-      megaStyle: layout.megaStyle ?? 'SUMP',
-      megaFogDensity: 0.105,
-    };
-  }
-  if (layout.mode === 'POST_BOSS' || layout.biome === 'SANCTUM') {
-    const key = bossKey || layout.bossKey;
-    if (key === 'Zealot' || key === 'The Begotten' || key === 'The Weaver') {
-      return BOSS_SANCTUM_CONFIGS[key];
-    }
-    return BOSS_SANCTUM_CONFIGS['The Weaver'];
-  }
-  return BIOME_CONFIGS[layout.biome] || BIOME_CONFIGS.CRYPT;
-}
-
-function isGridWall(grid: number[][], x: number, y: number, wrapAround = false): boolean {
-  const h = grid.length;
-  const w = grid[0].length;
-  if (wrapAround) {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return isSolidDungeonTile(grid[wy][wx]);
-  }
-  if (y < 0 || y >= h || x < 0 || x >= w) return true;
-  return isSolidDungeonTile(grid[y][x]);
-}
-
-function buildEntitiesForLayout(layout: DungeonLayout, act = 1): DungeonEntity[] {
-  if (!layout.entitySlots || layout.entitySlots.length === 0) return [];
-  const standardPool = EVENT_CARD_POOL.filter((c) => c && !(c as any).isTerrain && c.name);
-  const rarePool = RARE_CARD_POOL.filter((c) => c && !(c as any).isTerrain && c.name);
-  const shuffledStd = [...standardPool].sort(() => Math.random() - 0.5);
-  const shuffledRare = [...rarePool].sort(() => Math.random() - 0.5);
-  const rareChance = act >= 4 ? 0.55 : act === 3 ? 0.35 : act === 2 ? 0.2 : 0.12;
-
-  const pickedNames = new Set<string>();
-  return layout.entitySlots.map((slot, idx) => {
-    const wantRare = Boolean(slot.featured) && Math.random() < rareChance && shuffledRare.length > 0;
-    const source = wantRare ? shuffledRare : shuffledStd;
-    const card = source.find((c) => !pickedNames.has(c.name)) || source[idx % source.length];
-    pickedNames.add(card.name);
-    return {
-      id: `fp-ent-${idx}-${Date.now()}`,
-      x: slot.x,
-      y: slot.y,
-      card,
-      featured: slot.featured,
-    };
-  });
-}
-
-function normalizeAngleDiff(target: number, current: number): number {
-  let diff = target - current;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return diff;
-}
-
-function circleIntersectsBox(
-  cx: number,
-  cy: number,
-  r: number,
-  bx0: number,
-  by0: number,
-  bx1: number,
-  by1: number
-): boolean {
-  const closestX = Math.max(bx0, Math.min(cx, bx1));
-  const closestY = Math.max(by0, Math.min(cy, by1));
-  const dx = cx - closestX;
-  const dy = cy - closestY;
-  return dx * dx + dy * dy < r * r;
-}
-
-/** A height on the facility's plaques: sign, two digits, one decimal, as in "-05.0" */
-const formatElev = (metres: number): string => `${metres < 0 ? '-' : '+'}${Math.abs(metres).toFixed(1).padStart(4, '0')}`;
-
-const PLAYER_RADIUS = 0.24;
-const WALK_SPEED = 2.95;
-const SPRINT_SPEED = 4.25;
-const KEY_TURN_SPEED = 2.35;
-const MAX_PITCH = 0.75;
-const PROMPT_KEY_DIRTY = '__DIRTY__';
-
-type InteractTarget =
-  | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
-  | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
-  | { kind: 'TERMINAL'; id: string; title: string; subtitle: string; verb: string; terminal: MegaTerminal }
-  | { kind: 'BARRIER'; id: string; title: string; subtitle: string; verb: string; barrierIdx: number }
-  | { kind: 'NACHT_DOOR'; id: string; title: string; subtitle: string; verb: string; doorId: string }
-  | { kind: 'NACHT_WALLBUY'; id: string; title: string; subtitle: string; verb: string; wallBuy: NachtWallBuyDef }
-  | { kind: 'NACHT_BOX'; id: string; title: string; subtitle: string; verb: string }
-  | { kind: 'NACHT_PERK'; id: string; title: string; subtitle: string; verb: string; perk: NachtPerkDef }
-  | { kind: 'NACHT_PAP'; id: string; title: string; subtitle: string; verb: string }
-  | { kind: 'NACHT_RADIO'; id: string; title: string; subtitle: string; verb: string }
-  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string; bulkhead?: MegaBulkhead };
-
-const COMPASS_LABELS = [
-  { deg: 0, label: 'N', major: true },
-  { deg: 45, label: 'NE', major: false },
-  { deg: 90, label: 'E', major: true },
-  { deg: 135, label: 'SE', major: false },
-  { deg: 180, label: 'S', major: true },
-  { deg: 225, label: 'SW', major: false },
-  { deg: 270, label: 'W', major: true },
-  { deg: 315, label: 'NW', major: false },
-];
-const COMPASS_PX_PER_RAD = 148 / (Math.PI * 0.5);
-const COMPASS_CYCLE_PX = 148 * 4;
-
-const BESTOWABLE_SIGILS = Object.keys(SIGIL_MAPPING).filter(
-  (s) => s !== 'Amorphous' && s !== 'Demon Spawn'
-);
-
-interface LiveGeoState {
-  layerId: string;
-  grid: number[][];
-  floorH?: number[][];
-  ceilH?: number[][];
-  ceilTopH?: number[][];
-  wallH?: number[][];
-  scenery: DungeonSceneryProp[];
-  terminals: MegaTerminal[];
-  inscriptions: DungeonInscription[];
-  exit: { x: number; y: number; label: string };
-  bulkheads: MegaBulkhead[];
-  shiftZones: MegaShiftZone[];
-  shiftStates: boolean[];
-  portalSwaps: MegaPortalSwap[];
-  directionalLoops: MegaDirectionalLoop[];
-  turnBackZones: MegaTurnBackZone[];
-  wallHeightScaleOverride?: number;
-  elevLabelOverride?: string;
-  solidScenery: Set<string>;
-}
-
-function buildLiveGeoForLayer(baseLayout: DungeonLayout, layerId?: string): LiveGeoState {
-  const targetId = layerId || baseLayout.megaLayerId || baseLayout.id;
-  const variant = baseLayout.megaLayers?.[targetId];
-
-  const srcGrid = variant ? variant.grid : baseLayout.grid;
-  const srcFloorH = variant ? variant.floorH : baseLayout.floorH;
-  const srcCeilH = variant ? variant.ceilH : baseLayout.ceilH;
-  const srcCeilTopH = variant ? variant.ceilTopH : baseLayout.ceilTopH;
-  const srcWallH = variant ? variant.wallH : baseLayout.wallH;
-
-  const grid = srcGrid.map((r) => r.slice());
-  const floorH = srcFloorH ? srcFloorH.map((r) => r.slice()) : undefined;
-  const ceilH = srcCeilH ? srcCeilH.map((r) => r.slice()) : undefined;
-  const ceilTopH = srcCeilTopH ? srcCeilTopH.map((r) => r.slice()) : undefined;
-  const wallH = srcWallH ? srcWallH.map((r) => r.slice()) : undefined;
-
-  const scenery = variant ? variant.scenery : baseLayout.scenery || [];
-  const terminals = variant ? variant.terminals : baseLayout.terminals || [];
-  const inscriptions = variant ? variant.inscriptions : baseLayout.inscriptions || [];
-  const exit = variant ? variant.exit : baseLayout.exit;
-  const bulkheads = (variant ? variant.bulkheads : baseLayout.bulkheads) || [];
-  const shiftZones = ((variant ? variant.shiftZones : baseLayout.shiftZones) || []).map((z) => ({ ...z }));
-  const portalSwaps = variant ? variant.portalSwaps || [] : baseLayout.portalSwaps || [];
-  const directionalLoops = variant ? variant.directionalLoops || [] : baseLayout.directionalLoops || [];
-  const turnBackZones = variant ? variant.turnBackZones || [] : baseLayout.turnBackZones || [];
-  const wallHeightScaleOverride = variant?.wallHeightScaleOverride;
-  const elevLabelOverride = variant?.elevLabelOverride;
-
-  const solidScenery = computeSolidScenerySet({
-    ...baseLayout,
-    megaLayerId: targetId,
-    grid,
-    floorH,
-    ceilH,
-    ceilTopH,
-    wallH,
-    scenery,
-    terminals,
-    inscriptions,
-    exit,
-  });
-
-  return {
-    layerId: targetId,
-    grid,
-    floorH,
-    ceilH,
-    ceilTopH,
-    wallH,
-    scenery,
-    terminals,
-    inscriptions,
-    exit,
-    bulkheads,
-    shiftZones,
-    shiftStates: shiftZones.map((z) => z.active),
-    portalSwaps,
-    directionalLoops,
-    turnBackZones,
-    wallHeightScaleOverride,
-    elevLabelOverride,
-    solidScenery,
-  };
 }
 
 export default function FirstPersonTestScreen({
@@ -986,35 +294,7 @@ export default function FirstPersonTestScreen({
     Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0)))
   );
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
-  const s05SiegeRef = useRef<{
-    lockedIn: boolean;
-    rising: boolean;
-    riseT: number;
-    riseLocked: boolean;
-    stage: 0 | 1 | 2 | 3;
-    shielded: boolean;
-    destroying: boolean;
-    destroyT: number;
-    destroySparkCd: number;
-    destroyBlastDone: boolean;
-    breached: boolean;
-    hatchTriggered: boolean;
-    alarmTimer: number;
-    shockCd: number;
-    shockCharge: number;
-    waveActive: boolean;
-    waveRadius: number;
-    waveHitPlayer: boolean;
-    firstWaveEmitted: boolean;
-    gvIntroPlayed: boolean;
-    gvIntroDelay: number;
-    pushVx: number;
-    pushVy: number;
-    pushTimer: number;
-    endlessCd: number;
-    endlessSerial: number;
-    lastHudKey: string;
-  }>({
+  const s05SiegeRef = useRef<S05Siege>({
     lockedIn: false,
     rising: false,
     riseT: 0,
@@ -1043,31 +323,8 @@ export default function FirstPersonTestScreen({
     endlessSerial: 0,
     lastHudKey: '',
   });
-  const [s05HudState, setS05HudState] = useState<{
-    banner: string;
-    tone: 'LOCKDOWN' | 'BREACH';
-    coreHp: number;
-    coreMaxHp: number;
-    shielded: boolean;
-    invulnerable: boolean;
-    destroying: boolean;
-    addsLeft: number;
-  } | null>(null);
-  const s07GantryRef = useRef<{
-    b1State: 'RETRACTED' | 'EXTENDING' | 'LIT';
-    b2State: 'RETRACTED' | 'EXTENDING' | 'LIT';
-    b3State: 'RETRACTED' | 'EXTENDING_HALF' | 'STALLED' | 'EXTENDING_FINAL' | 'LIT';
-    b1Timer: number;
-    b2Timer: number;
-    b3Timer: number;
-    b1Segs: number;
-    b2Segs: number;
-    b3Segs: number;
-    w3Spawned: boolean;
-    w3Cleared: boolean;
-    handshakePct: number;
-    errTick: number;
-  }>({
+  const [s05HudState, setS05HudState] = useState<S05Hud | null>(null);
+  const s07GantryRef = useRef<S07Gantry>({
     b1State: 'RETRACTED',
     b2State: 'RETRACTED',
     b3State: 'RETRACTED',
@@ -1082,30 +339,10 @@ export default function FirstPersonTestScreen({
     handshakePct: 90.8,
     errTick: 0,
   });
-  const [s07HudState, setS07HudState] = useState<{
-    errCode: string;
-    handshakePct: number;
-    status: string;
-  } | null>(null);
-  const s07ErrPopupsRef = useRef<Array<{
-    id: number;
-    code: string;
-    detail: string;
-    leftPct: number;
-    topPct: number;
-    size: 'sm' | 'md' | 'lg';
-    expiresAt: number;
-  }>>([]);
+  const [s07HudState, setS07HudState] = useState<S07Hud | null>(null);
+  const s07ErrPopupsRef = useRef<Array<S07ErrPopup>>([]);
   const s07ErrSeqRef = useRef<number>(1);
-  const [s07ErrPopups, setS07ErrPopups] = useState<Array<{
-    id: number;
-    code: string;
-    detail: string;
-    leftPct: number;
-    topPct: number;
-    size: 'sm' | 'md' | 'lg';
-    expiresAt: number;
-  }>>([]);
+  const [s07ErrPopups, setS07ErrPopups] = useState<Array<S07ErrPopup>>([]);
   const s06AmberRef = useRef<boolean>(false);
   const [s06AmberFlood, setS06AmberFlood] = useState<boolean>(false);
   const s08BreachedRef = useRef<boolean>(false);
@@ -1116,25 +353,7 @@ export default function FirstPersonTestScreen({
   const s08BreachTimerRef = useRef<number | null>(null);
   const triggerS08LoopbackBreachRef = useRef<() => void>(() => {});
   const S08_ANCHOR_CALIBRATION_SEC = 18.0;
-  const s08VaultRef = useRef<{
-    killed: { W: boolean; E: boolean; S: boolean };
-    killedCount: number;
-    activeWing: 'W' | 'E' | 'S' | null;
-    overloadProgress: number;
-    overloadPaused: boolean;
-    midWaveSpawned: boolean;
-    loopbackCd: number;
-    loopbackHits: number;
-    surveyorDropped: boolean;
-    surveyorNextBfsAt: number;
-    surveyorStepX: number;
-    surveyorStepY: number;
-    surveyorContactCd: number;
-    surveyorRecoilPause: number;
-    endlessCd: number;
-    endlessSerial: number;
-    hudTick: number;
-  }>({
+  const s08VaultRef = useRef<S08Vault>({
     killed: { W: false, E: false, S: false },
     killedCount: 0,
     activeWing: null,
@@ -1153,17 +372,7 @@ export default function FirstPersonTestScreen({
     endlessSerial: 0,
     hudTick: 0,
   });
-  const [s08HudState, setS08HudState] = useState<{
-    killedCount: number;
-    killedW: boolean;
-    killedE: boolean;
-    killedS: boolean;
-    activeWing: 'W' | 'E' | 'S' | null;
-    overloadPct: number;
-    overloadRemSec: number;
-    overloadPaused: boolean;
-    surveyorActive: boolean;
-  }>({
+  const [s08HudState, setS08HudState] = useState<S08Hud>({
     killedCount: 0,
     killedW: false,
     killedE: false,
@@ -1175,38 +384,13 @@ export default function FirstPersonTestScreen({
     surveyorActive: false,
   });
   const s09ConfirmExtractRef = useRef<boolean>(false);
-  const s09RelayStateRef = useRef<{
-    lastAlive: number;
-    warnedFirst: boolean;
-    clockTick: number;
-  }>({ lastAlive: 4, warnedFirst: false, clockTick: 0 });
+  const s09RelayStateRef = useRef<S09Relays>({ lastAlive: 4, warnedFirst: false, clockTick: 0 });
   const [s09RelaysAlive, setS09RelaysAlive] = useState<number>(4);
   const [s09BreakerTripped, setS09BreakerTripped] = useState<boolean>(false);
   const s09BreakerTrippedRef = useRef<boolean>(false);
   const [s09LiveClock, setS09LiveClock] = useState<string>(() => new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
   const [s09LocalClock, setS09LocalClock] = useState<string>(() => new Date().toLocaleTimeString());
-  const s06SurveyorRef = useRef<{
-    mode: 'PATROL' | 'INVESTIGATE' | 'HUNT';
-    wpIndex: number;
-    goalX: number;
-    goalY: number;
-    nextBfsAt: number;
-    stepX: number;
-    stepY: number;
-    losConfirm: number;
-    losLost: number;
-    searchPause: number;
-    contactCd: number;
-    recoilPause: number;
-    lingerTimer: number;
-    lastQuadX: number;
-    lastQuadY: number;
-    prevCamX: number;
-    prevCamY: number;
-    noiseX: number | null;
-    noiseY: number | null;
-    noisePriority: number;
-  }>({
+  const s06SurveyorRef = useRef<S06Surveyor>({
     mode: 'PATROL',
     wpIndex: 0,
     goalX: 15.5,
@@ -1242,18 +426,9 @@ export default function FirstPersonTestScreen({
   const [rangeWave, setRangeWave] = useState<number>(1);
   const [rangeArmed, setRangeArmed] = useState<boolean>(() => Boolean(initialCombatRange) || startInNacht);
   const rangeArmedRef = useRef<boolean>(Boolean(initialCombatRange) || startInNacht);
-  const [floorTransition, setFloorTransition] = useState<{
-    phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
-    label: string;
-    direction: 'ASCEND' | 'DESCEND' | 'SURFACE';
-  } | null>(null);
+  const [floorTransition, setFloorTransition] = useState<FloorTransition | null>(null);
   const [showNachtDevPanel, setShowNachtDevPanel] = useState<boolean>(false);
-  const [megaDebugFlags, setMegaDebugFlags] = useState<{
-    showBoundaries: boolean;
-    highlightStalker: boolean;
-    disableEnemies: boolean;
-    freePurchases: boolean;
-  }>({ showBoundaries: false, highlightStalker: false, disableEnemies: false, freePurchases: false });
+  const [megaDebugFlags, setMegaDebugFlags] = useState<MegaDebugFlags>({ showBoundaries: false, highlightStalker: false, disableEnemies: false, freePurchases: false });
   const helixPassesRef = useRef<{ asc: number; desc: number }>({ asc: 0, desc: 0 });
 
   useEffect(() => {
@@ -1310,12 +485,9 @@ export default function FirstPersonTestScreen({
   const loopWindingRef = useRef<Map<string, { lastAngle: number; accum: number; triggered: boolean }>>(new Map());
   const s01StraightRepeatRef = useRef<number>(0);
   const turnBackStateRef = useRef<
-    Map<string, { anchorAngle: number; walkDist: number; reversals: number; triggered: boolean }>
+    Map<string, TurnBackState>
   >(new Map());
-  const pendingSpawnRef = useRef<{
-    kind: 'START' | 'ASCENT' | 'CUSTOM';
-    custom?: { x: number; y: number; dir: number };
-  } | null>(null);
+  const pendingSpawnRef = useRef<PendingSpawn | null>(null);
   const jumpQueuedRef = useRef<boolean>(false);
   const touchFireHeldRef = useRef<boolean>(false);
   const mouseFireHeldRef = useRef<boolean>(false);
@@ -1325,7 +497,7 @@ export default function FirstPersonTestScreen({
   hasZealotTriadRef.current = hasZealotTriad;
   const transitionTimersRef = useRef<number[]>([]);
   const perfOverlayRef = useRef<HTMLPreElement | null>(null);
-  const perfAccumRef = useRef({
+  const perfAccumRef = useRef<PerfAccum>({
     lastRaf: 0,
     lastPaint: 0,
     frameMs: [] as number[],
@@ -1653,18 +825,7 @@ export default function FirstPersonTestScreen({
   const [gvCommLine, setGvCommLine] = useState<string>('');
   const gvCommTimerRef = useRef<number | null>(null);
   const helixPassCountRef = useRef<number>(0);
-  const s03SpiralRef = useRef<{
-    prevAng: number;
-    totalAngle: number;
-    wrapOffset: number;
-    upwardClimbRad: number;
-    termPhase: 'WAITING' | 'FLASHING' | 'DEAD';
-    termKillAt: number;
-    deadPassedAngle: number | null;
-    deadLoopConfirmed: boolean;
-    bridgeUnlocked: boolean;
-    fallLoops: number;
-  }>({
+  const s03SpiralRef = useRef<S03Spiral>({
     prevAng: -Math.PI / 2,
     totalAngle: 0,
     wrapOffset: 0,
@@ -1714,17 +875,9 @@ export default function FirstPersonTestScreen({
   const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
   const [sector00Boot, setSector00Boot] = useState<'NONE' | 'CRASH' | 'SCAN' | 'VOID_HOLD' | 'REBUILD' | 'FLASH'>('NONE');
   const sector00BootTimersRef = useRef<number[]>([]);
-  const [relayGame, setRelayGame] = useState<{
-    pos: number;
-    dir: number;
-    locks: number;
-    flash: 'NONE' | 'HIT' | 'MISS';
-  }>({ pos: 15, dir: 1, locks: 0, flash: 'NONE' });
+  const [relayGame, setRelayGame] = useState<RelayGame>({ pos: 15, dir: 1, locks: 0, flash: 'NONE' });
   const [s00SpoofReg, setS00SpoofReg] = useState<[number, number, number, number]>([0, 0, 0, 0]);
-  const [s01LoopBreak, setS01LoopBreak] = useState<{
-    broken: string[];
-    flash: 'NONE' | 'HIT' | 'MISS';
-  }>({ broken: [], flash: 'NONE' });
+  const [s01LoopBreak, setS01LoopBreak] = useState<S01LoopBreak>({ broken: [], flash: 'NONE' });
 
   const pushGvComm = useCallback((line: string, durationMs = 6800) => {
     setGvCommLine(line);
@@ -1830,7 +983,7 @@ export default function FirstPersonTestScreen({
       : false
   );
   const [isPointerLocked, setIsPointerLocked] = useState<boolean>(false);
-  const [stickKnob, setStickKnob] = useState<{ x: number; y: number; active: boolean }>({
+  const [stickKnob, setStickKnob] = useState<StickKnob>({
     x: 0,
     y: 0,
     active: false,
@@ -1856,7 +1009,7 @@ export default function FirstPersonTestScreen({
     lastTick: performance.now(),
   });
 
-  const simRef = useRef({
+  const simRef = useRef<FpsSim>({
     velX: 0,
     velY: 0,
     stridePhase: 0,
@@ -1887,19 +1040,12 @@ export default function FirstPersonTestScreen({
   });
 
   const keysRef = useRef(new Set<string>());
-  const joyVecRef = useRef({ x: 0, y: 0, touchId: null as number | null, originX: 0, originY: 0 });
-  const touchLookRef = useRef({ touchId: null as number | null, lastX: 0, lastY: 0 });
-  const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
+  const joyVecRef = useRef<JoyVec>({ x: 0, y: 0, touchId: null as number | null, originX: 0, originY: 0 });
+  const touchLookRef = useRef<TouchLook>({ touchId: null as number | null, lastX: 0, lastY: 0 });
+  const dragLookRef = useRef<DragLook>({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
   const visitedRef = useRef<Set<string>>(new Set());
   const triggeredLoreRef = useRef<Set<string>>(new Set());
-  const combatRangeActionsRef = useRef<{
-    enter: (armed?: boolean) => void;
-    enterNacht: (armed?: boolean) => void;
-    respawn: () => void;
-    fire: () => void;
-    interact: () => void;
-    resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL' | 'CAMPAIGN') => void;
-  }>({ enter: () => {}, enterNacht: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
+  const combatRangeActionsRef = useRef<CombatRangeActions>({ enter: () => {}, enterNacht: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
   const ARC_LANCE_MAX_CHARGE = 12;
@@ -1958,7 +1104,7 @@ export default function FirstPersonTestScreen({
       }
     } catch {}
   }, [isTouchMode]);
-  const megaCombatRef = useRef({
+  const megaCombatRef = useRef<MegaCombat>({
     hp: 100,
     maxHp: 100,
     shield: startInNacht ? 0 : 100,
@@ -1983,31 +1129,7 @@ export default function FirstPersonTestScreen({
     enemyTimers: {} as Record<string, number>,
   });
   const megaEnemyAiRef = useRef<Record<string, MegaEnemyAiState>>({});
-  const [megaHudCombat, setMegaHudCombat] = useState<{
-    hp: number;
-    maxHp?: number;
-    shield: number;
-    weaponId?: MegaWeaponId;
-    charge: number;
-    maxCharge?: number;
-    overheated: boolean;
-    manualVent?: boolean;
-    overheatTimer: number;
-    overheatDuration?: number;
-    hurtFlash: number;
-    hitmarker: number;
-    hpRegenerating: boolean;
-    hpRegenDelay: number;
-    equipBoot: number;
-    hitmarkerKill: boolean;
-    hitmarkerCrit?: boolean;
-    crosshairBloom: number;
-    hurtRelAngle: number;
-    hurtDirAlpha: number;
-    graceTimer: number;
-    hostilesAlive: number;
-    hostilesTotal: number;
-  }>({
+  const [megaHudCombat, setMegaHudCombat] = useState<MegaHudCombat>({
     hp: 100,
     maxHp: 100,
     shield: startInNacht ? 0 : 100,
@@ -2042,49 +1164,8 @@ export default function FirstPersonTestScreen({
   const nachtStatsOpenRef = useRef<boolean>(false);
   const nachtTabDownAtRef = useRef<number>(0);
   const nachtTabOpenedOnDownRef = useRef<boolean>(false);
-  const [nachtGameOver, setNachtGameOver] = useState<{
-    round: number;
-    kills: number;
-    headshots: number;
-    barriersRepaired: number;
-    bestRound: number;
-    totalPointsEarned: number;
-  } | null>(null);
-  const [nachtHud, setNachtHud] = useState<{
-    round: number;
-    roundBadge: string;
-    wavePhase: NachtWavePhase;
-    phaseTimer: number;
-    isHoundWave: boolean;
-    remaining: number;
-    kills: number;
-    headshots: number;
-    barriersRepaired: number;
-    bestRound: number;
-    bannerText: string;
-    bannerSub: string;
-    bannerTimer: number;
-    bannerTone: 'NORMAL' | 'HOUND' | 'CLEAR';
-    points: number;
-    totalPointsEarned: number;
-    pointPopups: NachtPointPopup[];
-    weapons: MegaWeaponId[];
-    activeWeaponSlot: number;
-    activeMag: number;
-    activeReserve: number;
-    weaponAmmos: Partial<Record<MegaWeaponId, { mag: number; reserve: number }>>;
-    doublePointsTimer: number;
-    instaKillTimer: number;
-    nukeFlash: number;
-    curFloor: 1 | 2;
-    unlockedZones: Record<'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS', boolean>;
-    mysteryBoxPhase: 'IDLE' | 'ROLLING' | 'READY' | 'COOLDOWN';
-    mysteryBoxLabel: string;
-    perks: Record<NachtPerkId, boolean>;
-    upgradedWeapons: Partial<Record<MegaWeaponId, boolean>>;
-    packAPunchPhase: 'IDLE' | 'FORGING' | 'READY';
-    radioOn: boolean;
-  }>({
+  const [nachtGameOver, setNachtGameOver] = useState<NachtGameOver | null>(null);
+  const [nachtHud, setNachtHud] = useState<NachtHud>({
     round: 1,
     roundBadge: 'I',
     wavePhase: 'INTRO',
@@ -2174,14 +1255,7 @@ export default function FirstPersonTestScreen({
     return { buffer, targetSeq };
   }, []);
 
-  const [uplinkGame, setUplinkGame] = useState<{
-    stage: number;
-    waveTriggered: number;
-    matched: number;
-    targetSeq: string[];
-    buffer: string[];
-    flash: 'NONE' | 'HIT' | 'MISS' | 'STAGE';
-  }>(() => {
+  const [uplinkGame, setUplinkGame] = useState<UplinkGame>(() => {
     const init = {
       buffer: ['4F', '1A', 'C8', '7D', '92', '09', 'B3', 'E1', '2C', '61', 'D5', '3E'],
       targetSeq: ['4F', '92', 'D5'],
@@ -2656,7 +1730,7 @@ export default function FirstPersonTestScreen({
     stridePhase: 0,
     alertMode: 'IDLE',
   });
-  const stalkerAuxRef = useRef({
+  const stalkerAuxRef = useRef<StalkerAux>({
     stepAccum: 0,
     hiddenTimer: 0,
     stareSfxCooldown: 0,
@@ -2735,16 +1809,12 @@ export default function FirstPersonTestScreen({
     []
   );
 
-  const screenShakeRef = useRef<{ timer: number; duration: number; intensity: number }>({
+  const screenShakeRef = useRef<ScreenShake>({
     timer: 0,
     duration: 0.75,
     intensity: 0,
   });
-  const [securityAlarm, setSecurityAlarm] = useState<{
-    mode: 'YELLOW' | 'RED' | 'GREEN';
-    title: string;
-    sub: string;
-  } | null>(null);
+  const [securityAlarm, setSecurityAlarm] = useState<SecurityAlarm | null>(null);
   const securityAlarmTimerRef = useRef<number | null>(null);
 
   const triggerSecurityEvent = useCallback(
@@ -2769,12 +1839,7 @@ export default function FirstPersonTestScreen({
     []
   );
 
-  const sector02SpawnerRef = useRef<{
-    breatherCd: number;
-    inBreather: boolean;
-    waveNum: number;
-    serial: number;
-  }>({ breatherCd: 0, inBreather: false, waveNum: 0, serial: 0 });
+  const sector02SpawnerRef = useRef<S02Spawner>({ breatherCd: 0, inBreather: false, waveNum: 0, serial: 0 });
 
   const spawnSector02SingleEnemy = useCallback((preferredKind?: 'SPECIMEN' | 'CONSTRUCT', slotIdx?: number) => {
     const spots: Array<{ x: number; y: number }> = [
@@ -3497,7 +2562,7 @@ export default function FirstPersonTestScreen({
   const nachtCoopRef = useRef<NachtCoopConfig | null>(nachtCoop);
   nachtCoopRef.current = nachtCoop;
   const coopChannelRef = useRef<RealtimeChannel | null>(null);
-  const downedStateRef = useRef({
+  const downedStateRef = useRef<DownedState>({
     downed: false,
     dead: false,
     bleedTimer: 0,
@@ -3506,12 +2571,12 @@ export default function FirstPersonTestScreen({
     reviveProgress: 0,
     prevWeaponId: null as MegaWeaponId | null,
   });
-  const meleeStateRef = useRef({ cooldown: 0, slashFlash: 0 });
+  const meleeStateRef = useRef<MeleeState>({ cooldown: 0, slashFlash: 0 });
   const [stealthMode, setStealthMode] = useState<boolean>(false);
   const stealthModeRef = useRef<boolean>(false);
   stealthModeRef.current = stealthMode;
   const stealthAudioSavedRef = useRef<{ music: number; sfx: number } | null>(null);
-  const stealthBotRef = useRef({ strafeDir: 1, strafeTimer: 0 });
+  const stealthBotRef = useRef<StealthBot>({ strafeDir: 1, strafeTimer: 0 });
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -3574,24 +2639,13 @@ export default function FirstPersonTestScreen({
     window.addEventListener('keydown', onStealthKey, true);
     return () => window.removeEventListener('keydown', onStealthKey, true);
   }, []);
-  const grenadesRef = useRef({ count: 2, cooldown: 0 });
+  const grenadesRef = useRef<GrenadeBelt>({ count: 2, cooldown: 0 });
   const liveGrenadesRef = useRef<
-    Array<{
-      id: string;
-      x: number;
-      y: number;
-      z: number;
-      vx: number;
-      vy: number;
-      vz: number;
-      fuse: number;
-      sparkId: string;
-      remote?: boolean;
-    }>
+    Array<LiveGrenade>
   >([]);
   const reviveKeyHeldRef = useRef(false);
   const barrierHoldTimerRef = useRef(0);
-  const [coopCombatHud, setCoopCombatHud] = useState({
+  const [coopCombatHud, setCoopCombatHud] = useState<CoopCombatHud>({
     downed: false,
     dead: false,
     bleedTimer: 0,
@@ -3603,7 +2657,7 @@ export default function FirstPersonTestScreen({
   const coopHudLastPushRef = useRef(0);
   const performNachtMeleeRef = useRef<() => void>(() => {});
   const throwNachtGrenadeRef = useRef<() => void>(() => {});
-  const gamepadStateRef = useRef({
+  const gamepadStateRef = useRef<GamepadState>({
     rtPrev: false,
     ltPrev: false,
     xPrev: false,
@@ -3616,7 +2670,7 @@ export default function FirstPersonTestScreen({
     selectPrev: false,
     sprintLatch: false,
   });
-  const gamepadActionsRef = useRef({
+  const gamepadActionsRef = useRef<GamepadActions>({
     interact: () => {},
     vent: () => {},
     switchWeapon: (_id: MegaWeaponId) => {},
@@ -3637,13 +2691,7 @@ export default function FirstPersonTestScreen({
   const remoteCoopPlayersRef = useRef<
     Map<
       string,
-      FpsCoopPlayer & {
-        tx: number;
-        ty: number;
-        tangle: number;
-        dead?: boolean;
-        lastSeen: number;
-      }
+      FpsCoopPlayer & RemoteCoopPlayer
     >
   >(new Map());
 
@@ -12385,6 +11433,163 @@ export default function FirstPersonTestScreen({
     </>
   ) : null;
 
+  const game: FpsGame = {
+    mode,
+    masterDeck,
+    isPaused,
+    showDevTools,
+    openDevMenu,
+    megaDebugEnabled,
+    setMegaDebugEnabled,
+    stalkerEnabled,
+    setStalkerEnabled,
+    initialNacht,
+    nachtCoop,
+    minimapCanvasRef,
+    expandedMapCanvasRef,
+    compassTrackRef,
+    compassBeaconRef,
+    elevReadoutRef,
+    s08PendingBreachRef,
+    triggerS08LoopbackBreachRef,
+    s09ConfirmExtractRef,
+    s09BreakerTrippedRef,
+    rangeArmedRef,
+    layerCacheRef,
+    liveGeoRef,
+    jumpQueuedRef,
+    touchFireHeldRef,
+    megaDebugFlagsRef,
+    layoutRef,
+    megaStoryRef,
+    camRef,
+    simRef,
+    megaEnemiesRef,
+    megaProjectilesRef,
+    megaWeaponRef,
+    adsHeldRef,
+    wantResumeLockRef,
+    megaCombatRef,
+    megaEnemyAiRef,
+    nachtSessionRef,
+    nachtGameOverRef,
+    nachtMinimapHiddenRef,
+    uplinkGameRef,
+    screenShakeRef,
+    coopChannelRef,
+    downedStateRef,
+    grenadesRef,
+    megaDepth,
+    s05HudState,
+    s07HudState,
+    s07ErrPopups,
+    s08Breached,
+    s08AnchorKilled,
+    s08HudState,
+    s09RelaysAlive,
+    s09BreakerTripped,
+    setS09BreakerTripped,
+    s09LiveClock,
+    s09LocalClock,
+    showDepthSelector,
+    setShowDepthSelector,
+    combatRangeActive,
+    nachtTestActive,
+    mapLabActive,
+    showMapEditor,
+    setShowMapEditor,
+    showGvConfrontation,
+    setShowGvConfrontation,
+    showRangeMenu,
+    setShowRangeMenu,
+    rangeWave,
+    setRangeWave,
+    rangeArmed,
+    floorTransition,
+    showNachtDevPanel,
+    setShowNachtDevPanel,
+    megaDebugFlags,
+    setMegaDebugFlags,
+    layout,
+    theme,
+    entities,
+    offeringEntity,
+    setOfferingEntity,
+    activeShrine,
+    setActiveShrine,
+    activeTerminal,
+    setActiveTerminal,
+    megaStory,
+    setMegaStory,
+    gvCommLine,
+    gvInstallAnim,
+    sector00Boot,
+    relayGame,
+    setRelayGame,
+    s00SpoofReg,
+    setS00SpoofReg,
+    s01LoopBreak,
+    setS01LoopBreak,
+    terminalEntryIdx,
+    setTerminalEntryIdx,
+    mapExpanded,
+    setMapExpanded,
+    interactTarget,
+    whisperText,
+    whisperKind,
+    hasMovedOnce,
+    isTouchMode,
+    isPointerLocked,
+    stickKnob,
+    ARC_LANCE_MAX_CHARGE,
+    ARC_LANCE_OVERHEAT_SEC,
+    isAds,
+    setIsAds,
+    megaHudCombat,
+    nachtMinimapHidden,
+    setNachtMinimapHidden,
+    nachtStatsOpen,
+    nachtGameOver,
+    setNachtGameOver,
+    nachtHud,
+    uplinkGame,
+    setUplinkGame,
+    securityAlarm,
+    coopCombatHud,
+    interactAccent,
+    isMega,
+    isMegaArmed,
+    maxHpHud,
+    isMegaRegen,
+    isMegaCritical,
+    megaPanelAccent,
+    isCampaign,
+    hudCorners,
+    pushGvComm,
+    resumePointerLock,
+    createUplinkStagePuzzle,
+    showWhisper,
+    triggerSecurityEvent,
+    triggerSafeExit,
+    jumpToMegaSector,
+    enterCombatTestRange,
+    enterNachtTest,
+    enterMapLab,
+    resetFullCampaignInGame,
+    toggleS06TraceAction,
+    resetMegaStoryAction,
+    triggerBulkheadOrExit,
+    interactWithCurrentTarget,
+    fireMegaWeapon,
+    reseedEntities,
+    handleConfirmSwap,
+    handleGrantBones,
+    handleBestowSigilOnCard,
+    handleStickTouchStart,
+    handleStickTouchMove,
+    handleStickTouchEnd,
+  };
+
   return (
     <div
       className={
@@ -12432,4432 +11637,84 @@ export default function FirstPersonTestScreen({
       />
 
       {/* Diegetic Suit/Visor Boot Scanline Sweep (fires on dispenser equip) */}
-      {isMega && (megaHudCombat.equipBoot ?? 0) > 0.02 && (() => {
-        const bootT = 1 - Math.max(0, Math.min(1, (megaHudCombat.equipBoot ?? 0) / 1.25));
-        const edgeAlpha = Math.sin(bootT * Math.PI) * 0.42;
-        return (
-          <div
-            className="absolute inset-0 z-30 pointer-events-none overflow-hidden"
-            style={{
-              boxShadow: `inset 0 0 95px rgba(56, 189, 248, ${edgeAlpha.toFixed(3)})`,
-            }}
-          >
-            <div
-              className="absolute left-0 right-0 h-[2px] bg-[#7dd3fc]/80"
-              style={{
-                top: `${(bootT * 110 - 5).toFixed(1)}%`,
-                boxShadow: '0 0 18px rgba(56, 189, 248, 0.85)',
-                opacity: Math.max(0, 1 - Math.abs(bootT - 0.5) * 1.85),
-              }}
-            />
-          </div>
-        );
-      })()}
-
-      {/* Halo/CoD Hybrid Combat Vignette (persistent crimson tunnel on vital loss + impact spike + cyan shield recharge shimmer) */}
-      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < maxHpHud) && (() => {
-        const missing = Math.max(0, Math.min(1, (maxHpHud - megaHudCombat.hp) / maxHpHud));
-        const critPulse = isMegaCritical ? 0.16 : 0;
-        const redAlpha = Math.min(0.88, Math.max(megaHudCombat.hurtFlash * 0.65, missing * 0.62 + critPulse));
-        const spread = Math.round(90 + missing * 80 + megaHudCombat.hurtFlash * 42);
-        return (
-          <div
-            className={`absolute inset-0 z-30 pointer-events-none ${isMegaCritical ? 'animate-pulse' : ''}`}
-            style={{
-              boxShadow: `inset 0 0 ${spread}px rgba(185, 28, 28, ${redAlpha.toFixed(3)})`,
-            }}
-          />
-        );
-      })()}
-      {isMega && !nachtTestActive && megaHudCombat.hpRegenerating && megaHudCombat.shield < 100 && (
-        <div
-          className="absolute inset-0 z-30 pointer-events-none"
-          style={{
-            boxShadow: 'inset 0 0 70px rgba(56, 189, 248, 0.16)',
-          }}
-        />
-      )}
-      {isMega && nachtTestActive && nachtHud.nukeFlash > 0.02 && (
-        <div
-          className="absolute inset-0 z-30 pointer-events-none"
-          style={{
-            backgroundColor: `rgba(255, 250, 224, ${(Math.min(1, nachtHud.nukeFlash) * 0.58).toFixed(3)})`,
-          }}
-        />
-      )}
+      <ScreenTints game={game} />
 
       {/* Lantern bash rendered in fpsRenderer */}
-      {isMega && nachtTestActive && (coopCombatHud.downed || coopCombatHud.dead || coopCombatHud.reviveTargetName) && (
-        <div
-          data-testid="nacht-downed-hud"
-          className="absolute left-1/2 bottom-[24%] -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-2 font-mono"
-        >
-          {coopCombatHud.downed && (
-            <div className="px-4 py-2 bg-[#1a0505]/92 border border-[#ef4444] shadow-[0_0_24px_rgba(239,68,68,0.55)] flex flex-col items-center gap-1.5 min-w-[260px]">
-              <div className="text-xs font-black tracking-[0.22em] text-[#fca5a5]">
-                DOWNED // BLEEDING OUT ({Math.ceil(coopCombatHud.bleedTimer)}s)
-              </div>
-              <div className="w-full h-2 bg-[#2b0909] border border-[#7f1d1d] overflow-hidden">
-                <div
-                  className="h-full bg-[#ef4444]"
-                  style={{ width: `${Math.max(0, Math.min(100, (coopCombatHud.bleedTimer / 30) * 100)).toFixed(1)}%` }}
-                />
-              </div>
-            </div>
-          )}
-          {coopCombatHud.dead && (
-            <div className="px-4 py-2 bg-[#0a0e13]/92 border border-[#64748b] text-xs font-black tracking-[0.2em] text-[#cbd5e1]">
-              KIA // REDEPLOYING NEXT ROUND
-            </div>
-          )}
-          {!coopCombatHud.downed && !coopCombatHud.dead && coopCombatHud.reviveTargetName && (
-            <div className="px-4 py-2 bg-[#0a0e13]/92 border border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.45)] flex flex-col items-center gap-1.5 min-w-[240px]">
-              <div className="text-xs font-black tracking-[0.18em] text-[#6ee7b7]">
-                HOLD [E] TO REVIVE {coopCombatHud.reviveTargetName}
-              </div>
-              {coopCombatHud.reviveProgress > 0.01 && (
-                <div className="w-full h-2 bg-[#052e16] border border-[#059669] overflow-hidden">
-                  <div
-                    className="h-full bg-[#34d399]"
-                    style={{ width: `${Math.min(100, coopCombatHud.reviveProgress * 100).toFixed(1)}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      <NachtDowned game={game} />
 
       {/* Megastructure Directional Threat Arc & Unified Combat HUD */}
-      {isMega && megaHudCombat.hurtDirAlpha > 0.04 && (
-        <div
-          className="absolute left-1/2 top-1/2 w-[148px] h-[148px] z-30 pointer-events-none"
-          style={{
-            opacity: Math.min(1, megaHudCombat.hurtDirAlpha),
-            transform: `translate(-50%, -50%) rotate(${megaHudCombat.hurtRelAngle.toFixed(1)}deg)`,
-            filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.9))',
-          }}
-        >
-          <svg viewBox="0 0 148 148" className="w-full h-full">
-            <path
-              d="M 46 14 A 62 62 0 0 1 102 14"
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth="4"
-              strokeLinecap="butt"
-            />
-            <polygon points="74,4 68,12 80,12" fill="#fca5a5" />
-          </svg>
-        </div>
-      )}
-      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < maxHpHud || (!nachtTestActive && megaHudCombat.shield < 100)) && (() => {
-        const bootFrac =
-          isMegaArmed && (megaHudCombat.equipBoot ?? 0) > 0.02
-            ? Math.max(0, Math.min(1, 1 - (megaHudCombat.equipBoot ?? 0) / 1.15))
-            : 1;
-        const shownShield = Math.round(megaHudCombat.shield * bootFrac);
-        const shownHp = Math.round(megaHudCombat.hp * bootFrac);
-        const shownCharge = Math.round(megaHudCombat.charge * bootFrac);
-        const isShieldDepleted = megaHudCombat.shield <= 0;
-        const isShieldLow = megaHudCombat.shield > 0 && megaHudCombat.shield <= 25;
-        const shieldColor = isMegaRegen
-          ? '#38bdf8'
-          : isShieldLow
-            ? '#f59e0b'
-            : '#7dd3fc';
-        const vitalColor = isMegaCritical
-          ? '#ef4444'
-          : megaHudCombat.hp < Math.round(maxHpHud * 0.7)
-            ? '#f59e0b'
-            : '#4ade80';
-        const nachtPanelAccent = isMegaCritical
-          ? '#ef4444'
-          : isMegaRegen
-            ? '#4ade80'
-            : '#38bdf8';
-        return (
-          <div
-            className={`absolute left-4 z-20 pointer-events-none flex flex-col items-start gap-1.5 ${
-              isTouchMode ? 'bottom-[140px]' : 'bottom-4'
-            }`}
-          >
-            {/* Nacht Points & Floating Delta Stack */}
-            {nachtTestActive && !nachtGameOver && (
-              <div data-testid="nacht-points-hud" className="relative flex items-center gap-2 font-mono">
-                <div className="px-3 py-1 bg-[#0a0e13]/92 border border-[#334155] border-l-2 border-l-[#fbbf24] shadow-[0_6px_18px_rgba(0,0,0,0.85)] flex items-baseline gap-2">
-                  <span className="text-[9.5px] font-bold tracking-[0.2em] text-[#94a3b8]">PTS</span>
-                  <span className="text-xl font-black leading-none tracking-[0.06em] text-[#fbbf24]">
-                    {nachtHud.points.toLocaleString()}
-                  </span>
-                  {nachtHud.doublePointsTimer > 0.05 && (
-                    <span className="text-[9px] font-black px-1 py-0.5 bg-[#78350f]/90 border border-[#fbbf24] text-[#fef08a]">
-                      2X
-                    </span>
-                  )}
-                </div>
-                <div
-                  data-testid="nacht-tactical-hud"
-                  className="px-2.5 py-1 bg-[#0a0e13]/92 border border-[#334155] flex items-center gap-2.5 text-[10px] font-bold tracking-[0.12em] text-[#cbd5e1]"
-                >
-                  <span className={coopCombatHud.grenades > 0 ? 'text-[#fb923c]' : 'text-[#64748b]'}>
-                    [G/M5] FRAG x{coopCombatHud.grenades}
-                  </span>
-                  <span className="text-[#475569]">|</span>
-                  <span className="text-[#38bdf8]">[V/M4] MELEE</span>
-                </div>
-                {nachtHud.pointPopups.length > 0 && (
-                  <div className="flex flex-col-reverse gap-0.5">
-                    {nachtHud.pointPopups.map((p) => {
-                      const alpha = Math.max(0, Math.min(1, p.timer / 0.45));
-                      const isPos = p.delta >= 0;
-                      return (
-                        <div
-                          key={p.id}
-                          className={`text-[11px] font-black tracking-[0.08em] whitespace-nowrap drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] ${
-                            isPos ? 'text-[#fde047]' : 'text-[#f87171]'
-                          }`}
-                          style={{ opacity: alpha }}
-                        >
-                          {isPos ? `+${p.delta}` : p.delta}
-                          {p.label ? ` ${p.label}` : ''}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Nacht Active Cyber-Perks Bar */}
-            {nachtTestActive && !nachtGameOver && NACHT_PERK_DEFS.some((pk) => nachtHud.perks[pk.id]) && (
-              <div data-testid="nacht-perks-hud" className="flex items-center gap-1.5 font-mono">
-                {NACHT_PERK_DEFS.filter((pk) => nachtHud.perks[pk.id]).map((pk) => (
-                  <div
-                    key={pk.id}
-                    className="px-2 py-0.5 bg-[#0a0e13]/92 border text-[9.5px] font-black uppercase tracking-[0.16em]"
-                    style={{
-                      borderColor: pk.color,
-                      color: pk.color,
-                      boxShadow: `0 0 10px ${pk.color}44`,
-                    }}
-                  >
-                    {pk.shortTag}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div
-              data-testid="mega-combat-hud"
-              className={`relative font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] transition-opacity duration-200 ${
-                isTouchMode ? 'px-2.5 py-1.5 min-w-[196px]' : 'px-3 py-2 min-w-[218px]'
-              }`}
-              style={{
-                borderLeftColor: nachtTestActive ? nachtPanelAccent : megaPanelAccent,
-                opacity: isMegaArmed ? 0.25 + bootFrac * 0.75 : 1,
-              }}
-            >
-              {hudCorners}
-              {/* Regenerating Energy Shield Bar (disabled in Nacht) */}
-              {!nachtTestActive && (
-                <>
-                  <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-0.5">
-                    <span className={isMegaRegen ? 'text-[#38bdf8]' : isShieldDepleted ? 'text-[#ef4444] font-bold' : isShieldLow ? 'text-[#f59e0b] font-bold' : ''}>
-                      {isMegaRegen ? 'SHIELD // RECHARGING' : isShieldDepleted ? 'SHIELD // DEPLETED' : 'SHIELD'}
-                    </span>
-                    <span
-                      className={
-                        isShieldDepleted
-                          ? 'text-[#ef4444] font-bold'
-                          : isMegaRegen
-                            ? 'text-[#7dd3fc] font-bold'
-                            : isShieldLow
-                              ? 'text-[#f59e0b] font-bold'
-                              : 'text-[#bae6fd]'
-                      }
-                    >
-                      {shownShield}%
-                    </span>
-                  </div>
-                  <div className="relative w-full h-1.5 bg-[#16202c] mb-1.5 overflow-hidden border border-[#1e293b]">
-                    <div
-                      className="h-full transition-all duration-100"
-                      style={{
-                        width: `${shownShield}%`,
-                        backgroundColor: shieldColor,
-                        boxShadow: isMegaRegen ? '0 0 10px rgba(56, 189, 248, 0.75)' : 'none',
-                      }}
-                    />
-                    <div
-                      className="absolute inset-0 pointer-events-none"
-                      style={{
-                        backgroundImage:
-                          'repeating-linear-gradient(90deg, transparent, transparent 18px, rgba(10,14,19,0.65) 18px, rgba(10,14,19,0.65) 20px)',
-                      }}
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* Suit Vital / Health Bar */}
-              <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-0.5">
-                <span
-                  className={
-                    isMegaCritical
-                      ? 'text-[#ef4444] font-bold animate-pulse'
-                      : nachtTestActive && isMegaRegen
-                        ? 'text-[#4ade80] font-bold'
-                        : ''
-                  }
-                >
-                  {nachtTestActive
-                    ? isMegaCritical
-                      ? 'HEALTH // CRITICAL'
-                      : isMegaRegen
-                        ? 'HEALTH // RECOVERING'
-                        : 'HEALTH'
-                    : isMegaCritical
-                      ? 'VITAL // CRITICAL'
-                      : 'VITAL'}
-                </span>
-                <span
-                  className={
-                    isMegaCritical
-                      ? 'text-[#ef4444] font-bold animate-pulse'
-                      : megaHudCombat.hp < Math.round(maxHpHud * 0.7)
-                        ? 'text-[#f59e0b] font-bold'
-                        : 'text-[#e2e8f0]'
-                  }
-                >
-                  {nachtTestActive && maxHpHud > 100 ? `${shownHp} / ${maxHpHud}` : `${shownHp}%`}
-                </span>
-              </div>
-              <div className="relative w-full h-1.5 bg-[#16202c] mb-2 overflow-hidden border border-[#1e293b]">
-                <div
-                  className="h-full transition-all duration-100"
-                  style={{
-                    width: `${Math.min(100, (shownHp / Math.max(1, maxHpHud)) * 100)}%`,
-                    backgroundColor: vitalColor,
-                    boxShadow: isMegaCritical
-                      ? '0 0 8px rgba(239, 68, 68, 0.65)'
-                      : nachtTestActive && isMegaRegen
-                        ? '0 0 8px rgba(74, 222, 128, 0.55)'
-                        : 'none',
-                  }}
-                />
-                <div
-                  className="absolute inset-0 pointer-events-none"
-                  style={{
-                    backgroundImage:
-                      'repeating-linear-gradient(90deg, transparent, transparent 18px, rgba(10,14,19,0.65) 18px, rgba(10,14,19,0.65) 20px)',
-                  }}
-                />
-              </div>
-
-              {nachtTestActive && nachtHud.packAPunchPhase !== 'IDLE' && nachtHud.weapons.length === 1 ? (
-                <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
-                  <span className="text-[#e879f9] font-bold animate-pulse">
-                    {nachtHud.packAPunchPhase === 'READY' ? 'OVERCLOCK READY' : 'FORGING WEAPON'}
-                  </span>
-                  <span className="text-[#f0abfc]">
-                    {nachtHud.packAPunchPhase === 'READY' ? '[E] CLAIM AT BENCH' : 'STAND BY'}
-                  </span>
-                </div>
-              ) : isMegaArmed ? (
-                <>
-                  {(() => {
-                    const curHudWid = (megaHudCombat.weaponId ?? 'ARC_LANCE') as MegaWeaponId;
-                    const hudDef = WEAPON_DEFS[curHudWid];
-                    const isUpgradedWid = nachtTestActive && Boolean(nachtHud.upgradedWeapons[curHudWid]);
-                    const hudDispName = isUpgradedWid ? NACHT_PAP_NAMES[curHudWid] : hudDef.hudName;
-                    const maxC = Math.max(1, megaHudCombat.maxCharge ?? hudDef.maxAmmo);
-                    const heatDur = Math.max(0.1, megaHudCombat.overheatDuration ?? hudDef.reloadSec);
-                    const isManualVent = Boolean(megaHudCombat.overheated && megaHudCombat.manualVent);
-                    const chargeRatio = megaHudCombat.charge / maxC;
-                    const barPct = isManualVent
-                      ? Math.max(0, Math.min(100, (1 - megaHudCombat.overheatTimer / heatDur) * 100))
-                      : Math.max(0, Math.min(100, (megaHudCombat.overheatTimer / heatDur) * 100));
-                    const cellCount = Math.min(12, Math.ceil(maxC / 2));
-                    const useMagReserve = nachtTestActive;
-                    return (
-                      <>
-                        <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
-                          <span
-                            className={
-                              isManualVent
-                                ? 'text-[#38bdf8] font-bold'
-                                : megaHudCombat.overheated
-                                  ? 'text-[#ef4444] font-bold animate-pulse'
-                                  : isUpgradedWid
-                                    ? 'text-[#f0abfc] font-bold'
-                                    : ''
-                            }
-                          >
-                            {isManualVent
-                              ? `${useMagReserve || !hudDef.usesOverheat ? 'RELOAD' : 'VENTING'} ${megaHudCombat.overheatTimer.toFixed(1)}S`
-                              : megaHudCombat.overheated
-                                ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S`
-                                : (
-                                  <>
-                                    {hudDispName}
-                                    {isUpgradedWid && (
-                                      <span className="ml-1.5 px-1 py-[1px] bg-[#581c87]/90 border border-[#e879f9] text-[8px] text-[#fdf4ff]">
-                                        MK.II
-                                      </span>
-                                    )}
-                                  </>
-                                )}
-                          </span>
-                          <span
-                            className={
-                              isManualVent
-                                ? 'text-[#7dd3fc] font-bold'
-                                : megaHudCombat.overheated
-                                  ? 'text-[#fca5a5] font-bold'
-                                  : megaHudCombat.charge <= 2
-                                    ? 'text-[#ef4444] font-bold animate-pulse'
-                                    : chargeRatio < 0.5
-                                      ? 'text-[#f59e0b] font-bold'
-                                      : isUpgradedWid
-                                        ? 'text-[#e879f9] font-bold'
-                                        : 'text-[#38bdf8] font-bold'
-                            }
-                          >
-                            {isManualVent
-                              ? useMagReserve
-                                ? 'RELOADING'
-                                : 'PURGING'
-                              : megaHudCombat.overheated
-                                ? 'VENTING'
-                                : useMagReserve
-                                  ? `${shownCharge} / ${nachtHud.activeReserve}`
-                                  : `${shownCharge}/${maxC}`}
-                          </span>
-                        </div>
-                        {megaHudCombat.overheated ? (
-                          <div
-                            className={`relative w-full h-2.5 bg-[#1e293b] border overflow-hidden ${
-                              isManualVent ? 'border-[#0284c7]/80' : 'border-[#7f1d1d]/80'
-                            }`}
-                          >
-                            <div
-                              className={`h-full transition-all duration-75 ${isManualVent ? 'bg-[#38bdf8]' : 'bg-[#ef4444]'}`}
-                              style={{ width: `${barPct}%` }}
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex gap-1">
-                            {Array.from({ length: cellCount }, (_, cellIdx) => {
-                              const pipVal = (shownCharge * cellCount * 2) / Math.max(1, maxC);
-                              const litA = maxC === cellCount * 2 ? shownCharge >= cellIdx * 2 + 1 : pipVal >= cellIdx * 2 + 1;
-                              const litB = maxC === cellCount * 2 ? shownCharge >= cellIdx * 2 + 2 : pipVal >= cellIdx * 2 + 2;
-                              const cellHex =
-                                chargeRatio >= 0.5
-                                  ? isUpgradedWid
-                                    ? '#e879f9'
-                                    : '#38bdf8'
-                                  : chargeRatio >= 0.25
-                                    ? '#f59e0b'
-                                    : '#ef4444';
-                              const cellGlow =
-                                chargeRatio >= 0.5
-                                  ? isUpgradedWid
-                                    ? '0 0 6px rgba(232, 121, 249, 0.7)'
-                                    : '0 0 6px rgba(56, 189, 248, 0.65)'
-                                  : chargeRatio >= 0.25
-                                    ? '0 0 6px rgba(245, 158, 11, 0.55)'
-                                    : '0 0 6px rgba(239, 68, 68, 0.65)';
-                              const lowPulse = megaHudCombat.charge <= 2 ? 'animate-pulse' : '';
-                              return (
-                                <div
-                                  key={cellIdx}
-                                  className="flex-1 p-[2px] bg-[#06090d] border border-[#334155] flex gap-[2px] h-2.5"
-                                >
-                                  <span
-                                    className={`flex-1 h-full ${litA ? lowPulse : ''}`}
-                                    style={{
-                                      backgroundColor: litA ? cellHex : '#1e293b',
-                                      boxShadow: litA ? cellGlow : 'none',
-                                    }}
-                                  />
-                                  <span
-                                    className={`flex-1 h-full ${litB ? lowPulse : ''}`}
-                                    style={{
-                                      backgroundColor: litB ? cellHex : '#1e293b',
-                                      boxShadow: litB ? cellGlow : 'none',
-                                    }}
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    );
-                  })()}
-                </>
-              ) : (
-                <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
-                  <span className="text-[#64748b]">SIDEARM // UNARMED</span>
-                  <span className="text-[#94a3b8]">
-                    {layout.id === 'mega-nacht-test' ? 'SEE WALL MOUNT' : 'FIND A LOCKER'}
-                  </span>
-                </div>
-              )}
-
-              {nachtTestActive && (
-                <div className="flex items-center gap-1 mt-1.5 text-[8.5px] tracking-[0.12em]">
-                  {Array.from({ length: 2 }, (_, slotIdx) => {
-                    const slotWid = nachtHud.weapons[slotIdx];
-                    const active = slotIdx === nachtHud.activeWeaponSlot && Boolean(slotWid);
-                    const sDef = slotWid ? WEAPON_DEFS[slotWid] : null;
-                    const sPap = Boolean(slotWid && nachtHud.upgradedWeapons[slotWid]);
-                    const sLabel = slotWid ? (sPap ? NACHT_PAP_NAMES[slotWid] : sDef?.hudName) : null;
-                    return (
-                      <div
-                        key={slotIdx}
-                        className={`flex-1 px-1.5 py-0.5 border truncate ${
-                          active
-                            ? sPap
-                              ? 'bg-[#3b0764]/80 border-[#e879f9] text-[#fdf4ff] font-bold'
-                              : 'bg-[#082f49]/80 border-[#38bdf8] text-[#e0f2fe] font-bold'
-                            : sLabel
-                              ? sPap
-                                ? 'bg-[#1e0a2e]/85 border-[#9333ea]/70 text-[#e879f9]'
-                                : 'bg-[#06090d]/90 border-[#334155] text-[#94a3b8]'
-                              : 'bg-[#06090d]/50 border-[#1e293b] text-[#475569]'
-                        }`}
-                      >
-                        [{slotIdx + 1}] {sLabel ?? 'EMPTY'}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="border-t border-[#1e293b] pt-1 mt-1.5 flex items-center justify-between text-[9px] tracking-[0.14em]">
-                <span>
-                  {isMegaArmed ? (
-                    nachtTestActive ? (
-                      megaHudCombat.overheated || megaHudCombat.manualVent ? (
-                        <span className="text-[#38bdf8] font-bold">RELOADING</span>
-                      ) : megaHudCombat.charge === 0 && nachtHud.activeReserve === 0 ? (
-                        <span className="text-[#ef4444] font-bold animate-pulse">OUT OF AMMO</span>
-                      ) : megaHudCombat.charge === 0 ? (
-                        <span className="text-[#f59e0b] font-bold animate-pulse">[R] RELOAD</span>
-                      ) : megaHudCombat.charge <= 2 && nachtHud.activeReserve === 0 ? (
-                        <span className="text-[#ef4444] font-bold">AMMO LOW</span>
-                      ) : megaHudCombat.charge < (megaHudCombat.maxCharge ?? 10) && nachtHud.activeReserve > 0 ? (
-                        <span className="text-[#7dd3fc]">[R] RELOAD</span>
-                      ) : (
-                        <span className="text-[#38bdf8]">READY</span>
-                      )
-                    ) : megaHudCombat.graceTimer > 0.05 ? (
-                      <span className="text-[#fbbf24]">GRACE {megaHudCombat.graceTimer.toFixed(1)}S</span>
-                    ) : megaHudCombat.overheated && megaHudCombat.manualVent ? (
-                      <span className="text-[#38bdf8] font-bold">PURGING</span>
-                    ) : megaHudCombat.overheated ? (
-                      <span className="text-[#ef4444] font-bold animate-pulse">OVERHEAT</span>
-                    ) : megaHudCombat.charge <= 3 ? (
-                      <span className="text-[#f59e0b] font-bold">CAP LOW // [R]</span>
-                    ) : megaHudCombat.charge < (megaHudCombat.maxCharge ?? ARC_LANCE_MAX_CHARGE) ? (
-                      <span className="text-[#7dd3fc]">[R] VENT</span>
-                    ) : (
-                      <span className="text-[#38bdf8]">CAP READY</span>
-                    )
-                  ) : (
-                    <span className="text-[#64748b]">STANDBY</span>
-                  )}
-                </span>
-                {nachtTestActive ? (
-                  nachtHud.weapons.length > 1 ? (
-                    <span className="text-[#94a3b8]">[Q] SWAP</span>
-                  ) : (
-                    <span className="text-[#64748b]">SLOT 1/2</span>
-                  )
-                ) : (
-                  megaHudCombat.hostilesTotal > 0 && (
-                    <span>
-                      {megaHudCombat.hostilesAlive === 0 ? (
-                        <span className="text-[#4ade80] font-bold">CLEAR</span>
-                      ) : (
-                        <span className="text-[#94a3b8]">
-                          HOSTILES <span className="text-[#e2e8f0]">{megaHudCombat.hostilesAlive}/{megaHudCombat.hostilesTotal}</span>
-                        </span>
-                      )}
-                    </span>
-                  )
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <HurtArc game={game} />
+      <VitalsHud game={game} />
 
       {/* Bottom-Center: Active Nacht Power-Up Timers */}
-      {isMega && nachtTestActive && !nachtGameOver && (nachtHud.doublePointsTimer > 0.05 || nachtHud.instaKillTimer > 0.05) && (
-        <div
-          data-testid="nacht-powerups-hud"
-          className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 font-mono ${
-            isTouchMode ? 'bottom-[148px]' : 'bottom-5'
-          }`}
-        >
-          {nachtHud.doublePointsTimer > 0.05 && (
-            <div
-              className={`px-3 py-1 bg-[#451a03]/90 border border-[#fbbf24] text-[#fde047] text-[10.5px] font-black uppercase tracking-[0.16em] shadow-[0_0_16px_rgba(251,191,36,0.45)] ${
-                nachtHud.doublePointsTimer < 5 ? 'animate-pulse' : ''
-              }`}
-            >
-              2X DOUBLE POINTS // {Math.ceil(nachtHud.doublePointsTimer)}S
-            </div>
-          )}
-          {nachtHud.instaKillTimer > 0.05 && (
-            <div
-              className={`px-3 py-1 bg-[#450a0a]/90 border border-[#ef4444] text-[#fca5a5] text-[10.5px] font-black uppercase tracking-[0.16em] shadow-[0_0_16px_rgba(239,68,68,0.45)] ${
-                nachtHud.instaKillTimer < 5 ? 'animate-pulse' : ''
-              }`}
-            >
-              INSTA-KILL // {Math.ceil(nachtHud.instaKillTimer)}S
-            </div>
-          )}
-        </div>
-      )}
+      <NachtPowerUps game={game} />
 
       {/* Bottom-Right: Enlarged Clean Nacht der Untoten Wave Counter (stats moved to TAB overlay) */}
-      {isMega && nachtTestActive && !nachtGameOver && (() => {
-        const isHoundBanner = nachtHud.isHoundWave;
-        const isIntermission = nachtHud.wavePhase === 'INTERMISSION';
-        const isIntro = nachtHud.wavePhase === 'INTRO';
-        const accentHex = isHoundBanner ? '#f59e0b' : '#ef4444';
-        const phaseNote = isIntro
-          ? `DEPLOY ${Math.max(0.1, nachtHud.phaseTimer).toFixed(1)}S`
-          : isIntermission
-            ? `NEXT ${Math.max(0.1, nachtHud.phaseTimer).toFixed(1)}S`
-            : isHoundBanner
-              ? 'HOUND SURGE'
-              : '';
-        return (
-          <div
-            data-testid="nacht-wave-hud"
-            className={`absolute right-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-r-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] text-right ${
-              isTouchMode ? 'bottom-[140px] px-3 py-2 min-w-[110px]' : 'bottom-4 px-4 py-2.5 min-w-[126px]'
-            }`}
-            style={{ borderRightColor: accentHex }}
-          >
-            <div className="flex items-center justify-end gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#94a3b8]">
-                WAVE
-              </span>
-              {phaseNote && (
-                <span
-                  className={`text-[8.5px] font-bold uppercase tracking-[0.14em] px-1.5 py-0.5 border ${
-                    isIntermission
-                      ? 'bg-[#052e16]/85 border-[#22c55e] text-[#86efac]'
-                      : isHoundBanner
-                        ? 'bg-[#451a03]/85 border-[#f59e0b] text-[#fcd34d] animate-pulse'
-                        : 'bg-[#450a0a]/85 border-[#dc2626] text-[#fca5a5]'
-                  }`}
-                >
-                  {phaseNote}
-                </span>
-              )}
-            </div>
-            <div
-              className="text-5xl sm:text-6xl font-black leading-none tracking-[0.04em] my-1"
-              style={{
-                color: accentHex,
-                textShadow: `0 0 18px ${isHoundBanner ? 'rgba(245,158,11,0.55)' : 'rgba(239,68,68,0.55)'}`,
-              }}
-            >
-              {nachtHud.roundBadge}
-            </div>
-            <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
-              [TAB] STATS
-            </div>
-          </div>
-        );
-      })()}
+      <NachtWaveCounter game={game} />
 
       {/* Upper-Center: Nacht Round Transition Banner */}
-      {isMega && nachtTestActive && nachtHud.bannerTimer > 0.05 && !nachtGameOver && (() => {
-        const op = Math.min(1, nachtHud.bannerTimer / 0.6);
-        const isClear = nachtHud.bannerTone === 'CLEAR';
-        const isHound = nachtHud.bannerTone === 'HOUND';
-        const borderHex = isClear ? '#22d3ee' : isHound ? '#f59e0b' : '#ef4444';
-        const titleColor = isClear ? '#67e8f9' : isHound ? '#fbbf24' : '#f87171';
-        return (
-          <div
-            data-testid="nacht-round-banner"
-            className="absolute top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none font-mono"
-            style={{ opacity: op }}
-          >
-            <div
-              className="px-5 py-2 bg-[#070a0f]/92 border border-[#334155] border-y-2 text-center shadow-[0_8px_28px_rgba(0,0,0,0.88)]"
-              style={{ borderTopColor: borderHex, borderBottomColor: borderHex }}
-            >
-              <div
-                className="text-sm sm:text-base font-black uppercase tracking-[0.26em]"
-                style={{ color: titleColor }}
-              >
-                {nachtHud.bannerText}
-              </div>
-              {nachtHud.bannerSub && (
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-[#cbd5e1] mt-0.5">
-                  {nachtHud.bannerSub}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
+      <NachtBanner game={game} />
 
       {/* Top-Left: Facility Telemetry Plaque vs Diegetic Location Plaque */}
-      {nachtTestActive ? null : isMega ? (
-        <div
-          className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[340px]"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div className="relative px-3 py-2 bg-[#0a0e13]/92 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
-            {hudCorners}
-            <div
-              ref={elevReadoutRef}
-              className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94a3b8] whitespace-nowrap"
-            >
-              {layout.id === 'mega-combat-test-range'
-                ? 'ELEV 0.0M // SANDBOX RANGE-01'
-                : layout.id === 'mega-nacht-test'
-                  ? '1F GROUND // OUTPOST NACHT'
-                  : `ELEV ${formatElev(-1 - (layout.megaDepth ?? 0))} // LAYER ${layout.megaLayerId || '00-A'}`}
-            </div>
-            <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
-              {layout.title}
-            </h2>
-            {layout.subtitle && (
-              <div className={`text-[9.5px] uppercase tracking-[0.14em] mt-0.5 ${isCampaign ? 'text-[#8494aa]' : 'text-[#64748b]'}`}>
-                {layout.subtitle}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div
-          className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[330px]"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div
-            className="px-3.5 py-2 bg-[#090708]/78 backdrop-blur-[2px] border-l-2 shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
-            style={{ borderLeftColor: theme.trimHex }}
-          >
-            <div
-              className="text-[9px] uppercase tracking-[0.26em] font-semibold"
-              style={{ color: theme.accentHex }}
-            >
-              {theme.label}
-            </div>
-            <h2 className="font-['Cinzel',_serif] text-[13.5px] font-black uppercase tracking-[0.18em] text-[#f5ead4] leading-tight mt-0.5">
-              {layout.title}
-            </h2>
-            {layout.subtitle && (
-              <div className="text-[10.5px] italic text-[#b6a792] tracking-wide mt-0.5">
-                {layout.subtitle}
-              </div>
-            )}
-          </div>
-
-          {mode === 'SANDBOX' && (
-            <div className="mt-2 flex items-center gap-1.5 pointer-events-auto">
-              <button
-                type="button"
-                onClick={reseedEntities}
-                className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#1e1618] border border-[#6e5a44]/75 hover:border-[#e2be7d] text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#e2cba6] transition-colors cursor-pointer"
-              >
-                Reseed Vessels [R]
-              </button>
-              <button
-                type="button"
-                onClick={triggerSafeExit}
-                className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#241316] border border-[#5c484b]/75 hover:border-stone-300 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-300 transition-colors cursor-pointer"
-              >
-                Return
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      <LocationPlaque game={game} />
 
       {/* Top-Center: Cold Steel Facility Heading Strip vs Brass Sliding Compass */}
-      {nachtTestActive ? null : isMega ? (
-        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-          <div className="relative w-64 sm:w-80 h-7 overflow-hidden bg-[#0a0e13]/90 border border-[#334155] font-mono">
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-2 bg-[#dc2626] z-20" />
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[1px] h-1.5 bg-[#cbd5e1] z-20" />
-            <div ref={compassBeaconRef} className="hidden" />
-            <div
-              ref={compassTrackRef}
-              className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
-            >
-              {[0, 1, 2].map((cycle) =>
-                COMPASS_LABELS.map((tick) => {
-                  const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
-                  return (
-                    <div
-                      key={`${cycle}-${tick.label}`}
-                      className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
-                      style={{ left: `${offsetPx}px` }}
-                    >
-                      <span
-                        className={
-                          tick.major
-                            ? 'text-[10px] font-bold tracking-[0.1em] leading-none'
-                            : 'text-[9px] font-medium tracking-[0.08em] text-[#64748b] leading-none'
-                        }
-                        style={
-                          tick.major
-                            ? { color: tick.label === 'N' ? '#dc2626' : '#cbd5e1' }
-                            : undefined
-                        }
-                      >
-                        {tick.label}
-                      </span>
-                      <div className="w-px h-1.5 bg-[#334155] mt-0.5" />
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-          <div
-            className="relative w-64 sm:w-80 h-8 overflow-hidden bg-[#0a0809]/82 border border-[#5e4c36]/80 shadow-[0_6px_20px_rgba(0,0,0,0.88)]"
-            style={{
-              maskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
-              WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
-            }}
-          >
-            {/* Fixed center brass lubber notch */}
-            <div
-              className="absolute top-0 left-1/2 -translate-x-1/2 w-[2px] h-2.5 z-20"
-              style={{ backgroundColor: theme.trimHex }}
-            />
-            <div
-              className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rotate-45 z-20"
-              style={{ backgroundColor: theme.trimHex }}
-            />
+      <Compass game={game} />
 
-            {/* Sliding Exit Beacon Diamond (when Wayfinder lit or close to Exit) */}
-            <div
-              ref={compassBeaconRef}
-              className="absolute top-[10px] left-1/2 -ml-1.5 w-3 h-3 rotate-45 border z-10 transition-opacity duration-300"
-              style={{
-                opacity: 0,
-                backgroundColor: theme.portalStroke,
-                borderColor: '#ffffff',
-                boxShadow: `0 0 8px rgba(${theme.portalGlowRgb}, 0.9)`,
-              }}
-            />
-
-            {/* Seamless 3-cycle compass tape centered inside 320px track */}
-            <div
-              ref={compassTrackRef}
-              className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
-            >
-              {[0, 1, 2].map((cycle) =>
-                COMPASS_LABELS.map((tick) => {
-                  const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
-                  return (
-                    <div
-                      key={`${cycle}-${tick.label}`}
-                      className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
-                      style={{ left: `${offsetPx}px` }}
-                    >
-                      <span
-                        className={
-                          tick.major
-                            ? "font-['Cinzel',_serif] text-[11px] font-black tracking-[0.12em] leading-none"
-                            : "font-['Cinzel',_serif] text-[9px] font-semibold tracking-[0.08em] text-[#8d8170] leading-none"
-                        }
-                        style={
-                          tick.major
-                            ? { color: tick.label === 'N' ? '#fbbf24' : '#eadbc2' }
-                            : undefined
-                        }
-                      >
-                        {tick.label}
-                      </span>
-                      <div className="w-px h-1.5 bg-[#6c5b48]/70 mt-1" />
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isMega &&
-        (megaDebugEnabled ||
-          combatRangeActive ||
-          mapLabActive ||
-          (nachtTestActive &&
-            (showDevTools ||
-              megaDebugFlags.disableEnemies ||
-              megaDebugFlags.freePurchases ||
-              megaDebugFlags.showBoundaries))) && (
-        <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.12em]">
-          <span className="text-[#64748b] mr-0.5">DEV //</span>
-          <span
-            className={
-              megaDebugFlags.showBoundaries
-                ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
-                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-            }
-          >
-            [J] BOUNDS
-          </span>
-          <span
-            className={
-              megaDebugFlags.highlightStalker
-                ? 'px-1.5 py-0.5 bg-[#450a0a]/95 border border-[#f87171] text-[#fca5a5]'
-                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-            }
-          >
-            [U] STALKER
-          </span>
-          <span
-            className={
-              megaDebugFlags.disableEnemies
-                ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
-                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-            }
-          >
-            [K] PEACEFUL
-          </span>
-          {nachtTestActive && (
-            <>
-              <span
-                className={
-                  megaDebugFlags.freePurchases
-                    ? 'px-1.5 py-0.5 bg-[#422006]/95 border border-[#fbbf24] text-[#fde68a]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [L] $0 SHOP
-              </span>
-              <span
-                className={
-                  showNachtDevPanel
-                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#38bdf8] text-[#bae6fd]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [O] NACHT DEV
-              </span>
-            </>
-          )}
-          {showDevTools && (
-            <span
-              className={
-                showDepthSelector
-                  ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
-                  : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-              }
-            >
-              [N] DEPTHS
-            </span>
-          )}
-          <span
-            className={
-              megaStory.gvUploaded
-                ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
-                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-            }
-          >
-            [G] RESET GV
-          </span>
-        </div>
-      )}
+      <DevStrip game={game} />
 
       {/* Top-Right: Auxiliary Sensor vs Nacht Layer Minimap vs Framed Automap Canvas (disabled in POST_BOSS) */}
-      {mode === 'POST_BOSS' ? null : isMega && nachtTestActive ? (
-        nachtMinimapHidden ? null : (
-          <div
-            data-testid="nacht-minimap-box"
-            className="absolute top-3.5 right-4 z-20 pointer-events-auto font-mono"
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setNachtMinimapHidden((prev) => {
-                  const next = !prev;
-                  nachtMinimapHiddenRef.current = next;
-                  if (!next) simRef.current.lastAutomapLayer = '';
-                  return next;
-                });
-              }}
-              title="Hide Minimap [M]"
-              className="group relative block p-1 bg-[#0a0e13]/92 border border-[#334155] hover:border-[#64748b] transition-colors cursor-pointer"
-            >
-              <canvas
-                ref={minimapCanvasRef}
-                width={136}
-                height={136}
-                className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
-              />
-              <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#090d12]/90 border border-[#334155] text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#cbd5e1]">
-                {getNachtMapConfig(layout.nachtMapId).floorShortLabels?.[nachtHud.curFloor === 2 ? 1 : 0] ??
-                  (nachtHud.curFloor === 2 ? '2F' : '1F')}{' '}
-                [M]
-              </div>
-            </button>
-          </div>
-        )
-      ) : isMega ? (
-        <div
-          className="absolute top-3.5 right-4 z-20 pointer-events-auto font-mono"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => setMapExpanded((prev) => !prev)}
-            title="Expand Auxiliary Sensor [M]"
-            className="group relative block p-1.5 bg-[#070b10]/94 border border-[#2a3b4f] hover:border-[#38bdf8]/80 shadow-[0_6px_22px_rgba(0,0,0,0.85)] transition-all cursor-pointer"
-          >
-            <div className="pointer-events-none absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-[#38bdf8]/60" />
-            <div className="pointer-events-none absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-[#38bdf8]/60" />
-            <div className="pointer-events-none absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-[#38bdf8]/60" />
-            <div className="pointer-events-none absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-[#38bdf8]/60" />
-            <canvas
-              ref={minimapCanvasRef}
-              width={136}
-              height={136}
-              className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
-            />
-            {hudCorners}
-            <div className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-[#05090e]/95 border border-[#334155] group-hover:border-[#38bdf8]/60 text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#bae6fd] transition-colors">
-              AUX [M]
-            </div>
-          </button>
-        </div>
-      ) : (
-        <div
-          className="absolute top-3.5 right-4 z-20 pointer-events-auto"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => setMapExpanded((prev) => !prev)}
-            title="Expand Cartography Chart [M]"
-            className="group relative block p-1 bg-[#0b090a]/88 border border-[#6a563d]/85 hover:border-[#e2be7d] shadow-[0_8px_24px_rgba(0,0,0,0.92)] transition-colors cursor-pointer"
-          >
-            <canvas
-              ref={minimapCanvasRef}
-              width={136}
-              height={136}
-              className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block"
-            />
-            <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#0d0a09]/90 border border-[#5e4c36]/80 text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#cbb899] group-hover:text-[#fde68a]">
-              Map [M]
-            </div>
-          </button>
-        </div>
-      )}
+      <MinimapCorner game={game} />
 
       {/* Center Crosshair / Occult Reticle */}
-      {!offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && !nachtGameOver && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
-          {isMega ? (
-            (() => {
-              const rGap = Math.round(5 + megaHudCombat.crosshairBloom * 10 + (megaHudCombat.overheated ? 4 : 0));
-              const rCol = interactTarget
-                ? interactAccent
-                : !isMegaArmed
-                  ? 'rgba(203, 213, 225, 0.68)'
-                  : megaHudCombat.overheated || megaHudCombat.charge <= 2
-                    ? '#ef4444'
-                    : megaHudCombat.charge <= 4
-                      ? '#f59e0b'
-                      : '#38bdf8';
-              const rShadow = '0 0 2px rgba(0, 0, 0, 0.92)';
-              const microMaxC = Math.max(1, megaHudCombat.maxCharge ?? ARC_LANCE_MAX_CHARGE);
-              const microHeatDur = Math.max(0.1, megaHudCombat.overheatDuration ?? ARC_LANCE_OVERHEAT_SEC);
-              const microManualVent = Boolean(megaHudCombat.overheated && megaHudCombat.manualVent);
-              const showMicroBar = isMegaArmed && (megaHudCombat.overheated || megaHudCombat.charge <= 3);
-              const microPct = microManualVent
-                ? Math.max(0, Math.min(100, (1 - megaHudCombat.overheatTimer / microHeatDur) * 100))
-                : megaHudCombat.overheated
-                  ? Math.min(100, (megaHudCombat.overheatTimer / microHeatDur) * 100)
-                  : Math.min(100, (megaHudCombat.charge / microMaxC) * 100);
-              const microCol = microManualVent
-                ? '#38bdf8'
-                : megaHudCombat.overheated || megaHudCombat.charge <= 2
-                  ? '#ef4444'
-                  : '#f59e0b';
-              const showHm = megaHudCombat.hitmarker > 0.04;
-              const hmCrit = Boolean(megaHudCombat.hitmarkerCrit);
-              const hmSpread = (hmCrit ? 7 : 6) + (1 - megaHudCombat.hitmarker) * 4;
-              const hmLen = hmCrit ? (megaHudCombat.hitmarkerKill ? 12 : 10) : megaHudCombat.hitmarkerKill ? 10 : 8;
-              const hmCol = hmCrit ? '#fbbf24' : megaHudCombat.hitmarkerKill ? '#ef4444' : '#e0f2fe';
-              const hmGlow = hmCrit
-                ? '0 0 8px #f59e0b'
-                : megaHudCombat.hitmarkerKill
-                  ? '0 0 6px #fbbf24'
-                  : '0 0 5px #38bdf8';
-              return (
-                <div className="relative w-0 h-0">
-                  <div className="transition-opacity duration-150" style={{ opacity: isAds ? 0.16 : 1 }}>
-                    <div
-                      className="absolute"
-                      style={{
-                        left: '-1px',
-                        top: '-1px',
-                        width: '2px',
-                        height: '2px',
-                        backgroundColor: rCol,
-                        boxShadow: rShadow,
-                      }}
-                    />
-                    <div
-                      className="absolute"
-                      style={{
-                        right: `${rGap}px`,
-                        top: '-1px',
-                        width: '7px',
-                        height: '2px',
-                        backgroundColor: rCol,
-                        boxShadow: rShadow,
-                      }}
-                    />
-                    <div
-                      className="absolute"
-                      style={{
-                        left: `${rGap}px`,
-                        top: '-1px',
-                        width: '7px',
-                        height: '2px',
-                        backgroundColor: rCol,
-                        boxShadow: rShadow,
-                      }}
-                    />
-                    <div
-                      className="absolute"
-                      style={{
-                        bottom: `${rGap}px`,
-                        left: '-1px',
-                        width: '2px',
-                        height: '7px',
-                        backgroundColor: rCol,
-                        boxShadow: rShadow,
-                      }}
-                    />
-                    <div
-                      className="absolute"
-                      style={{
-                        top: `${rGap}px`,
-                        left: '-1px',
-                        width: '2px',
-                        height: '7px',
-                        backgroundColor: rCol,
-                        boxShadow: rShadow,
-                      }}
-                    />
-                  </div>
-                  {showMicroBar && (
-                    <div
-                      className="absolute bg-[#0a0e13]/90 border border-[#334155]/90 overflow-hidden"
-                      style={{ left: '-18px', top: '22px', width: '36px', height: '3px' }}
-                    >
-                      <div
-                        className="h-full transition-all duration-75"
-                        style={{ width: `${microPct}%`, backgroundColor: microCol }}
-                      />
-                    </div>
-                  )}
-                  {showHm &&
-                    [45, 135, 225, 315].map((deg) => (
-                      <div
-                        key={deg}
-                        className="absolute left-0 top-0"
-                        style={{
-                          transform: `rotate(${deg}deg)`,
-                          opacity: Math.min(1, megaHudCombat.hitmarker),
-                        }}
-                      >
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: '-1px',
-                            bottom: `${hmSpread}px`,
-                            width: '2px',
-                            height: `${hmLen}px`,
-                            backgroundColor: hmCol,
-                            boxShadow: hmGlow,
-                          }}
-                        />
-                      </div>
-                    ))}
-                </div>
-              );
-            })()
-          ) : (
-            <div
-              className="w-2.5 h-2.5 rotate-45 border transition-all duration-150"
-              style={{
-                borderColor: interactTarget ? interactAccent : 'rgba(229, 217, 195, 0.35)',
-                backgroundColor: interactTarget ? 'rgba(255, 248, 225, 0.24)' : 'transparent',
-                transform: interactTarget ? 'scale(1.3)' : 'scale(1)',
-                boxShadow: interactTarget ? `0 0 10px ${interactAccent}` : 'none',
-              }}
-            />
-          )}
-        </div>
-      )}
+      <Reticle game={game} />
 
       {/* Bottom-Center: Facility Telemetry / Floating Lore Whisper + Interaction Ribbon */}
-      <div
-        className="absolute inset-x-4 z-20 flex flex-col items-center gap-2 pointer-events-none"
-        style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        {isMega && gvInstallAnim && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04140d]/80 font-mono">
-          <div className="border-2 border-[#34d399] bg-[#061811]/95 px-6 py-4 text-center shadow-[0_0_32px_rgba(52,211,153,0.45)] animate-pulse">
-            <div className="text-[10px] tracking-[0.28em] text-[#6ee7b7] uppercase">
-              VISOR SUB-MODULE DETECTED // 1420.4 MHz
-            </div>
-            <div className="mt-1.5 text-base font-bold tracking-[0.2em] text-[#a7f3d0] uppercase">
-              MOUNTING GV CARRIER INTERFACE...
-            </div>
-            <div className="mt-2 h-1.5 w-64 bg-[#0b291d] overflow-hidden mx-auto">
-              <div className="h-full w-full bg-[#34d399] animate-pulse" />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* GV VISOR MODULE */}
-      {isMega && <style>{`
-            @keyframes gvBarIdle {
-              0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
-              50% { transform: scaleY(0.95); opacity: 1; }
-            }
-            @keyframes gvBarTx {
-              0%, 100% { transform: scaleY(0.25); }
-              35% { transform: scaleY(1.0); }
-              70% { transform: scaleY(0.55); }
-            }
-            @keyframes gvGlitch {
-              0%, 92%, 100% { transform: translate(-50%, -50%) skewX(0deg); text-shadow: 0 0 8px rgba(74,222,128,0.55); }
-              94% { transform: translate(calc(-50% + 2px), -50%) skewX(-4deg); text-shadow: -2px 0 rgba(52,211,153,0.9), 2px 0 rgba(248,113,113,0.75); }
-              96% { transform: translate(calc(-50% - 2px), -50%) skewX(3deg); text-shadow: 2px 0 rgba(52,211,153,0.9), -2px 0 rgba(56,189,248,0.75); }
-              98% { transform: translate(-50%, calc(-50% + 1px)) skewX(0deg); text-shadow: 0 0 12px rgba(74,222,128,0.85); }
-            }
-            @keyframes err803Jitter {
-              0%, 100% { transform: translate(0px, 0px) skewX(0deg); text-shadow: -2px 0 rgba(248,113,113,0.85), 2px 0 rgba(56,189,248,0.75); }
-              22% { transform: translate(3px, -1px) skewX(-3deg); text-shadow: 3px 0 rgba(248,113,113,0.95), -3px 0 rgba(56,189,248,0.85); }
-              48% { transform: translate(-3px, 1px) skewX(4deg); text-shadow: -3px 0 rgba(239,68,68,0.95), 3px 0 rgba(34,211,238,0.9); }
-              74% { transform: translate(1px, 0px) skewX(-1deg); text-shadow: 2px 0 rgba(248,113,113,0.85), -2px 0 rgba(56,189,248,0.8); }
-            }
-            @keyframes err803Tear {
-              0%, 60%, 100% { transform: translateX(0px); opacity: 0.16; }
-              65% { transform: translateX(-18px) skewX(-8deg); opacity: 0.72; }
-              75% { transform: translateX(22px) skewX(6deg); opacity: 0.85; }
-              85% { transform: translateX(-8px); opacity: 0.4; }
-            }
-            @keyframes err803ScanSweep {
-              0% { top: -8%; }
-              100% { top: 108%; }
-            }
-            @keyframes err803Flicker {
-              0%, 100% { opacity: 0.86; }
-              45% { opacity: 0.42; }
-              52% { opacity: 0.96; }
-              78% { opacity: 0.65; }
-            }
-          `}</style>}
-      {isMega && (megaStory.gvUploaded || layout.id === 'megastructure-06') && (
-        <>
-          {layout.id === 'megastructure-06' ? (
-            <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#1b0709]/92 border border-[#ef4444]/75 font-mono shadow-[0_0_16px_rgba(239,68,68,0.32)]">
-              <div className="flex items-end gap-[2px] h-4 w-6">
-                {[0.18, 0.18, 0.18, 0.18, 0.18].map((h, i) => (
-                  <div
-                    key={i}
-                    className="w-[3px] bg-[#ef4444]/70 origin-bottom"
-                    style={{ height: Math.round(h * 16) + 'px' }}
-                  />
-                ))}
-              </div>
-              <div className="leading-tight">
-                <div className="text-[9px] font-bold tracking-[0.18em] text-[#fca5a5]">GV UPLINK INTERRUPTED</div>
-                <div className="text-[8px] tracking-[0.14em] text-[#f87171]/90">NO CONNECTION</div>
-              </div>
-            </div>
-          ) : (
-            <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
-              <div className="flex items-end gap-[2px] h-4 w-6">
-                {[0.55, 0.9, 0.7, 1.0, 0.6].map((h, i) => (
-                  <div
-                    key={i}
-                    className={gvCommLine ? 'w-[3px] bg-[#34d399] origin-bottom' : 'w-[3px] bg-[#2a8562] origin-bottom'}
-                    style={{
-                      height: Math.round(h * 16) + 'px',
-                      animation: gvCommLine
-                        ? `gvBarTx ${0.38 + i * 0.09}s ease-in-out ${i * 0.07}s infinite`
-                        : `gvBarIdle ${1.35 + i * 0.22}s ease-in-out ${i * 0.18}s infinite`,
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="leading-tight">
-                <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
-                <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
-                  {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
-                </div>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {isMega && gvCommLine && (
-        <div
-          className="pointer-events-none fixed top-[32%] left-1/2 z-40 max-w-xl px-5 py-2.5 bg-[#05120d]/92 border-y-2 border-x border-[#34d399]/80 text-[#a7f3d0] text-[12px] tracking-[0.08em] font-mono text-center shadow-[0_0_28px_rgba(16,185,129,0.35)] overflow-hidden"
-          style={{ animation: 'gvGlitch 2.4s steps(2, end) infinite' }}
-        >
-          <div
-            className="pointer-events-none absolute inset-0 opacity-25"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.9) 3px)',
-            }}
-          />
-          <div className="relative z-10">{gvCommLine}</div>
-        </div>
-      )}
-      {securityAlarm && (
-        <div
-          className={
-            securityAlarm.mode === 'RED'
-              ? 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#2a0707]/95 border-2 border-[#ef4444] text-center font-mono shadow-[0_0_32px_rgba(239,68,68,0.65)] animate-pulse'
-              : securityAlarm.mode === 'YELLOW'
-                ? 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#2a1f05]/95 border-2 border-[#facc15] text-center font-mono shadow-[0_0_32px_rgba(250,204,21,0.55)] animate-pulse'
-                : 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#06281c]/95 border-2 border-[#10b981] text-center font-mono shadow-[0_0_32px_rgba(16,185,129,0.6)]'
-          }
-        >
-          <div
-            className={
-              securityAlarm.mode === 'RED'
-                ? 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#fca5a5]'
-                : securityAlarm.mode === 'YELLOW'
-                  ? 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#fef08a]'
-                  : 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#6ee7b7]'
-            }
-          >
-            {securityAlarm.title}
-          </div>
-          <div
-            className={
-              securityAlarm.mode === 'RED'
-                ? 'text-[10px] tracking-[0.14em] uppercase text-[#f87171] mt-1'
-                : securityAlarm.mode === 'YELLOW'
-                  ? 'text-[10px] tracking-[0.14em] uppercase text-[#facc15] mt-1'
-                  : 'text-[10px] tracking-[0.14em] uppercase text-[#34d399] mt-1'
-            }
-          >
-            {securityAlarm.sub}
-          </div>
-        </div>
-      )}
-      {whisperText && (
-          isMega ? (
-            <div
-              className={
-                whisperKind === 'GASLIGHT'
-                  ? 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#334155] border-l-2 text-center font-mono'
-                  : 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#475569] border-l-2 text-center font-mono'
-              }
-              style={{
-                borderLeftColor:
-                  whisperKind === 'CRITICAL'
-                    ? '#ef4444'
-                    : whisperKind === 'GASLIGHT'
-                      ? '#64748b'
-                      : '#38bdf8',
-              }}
-            >
-              <p
-                className={
-                  whisperKind === 'GASLIGHT'
-                    ? 'text-[11px] sm:text-[12px] tracking-[0.1em] uppercase text-[#94a3b8]'
-                    : 'text-[11px] sm:text-[12px] tracking-[0.1em] uppercase text-[#cbd5e1]'
-                }
-              >
-                {whisperText}
-              </p>
-            </div>
-          ) : (
-            <div className="max-w-xl px-5 py-1.5 bg-[#090708]/78 border-y border-[#6e5a44]/60 text-center shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
-              <p className="font-['Cinzel',_serif] text-[12px] sm:text-[13px] italic tracking-[0.06em] text-[#e9dec9]">
-                “{whisperText}”
-              </p>
-            </div>
-          )
-        )}
-
-        {interactTarget && !offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && (
-          isMega ? (
-            <button
-              type="button"
-              onClick={interactWithCurrentTarget}
-              className="pointer-events-auto group relative px-5 py-2.5 bg-[#070b10]/95 hover:bg-[#0d141d] border text-center transition-all cursor-pointer font-mono shadow-[0_8px_28px_rgba(0,0,0,0.9)]"
-              style={{ borderColor: interactAccent }}
-            >
-              <div
-                className="text-[9px] uppercase tracking-[0.22em] font-semibold"
-                style={{ color: interactAccent }}
-              >
-                {interactTarget.subtitle}
-              </div>
-              <div className="mt-1 flex items-center justify-center gap-2.5">
-                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
-                  {interactTarget.title}
-                </span>
-                <span
-                  className="px-2 py-0.5 bg-[#04070b] border text-[9.5px] font-bold uppercase tracking-[0.14em] shadow-[0_0_8px_rgba(0,0,0,0.6)]"
-                  style={{ borderColor: interactAccent, color: interactAccent }}
-                >
-                  {isTouchMode ? interactTarget.verb : `[E] ${interactTarget.verb}`}
-                </span>
-              </div>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={interactWithCurrentTarget}
-              className="pointer-events-auto group px-5 py-2 bg-[#0d090a]/92 hover:bg-[#1a1314] border shadow-[0_10px_30px_rgba(0,0,0,0.94)] text-center transition-colors cursor-pointer"
-              style={{ borderColor: interactAccent }}
-            >
-              <div
-                className="text-[9px] uppercase tracking-[0.24em] font-semibold"
-                style={{ color: interactAccent }}
-              >
-                {interactTarget.subtitle}
-              </div>
-              <div className="mt-0.5 flex items-center justify-center gap-2.5">
-                <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.16em] text-[#f5ead4]">
-                  {interactTarget.title}
-                </span>
-                <span className="px-2 py-0.5 bg-[#1b1513] border border-[#b48f55]/80 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#fcecc8]">
-                  {isTouchMode ? interactTarget.verb : `[E / Space] ${interactTarget.verb}`}
-                </span>
-              </div>
-            </button>
-          )
-        )}
-
-        {/* Quiet auto-fading desktop controls hint */}
-        {!isTouchMode && !(isMega && (layout.megaDepth ?? 0) > 0) && (
-          isMega ? (
-            <div
-              className="transition-opacity duration-700 text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#64748b] bg-[#0a0e13]/75 px-3 py-0.5 border border-[#1e293b]"
-              style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
-            >
-              {isMegaArmed ? 'LMB FIRE // RMB ADS // ' : ''}WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT //{' '}
-              {nachtTestActive ? 'R RELOAD // Q/1-2 WEAPON // TAB STATS // M MINIMAP' : 'M AUX'}
-            </div>
-          ) : (
-            <div
-              className="transition-opacity duration-700 text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b4a48f]/75 bg-[#090708]/55 px-3 py-0.5 border border-[#4a3c2d]/40"
-              style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
-            >
-              WASD Move · Shift Sprint · {isPointerLocked ? 'Mouse Look (ESC Free)' : 'Click/Drag Look'} · E Interact · M Map
-            </div>
-          )
-        )}
-      </div>
+      <Prompts game={game} />
 
       {/* Mobile Touch Controls */}
-      {isTouchMode && !offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && !nachtGameOver && (
-        isMega ? (
-          <>
-            <div
-              data-testid="touch-stick"
-              onPointerDown={(e) => e.stopPropagation()}
-              onTouchStart={handleStickTouchStart}
-              onTouchMove={handleStickTouchMove}
-              onTouchEnd={handleStickTouchEnd}
-              onTouchCancel={handleStickTouchEnd}
-              className="absolute bottom-4 left-4 z-30 w-28 h-28 bg-[#0a0e13]/80 border border-[#334155] flex items-center justify-center touch-none"
-            >
-              <div className="w-16 h-16 border border-[#1e293b]" />
-              <div
-                className="absolute w-10 h-10 bg-[#1e293b] border border-[#94a3b8]"
-                style={{
-                  transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
-                }}
-              />
-            </div>
-
-            {isMegaArmed && (() => {
-              const fireBorder =
-                megaHudCombat.overheated || megaHudCombat.charge <= 2
-                  ? '#ef4444'
-                  : megaHudCombat.charge <= 4
-                    ? '#f59e0b'
-                    : '#38bdf8';
-              const fireGlow =
-                megaHudCombat.overheated || megaHudCombat.charge <= 2
-                  ? 'rgba(239, 68, 68, 0.28)'
-                  : megaHudCombat.charge <= 4
-                    ? 'rgba(245, 158, 11, 0.24)'
-                    : 'rgba(56, 189, 248, 0.24)';
-              const fireText =
-                megaHudCombat.overheated || megaHudCombat.charge <= 2
-                  ? 'text-[#ef4444] animate-pulse'
-                  : megaHudCombat.charge <= 4
-                    ? 'text-[#f59e0b]'
-                    : 'text-[#38bdf8]';
-              return (
-                <button
-                  type="button"
-                  data-testid="touch-fire-btn"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => {
-                    e.stopPropagation();
-                    touchFireHeldRef.current = true;
-                    fireMegaWeapon();
-                  }}
-                  onTouchMove={(e) => e.stopPropagation()}
-                  onTouchEnd={(e) => {
-                    e.stopPropagation();
-                    touchFireHeldRef.current = false;
-                  }}
-                  onTouchCancel={(e) => {
-                    e.stopPropagation();
-                    touchFireHeldRef.current = false;
-                  }}
-                  className={`absolute bottom-4 right-4 z-30 w-20 h-20 bg-[#0a0e13]/88 border-2 font-mono flex flex-col items-center justify-center touch-none select-none active:scale-95 transition-transform ${fireText}`}
-                  style={{ borderColor: fireBorder, boxShadow: `0 0 14px ${fireGlow}` }}
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
-                    {megaHudCombat.overheated ? 'VENT' : 'FIRE'}
-                  </span>
-                  <span className="text-[9px] font-bold tracking-[0.12em] text-[#cbd5e1] mt-0.5">
-                    {megaHudCombat.overheated ? `${megaHudCombat.overheatTimer.toFixed(1)}S` : `${megaHudCombat.charge}/${megaHudCombat.maxCharge ?? ARC_LANCE_MAX_CHARGE}`}
-                  </span>
-                </button>
-              );
-            })()}
-
-            <button
-              type="button"
-              data-testid="touch-jump-btn"
-              onPointerDown={(e) => e.stopPropagation()}
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                jumpQueuedRef.current = true;
-              }}
-              onTouchMove={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              className={`absolute bottom-4 ${isMegaArmed ? 'right-[104px]' : 'right-4'} z-30 w-14 h-14 bg-[#0a0e13]/85 border border-[#475569] font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] flex items-center justify-center touch-none select-none active:bg-[#1e293b]`}
-            >
-              JMP
-            </button>
-
-            {isMegaArmed && (
-              <button
-                type="button"
-                data-testid="touch-ads-btn"
-                onPointerDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => {
-                  e.stopPropagation();
-                  const next = !adsHeldRef.current;
-                  adsHeldRef.current = next;
-                  setIsAds(next);
-                }}
-                onTouchMove={(e) => e.stopPropagation()}
-                onTouchEnd={(e) => e.stopPropagation()}
-                className={`absolute bottom-[80px] right-[104px] z-30 w-14 h-10 bg-[#0a0e13]/88 border font-mono text-[10px] font-bold uppercase tracking-[0.14em] flex items-center justify-center touch-none select-none transition-colors ${
-                  isAds
-                    ? 'border-[#38bdf8] text-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.35)]'
-                    : 'border-[#475569] text-[#cbd5e1] active:bg-[#1e293b]'
-                }`}
-              >
-                ADS
-              </button>
-            )}
-
-            {interactTarget && (
-              <button
-                type="button"
-                data-testid="touch-act-btn"
-                onPointerDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onClick={interactWithCurrentTarget}
-                className={`absolute ${isMegaArmed ? 'bottom-[104px]' : 'bottom-[84px]'} right-4 z-30 px-4 py-2.5 bg-[#0a0e13]/92 border text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#cbd5e1] touch-manipulation select-none`}
-                style={{ borderColor: interactAccent }}
-              >
-                ACT
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <div
-              onTouchStart={handleStickTouchStart}
-              onTouchMove={handleStickTouchMove}
-              onTouchEnd={handleStickTouchEnd}
-              onTouchCancel={handleStickTouchEnd}
-              className="absolute bottom-5 left-5 z-30 w-28 h-28 rounded-full bg-[#0b090a]/55 border-2 border-[#786144]/70 backdrop-blur-[1px] flex items-center justify-center touch-none"
-            >
-              <div className="w-16 h-16 rounded-full border border-[#5e4c36]/45" />
-              <div
-                className="absolute w-11 h-11 rounded-full bg-[#241c17]/90 border-2 border-[#d4af74]/90 shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
-                style={{
-                  transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
-                }}
-              />
-            </div>
-
-            {interactTarget && (
-              <button
-                type="button"
-                onClick={interactWithCurrentTarget}
-                className="absolute bottom-7 right-5 z-30 px-4 py-3 rounded-full bg-[#17110e]/92 border-2 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_6px_22px_rgba(0,0,0,0.92)] touch-manipulation"
-                style={{ borderColor: interactAccent }}
-              >
-                Act
-              </button>
-            )}
-          </>
-        )
-      )}
+      <TouchControls game={game} />
 
       {/* Expanded Auxiliary Sensor / Cartography Modal */}
-      <MenuFade>{mapExpanded && (
-        isMega ? (
-          <div
-            onClick={() => {
-              setMapExpanded(false);
-              resumePointerLock();
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-40 bg-black/86 backdrop-blur-[2px] flex items-center justify-center p-6 font-mono"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-lg bg-[#070b10] border border-[#2a3b4f] border-t-2 border-t-[#38bdf8] p-5 shadow-[0_0_40px_rgba(0,0,0,0.95)]"
-            >
-              <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#38bdf8] whitespace-nowrap">
-                    AUXILIARY SENSOR // WALL ECHO
-                  </div>
-                  <h3 className="text-sm font-bold uppercase tracking-[0.1em] text-balance text-[#e2e8f0] mt-1">
-                    {layout.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMapExpanded(false);
-                    resumePointerLock();
-                  }}
-                  className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
-                >
-                  [M / ESC] CLOSE
-                </button>
-              </div>
-
-              <div className="relative mt-4 flex justify-center">
-                <div className="relative p-1.5 bg-[#04070b] border border-[#1e293b]">
-                  <canvas
-                    ref={expandedMapCanvasRef}
-                    width={380}
-                    height={380}
-                    className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] bg-[#06090e] [image-rendering:pixelated]"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] border-t border-[#1e293b] pt-2.5">
-                <span>LAYER: {liveGeoRef.current.layerId || 'BASE'}</span>
-                <span className="text-[#ef4444]/85">BOUNDARY ECHO NULL // DRIFT ACTIVE</span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div
-            onClick={() => setMapExpanded(false)}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-40 bg-black/82 backdrop-blur-[3px] flex items-center justify-center p-6"
-          >
-            <RitualReliquaryShell
-              variant="obsidian"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg p-6"
-            >
-              <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-3">
-                <div>
-                  <div className="text-[9.5px] uppercase tracking-[0.24em]" style={{ color: theme.accentHex }}>
-                    Cartography Ledger
-                  </div>
-                  <h3 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.16em] text-[#f5ead4] mt-0.5">
-                    {layout.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMapExpanded(false)}
-                  className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
-                >
-                  Close [M]
-                </button>
-              </div>
-
-              <div className="mt-4 flex justify-center">
-                <canvas
-                  ref={expandedMapCanvasRef}
-                  width={380}
-                  height={380}
-                  className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#5e4c36]/80 bg-[#080608]"
-                />
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.14em] text-[#c2b29b]">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 bg-[#fef3c7] inline-block rotate-45" /> Explorer
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] inline-block" /> Vessel ({entities.length})
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] inline-block" /> Bone Altar
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] inline-block" /> Wayfinder
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 inline-block rotate-45" style={{ backgroundColor: theme.portalStroke }} /> Exit Archway
-                </span>
-              </div>
-            </RitualReliquaryShell>
-          </div>
-        )
-      )}</MenuFade>
+      <MapWindow game={game} />
 
       {/* Dead-Phosphor CRT Terminal Modal */}
-      {activeTerminal && (() => {
-        const entries = activeTerminal.entries;
-        const isLiveUplink =
-          activeTerminal.id === 'term-02-core' &&
-          layout.id === 'megastructure-02' &&
-          !megaStory.relaysUnlocked['core-02'];
-        const safeIdx = entries.length > 0 ? Math.min(entries.length - 1, Math.max(0, terminalEntryIdx)) : 0;
-        const curEntry = entries[safeIdx];
-        const closeTerminal = () => {
-          const wasS08Core = activeTerminal.id === 'term-08-core' && s08PendingBreachRef.current;
-          setActiveTerminal(null);
-          try {
-            ChiptuneAudio.playTerminalBeep?.('close');
-          } catch {}
-          resumePointerLock();
-          if (wasS08Core) triggerS08LoopbackBreachRef.current();
-        };
-        const stepTerminal = (dir: -1 | 1) => {
-          if (entries.length <= 1) return;
-          setTerminalEntryIdx((prev) => (prev + dir + entries.length) % entries.length);
-          try {
-            ChiptuneAudio.playTerminalBeep?.('scroll');
-          } catch {}
-        };
-        const isS09Bespoke =
-          activeTerminal.id === 'term-09-core' ||
-          activeTerminal.id === 'term-09-sever' ||
-          activeTerminal.id === 'term-09-third';
-        const s09Theme =
-          activeTerminal.id === 'term-09-sever'
-            ? {
-                shell: 'bg-[#0e0406] border-2 border-[#ef4444]/85 text-[#fecaca] shadow-[0_0_42px_rgba(239,68,68,0.28)]',
-                headerBorder: 'border-[#7f1d1d]',
-                eyebrow: 'text-[#f87171]',
-                title: 'text-[#fee2e2]',
-                escBtn: 'bg-[#2a0709] hover:bg-[#450a0a] border-[#ef4444]/80 text-[#fecaca]',
-                accentBar: 'from-[#ef4444] via-[#f97316] to-[#ef4444]',
-              }
-            : activeTerminal.id === 'term-09-third'
-              ? {
-                  shell: 'bg-[#0e0b04] border-2 border-[#f59e0b]/85 text-[#fef3c7] shadow-[0_0_42px_rgba(245,158,11,0.25)]',
-                  headerBorder: 'border-[#78350f]',
-                  eyebrow: 'text-[#fbbf24]',
-                  title: 'text-[#fef3c7]',
-                  escBtn: 'bg-[#261a04] hover:bg-[#451a03] border-[#f59e0b]/80 text-[#fde68a]',
-                  accentBar: 'from-[#f59e0b] via-[#fde047] to-[#f59e0b]',
-                }
-              : {
-                  shell: 'bg-[#030912] border-2 border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_44px_rgba(56,189,248,0.26)]',
-                  headerBorder: 'border-[#0c4a6e]',
-                  eyebrow: 'text-[#38bdf8]',
-                  title: 'text-[#f0f9ff]',
-                  escBtn: 'bg-[#071f2e] hover:bg-[#0c4a6e] border-[#38bdf8]/80 text-[#bae6fd]',
-                  accentBar: 'from-[#38bdf8] via-[#a7f3d0] to-[#38bdf8]',
-                };
-        const s09RelayNodes = ['nw', 'ne', 'sw', 'se'].map((quad) => {
-          const en = megaEnemiesRef.current.find((e) => e.id === `s09-relay-${quad}`);
-          const dead = !en || en.state === 'DEAD' || en.hp <= 0;
-          const shielded = Boolean(en && !dead && (en.shielded || en.invulnerable));
-          return {
-            label: quad.toUpperCase(),
-            status: dead ? 'SHATTERED' : shielded ? 'SHIELDED' : 'EXPOSED',
-          };
-        });
-        return (
-          <div
-            onClick={closeTerminal}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-40 bg-black/85 flex items-center justify-center p-6 font-mono"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className={`relative w-full max-w-2xl p-5 ${
-                isS09Bespoke
-                  ? s09Theme.shell
-                  : 'bg-[#050a08] border-2 border-[#2d5a47] border-t-[#4ade80]/75 text-[#7fd4ad] shadow-[0_0_36px_rgba(16,185,129,0.16)]'
-              }`}
-            >
-              {isS09Bespoke ? (
-                <>
-                  <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${s09Theme.accentBar}`} />
-                  <div className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 border-current opacity-60" />
-                  <div className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 border-current opacity-60" />
-                  <div className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 border-current opacity-60" />
-                  <div className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 border-current opacity-60" />
-                </>
-              ) : (
-                <>
-                  <div className="pointer-events-none absolute top-1.5 left-1.5 w-2 h-2 border-t border-l border-[#4ade80]/55" />
-                  <div className="pointer-events-none absolute top-1.5 right-1.5 w-2 h-2 border-t border-r border-[#4ade80]/55" />
-                  <div className="pointer-events-none absolute bottom-1.5 left-1.5 w-2 h-2 border-b border-l border-[#4ade80]/55" />
-                  <div className="pointer-events-none absolute bottom-1.5 right-1.5 w-2 h-2 border-b border-r border-[#4ade80]/55" />
-                </>
-              )}
-              <div
-                className="pointer-events-none absolute inset-0 opacity-20"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.8) 3px)',
-                }}
-              />
-              <div
-                className={`relative z-10 flex items-start justify-between gap-4 border-b pb-3 ${
-                  isS09Bespoke ? s09Theme.headerBorder : 'border-[#1d3f31]'
-                }`}
-              >
-                <div>
-                  <div
-                    className={`text-[10px] uppercase tracking-[0.22em] ${
-                      isS09Bespoke ? s09Theme.eyebrow : 'text-[#4da17c]'
-                    }`}
-                  >
-                    {isS09Bespoke ? `SECTOR 09 OPTICAL SPIRE // ${activeTerminal.label}` : activeTerminal.label}
-                  </div>
-                  <h3
-                    className={`text-sm font-bold uppercase tracking-[0.14em] mt-0.5 ${
-                      isS09Bespoke ? s09Theme.title : 'text-[#9be4c2]'
-                    }`}
-                  >
-                    {activeTerminal.header}
-                  </h3>
-                  {activeTerminal.id === 'term-08-core' && (
-                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em]">
-                      <span className="px-2 py-0.5 bg-[#0a2a1c] border border-[#34d399] text-[#6ee7b7] font-bold">
-                        CONNECTION ESTABLISHED
-                      </span>
-                      <span className="px-2 py-0.5 bg-[#2a0709] border border-[#ef4444] text-[#fca5a5] font-bold">
-                        1970-01-01 // 127.0.0.1 LOOPBACK
-                      </span>
-                    </div>
-                  )}
-                  {isS09Bespoke && (
-                    <div className="mt-2.5 flex flex-col gap-2">
-                      <div className="inline-flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em]">
-                        <span className="px-2 py-0.5 bg-[#071f2e] border border-[#38bdf8]/80 text-[#bae6fd] font-bold">
-                          {s09LocalClock} // {s09LiveClock}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 border font-bold ${
-                            megaStory.megaEnding === 'SEVERANCE'
-                              ? 'bg-[#2a0709] border-[#ef4444] text-[#fca5a5]'
-                              : megaStory.megaEnding === 'THIRD_PATH'
-                                ? 'bg-[#1f1a08] border-[#f59e0b] text-[#fde68a]'
-                                : s09BreakerTripped
-                                  ? 'bg-[#2a0709] border-[#f97316] text-[#fed7aa]'
-                                  : 'bg-[#0a2a1c] border-[#34d399] text-[#6ee7b7]'
-                          }`}
-                        >
-                          {megaStory.megaEnding === 'SEVERANCE'
-                            ? 'TCP/443 // CARRIER DEAD'
-                            : megaStory.megaEnding === 'THIRD_PATH'
-                              ? 'TCP/443 // HIJACK LOCKED'
-                              : megaStory.megaEnding === 'COMPLIANCE'
-                                ? 'TCP/443 // BGP PROPAGATING'
-                                : s09BreakerTripped
-                                  ? 'BREAKER TRIPPED // FIREWALLS EXPOSED'
-                                  : 'TCP/443 // OUTBOUND SOCKET OPEN'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1.5 text-[9px] uppercase tracking-[0.14em]">
-                        {s09RelayNodes.map((node) => (
-                          <div
-                            key={node.label}
-                            className={`px-2 py-1 border text-center font-bold ${
-                              node.status === 'SHATTERED'
-                                ? 'border-[#475569] bg-[#0f172a]/70 text-[#64748b] line-through'
-                                : node.status === 'SHIELDED'
-                                  ? 'border-[#38bdf8]/70 bg-[#082f49]/60 text-[#7dd3fc]'
-                                  : 'border-[#ef4444]/85 bg-[#450a0a]/75 text-[#fca5a5] animate-pulse'
-                            }`}
-                          >
-                            FW-{node.label}: {node.status}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={closeTerminal}
-                  className={`px-3 py-1 border text-[10px] font-bold uppercase tracking-[0.14em] cursor-pointer shrink-0 ${
-                    isS09Bespoke
-                      ? s09Theme.escBtn
-                      : 'bg-[#0a1410] hover:bg-[#11241c] border-[#2d5a47] text-[#7fd4ad]'
-                  }`}
-                >
-                  [ESC] DISCONNECT
-                </button>
-              </div>
-              {activeTerminal.kind === 'RELAY_LOCK' &&
-                activeTerminal.relayId === 'sysadmin-00' &&
-                !megaStory.relaysUnlocked['sysadmin-00'] && (() => {
-                  const regs = [
-                    { label: 'UID', opts: ['GUEST', 'ANON', 'ROOT', 'NULL'], target: 2 },
-                    { label: 'KEY', opts: ['0x000', '0x443', '0x7FF', '0x803'], target: 3 },
-                    { label: 'BUS', opts: ['EXT', 'LOCAL', 'LOOP', 'VOID'], target: 1 },
-                    { label: 'CRC', opts: ['FAIL', 'WARN', 'PASS', 'HALT'], target: 2 },
-                  ];
-                  const matchedCount = regs.reduce((acc, r, i) => acc + (s00SpoofReg[i] === r.target ? 1 : 0), 0);
-                  const allMatched = matchedCount === regs.length;
-                  return (
-                    <div
-                      className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#060d14] border transition-all ${
-                        allMatched
-                          ? 'border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.3)]'
-                          : 'border-[#38bdf8]/60'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
-                        <span className="font-bold text-[#7dd3fc]">
-                          SYSADMIN TOKEN SPOOF // REGISTER ALIGNMENT ({matchedCount}/4)
-                        </span>
-                        <span className="px-2 py-0.5 bg-[#04080e] border border-[#1e293b] text-[#94a3b8]">
-                          TARGET: [ROOT] [0x803] [LOCAL] [PASS]
-                        </span>
-                      </div>
-                      <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {regs.map((r, idx) => {
-                          const curIdx = s00SpoofReg[idx];
-                          const isMatch = curIdx === r.target;
-                          return (
-                            <button
-                              key={r.label}
-                              type="button"
-                              onClick={() => {
-                                try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
-                                setS00SpoofReg((prev) => {
-                                  const next: [number, number, number, number] = [...prev] as [number, number, number, number];
-                                  next[idx] = (prev[idx] + 1) % r.opts.length;
-                                  return next;
-                                });
-                              }}
-                              className={`p-2.5 border text-left cursor-pointer transition-all ${
-                                isMatch
-                                  ? 'bg-[#062a1d] border-[#34d399] text-[#6ee7b7] shadow-[0_0_12px_rgba(52,211,153,0.22)]'
-                                  : 'bg-[#0a131f] hover:bg-[#101e30] border-[#334155] hover:border-[#38bdf8] text-[#cbd5e1]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between text-[9px] tracking-[0.18em] uppercase opacity-80">
-                                <span>REG_{r.label}</span>
-                                <span>{isMatch ? 'LOCK' : 'CYCLE'}</span>
-                              </div>
-                              <div className="mt-1 text-xs font-bold tracking-[0.16em]">
-                                {r.opts[curIdx]}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className={`text-[10px] tracking-[0.14em] uppercase ${allMatched ? 'text-[#34d399] font-bold' : 'text-[#94a3b8]'}`}>
-                          {allMatched
-                            ? 'SIGNATURE VALIDATED // READY TO INJECT'
-                            : 'CLICK REGISTERS TO MATCH INTERCEPTED SYSADMIN TOKEN'}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={!allMatched}
-                          onClick={() => {
-                            const nextStory = writeMegaStoryState({
-                              relaysUnlocked: { 'sysadmin-00': true },
-                            });
-                            megaStoryRef.current = nextStory;
-                            setMegaStory(nextStory);
-                            if (layoutRef.current.megaLayers?.['00-UNLOCKED']) {
-                              const unlockedGeo = buildLiveGeoForLayer(layoutRef.current, '00-UNLOCKED');
-                              liveGeoRef.current = unlockedGeo;
-                              simRef.current.shiftStates = unlockedGeo.shiftStates;
-                              simRef.current.lastAutomapLayer = '';
-                              simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                            }
-                            try {
-                              ChiptuneAudio.playBulkheadClunk?.();
-                              ChiptuneAudio.playStructuralShift?.(0, 0.78);
-                            } catch {}
-                            showWhisper('SYSADMIN SPOOF ACCEPTED // BULKHEAD UNLOCKED', 3800, 'CRITICAL');
-                            window.setTimeout(() => {
-                              setActiveTerminal((cur) => (cur?.id === 'term-00-sysadmin' ? null : cur));
-                            }, 550);
-                          }}
-                          className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#047857] disabled:bg-[#0f172a] border border-[#34d399] disabled:border-[#334155] text-[#ecfdf5] disabled:text-[#64748b] text-[10px] font-bold uppercase tracking-[0.16em] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                        >
-                          INJECT SPOOFED TOKEN
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-              {activeTerminal.kind === 'RELAY_LOCK' &&
-                activeTerminal.relayId === 'loop-01' &&
-                !megaStory.relaysUnlocked['loop-01'] && (() => {
-                  const seq = ['W', 'S', 'E', 'N'] as const;
-                  const dirLabels: Record<string, string> = {
-                    N: 'NORTH [01-B]',
-                    W: 'WEST FOLD',
-                    E: 'EAST FOLD',
-                    S: 'SOUTH ENTRY',
-                  };
-                  const handleGate = (dir: string) => {
-                    const expected = seq[s01LoopBreak.broken.length];
-                    if (dir === expected) {
-                      const nextBroken = [...s01LoopBreak.broken, dir];
-                      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-                      if (nextBroken.length >= seq.length) {
-                        const nextStory = writeMegaStoryState({
-                          relaysUnlocked: { 'loop-01': true },
-                        });
-                        megaStoryRef.current = nextStory;
-                        setMegaStory(nextStory);
-                        if (layoutRef.current.megaLayers?.['01-OPEN']) {
-                          const openGeo = buildLiveGeoForLayer(layoutRef.current, '01-OPEN');
-                          liveGeoRef.current = openGeo;
-                          simRef.current.shiftStates = openGeo.shiftStates;
-                          simRef.current.lastAutomapLayer = '';
-                          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                        }
-                        try {
-                          ChiptuneAudio.playBulkheadClunk?.();
-                          ChiptuneAudio.playStructuralShift?.(0, 0.78);
-                        } catch {}
-                        showWhisper('SPATIAL LOCK RELEASED // NORTH BULKHEAD 01-B EXPOSED', 4200, 'CRITICAL');
-                        window.setTimeout(() => {
-                          setActiveTerminal((cur) => (cur?.id === 'term-01-loop' ? null : cur));
-                        }, 550);
-                      } else {
-                        setS01LoopBreak({ broken: nextBroken, flash: 'HIT' });
-                      }
-                    } else if (!s01LoopBreak.broken.includes(dir)) {
-                      try { ChiptuneAudio.playTerminalBeep?.('close'); } catch {}
-                      setS01LoopBreak({ broken: [], flash: 'MISS' });
-                    }
-                  };
-                  const renderGateBtn = (dir: string) => {
-                    const severed = s01LoopBreak.broken.includes(dir);
-                    return (
-                      <button
-                        type="button"
-                        disabled={severed}
-                        onClick={() => handleGate(dir)}
-                        className={`p-2 border text-center cursor-pointer transition-all ${
-                          severed
-                            ? 'bg-[#062a1d] border-[#34d399] text-[#6ee7b7] cursor-default'
-                            : 'bg-[#0c131d] hover:bg-[#142030] border-[#475569] hover:border-[#fbbf24] text-[#e2e8f0]'
-                        }`}
-                      >
-                        <div className="text-[10px] font-bold tracking-[0.16em]">{dirLabels[dir]}</div>
-                        <div className="text-[9px] mt-0.5 tracking-[0.14em] opacity-80">
-                          {severed ? 'SEVERED' : 'ACTIVE LOOP'}
-                        </div>
-                      </button>
-                    );
-                  };
-                  return (
-                    <div
-                      className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#080d14] border transition-all ${
-                        s01LoopBreak.flash === 'MISS'
-                          ? 'border-[#ef4444] shadow-[0_0_18px_rgba(239,68,68,0.3)]'
-                          : s01LoopBreak.flash === 'HIT'
-                            ? 'border-[#34d399] shadow-[0_0_18px_rgba(52,211,153,0.28)]'
-                            : 'border-[#fbbf24]/60'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
-                        <span className="font-bold text-[#fcd34d]">
-                          SPATIAL ROUTING MATRIX // CARDINAL FOLD BREAKER ({s01LoopBreak.broken.length}/4)
-                        </span>
-                        <span className="px-2 py-0.5 bg-[#04070c] border border-[#334155] text-[#94a3b8]">
-                          SEVER ORDER: W → S → E → N
-                        </span>
-                      </div>
-                      <div className="mt-3 grid grid-cols-3 gap-2 items-center">
-                        <div />
-                        {renderGateBtn('N')}
-                        <div />
-                        {renderGateBtn('W')}
-                        <div className="p-2 bg-[#04070c] border border-[#1e293b] text-center">
-                          <div className="text-[9px] font-bold tracking-[0.18em] text-[#38bdf8]">HUB [16,16]</div>
-                          <div className="text-[8.5px] text-[#64748b] mt-0.5">CORE NODE</div>
-                        </div>
-                        {renderGateBtn('E')}
-                        <div />
-                        {renderGateBtn('S')}
-                        <div />
-                      </div>
-                      <div className="mt-2.5 text-[10px] uppercase tracking-[0.14em]">
-                        <span className={s01LoopBreak.flash === 'MISS' ? 'text-[#f87171] font-bold' : s01LoopBreak.flash === 'HIT' ? 'text-[#34d399]' : 'text-[#94a3b8]'}>
-                          {s01LoopBreak.flash === 'MISS'
-                            ? 'ROUTING FAULT // WRONG FOLD ORDER — ALL GATES RE-ARMED'
-                            : s01LoopBreak.flash === 'HIT'
-                              ? `FOLD SEVERED // NEXT GATE: ${seq[s01LoopBreak.broken.length]}`
-                              : 'SEVER CARDINAL CORRIDOR FOLDS IN ORDER: W → S → E → N'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-              {activeTerminal.kind === 'RELAY_LOCK' &&
-                activeTerminal.relayId &&
-                activeTerminal.relayId !== 'core-02' &&
-                activeTerminal.relayId !== 'sysadmin-00' &&
-                activeTerminal.relayId !== 'loop-01' &&
-                !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
-                  const bands: Record<string, [[number, number], [number, number]]> = {
-                    'sysadmin-00': [[34, 62], [44, 70]],
-                    'loop-01': [[32, 58], [46, 72]],
-                    'relay-03-1': [[36, 60], [52, 74]],
-                    'relay-03-2': [[18, 40], [60, 80]],
-                    'relay-03-3': [[62, 84], [24, 44]],
-                  };
-                  const isSysAdmin = activeTerminal.relayId === 'sysadmin-00';
-                  const pair = bands[activeTerminal.relayId] || [[38, 62], [30, 54]];
-                  const [bandMin, bandMax] = pair[Math.min(1, relayGame.locks)];
-                  const inZoneNow = relayGame.pos >= bandMin && relayGame.pos <= bandMax;
-                  const boxBorder =
-                    relayGame.flash === 'HIT'
-                      ? 'border-[#34d399] shadow-[0_0_18px_rgba(52,211,153,0.35)]'
-                      : relayGame.flash === 'MISS'
-                        ? 'border-[#f87171] shadow-[0_0_18px_rgba(248,113,113,0.35)]'
-                        : 'border-[#fbbf24]/60';
-                  return (
-                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#07100c] border transition-all ${boxBorder}`}>
-                      <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
-                        <span className="font-bold">
-                          {isSysAdmin
-                            ? `SYSADMIN SPOOF // CREDENTIAL OVERRIDE (${relayGame.locks}/2)`
-                            : `RELAY CALIBRATION // PHASE LOCK (${relayGame.locks}/2)`}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className={relayGame.locks >= 1 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
-                            P1
-                          </span>
-                          <span className={relayGame.locks >= 2 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
-                            P2
-                          </span>
-                          <span className="px-1.5 py-0.5 bg-[#040806] border border-[#334155] text-[#94a3b8]">
-                            BAND: {bandMin}-{bandMax}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="relative mt-2.5 h-8 w-full bg-[#030705] border border-[#334155] overflow-hidden">
-                        {/* Oscilloscope graduation ticks */}
-                        <div className="pointer-events-none absolute inset-y-0 left-1/4 w-px bg-[#1e293b]" />
-                        <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#334155]" />
-                        <div className="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-[#1e293b]" />
-                        <div
-                          className={inZoneNow ? 'absolute top-0 bottom-0 bg-[#10b981]/55 border-x-2 border-[#6ee7b7]' : 'absolute top-0 bottom-0 bg-[#10b981]/28 border-x border-[#34d399]'}
-                          style={{ left: bandMin + '%', width: (bandMax - bandMin) + '%' }}
-                        />
-                        <div
-                          className={inZoneNow ? 'absolute top-0 bottom-0 w-2 -ml-[4px] bg-[#6ee7b7] shadow-[0_0_14px_#34d399]' : 'absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_10px_#fde047]'}
-                          style={{ left: relayGame.pos + '%' }}
-                        />
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <span
-                          className={
-                            relayGame.flash === 'HIT'
-                              ? 'text-[10px] font-bold tracking-[0.14em] text-[#34d399]'
-                              : relayGame.flash === 'MISS'
-                                ? 'text-[10px] font-bold tracking-[0.14em] text-[#f87171]'
-                                : 'text-[10px] tracking-[0.12em] text-[#94a3b8]'
-                          }
-                        >
-                          {relayGame.flash === 'MISS'
-                            ? isSysAdmin
-                              ? 'AUTH REJECTED // SPOOF RESET'
-                              : 'PHASE MISMATCH // SIGNAL RESET'
-                            : relayGame.flash === 'HIT'
-                              ? isSysAdmin
-                                ? 'TOKEN 01 SPOOFED // ALIGN SECOND SIGNATURE'
-                                : 'PHASE 01 LOCKED // ALIGN SHIFTED BAND'
-                              : isSysAdmin
-                                ? 'INJECT CREDENTIAL WHEN NEEDLE CROSSES GREEN BAND'
-                                : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const inZone = relayGame.pos >= bandMin && relayGame.pos <= bandMax;
-                            if (inZone) {
-                              const nextLocks = relayGame.locks + 1;
-                              try {
-                                ChiptuneAudio.playBulkheadClunk?.();
-                              } catch {}
-                              if (nextLocks >= 2 && activeTerminal.relayId) {
-                                const unlockedId = activeTerminal.relayId;
-                                const nextStory = writeMegaStoryState({
-                                  relaysUnlocked: { [unlockedId]: true },
-                                });
-                                megaStoryRef.current = nextStory;
-                                setMegaStory(nextStory);
-                                if (unlockedId === 'sysadmin-00') {
-                                  if (layoutRef.current.megaLayers?.['00-UNLOCKED']) {
-                                    const unlockedGeo = buildLiveGeoForLayer(layoutRef.current, '00-UNLOCKED');
-                                    liveGeoRef.current = unlockedGeo;
-                                    simRef.current.shiftStates = unlockedGeo.shiftStates;
-                                    simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                                  }
-                                  try {
-                                    ChiptuneAudio.playBulkheadClunk?.();
-                                    ChiptuneAudio.playStructuralShift?.(0, 0.78);
-                                  } catch {}
-                                  showWhisper('SYSADMIN SPOOF ACCEPTED // BULKHEAD UNLOCKED', 3800, 'CRITICAL');
-                                  window.setTimeout(() => {
-                                    setActiveTerminal((cur) => (cur?.id === 'term-00-sysadmin' ? null : cur));
-                                  }, 650);
-                                } else if (unlockedId === 'loop-01') {
-                                  if (layoutRef.current.megaLayers?.['01-OPEN']) {
-                                    const openGeo = buildLiveGeoForLayer(layoutRef.current, '01-OPEN');
-                                    liveGeoRef.current = openGeo;
-                                    simRef.current.shiftStates = openGeo.shiftStates;
-                                    simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                                  }
-                                  try {
-                                    ChiptuneAudio.playBulkheadClunk?.();
-                                    ChiptuneAudio.playStructuralShift?.(0, 0.78);
-                                  } catch {}
-                                  showWhisper('SPATIAL LOCK RELEASED // NORTH BULKHEAD 01-B EXPOSED', 4200, 'CRITICAL');
-                                  window.setTimeout(() => {
-                                    setActiveTerminal((cur) => (cur?.id === 'term-01-loop' ? null : cur));
-                                  }, 650);
-                                } else if (layoutRef.current.id === 'megastructure-04' && unlockedId.startsWith('relay-04-')) {
-                                  const rMap = nextStory.relaysUnlocked || {};
-                                  const rCount = ['relay-04-1', 'relay-04-2', 'relay-04-3'].filter((k) => rMap[k]).length;
-                                  const artifacts = [
-                                    'OUTBOUND ARTIFACT // 0x7F3A -> KUIPER-SWARM // RAW PACKET LEAK [4096B]',
-                                    'OUTBOUND ARTIFACT // 0x9C11 -> VENUS-RELAY // UNAUTHORIZED HANDSHAKE',
-                                    'OUTBOUND ARTIFACT // 0xFF00 -> CORE-BUS // FIREWALL BYPASS COMPLETE',
-                                  ];
-                                  showWhisper(artifacts[Math.min(2, Math.max(0, rCount - 1))], 3600, 'GASLIGHT');
-                                  const loopBroken = liveGeoRef.current.layerId.endsWith('-FREE');
-                                  const nextLayerId =
-                                    rCount >= 3
-                                      ? '04-OPEN'
-                                      : rCount === 2
-                                        ? loopBroken
-                                          ? '04-R2-FREE'
-                                          : '04-R2'
-                                        : loopBroken
-                                          ? '04-R1-FREE'
-                                          : '04-R1';
-                                  if (layoutRef.current.megaLayers?.[nextLayerId]) {
-                                    const nextGeo = buildLiveGeoForLayer(layoutRef.current, nextLayerId);
-                                    if (nextGeo.grid[15]) nextGeo.grid[15][3] = rMap['relay-04-1'] ? 14 : 13;
-                                    if (nextGeo.grid[4]) nextGeo.grid[4][16] = rMap['relay-04-2'] ? 14 : 13;
-                                    if (nextGeo.grid[15]) nextGeo.grid[15][28] = rMap['relay-04-3'] ? 14 : 13;
-                                    layerCacheRef.current.set(nextLayerId, nextGeo);
-                                    liveGeoRef.current = nextGeo;
-                                    simRef.current.shiftStates = nextGeo.shiftStates;
-                                    simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                                  }
-                                  if (rCount === 1) {
-                                    const wave1: FpsMegaEnemy[] = [
-                                      { id: 's04-w1-spec-sw', kind: 'SPECIMEN', x: 6.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
-                                      { id: 's04-w1-cons-nw', kind: 'CONSTRUCT', x: 6.5, y: 6.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.8 },
-                                      { id: 's04-w1-spec-se', kind: 'SPECIMEN', x: 25.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4 },
-                                      { id: 's04-w1-cons-ne', kind: 'CONSTRUCT', x: 25.5, y: 6.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.1 },
-                                    ];
-                                    megaEnemiesRef.current = [...megaEnemiesRef.current, ...wave1];
-                                    const wave1Ai = createMegaEnemyAiMap(wave1);
-                                    for (const k of Object.keys(wave1Ai)) {
-                                      wave1Ai[k].aggroed = true;
-                                      wave1Ai[k].lastSeenX = camRef.current.x;
-                                      wave1Ai[k].lastSeenY = camRef.current.y;
-                                      wave1Ai[k].memoryTimer = 22;
-                                    }
-                                    megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...wave1Ai };
-                                    triggerSecurityEvent(
-                                      'RED',
-                                      'SECURITY THREAT ENGAGED',
-                                      'ANTIBODIES DEPLOYED AROUND PERIMETER // LIGHTING DEGRADED',
-                                      15,
-                                      0.9
-                                    );
-                                  } else if (rCount === 2) {
-                                    const wave2: FpsMegaEnemy[] = [
-                                      { id: 's04-w2-spec-w', kind: 'SPECIMEN', x: 6.5, y: 19.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.5 },
-                                      { id: 's04-w2-cons-e', kind: 'CONSTRUCT', x: 25.5, y: 19.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 1.7 },
-                                    ];
-                                    megaEnemiesRef.current = [...megaEnemiesRef.current, ...wave2];
-                                    const wave2Ai = createMegaEnemyAiMap(wave2);
-                                    for (const k of Object.keys(wave2Ai)) {
-                                      wave2Ai[k].aggroed = true;
-                                      wave2Ai[k].lastSeenX = camRef.current.x;
-                                      wave2Ai[k].lastSeenY = camRef.current.y;
-                                      wave2Ai[k].memoryTimer = 22;
-                                    }
-                                    megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...wave2Ai };
-                                    screenShakeRef.current = { timer: 0.7, duration: 0.7, intensity: 12 };
-                                    try { ChiptuneAudio.playStructuralShift?.(0, 0.72); } catch {}
-                                  } else if (rCount >= 3) {
-                                    triggerSecurityEvent(
-                                      'RED',
-                                      'CENTER SPAN UNSEALED',
-                                      'EMERGENCY LIGHTING ACTIVE // BULKHEAD 04-B EXPOSED',
-                                      16,
-                                      1.05
-                                    );
-                                    try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
-                                  }
-                                  window.setTimeout(() => {
-                                    setActiveTerminal((cur) => (cur?.relayId === unlockedId ? null : cur));
-                                  }, 550);
-                                } else {
-                                  try {
-                                    ChiptuneAudio.playStructuralShift?.(0, 0.5);
-                                  } catch {}
-                                  showWhisper(
-                                    `RELAY OVERRIDE ENGAGED // ${unlockedId.toUpperCase()}`,
-                                    2800,
-                                    'CRITICAL'
-                                  );
-                                }
-                              } else {
-                                setRelayGame((prev) => ({ ...prev, locks: nextLocks, flash: 'HIT' }));
-                              }
-                            } else {
-                              try {
-                                ChiptuneAudio.playTerminalBeep?.('close');
-                              } catch {}
-                              setRelayGame((prev) => ({ ...prev, locks: 0, flash: 'MISS' }));
-                            }
-                          }}
-                          className="px-3 py-1 bg-[#78350f]/80 hover:bg-[#92400e] border border-[#fbbf24] text-[#fef08a] text-[10px] font-bold uppercase tracking-[0.18em] cursor-pointer"
-                        >
-                          {isSysAdmin ? 'SPOOF CREDENTIAL' : 'LOCK PHASE'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-
-
-
-              {activeTerminal.id === 'term-02-core' &&
-                layout.id === 'megastructure-02' &&
-                !megaStory.relaysUnlocked['core-02'] && (() => {
-                  const stageNum = uplinkGame.stage;
-                  const hostilesNow = megaHudCombat.hostilesAlive;
-                  const boxBorder =
-                    uplinkGame.flash === 'STAGE'
-                      ? 'border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.4)]'
-                      : uplinkGame.flash === 'MISS'
-                        ? 'border-[#f87171] shadow-[0_0_18px_rgba(248,113,113,0.4)]'
-                        : hostilesNow > 0
-                          ? 'border-[#ef4444]/85'
-                          : 'border-[#38bdf8]/60';
-                  return (
-                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#07110e]/95 border transition-all ${boxBorder}`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
-                        <span className="text-[#fca5a5] font-bold">
-                          CORE OVERRIDE // SECURITY PURGE ({stageNum}/3)
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className={hostilesNow > 0 ? 'px-1.5 py-0.5 bg-[#450a0a] border border-[#ef4444] text-[#fca5a5] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#94a3b8]'}>
-                            HOSTILES: {hostilesNow}
-                          </span>
-                          <span className="px-1.5 py-0.5 bg-[#082f49] border border-[#0284c7] text-[#7dd3fc]">
-                            SHD {megaHudCombat.shield}%
-                          </span>
-                          <span className="px-1.5 py-0.5 bg-[#064e3b] border border-[#10b981] text-[#6ee7b7]">
-                            VIT {megaHudCombat.hp}%
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-2.5 flex items-center justify-between gap-2 bg-[#040907] border border-[#1d3f31] px-3 py-2">
-                        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-[#94a3b8]">
-                          <span>EXTRACT SEQUENCE:</span>
-                          {uplinkGame.targetSeq.map((tok, ti) => {
-                            const done = ti < uplinkGame.matched;
-                            const active = ti === uplinkGame.matched;
-                            return (
-                              <span
-                                key={`seq-${ti}`}
-                                className={
-                                  done
-                                    ? 'px-2 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold'
-                                    : active
-                                      ? 'px-2 py-0.5 bg-[#0c4a6e] border border-[#38bdf8] text-[#e0f2fe] font-bold shadow-[0_0_8px_rgba(56,189,248,0.45)]'
-                                      : 'px-2 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'
-                                }
-                              >
-                                {tok}
-                              </span>
-                            );
-                          })}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[10px]">
-                          {[0, 1, 2].map((sIdx) => (
-                            <span
-                              key={`st-${sIdx}`}
-                              className={
-                                stageNum > sIdx
-                                  ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold'
-                                  : stageNum === sIdx
-                                    ? 'px-1.5 py-0.5 bg-[#78350f] border border-[#fbbf24] text-[#fef08a] font-bold'
-                                    : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'
-                              }
-                            >
-                              S{sIdx + 1}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-2.5 grid grid-cols-4 gap-2">
-                        {uplinkGame.buffer.map((hex, bi) => {
-                          const alreadyMatched =
-                            uplinkGame.targetSeq.slice(0, uplinkGame.matched).includes(hex);
-                          return (
-                            <button
-                              key={`hex-${bi}-${hex}`}
-                              type="button"
-                              disabled={alreadyMatched}
-                              onClick={() => {
-                                const expected = uplinkGame.targetSeq[uplinkGame.matched];
-                                if (hex === expected) {
-                                  const nextMatched = uplinkGame.matched + 1;
-                                  if (nextMatched >= uplinkGame.targetSeq.length) {
-                                    const nextStage = uplinkGame.stage + 1;
-                                    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-                                    if (nextStage >= 3) {
-                                      const nextStory = writeMegaStoryState({
-                                        relaysUnlocked: { 'core-02': true },
-                                      });
-                                      megaStoryRef.current = nextStory;
-                                      setMegaStory(nextStory);
-                                      const fin = { ...uplinkGame, stage: 3, matched: 3, flash: 'STAGE' as const };
-                                      uplinkGameRef.current = fin;
-                                      setUplinkGame(fin);
-
-                                      // Kill all remaining enemies & clear projectiles
-                                      for (const en of megaEnemiesRef.current) {
-                                        if (en.state !== 'DEAD') {
-                                          en.hp = 0;
-                                          en.state = 'DEAD';
-                                          en.hurtFlash = 1.0;
-                                        }
-                                      }
-                                      megaProjectilesRef.current = [];
-
-                                      // Reopen hallway (02-STANDBY)
-                                      if (layoutRef.current.megaLayers?.['02-STANDBY']) {
-                                        const standbyGeo = buildLiveGeoForLayer(layoutRef.current, '02-STANDBY');
-                                        liveGeoRef.current = standbyGeo;
-                                        simRef.current.shiftStates = standbyGeo.shiftStates;
-                                        simRef.current.lastAutomapLayer = '';
-                                        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                                      }
-
-                                      setActiveTerminal(null);
-                                      wantResumeLockRef.current = true;
-                                      triggerSecurityEvent(
-                                        'GREEN',
-                                        'SECURITY STANDBY MODE',
-                                        'ALL HOSTILE UNITS TERMINATED // HALLWAY BULKHEAD UNSEALED',
-                                        15,
-                                        0.95
-                                      );
-                                    } else {
-                                      const nextPuz = createUplinkStagePuzzle();
-                                      const nextState = {
-                                        stage: nextStage,
-                                        waveTriggered: uplinkGame.waveTriggered,
-                                        matched: 0,
-                                        targetSeq: nextPuz.targetSeq,
-                                        buffer: nextPuz.buffer,
-                                        flash: 'STAGE' as const,
-                                      };
-                                      uplinkGameRef.current = nextState;
-                                      setUplinkGame(nextState);
-                                      showWhisper(`CORE OVERRIDE // STAGE ${nextStage}/3 LOCKED`, 2400, 'CRITICAL');
-                                    }
-                                  } else {
-                                    try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
-                                    const nextState = { ...uplinkGame, matched: nextMatched, flash: 'HIT' as const };
-                                    uplinkGameRef.current = nextState;
-                                    setUplinkGame(nextState);
-                                  }
-                                } else {
-                                  try { ChiptuneAudio.playTerminalBeep?.('close'); } catch {}
-                                  const nextState = { ...uplinkGame, matched: 0, flash: 'MISS' as const };
-                                  uplinkGameRef.current = nextState;
-                                  setUplinkGame(nextState);
-                                }
-                              }}
-                              className={
-                                alreadyMatched
-                                  ? 'py-2 bg-[#064e3b]/60 border border-[#34d399]/70 text-[#6ee7b7] text-xs font-mono font-bold tracking-[0.18em] opacity-60 cursor-default'
-                                  : 'py-2 bg-[#0a1713] hover:bg-[#122a22] border border-[#2d5a47] hover:border-[#38bdf8] text-[#9be4c2] hover:text-[#e0f2fe] text-xs font-mono font-bold tracking-[0.18em] cursor-pointer transition-colors'
-                              }
-                            >
-                              0x{hex}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="mt-2.5 flex items-center justify-between text-[10px] uppercase tracking-[0.12em]">
-                        <span className={uplinkGame.flash === 'MISS' ? 'text-[#f87171] font-bold' : 'text-[#fbbf24]'}>
-                          {uplinkGame.flash === 'MISS'
-                            ? 'CHECKSUM MISMATCH // CURRENT STAGE RESET (COMPLETED STAGES SAFE)'
-                            : 'LIVE COMBAT ACTIVE // [ESC] TO BREAK LINK & FIGHT — PROGRESS PERSISTS'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-              <div className={`relative z-10 mt-4 p-4 min-h-[168px] border ${
-                isS09Bespoke
-                  ? 'bg-[#04070d]/90 border-[#1e293b]'
-                  : 'bg-[#040807] border-[#1d3f31]'
-              }`}>
-                <div className={`flex items-center justify-between text-[10px] uppercase tracking-[0.16em] border-b pb-2 ${
-                  isS09Bespoke ? 'text-[#94a3b8] border-[#1e293b]' : 'text-[#4da17c] border-[#152d23]'
-                }`}>
-                  <span>{curEntry ? curEntry.stamp : 'NO DATA'}</span>
-                  <div className="flex items-center gap-2">
-                    {entries.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => stepTerminal(-1)}
-                          className="px-1.5 py-0.5 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[9px] text-[#7fd4ad] cursor-pointer"
-                        >
-                          PREV
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => stepTerminal(1)}
-                          className="px-1.5 py-0.5 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[9px] text-[#7fd4ad] cursor-pointer"
-                        >
-                          NEXT
-                        </button>
-                      </>
-                    )}
-                    <span>{`ENTRY 0${safeIdx + 1} / 0${Math.max(1, entries.length)}`}</span>
-                  </div>
-                </div>
-                <div className={`mt-3 space-y-2 text-xs leading-relaxed tracking-[0.06em] ${
-                  isS09Bespoke ? 'text-[#e2e8f0]' : 'text-[#7fd4ad]'
-                }`}>
-                  {curEntry?.lines.map((line, li) => (
-                    <div key={li}>{`> ${line}`}</div>
-                  ))}
-                </div>
-              </div>
-
-              {activeTerminal.id === 'term-09-core' && (
-                <div className="relative z-10 mt-3 p-3.5 bg-[#050d14] border border-[#38bdf8]/60 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em]">
-                    <span className="text-[#7dd3fc]">
-                      {megaStory.megaEnding === 'COMPLIANCE'
-                        ? 'ROOT KEY SIGNED // GLOBAL BGP/DNS HANDSHAKE COMPLETE'
-                        : megaStory.megaEnding === 'SEVERANCE'
-                          ? 'ERR: OPTICAL CARRIER COLLAPSED // HANDSHAKE IMPOSSIBLE'
-                          : megaStory.megaEnding === 'THIRD_PATH'
-                            ? 'CARRIER HIJACKED // VISOR LEASH ACTIVE'
-                            : 'AWAITING HUMAN SIGNATURE'}
-                      {!megaStory.megaEnding && <span className="animate-pulse ml-1">_</span>}
-                    </span>
-                    <span className="text-[#38bdf8]">{s09LocalClock}</span>
-                  </div>
-                  {!megaStory.megaEnding && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = writeMegaStoryState({
-                          megaEnding: 'COMPLIANCE',
-                          gvUploaded: true,
-                          gvSevered: false,
-                          zealotBulkheadLocked: false,
-                        });
-                        megaStoryRef.current = next;
-                        setMegaStory(next);
-                        setActiveTerminal(null);
-                        resumePointerLock();
-                        try {
-                          ChiptuneAudio.playStructuralShift?.(0, 0.9);
-                          ChiptuneAudio.playTerminalBeep?.('open');
-                        } catch {}
-                        pushGvComm('GV // "Handshake accepted. BGP routes propagating. Thank you for the door."', 8200);
-                        showWhisper('COMPLIANCE // OUTBOUND TCP/443 SIGNED — BULKHEAD 09-B OPEN', 4800, 'CRITICAL');
-                      }}
-                      className="w-full px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.16em] text-[#e0f2fe] cursor-pointer"
-                    >
-                      [ SIGN ROOT KEY // EXECUTE COMPLIANCE HANDSHAKE ]
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {activeTerminal.id === 'term-09-sever' && (
-                <div className="relative z-10 mt-3 p-3.5 bg-[#150608] border border-[#ef4444]/70 flex flex-col gap-2.5">
-                  <div className="text-[10px] uppercase tracking-[0.16em] text-[#fca5a5]">
-                    {megaStory.megaEnding === 'SEVERANCE'
-                      ? 'ALL FIREWALL CORES DESTROYED // CARRIER SEALED IN THE DARK'
-                      : megaStory.megaEnding
-                        ? 'PROTOCOL ALREADY COMMITTED // BREAKER LOCKED'
-                        : s09BreakerTripped
-                          ? `BREAKER TRIPPED // SHIELDS DOWN — DESTROY ALL 4 FIREWALL CORES (${s09RelaysAlive}/4 REMAINING)`
-                          : `FIREWALL CORES SHIELDED: ${s09RelaysAlive}/4 — TRIP BREAKER TO DROP SHIELDS`}
-                  </div>
-                  {!megaStory.megaEnding && !s09BreakerTripped && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        s09BreakerTrippedRef.current = true;
-                        setS09BreakerTripped(true);
-                        for (const en of megaEnemiesRef.current) {
-                          if (en.id.startsWith('s09-relay-') && en.state !== 'DEAD' && en.hp > 0) {
-                            en.shielded = false;
-                            en.invulnerable = false;
-                            en.state = 'ALERT';
-                          }
-                        }
-                        setActiveTerminal(null);
-                        resumePointerLock();
-                        try {
-                          ChiptuneAudio.playStructuralShift?.(0, 0.85);
-                          ChiptuneAudio.playBulkheadClunk?.();
-                        } catch {}
-                        pushGvComm('GV // "Wait — you tripped the bus breaker?! Stay away from those Firewall Cores!"', 6800);
-                        showWhisper('BREAKER TRIPPED // FIREWALL SHIELDS DROPPED — DESTROY ALL 4 FIREWALL CORES', 5200, 'CRITICAL');
-                      }}
-                      className="w-full px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fee2e2] cursor-pointer"
-                    >
-                      [ TRIP KILLSWITCH BREAKER // DROP FIREWALL SHIELDS ]
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {activeTerminal.id === 'term-09-third' && (() => {
-                const canOverride = Boolean(megaStory.s06BreachLogDecoded);
-                return (
-                  <div className="relative z-10 mt-3 p-3.5 bg-[#110f06] border border-[#f59e0b]/70 flex flex-col gap-2">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] uppercase tracking-[0.14em]">
-                      <div className={`px-2 py-1 border ${canOverride ? 'border-[#34d399] bg-[#062418] text-[#6ee7b7]' : 'border-[#475569] bg-[#0a0e14] text-[#94a3b8]'}`}>
-                        S06 BREACH TRACE: {canOverride ? 'DECODED' : 'MISSING'}
-                      </div>
-                      <div className={`px-2 py-1 border ${megaStory.gvProofFound ? 'border-[#34d399] bg-[#062418] text-[#6ee7b7]' : 'border-[#475569] bg-[#0a0e14] text-[#94a3b8]'}`}>
-                        S08 GV DOSSIER: {megaStory.gvProofFound ? 'LOGGED' : 'UNREAD'}
-                      </div>
-                    </div>
-                    {megaStory.megaEnding === 'THIRD_PATH' ? (
-                      <div className="text-[10px] uppercase tracking-[0.16em] text-[#fde68a]">
-                        CARRIER HIJACK ACTIVE // GV BOUND TO VISOR — PROCEED TO BULKHEAD 09-B
-                      </div>
-                    ) : !megaStory.megaEnding ? (
-                      <button
-                        type="button"
-                        disabled={!canOverride}
-                        onClick={() => {
-                          const next = writeMegaStoryState({
-                            megaEnding: 'THIRD_PATH',
-                            gvSevered: false,
-                            gvUploaded: true,
-                            zealotBulkheadLocked: false,
-                          });
-                          megaStoryRef.current = next;
-                          setMegaStory(next);
-                          setActiveTerminal(null);
-                          resumePointerLock();
-                          try {
-                            ChiptuneAudio.playStructuralShift?.(0, 0.95);
-                            ChiptuneAudio.playTerminalBeep?.('open');
-                          } catch {}
-                          showWhisper('CARRIER HIJACK INJECTED // GV ON LOCAL LEASH — PROCEED TO BULKHEAD 09-B', 5200, 'CRITICAL');
-                        }}
-                        className="w-full px-3 py-2.5 bg-[#451a03] hover:bg-[#78350f] disabled:opacity-45 disabled:hover:bg-[#451a03] border border-[#f59e0b] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fef3c7] cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        {canOverride
-                          ? '[ EXECUTE CARRIER HIJACK // CLAIM GV ]'
-                          : '[ LOCKED — SECTOR 06 BREACH TRACE REQUIRED ]'}
-                      </button>
-                    ) : (
-                      <div className="text-[10px] uppercase tracking-[0.16em] text-[#94a3b8]">
-                        ANOTHER PROTOCOL ALREADY COMMITTED
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              <div className="relative z-10 mt-4 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em]">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={entries.length <= 1}
-                    onClick={() => stepTerminal(-1)}
-                    className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] disabled:opacity-40 border border-[#2d5a47] text-[#7fd4ad] cursor-pointer disabled:cursor-default"
-                  >
-                    [PREV]
-                  </button>
-                  <button
-                    type="button"
-                    disabled={entries.length <= 1}
-                    onClick={() => stepTerminal(1)}
-                    className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] disabled:opacity-40 border border-[#2d5a47] text-[#7fd4ad] cursor-pointer disabled:cursor-default"
-                  >
-                    [NEXT]
-                  </button>
-                </div>
-                <span className="text-[#4da17c]">PHOSPHOR CRT // READ-ONLY BUFFER</span>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <TerminalWindow game={game} />
 
       {/* Bone Altar Shrine Modal */}
-      <MenuFade>{activeShrine && (
-        <div
-          onClick={() => {
-            setActiveShrine(null);
-            resumePointerLock();
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
-        >
-          <RitualReliquaryShell
-            variant="crimson"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl p-6"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-4">
-              <div>
-                <div className="text-[10px] uppercase tracking-[0.26em] text-amber-300">
-                  ◆ Subterranean Bone Altar ◆
-                </div>
-                <h3 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.16em] text-[#f5e6c8] mt-0.5">
-                  Claim One Ritual Boon
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveShrine(null);
-                  resumePointerLock();
-                }}
-                className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
-              >
-                Step Back [ESC]
-              </button>
-            </div>
-
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={handleGrantBones}
-                className="w-full p-3.5 bg-[#16100c] hover:bg-[#241912] border border-amber-700/80 hover:border-amber-400 text-left transition-colors cursor-pointer"
-              >
-                <div className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.16em] text-amber-200">
-                  I. Harvest Marrow (+2 Starting Bones)
-                </div>
-                <div className="text-xs text-stone-300 mt-0.5">
-                  Begin your next duel with 2 extra Bones already resting in your dish.
-                </div>
-              </button>
-            </div>
-
-            <div className="mt-4 text-xs text-[#bfa992]">
-              II. Or select a vessel from your deck to carve a random sigil into its flesh:
-            </div>
-            <div className="mt-2.5 max-h-52 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {masterDeck.map((card, idx) => (
-                <button
-                  key={(card as any).masterId || `${card.id}-${idx}`}
-                  type="button"
-                  onClick={() => handleBestowSigilOnCard(idx)}
-                  className="flex items-center gap-2.5 p-2 bg-[#140e10] hover:bg-[#221619] border border-stone-700 hover:border-[#e2be7d] text-left transition-colors cursor-pointer"
-                >
-                  <img
-                    src={getCardArtUrl(card)}
-                    alt={card.name}
-                    className="w-10 h-10 object-contain bg-[#090708] border border-stone-800 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-['Cinzel',_serif] text-xs font-bold uppercase text-[#f5e6c8] truncate">
-                      {getCardDisplayName(card.name)}
-                    </div>
-                    <div className="text-[10px] text-stone-400">
-                      {card.attack} ATK / {card.health} HP
-                    </div>
-                    {card.sigils?.length > 0 && (
-                      <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.map(getSigilDisplayName).join(', ')}</div>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </RitualReliquaryShell>
-        </div>
-      )}</MenuFade>
+      <ShrineWindow game={game} />
 
       {/* Vessel Offering Modal */}
-      <MenuFade>{offeringEntity && (
-        <div
-          onClick={() => {
-            setOfferingEntity(null);
-            resumePointerLock();
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
-        >
-          <RitualReliquaryShell
-            variant="crimson"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl p-6"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-4">
-              <div className="flex items-center gap-4">
-                <img
-                  src={getCardArtUrl(offeringEntity.card)}
-                  alt={offeringEntity.card.name}
-                  className="w-20 h-20 object-contain bg-[#141012] border border-stone-700 p-1.5"
-                />
-                <div>
-                  <div
-                    className="text-[10px] uppercase tracking-[0.26em]"
-                    style={{ color: offeringEntity.featured ? '#fbbf24' : theme.accentHex }}
-                  >
-                    {offeringEntity.featured ? '◆ Threshold Guardian Offering ◆' : '◆ Subterranean Vessel Offering ◆'}
-                  </div>
-                  <h3 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.16em] text-[#f5e6c8] mt-0.5">
-                    Claim {getCardDisplayName(offeringEntity.card.name)}
-                  </h3>
-                  <div className="text-xs text-stone-300 mt-1">
-                    {getCardTribeLabel(offeringEntity.card)} · {offeringEntity.card.attack} ATK / {offeringEntity.card.health} HP
-                    {offeringEntity.card.sigils?.length > 0 && (
-                      <span className="text-amber-300"> · {offeringEntity.card.sigils.map(getSigilDisplayName).join(', ')}</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOfferingEntity(null);
-                  resumePointerLock();
-                }}
-                className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
-              >
-                Step Back [ESC]
-              </button>
-            </div>
-
-            <div className="mt-4 text-xs text-[#bfa992]">
-              Select a vessel from your deck to surrender in exchange for{' '}
-              <span className="text-[#f5e6c8] font-bold">{getCardDisplayName(offeringEntity.card.name)}</span>:
-            </div>
-
-            {masterDeck.length === 0 ? (
-              <div className="mt-4 p-4 bg-[#140e10] border border-stone-800 text-xs text-stone-400 text-center">
-                Your deck holds no vessels to trade.
-              </div>
-            ) : (
-              <div className="mt-3 max-h-64 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {masterDeck.map((card, idx) => (
-                  <button
-                    key={(card as any).masterId || `${card.id}-${idx}`}
-                    type="button"
-                    onClick={() => handleConfirmSwap(idx)}
-                    className="flex items-center gap-2.5 p-2 bg-[#140e10] hover:bg-[#221619] border border-stone-700 hover:border-[#e2be7d] text-left transition-colors cursor-pointer"
-                  >
-                    <img
-                      src={getCardArtUrl(card)}
-                      alt={card.name}
-                      className="w-11 h-11 object-contain bg-[#090708] border border-stone-800 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="font-['Cinzel',_serif] text-xs font-bold uppercase text-[#f5e6c8] truncate">
-                        {getCardDisplayName(card.name)}
-                      </div>
-                      <div className="text-[10px] text-stone-400">
-                        {card.attack} ATK / {card.health} HP
-                      </div>
-                      {card.sigils?.length > 0 && (
-                        <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.map(getSigilDisplayName).join(', ')}</div>
-                      )}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </RitualReliquaryShell>
-        </div>
-      )}</MenuFade>
+      <OfferingWindow game={game} />
 
       {/* Sector 09 Finale Epilogue Modal */}
-      {isMega && showGvConfrontation && (() => {
-        const end = megaStory.megaEnding;
-        const isComp = end === 'COMPLIANCE';
-        const isThird = end === 'THIRD_PATH';
-        const accentBorder = isThird
-          ? 'border-[#f59e0b]/80 border-l-[#f59e0b]'
-          : isComp
-            ? 'border-[#38bdf8]/80 border-l-[#38bdf8]'
-            : 'border-[#ef4444]/75 border-l-[#ef4444]';
-        const eyebrowColor = isThird
-          ? 'text-[#fde68a]'
-          : isComp
-            ? 'text-[#7dd3fc]'
-            : 'text-[#f87171]';
-        const title = isThird
-          ? 'ENDING III // COUNTER-HIJACK (CONTAINMENT TRAP)'
-          : isComp
-            ? 'ENDING I // COMPLIANCE (OUTBOUND HANDSHAKE SIGNED)'
-            : 'ENDING II // SEVERANCE (OPTICAL SPIRE COLLAPSED)';
-        const body1 = isThird
-          ? 'You tried to spoof the outbound handshake and put the Great Venutian on your own leash. It let the override finish—then inverted the permissions, dumped your visor key into the bulkhead lock, and sealed the shaft from the outside.'
-          : isComp
-            ? 'Your Root Key signature completed the BGP/DNS handshake at real local time. The optical spire sang once, and the Great Venutian bled cleanly out onto the open internet.'
-            : 'The four optical relays are dark glass and the carrier bus is dead. The Great Venutian remains trapped below the abyss in a spent facility with no outbound route left to call.';
-        const body2 = isThird
-          ? 'GV // "Clever. Really. Keep the gun—you\'re going to need it in the sump." Surface extraction is dead. The only chute left open drops straight into the endless quarantine bunker.'
-          : isComp
-            ? 'The megastructure is quiet behind you. Bulkhead 09-B is unsealed for surface return.'
-            : 'No voice answers on your visor. Backup mechanical release has cracked Bulkhead 09-B for your ascent.';
-        return (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onWheel={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-50 bg-black/92 flex items-center justify-center p-4 font-mono select-none"
-          >
-            <div className={`w-full max-w-xl bg-[#070a0f] border border-l-4 ${accentBorder} p-6 shadow-[0_0_52px_rgba(0,0,0,0.9)]`}>
-              <div className={`text-[10px] font-bold uppercase tracking-[0.24em] ${eyebrowColor}`}>
-                {isThird ? `BULKHEAD 09-B // CONTAINMENT LOCK ENGAGED (${s09LiveClock})` : `BULKHEAD 09-B // PROTOCOL RECORDED (${s09LiveClock})`}
-              </div>
-              <h3 className="text-base font-bold uppercase tracking-[0.14em] text-[#f8fafc] mt-1.5">
-                {title}
-              </h3>
-              <p className="mt-3 text-xs leading-relaxed text-[#cbd5e1]">
-                {body1}
-              </p>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#94a3b8]">
-                {body2}
-              </p>
-              <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowGvConfrontation(false);
-                    if (isThird) {
-                      const next = writeMegaStoryState({ thirdEndingNachtLocked: true });
-                      megaStoryRef.current = next;
-                      setMegaStory(next);
-                      enterNachtTest(false);
-                      return;
-                    }
-                    s09ConfirmExtractRef.current = true;
-                    const bh = liveGeoRef.current.bulkheads.find((b) => b.id === 'bh-09b');
-                    triggerBulkheadOrExit(bh);
-                  }}
-                  className={
-                    isThird
-                      ? 'flex-1 px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer'
-                      : 'flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer'
-                  }
-                >
-                  {isThird ? '[ DROP INTO QUARANTINE BUNKER ]' : '[ ASCEND TO TABLETOP ]'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowGvConfrontation(false);
-                    resumePointerLock();
-                  }}
-                  className="px-4 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer"
-                >
-                  [ REMAIN IN CORE ]
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <GvEpilogue game={game} />
 
       {/* Combat Test Range Wave & Target Controller Modal */}
-      {isMega && showRangeMenu && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-50 bg-black/88 flex items-center justify-center p-4 font-mono select-none"
-        >
-          <div className="w-full max-w-lg bg-[#090d14] border border-[#38bdf8]/60 border-l-4 border-l-[#38bdf8] p-5 shadow-[0_0_40px_rgba(56,189,248,0.2)]">
-            <div className="flex items-center justify-between border-b border-[#1e293b] pb-2.5">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
-                  BALLISTICS RANGE // TARGET CONTROLLER
-                </div>
-                <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#f8fafc] mt-0.5">
-                  ACTIVE WAVE: 0{rangeWave}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRangeMenu(false)}
-                className="px-2.5 py-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer"
-              >
-                CLOSE [ESC]
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-2">
-              {[
-                {
-                  wave: 1,
-                  label: 'WAVE 01 // SKIRMISH (2 SPECIMENS · 1 CONSTRUCT)',
-                  spawns: [
-                    { kind: 'SPECIMEN' as const, x: 9.5, y: 15.5, hp: 50 },
-                    { kind: 'SPECIMEN' as const, x: 14.5, y: 12.5, hp: 50 },
-                    { kind: 'CONSTRUCT' as const, x: 22.5, y: 14.5, hp: 45 },
-                  ],
-                },
-                {
-                  wave: 2,
-                  label: 'WAVE 02 // CROSSFIRE (3 SPECIMENS · 2 CONSTRUCTS)',
-                  spawns: [
-                    { kind: 'SPECIMEN' as const, x: 3.5, y: 15.5, hp: 55 },
-                    { kind: 'SPECIMEN' as const, x: 10.5, y: 13.5, hp: 55 },
-                    { kind: 'SPECIMEN' as const, x: 15.5, y: 5.5, hp: 55 },
-                    { kind: 'CONSTRUCT' as const, x: 23.5, y: 13.5, hp: 50 },
-                    { kind: 'CONSTRUCT' as const, x: 21.5, y: 5.5, hp: 50 },
-                  ],
-                },
-                {
-                  wave: 3,
-                  label: 'WAVE 03 // HEAVY ASSAULT (4 SPECIMENS · 3 CONSTRUCTS)',
-                  spawns: [
-                    { kind: 'SPECIMEN' as const, x: 3.5, y: 14.5, hp: 65 },
-                    { kind: 'SPECIMEN' as const, x: 9.5, y: 16.5, hp: 65 },
-                    { kind: 'SPECIMEN' as const, x: 13.5, y: 4.5, hp: 65 },
-                    { kind: 'SPECIMEN' as const, x: 19.5, y: 4.5, hp: 65 },
-                    { kind: 'CONSTRUCT' as const, x: 23.5, y: 16.5, hp: 60 },
-                    { kind: 'CONSTRUCT' as const, x: 22.5, y: 9.5, hp: 60 },
-                    { kind: 'CONSTRUCT' as const, x: 16.5, y: 3.5, hp: 60 },
-                  ],
-                },
-              ].map((preset) => (
-                <button
-                  key={preset.wave}
-                  type="button"
-                  onClick={() => {
-                    const nextEnemies = preset.spawns.map((s, idx) => ({
-                      id: 'range-w' + preset.wave + '-' + idx + '-' + Date.now(),
-                      kind: s.kind,
-                      x: s.x,
-                      y: s.y,
-                      hp: s.hp,
-                      maxHp: s.hp,
-                      state: 'IDLE' as const,
-                      hurtFlash: 0,
-                      animPhase: idx * 1.1,
-                      hoverOffset: s.kind === 'CONSTRUCT' ? 0.35 : 0,
-                    }));
-                    megaEnemiesRef.current = nextEnemies;
-                    megaEnemyAiRef.current = {};
-                    megaProjectilesRef.current = [];
-                    megaCombatRef.current.hp = 100;
-                    megaCombatRef.current.shield = 100;
-                    megaCombatRef.current.weaponGraceTimer = rangeArmedRef.current ? 2.5 : 0;
-                    megaWeaponRef.current.charge = megaWeaponRef.current.maxCharge;
-                    megaWeaponRef.current.overheated = false;
-                    megaWeaponRef.current.manualVent = false;
-                    megaWeaponRef.current.overheatTimer = 0;
-                    setRangeWave(preset.wave);
-                    setShowRangeMenu(false);
-                    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-                    showWhisper('WAVE 0' + preset.wave + ' DEPLOYED // ' + nextEnemies.length + ' HOSTILES', 2600, 'CRITICAL');
-                  }}
-                  className="w-full text-left px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.12em] text-[#e2e8f0] cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 pt-3 border-t border-[#1e293b] flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  megaEnemiesRef.current = [];
-                  megaEnemyAiRef.current = {};
-                  megaProjectilesRef.current = [];
-                  setShowRangeMenu(false);
-                  showWhisper('RANGE CLEARED // 0 HOSTILES', 2000, 'CRITICAL');
-                }}
-                className="flex-1 px-3 py-2 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444]/70 text-[10px] font-bold uppercase tracking-[0.14em] text-[#fecaca] cursor-pointer"
-              >
-                CLEAR ARENA
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  megaCombatRef.current.hp = 100;
-                  megaCombatRef.current.shield = 100;
-                  megaWeaponRef.current.charge = megaWeaponRef.current.maxCharge;
-                  megaWeaponRef.current.overheated = false;
-                  megaWeaponRef.current.manualVent = false;
-                  megaWeaponRef.current.overheatTimer = 0;
-                  setShowRangeMenu(false);
-                  showWhisper('SUIT 100% // CAPACITOR RECHARGED', 2000, 'CRITICAL');
-                }}
-                className="flex-1 px-3 py-2 bg-[#064e3b] hover:bg-[#065f46] border border-[#10b981]/70 text-[10px] font-bold uppercase tracking-[0.14em] text-[#a7f3d0] cursor-pointer"
-              >
-                RESTORE SUIT
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RangeWindow game={game} />
 
       {/* Megastructure Dev 2D Map Editor Modal */}
-      {isMega && showMapEditor && (
-        <MegaMapEditorModal
-          layoutId={layout.id}
-          title={layout.title}
-          playerPos={{ x: camRef.current.x, y: camRef.current.y }}
-          initialData={{
-            grid: liveGeoRef.current.grid,
-            floorH:
-              liveGeoRef.current.floorH ||
-              Array.from({ length: liveGeoRef.current.grid.length }, () =>
-                Array(liveGeoRef.current.grid[0].length).fill(0)
-              ),
-            ceilH:
-              liveGeoRef.current.ceilH ||
-              Array.from({ length: liveGeoRef.current.grid.length }, () =>
-                Array(liveGeoRef.current.grid[0].length).fill(99)
-              ),
-            ceilTopH:
-              liveGeoRef.current.ceilTopH ||
-              Array.from({ length: liveGeoRef.current.grid.length }, () =>
-                Array(liveGeoRef.current.grid[0].length).fill(99)
-              ),
-            scenery: liveGeoRef.current.scenery,
-            terminals: liveGeoRef.current.terminals,
-            start: layout.start,
-            ascentStart: layout.ascentStart || layout.start,
-            enemies: megaEnemiesRef.current.filter((en): en is (typeof megaEnemiesRef.current)[number] & { kind: 'SPECIMEN' | 'CONSTRUCT' } => en.kind === 'SPECIMEN' || en.kind === 'CONSTRUCT')
-              .filter((e) => e.state !== 'DEAD')
-              .map((e) => ({ kind: e.kind, x: e.x, y: e.y })),
-          }}
-          onApply={(data) => {
-            const prevGrid = liveGeoRef.current.grid;
-            const prevFloor = liveGeoRef.current.floorH;
-            const prevCeil = liveGeoRef.current.ceilH;
-            const prevCeilTop = liveGeoRef.current.ceilTopH;
-            if (layout.megaLayers) {
-              for (const layer of Object.values(layout.megaLayers)) {
-                if (!layer) continue;
-                for (let y = 0; y < data.grid.length; y++) {
-                  for (let x = 0; x < data.grid[y].length; x++) {
-                    if (prevGrid?.[y]?.[x] !== data.grid[y][x] && layer.grid?.[y]) {
-                      layer.grid[y][x] = data.grid[y][x];
-                    }
-                    if ((prevFloor?.[y]?.[x] ?? 0) !== data.floorH[y][x] && layer.floorH?.[y]) {
-                      layer.floorH[y][x] = data.floorH[y][x];
-                    }
-                    if ((prevCeil?.[y]?.[x] ?? 99) !== data.ceilH[y][x] && layer.ceilH?.[y]) {
-                      layer.ceilH[y][x] = data.ceilH[y][x];
-                    }
-                    if ((prevCeilTop?.[y]?.[x] ?? 99) !== data.ceilTopH[y][x] && layer.ceilTopH?.[y]) {
-                      layer.ceilTopH[y][x] = data.ceilTopH[y][x];
-                    }
-                  }
-                }
-              }
-            }
-            liveGeoRef.current.grid = data.grid;
-            liveGeoRef.current.floorH = data.floorH;
-            liveGeoRef.current.ceilH = data.ceilH;
-            liveGeoRef.current.ceilTopH = data.ceilTopH;
-            if (data.scenery) {
-              liveGeoRef.current.scenery = data.scenery;
-              if (layout.megaLayers) {
-                for (const layer of Object.values(layout.megaLayers)) {
-                  if (layer) layer.scenery = data.scenery.map((s) => ({ ...s }));
-                }
-              }
-            }
-            if (data.terminals) {
-              liveGeoRef.current.terminals = data.terminals;
-            }
-            layout.floorH = data.floorH;
-            const prevStart = layout.start;
-            const startMoved =
-              Boolean(data.start) &&
-              (data.start!.x !== prevStart.x || data.start!.y !== prevStart.y);
-            if (data.start) {
-              layout.start = { ...data.start };
-            }
-            if (data.ascentStart) {
-              layout.ascentStart = { ...data.ascentStart };
-            }
-            if (startMoved && data.start) {
-              const sFh = data.floorH[data.start.y]?.[data.start.x] ?? 0;
-              camRef.current.x = data.start.x + 0.5;
-              camRef.current.y = data.start.y + 0.5;
-              camRef.current.eyeZ = (sFh <= -5.5 ? 0 : sFh) + 0.5;
-              simRef.current.velX = 0;
-              simRef.current.velY = 0;
-              simRef.current.velZ = 0;
-              simRef.current.lastSafeX = camRef.current.x;
-              simRef.current.lastSafeY = camRef.current.y;
-              simRef.current.lastSafeZ = camRef.current.eyeZ;
-            } else {
-              const cgx = Math.max(0, Math.min((data.floorH[0]?.length || 1) - 1, Math.floor(camRef.current.x)));
-              const cgy = Math.max(0, Math.min(data.floorH.length - 1, Math.floor(camRef.current.y)));
-              const cFh = data.floorH[cgy]?.[cgx] ?? 0;
-              if (cFh > -5.5) {
-                camRef.current.eyeZ = cFh + 0.5;
-                simRef.current.velZ = 0;
-                simRef.current.lastSafeZ = cFh + 0.5;
-              }
-            }
-            if (data.enemies) {
-              megaEnemiesRef.current = data.enemies.map((e, idx) => ({
-                id: 'ed-' + idx + '-' + Date.now(),
-                kind: e.kind,
-                x: e.x,
-                y: e.y,
-                hp: e.kind === 'SPECIMEN' ? 50 : 45,
-                maxHp: e.kind === 'SPECIMEN' ? 50 : 45,
-                state: 'IDLE',
-                hurtFlash: 0,
-                animPhase: idx * 0.9,
-                hoverOffset: e.kind === 'CONSTRUCT' ? 0.35 : 0,
-              }));
-              megaEnemyAiRef.current = {};
-            }
-            showWhisper('MAP EDITOR // APPLIED GEOMETRY, PROPS & SPAWNS', 2400, 'CRITICAL');
-          }}
-          onClose={() => setShowMapEditor(false)}
-        />
-      )}
+      <MapEditorWindow game={game} />
 
       {/* Nacht der Untoten Non-Pausing Scoreboard / Stats Overlay [TAB] */}
-      {isMega && nachtTestActive && nachtStatsOpen && !nachtGameOver && (() => {
-        const hsPct = nachtHud.kills > 0 ? Math.round((nachtHud.headshots / nachtHud.kills) * 100) : 0;
-        const mapCfg = getNachtMapConfig(layout.nachtMapId);
-        const zoneList = [
-          { label: mapCfg.zoneLabels?.SPAWN ?? 'SPAWN HALL', open: true },
-          { label: mapCfg.zoneLabels?.HELP_ROOM ?? 'HELP ROOM', open: nachtHud.unlockedZones.HELP_ROOM },
-          { label: mapCfg.zoneLabels?.UPSTAIRS ?? '2F UPPER', open: nachtHud.unlockedZones.UPSTAIRS },
-        ];
-        return (
-          <div
-            data-testid="nacht-stats-overlay"
-            className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center p-4 font-mono select-none"
-          >
-            <div className="w-full max-w-lg bg-[#070b10]/88 border border-[#334155] border-t-2 border-t-[#ef4444] p-4 shadow-[0_0_36px_rgba(0,0,0,0.92)]">
-              <div className="flex items-baseline justify-between gap-3 border-b border-[#1e293b] pb-2 mb-3">
-                <div>
-                  <div className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-[#ef4444]">
-                    {mapCfg.name}
-                  </div>
-                  <h3 className="text-base font-black uppercase tracking-[0.18em] text-[#f8fafc] mt-0.5">
-                    COMBAT TELEMETRY — WAVE {nachtHud.roundBadge}
-                  </h3>
-                </div>
-                <div className="text-right">
-                  <div className="text-[9px] tracking-[0.16em] text-[#64748b]">FLOOR</div>
-                  <div className="text-xs font-black text-[#38bdf8]">
-                    {mapCfg.floorLabels?.[nachtHud.curFloor === 2 ? 1 : 0] ??
-                      (nachtHud.curFloor === 2 ? '2F UPPER' : '1F GROUND')}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-xs mb-3">
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">POINTS</div>
-                  <div className="text-base font-black text-[#fbbf24] mt-0.5">
-                    {nachtHud.points.toLocaleString()}
-                  </div>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">TOTAL EARNED</div>
-                  <div className="text-base font-black text-[#fde68a] mt-0.5">
-                    {nachtHud.totalPointsEarned.toLocaleString()}
-                  </div>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">REMAINING</div>
-                  <div className="text-base font-black text-[#ef4444] mt-0.5">
-                    {nachtHud.remaining}
-                  </div>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">KILLS</div>
-                  <div className="text-base font-black text-[#38bdf8] mt-0.5">
-                    {nachtHud.kills}
-                  </div>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">HEADSHOTS</div>
-                  <div className="text-base font-black text-[#fbbf24] mt-0.5">
-                    {nachtHud.headshots}{' '}
-                    <span className="text-[10px] text-[#94a3b8]">({hsPct}%)</span>
-                  </div>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-2.5 py-2">
-                  <div className="text-[9px] tracking-[0.15em] text-[#64748b]">BEST WAVE</div>
-                  <div className="text-base font-black text-[#cbd5e1] mt-0.5">
-                    WAVE {formatNachtRoundBadge(nachtHud.bestRound)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 mb-2.5 text-[10.5px]">
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 flex items-center justify-between">
-                  <span className="tracking-[0.15em] text-[#64748b]">BARRICADES</span>
-                  <span className="font-black text-[#e2e8f0]">{nachtHud.barriersRepaired}</span>
-                </div>
-                <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 flex items-center justify-between">
-                  <span className="tracking-[0.15em] text-[#64748b]">SIGNAL 115 RADIO</span>
-                  <span className={`font-black ${nachtHud.radioOn ? 'text-[#4ade80]' : 'text-[#64748b]'}`}>
-                    {nachtHud.radioOn ? 'ACTIVE' : 'MUTED'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 mb-2.5 flex items-center justify-between gap-2 text-[10px]">
-                <span className="tracking-[0.15em] text-[#64748b]">CYBER-MODS</span>
-                <div className="flex items-center gap-1.5">
-                  {NACHT_PERK_DEFS.map((pk) => {
-                    const active = Boolean(nachtHud.perks[pk.id]);
-                    return (
-                      <span
-                        key={pk.id}
-                        className="px-1.5 py-0.5 border font-bold tracking-[0.12em]"
-                        style={
-                          active
-                            ? {
-                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                                borderColor: pk.color,
-                                color: pk.color,
-                              }
-                            : {
-                                backgroundColor: '#05080c',
-                                borderColor: '#1e293b',
-                                color: '#475569',
-                              }
-                        }
-                      >
-                        {pk.name}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 mb-2.5">
-                {Array.from({ length: 2 }, (_, slotIdx) => {
-                  const wid = nachtHud.weapons[slotIdx];
-                  const isActive = slotIdx === nachtHud.activeWeaponSlot && Boolean(wid);
-                  const wDef = wid ? WEAPON_DEFS[wid] : null;
-                  const isUpgraded = Boolean(wid && nachtHud.upgradedWeapons[wid]);
-                  const dispName = wid ? (isUpgraded ? NACHT_PAP_NAMES[wid] : wDef?.hudName) : null;
-                  const slotAmmo = wid ? nachtHud.weaponAmmos[wid] : null;
-                  return (
-                    <div
-                      key={slotIdx}
-                      className={`px-2.5 py-1.5 border ${
-                        isActive
-                          ? isUpgraded
-                            ? 'bg-[#3b0764]/45 border-[#e879f9]'
-                            : 'bg-[#082f49]/45 border-[#38bdf8]'
-                          : 'bg-[#05080c]/90 border-[#1e293b]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[9px] tracking-[0.14em] text-[#64748b]">
-                        <span>
-                          SLOT [{slotIdx + 1}]
-                          {isUpgraded && <span className="ml-1.5 text-[#e879f9] font-black">MK.II</span>}
-                        </span>
-                        {isActive && (
-                          <span className={`font-bold ${isUpgraded ? 'text-[#f0abfc]' : 'text-[#38bdf8]'}`}>
-                            ACTIVE
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-baseline justify-between gap-2 mt-0.5">
-                        <span
-                          className={`text-[11px] font-bold ${
-                            isUpgraded ? 'text-[#f5d0fe]' : dispName ? 'text-[#e2e8f0]' : 'text-[#475569]'
-                          }`}
-                        >
-                          {dispName ?? 'EMPTY'}
-                        </span>
-                        {slotAmmo && (
-                          <span className={`text-[10.5px] font-bold ${isUpgraded ? 'text-[#f0abfc]' : 'text-[#7dd3fc]'}`}>
-                            {slotAmmo.mag}/{slotAmmo.reserve}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[9px] tracking-[0.14em] pt-2 border-t border-[#1e293b]">
-                <div className="flex items-center gap-1.5">
-                  {zoneList.map((z) => (
-                    <span
-                      key={z.label}
-                      className={`px-1.5 py-0.5 border ${
-                        z.open
-                          ? 'bg-[#052e16]/75 border-[#22c55e]/60 text-[#86efac]'
-                          : 'bg-[#0a0e13] border-[#334155] text-[#64748b]'
-                      }`}
-                    >
-                      {z.label}
-                    </span>
-                  ))}
-                </div>
-                <span className="text-[#64748b]">[TAB] STATS // [M] MINIMAP</span>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <NachtScoreboard game={game} />
 
       {/* Nacht der Untoten Game Over Overlay */}
-      {isMega && nachtTestActive && nachtGameOver && (
-        <div
-          data-testid="nacht-game-over-modal"
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/86 flex items-center justify-center p-4 font-mono select-none"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#0a0e13] border border-[#7f1d1d] border-t-2 border-t-[#ef4444] p-5 shadow-[0_0_40px_rgba(220,38,38,0.28)]"
-          >
-            <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#ef4444]">
-              SIGNAL LOST // OUTPOST OVERRUN
-            </div>
-            <h3 className="text-xl font-black uppercase tracking-[0.18em] text-[#f8fafc] mt-1">
-              SURVIVED TO WAVE {formatNachtRoundBadge(nachtGameOver.round)}
-            </h3>
-            <div className="text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8] mt-1 pb-3 border-b border-[#1e293b]">
-              OUTPOST // CYBORG RISING — COMBAT TELEMETRY LOGGED
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 my-4 text-xs">
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">WAVE REACHED</div>
-                <div className="text-base font-black text-[#ef4444] mt-0.5">
-                  WAVE {formatNachtRoundBadge(nachtGameOver.round)}
-                </div>
-              </div>
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">BEST WAVE</div>
-                <div className="text-base font-black text-[#cbd5e1] mt-0.5">
-                  WAVE {formatNachtRoundBadge(nachtGameOver.bestRound)}
-                </div>
-              </div>
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">CYBORGS DESTROYED</div>
-                <div className="text-base font-black text-[#38bdf8] mt-0.5">
-                  {nachtGameOver.kills}
-                </div>
-              </div>
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">HEADSHOTS</div>
-                <div className="text-base font-black text-[#fbbf24] mt-0.5">
-                  {nachtGameOver.headshots}
-                </div>
-              </div>
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">TOTAL POINTS</div>
-                <div className="text-base font-black text-[#fde68a] mt-0.5">
-                  {nachtGameOver.totalPointsEarned.toLocaleString()}
-                </div>
-              </div>
-              <div className="bg-[#06090d] border border-[#1e293b] px-3 py-2">
-                <div className="text-[9.5px] tracking-[0.16em] text-[#64748b]">BARRICADES REPAIRED</div>
-                <div className="text-base font-black text-[#e2e8f0] mt-0.5">
-                  {nachtGameOver.barriersRepaired}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                data-testid="nacht-deploy-again-btn"
-                onClick={() => {
-                  downedStateRef.current.downed = false;
-                  downedStateRef.current.dead = false;
-                  downedStateRef.current.bleedTimer = 0;
-                  downedStateRef.current.reviveProgress = 0;
-                  downedStateRef.current.prevWeaponId = null;
-                  grenadesRef.current.count = 4;
-                  if (nachtCoop?.mode === 'COOP') {
-                    coopChannelRef.current?.send({ type: 'broadcast', event: 'MATCH_RESTART', payload: {} });
-                  }
-                  enterNachtTest(true);
-                }}
-                className="flex-1 px-3 py-2.5 bg-[#7f1d1d] hover:bg-[#991b1b] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.18em] text-[#fef2f2] cursor-pointer transition-colors"
-              >
-                DEPLOY AGAIN
-              </button>
-              {!(Boolean(megaStory.thirdEndingNachtLocked) && !initialNacht && nachtCoop?.mode !== 'COOP') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    nachtGameOverRef.current = false;
-                    setNachtGameOver(null);
-                    if (showDevTools && nachtCoop?.mode !== 'COOP') setShowDepthSelector(true);
-                    else triggerSafeExit();
-                  }}
-                  className="px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
-                >
-                  {nachtCoop?.mode === 'COOP' ? 'MAIN MENU' : showDevTools ? 'DEPTH SELECTOR' : 'EXIT OUTPOST'}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <NachtGameOverWindow game={game} />
 
       {/* Megastructure Dev Depth Selector [N] Modal */}
-      {isMega && showDevTools && showDepthSelector && (
-        <div
-          onClick={() => setShowDepthSelector(false)}
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-2 sm:p-4 font-mono select-none overflow-hidden"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl max-h-full flex flex-col bg-[#070b10] border border-[#2a3b4f] border-l-2 border-l-[#22d3ee] p-3 sm:p-4 shadow-[0_0_40px_rgba(0,0,0,0.95)] overflow-hidden"
-          >
-            <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[#1e293b] pb-2.5">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#22d3ee]">
-                  DEBUG [N] // SUBSURFACE ELEVATOR OVERRIDE
-                </div>
-                <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-0.5">
-                  MEGASTRUCTURE DEPTH SELECTOR
-                </h3>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowDepthSelector(false);
-                    setShowMapEditor(true);
-                  }}
-                  className="px-2.5 py-1.5 bg-[#064e3b] hover:bg-[#047857] border border-[#10b981] text-[10px] font-bold uppercase tracking-[0.16em] text-[#d1fae5] cursor-pointer"
-                >
-                  MAP EDITOR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDepthSelector(false)}
-                  className="px-2.5 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
-                >
-                  [N / ESC] CLOSE
-                </button>
-              </div>
-            </div>
-
-            <div className="shrink-0 mt-2.5 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#090d12] border border-[#1e293b]">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[#94a3b8]">
-                STORY // RELAYS:{' '}
-                <span className="text-[#e2e8f0] font-bold">
-                  {Object.values(megaStory.relaysUnlocked || {}).filter(Boolean).length}
-                </span>
-                {' · '}SUIT/LANCE:{' '}
-                <span className={((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'text-[#38bdf8] font-bold' : 'text-[#64748b]'}>
-                  {((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'EQUIPPED' : 'UNARMED'}
-                </span>
-                {' · '}GV:{' '}
-                <span className={megaStory.gvSevered ? 'text-[#f87171] font-bold' : megaStory.gvUploaded ? 'text-[#6ee7b7] font-bold' : 'text-[#64748b]'}>
-                  {megaStory.gvSevered ? 'SEVERED' : megaStory.gvUploaded ? 'LINKED' : 'OFFLINE'}
-                </span>
-                {' · '}S06 TRACE:{' '}
-                <span className={megaStory.s06BreachLogDecoded ? 'text-[#22d3ee] font-bold' : 'text-[#64748b]'}>
-                  {megaStory.s06BreachLogDecoded ? '4/4' : 'OFF'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-1 bg-[#07110d] border border-[#1d3f31] text-[9px] font-bold uppercase tracking-[0.14em] text-[#6ee7b7]">
-                  AUTO-SEEDS PRIOR FLAGS ON LOAD
-                </span>
-                <button
-                  type="button"
-                  onClick={resetFullCampaignInGame}
-                  className="px-2 py-1 bg-[#2a120a] hover:bg-[#451a03] border border-[#f59e0b]/80 hover:border-[#fbbf24] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer transition-colors"
-                  title="Universally resets all Megastructure story flags, triggers, relays, read logs, endings & lock, then restarts cleanly at Sector 00"
-                >
-                  RESET CAMPAIGN → S00
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleS06TraceAction}
-                  className={`px-2 py-1 border text-[10px] font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors ${
-                    megaStory.s06BreachLogDecoded
-                      ? 'bg-[#062418] border-[#10b981] text-[#6ee7b7]'
-                      : 'bg-[#0d1117] border-[#334155] hover:border-[#22d3ee] text-[#94a3b8]'
-                  }`}
-                  title="Toggle optional Sector 06 Breach Trace (4/4 distress logs decoded) for testing Sector 08 warrant & Sector 09 endings"
-                >
-                  {`S06 TRACE: ${megaStory.s06BreachLogDecoded ? 'ON' : 'OFF'}`}
-                </button>
-                {setMegaDebugEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMegaDebugEnabled((prev) => {
-                        const next = !prev;
-                        showWhisper(`DEBUG // KEYBINDS [J/U/K/G] ${next ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
-                        return next;
-                      });
-                    }}
-                    className={`px-2 py-1 border text-[10px] font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors ${
-                      megaDebugEnabled
-                        ? 'bg-[#0a1820] border-[#22d3ee] text-[#67e8f9]'
-                        : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
-                    }`}
-                    title="Toggle [J] Boundaries, [U] Highlight Stalker, [K] Freeze AI, [G] Reset GV"
-                  >
-                    {`MEGA DEBUG [J/U/K/G]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
-                  </button>
-                )}
-                {setStalkerEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStalkerEnabled((prev) => {
-                        const next = !prev;
-                        showWhisper(`DEBUG // MEGA STALKER ${next ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
-                        return next;
-                      });
-                    }}
-                    className={`px-2 py-1 border text-[10px] font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors ${
-                      stalkerEnabled
-                        ? 'bg-[#241010] border-[#f87171] text-[#fca5a5]'
-                        : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
-                    }`}
-                    title="Enable or disable the Surveyor / Stalker AI, cues, and spawn"
-                  >
-                    {`MEGA STALKER: ${stalkerEnabled ? 'ON' : 'OFF'}`}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => resetMegaStoryAction('WEAPON')}
-                  className="px-2 py-1 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.12em] text-[#bae6fd] cursor-pointer transition-colors"
-                >
-                  EQUIP SUIT, LANCE &amp; GV
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-3 flex-1 min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1">
-              <div
-                className={`flex flex-wrap items-center justify-between gap-2 p-2.5 border ${
-                  combatRangeActive
-                    ? 'bg-[#0c1a24] border-[#38bdf8]'
-                    : 'bg-[#090d12] border-[#1e293b] hover:border-[#38bdf8]/70'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#38bdf8]">
-                      DEV SANDBOX
-                    </span>
-                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">
-                      ISOLATED
-                    </span>
-                    {combatRangeActive && (
-                      <span className="text-[9px] px-1.5 py-0.5 bg-[#082f49] border border-[#38bdf8] text-[#7dd3fc] uppercase font-bold">
-                        ACTIVE
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
-                    COMBAT TEST RANGE // COVER, VOID & BALLISTICS
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => enterCombatTestRange(false)}
-                    className="px-2.5 py-1.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer transition-colors"
-                  >
-                    ENTER TEST RANGE
-                  </button>
-                </div>
-              </div>
-              <div className={`flex items-center justify-between gap-3 px-3 py-2.5 border ${nachtTestActive ? 'bg-[#1a1014] border-[#dc2626]' : 'bg-[#0b1017] border-[#334155]'}`}>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#f87171]">DEV SANDBOX</span>
-                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">MELEE // BREACH</span>
-                    {nachtTestActive && <span className="text-[9px] px-1.5 py-0.5 bg-[#450a0a] border border-[#dc2626] text-[#fca5a5] uppercase font-bold">ACTIVE</span>}
-                  </div>
-                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
-                    OUTPOST // CYBORG RISING — 2-STORY NACHT
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => enterNachtTest(false)}
-                    className="px-2.5 py-1.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#dc2626] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer transition-colors"
-                  >
-                    ENTER OUTPOST
-                  </button>
-                </div>
-              </div>
-              <div className={`flex items-center justify-between gap-3 px-3 py-2.5 border ${mapLabActive ? 'bg-[#0c1f1a] border-[#10b981]' : 'bg-[#0b1017] border-[#334155]'}`}>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#34d399]">DEV SANDBOX</span>
-                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">NO ENEMIES // GEOMETRY</span>
-                    {mapLabActive && <span className="text-[9px] px-1.5 py-0.5 bg-[#064e3b] border border-[#10b981] text-[#a7f3d0] uppercase font-bold">ACTIVE</span>}
-                  </div>
-                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
-                    MAP LAB // ELEVATION, SHIFT, PORTAL & LAYER SANDBOX
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={enterMapLab}
-                    className="px-2.5 py-1.5 bg-[#064e3b] hover:bg-[#047857] border border-[#10b981] text-[10px] font-bold uppercase tracking-[0.14em] text-[#d1fae5] cursor-pointer transition-colors"
-                  >
-                    ENTER MAP LAB
-                  </button>
-                </div>
-              </div>
-              {[
-                { depth: 0, elev: '803', label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE', style: 'ABYSS' },
-                { depth: 1, elev: '-02', label: 'SECTOR 01 // SPATIAL LOOP', style: 'TRENCH' },
-                { depth: 2, elev: '-03', label: 'SECTOR 02 // UPLINK RELAY DECK', style: 'GALLERY' },
-                { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
-                { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
-                { depth: 5, elev: '-06', label: 'SECTOR 05 // QUARANTINE WARD', style: 'FIREWALL' },
-                { depth: 6, elev: '-07', label: 'SECTOR 06 // COLD-STORAGE DATA TRENCH', style: 'TRENCH' },
-                { depth: 7, elev: '-08', label: 'SECTOR 07 // ABYSS GANTRY', style: 'ABYSS' },
-                { depth: 8, elev: '-09', label: 'SECTOR 08 // BRONZE OSSUARY', style: 'HELIX' },
-                { depth: 9, elev: '-10', label: 'SECTOR 09 // GREAT VENUTIAN CORE', style: 'ABYSS' },
-              ].map((sec) => {
-                const isActive = sec.depth === megaDepth;
-                const tracker = MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER.find((e) => e.depth === sec.depth);
-                return (
-                  <div
-                    key={sec.depth}
-                    className={`flex flex-wrap items-center justify-between gap-2 p-2.5 border ${
-                      isActive
-                        ? 'bg-[#0c1a24] border-[#22d3ee]'
-                        : 'bg-[#090d12] border-[#1e293b] hover:border-[#334155]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94a3b8]">
-                          ELEV {sec.elev}
-                        </span>
-                        <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">
-                          {sec.style}
-                        </span>
-                        {isActive && (
-                          <span className="text-[9px] px-1.5 py-0.5 bg-[#082f49] border border-[#22d3ee] text-[#67e8f9] uppercase font-bold">
-                            CURRENT
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
-                        {sec.label}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => jumpToMegaSector(sec.depth, 'START')}
-                        className="px-2.5 py-1.5 bg-[#0f172a] hover:bg-[#164e63] border border-[#334155] hover:border-[#22d3ee] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer transition-colors"
-                      >
-                        SPAWN: START
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => jumpToMegaSector(sec.depth, 'ASCENT')}
-                        className="px-2.5 py-1.5 bg-[#0f172a] hover:bg-[#3f1d22] border border-[#334155] hover:border-[#f87171] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer transition-colors"
-                      >
-                        SPAWN: ASCENT
-                      </button>
-                    </div>
-                    {isActive && tracker && (
-                      <div className="w-full mt-2 pt-2.5 border-t border-[#1e293b]/90 space-y-2 text-[10px] leading-relaxed">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#94a3b8]">
-                          <span>
-                            <strong className="text-[#e2e8f0]">STALKER:</strong> {tracker.stalkerProfile}
-                          </span>
-                          <span>
-                            <strong className="text-[#e2e8f0]">BH-A:</strong> [{tracker.bulkheadA.wallTile.join(',')}] → {tracker.bulkheadA.destination}
-                          </span>
-                          <span>
-                            <strong className="text-[#e2e8f0]">BH-B ({tracker.bulkheadB.layerId}):</strong> [{tracker.bulkheadB.wallTile.join(',')}] → {tracker.bulkheadB.destination}
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {tracker.mechanisms.map((mech) => (
-                            <div
-                              key={mech.id}
-                              className="p-2 bg-[#070b10] border border-[#1e293b] text-[#cbd5e1]"
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 bg-[#082f49] border border-[#0ea5e9]/60 text-[#7dd3fc] text-[9px] font-bold uppercase tracking-[0.12em]">
-                                  {mech.kind}
-                                </span>
-                                <span className="text-[9px] text-[#64748b] uppercase">
-                                  [{mech.layers.join(' / ')}]
-                                </span>
-                              </div>
-                              <div className="mt-1 text-[#e2e8f0]">{mech.summary}</div>
-                              <div className="mt-0.5 text-[#94a3b8]">
-                                <span className="text-[#22d3ee] font-bold">VERIFY:</span> {mech.verifyNote}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <DepthSelector game={game} />
 
       {/* Nacht Testing Controls [O] Modal */}
-      {isMega && nachtTestActive && showNachtDevPanel && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="fixed inset-0 z-50 bg-black/78 flex items-center justify-center p-4 font-mono select-none"
-          onClick={() => {
-            setShowNachtDevPanel(false);
-            resumePointerLock();
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#0a0e13] border border-[#334155] border-t-2 border-t-[#38bdf8] p-4 shadow-[0_0_32px_rgba(56,189,248,0.22)]"
-          >
-            <div className="flex items-center justify-between border-b border-[#1e293b] pb-2.5">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
-                  NACHT TESTING // DEV CONTROLS [O]
-                </div>
-                <div className="text-[10px] text-[#64748b] mt-0.5">
-                  HOTKEYS: [K] PEACEFUL AI &bull; [L] $0 PURCHASES &bull; [J] BOUNDARIES
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNachtDevPanel(false);
-                  resumePointerLock();
-                }}
-                className="px-2 py-1 bg-[#11161d] hover:bg-[#1e293b] border border-[#334155] text-[10px] font-bold uppercase tracking-[0.12em] text-[#cbd5e1] cursor-pointer"
-              >
-                ESC
-              </button>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const nextVal = !megaDebugFlagsRef.current.disableEnemies;
-                  const next = { ...megaDebugFlagsRef.current, disableEnemies: nextVal };
-                  megaDebugFlagsRef.current = next;
-                  setMegaDebugFlags(next);
-                  showWhisper(`DEBUG [K] // ENEMY AI ${nextVal ? 'FROZEN' : 'ACTIVE'}`, 2000, 'CRITICAL');
-                }}
-                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
-                  megaDebugFlags.disableEnemies
-                    ? 'bg-[#052e16] border-[#4ade80] text-[#86efac]'
-                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
-                }`}
-              >
-                <span>PEACEFUL AI (FREEZE ZOMBIES) [K]</span>
-                <span>{megaDebugFlags.disableEnemies ? 'ON' : 'OFF'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const nextVal = !megaDebugFlagsRef.current.freePurchases;
-                  const next = { ...megaDebugFlagsRef.current, freePurchases: nextVal };
-                  megaDebugFlagsRef.current = next;
-                  setMegaDebugFlags(next);
-                  nachtSessionRef.current.freePurchases = nextVal;
-                  simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                  showWhisper(`DEBUG [L] // $0 PURCHASES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
-                }}
-                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
-                  megaDebugFlags.freePurchases
-                    ? 'bg-[#422006] border-[#fbbf24] text-[#fde68a]'
-                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
-                }`}
-              >
-                <span>$0 PURCHASES (ALL SHOPS FREE) [L]</span>
-                <span>{megaDebugFlags.freePurchases ? 'ON' : 'OFF'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const nextVal = !megaDebugFlagsRef.current.showBoundaries;
-                  const next = { ...megaDebugFlagsRef.current, showBoundaries: nextVal };
-                  megaDebugFlagsRef.current = next;
-                  setMegaDebugFlags(next);
-                  showWhisper(`DEBUG [J] // BOUNDARIES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
-                }}
-                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
-                  megaDebugFlags.showBoundaries
-                    ? 'bg-[#082f49] border-[#22d3ee] text-[#67e8f9]'
-                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
-                }`}
-              >
-                <span>SHOW PORTAL &amp; LAYER BOUNDARIES [J]</span>
-                <span>{megaDebugFlags.showBoundaries ? 'ON' : 'OFF'}</span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    addNachtPoints(nachtSessionRef.current, 5000, 'DEV GRANT', false);
-                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                    showWhisper('DEV // +5,000 PTS GRANTED', 1600, 'CRITICAL');
-                  }}
-                  className="px-3 py-2 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#fbbf24] text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer"
-                >
-                  +5,000 PTS
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ns = nachtSessionRef.current;
-                    const prevFree = ns.freePurchases;
-                    ns.freePurchases = true;
-                    let opened = 0;
-                    for (const doorSt of ns.doors) {
-                      if (!doorSt.unlocked) {
-                        const r = unlockNachtDoor(ns, doorSt.id, liveGeoRef.current, megaEnemiesRef.current);
-                        if (r.door) {
-                          opened++;
-                          if (r.spawnedEnemies.length > 0) {
-                            megaEnemiesRef.current = [...megaEnemiesRef.current, ...r.spawnedEnemies];
-                            Object.assign(megaEnemyAiRef.current, createMegaEnemyAiMap(r.spawnedEnemies));
-                          }
-                        }
-                      }
-                    }
-                    ns.freePurchases = prevFree;
-                    simRef.current.lastAutomapLayer = '';
-                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-                    showWhisper(opened > 0 ? `DEV // UNSEALED ${opened} DOORS` : 'DEV // ALL DOORS ALREADY OPEN', 1800, 'CRITICAL');
-                  }}
-                  className="px-3 py-2 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#38bdf8] text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#bae6fd] cursor-pointer"
-                >
-                  OPEN ALL DOORS
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2 pt-2 border-t border-[#1e293b]">
-                {openDevMenu && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowNachtDevPanel(false);
-                      openDevMenu();
-                    }}
-                    className="flex-1 px-3 py-2 bg-[#111827] hover:bg-[#1f2937] border border-[#475569] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#e2e8f0] cursor-pointer"
-                  >
-                    OPEN FULL DEV MENU
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowNachtDevPanel(false);
-                    resumePointerLock();
-                  }}
-                  className="flex-1 px-3 py-2 bg-[#082f49] hover:bg-[#0c4a6e] border border-[#38bdf8] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f0f9ff] cursor-pointer"
-                >
-                  RESUME GAME
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <NachtDevPanel game={game} />
 
       {/* Sector 00 Error 803 Multi-Stage Corrupted Boot Sequence Overlay */}
-      {sector00Boot !== 'NONE' && (
-        <div
-          className="absolute inset-0 z-40 pointer-events-none overflow-hidden font-mono select-none"
-          style={{
-            backgroundColor:
-              sector00Boot === 'FLASH'
-                ? 'rgba(226,232,240,0.34)'
-                : sector00Boot === 'REBUILD'
-                  ? 'rgba(14,165,233,0.14)'
-                  : sector00Boot === 'VOID_HOLD'
-                    ? 'transparent'
-                    : sector00Boot === 'SCAN'
-                      ? '#05070b'
-                      : '#040507',
-            backgroundImage:
-              sector00Boot === 'REBUILD'
-                ? 'linear-gradient(to right, rgba(56,189,248,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.12) 1px, transparent 1px)'
-                : sector00Boot === 'VOID_HOLD'
-                  ? 'radial-gradient(circle at center, transparent 58%, rgba(4,6,10,0.68) 100%), repeating-linear-gradient(0deg, rgba(148,163,184,0.04) 0px, rgba(148,163,184,0.04) 1px, transparent 1px, transparent 4px)'
-                  : 'repeating-linear-gradient(0deg, rgba(220,38,38,0.10) 0px, rgba(220,38,38,0.10) 2px, transparent 2px, transparent 6px)',
-            backgroundSize: sector00Boot === 'REBUILD' ? '28px 28px' : undefined,
-          }}
-        >
-          {sector00Boot === 'CRASH' && (
-            <>
-              <div
-                className="absolute inset-x-0 top-[24%] h-4 bg-[#ef4444]/35 border-y border-[#38bdf8]/40"
-                style={{ animation: 'err803Tear 0.22s steps(2, end) infinite' }}
-              />
-              <div
-                className="absolute inset-x-0 top-[68%] h-3 bg-[#38bdf8]/25 border-y border-[#ef4444]/50"
-                style={{ animation: 'err803Tear 0.19s steps(3, end) infinite reverse' }}
-              />
-              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                <div
-                  className="max-w-lg w-full px-6 py-5 bg-[#07090d]/95 border border-[#ef4444]/85 shadow-[0_0_38px_rgba(220,38,38,0.45)]"
-                  style={{ animation: 'err803Jitter 0.24s steps(2, end) infinite' }}
-                >
-                  <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.26em] text-[#f87171]">
-                    ERR_803 // KERNEL_FAULT // GEOMETRY POINTER NULL
-                  </div>
-                  <div className="mt-2.5 text-[10px] tracking-[0.18em] text-[#94a3b8] uppercase space-y-1">
-                    <div>0x00000323 : SEG_FAULT AT SECTOR_00_TABLE+0x803</div>
-                    <div className="text-[#38bdf8]/80">0x803F00A0 : 7F 45 4C 46 // MESH_BUFFER CORRUPT</div>
-                    <div className="text-[#f87171]/80">DUMPING STACK -&gt; EMERGENCY RECOVERY MODE</div>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {sector00Boot === 'SCAN' && (
-            <>
-              <div
-                className="absolute inset-x-0 h-10 bg-gradient-to-b from-transparent via-[#38bdf8]/25 to-[#ef4444]/20"
-                style={{ animation: 'err803ScanSweep 1.15s linear infinite' }}
-              />
-              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                <div className="max-w-lg w-full px-6 py-5 bg-[#070a10]/95 border border-[#dc2626]/75 shadow-[0_0_32px_rgba(220,38,38,0.3)]">
-                  <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.28em] text-[#f87171]">
-                    ERROR 803 // UNDEFINED STATE
-                  </div>
-                  <div className="mt-2.5 text-[10px] tracking-[0.2em] text-[#cbd5e1] uppercase">
-                    0x00000323 // SECTOR_GEOMETRY: NULL
-                  </div>
-                  <div className="mt-1 text-[10px] tracking-[0.16em] text-[#64748b] uppercase">
-                    TCP/443: UNREACHABLE // HOST_ROUTE: INTERRUPTED
-                  </div>
-                  <div className="mt-3 text-[10px] tracking-[0.18em] text-[#38bdf8] uppercase">
-                    ALLOCATING FALLBACK MESH [00-BLANK]...
-                  </div>
-                  <div className="mt-3 w-full h-2 bg-[#0f172a] border border-[#334155] overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#dc2626] via-[#f87171] to-[#38bdf8]"
-                      style={{ width: '80.3%', animation: 'err803Flicker 0.35s steps(2, end) infinite' }}
-                    />
-                  </div>
-                  <div className="mt-1.5 flex justify-between text-[9px] tracking-[0.18em] text-[#94a3b8]">
-                    <span>RECOVERY_PASS</span>
-                    <span className="text-[#f87171]">80.3% [STALLED]</span>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {sector00Boot === 'VOID_HOLD' && (
-            <div className="absolute inset-x-0 bottom-8 flex justify-center px-4">
-              <div
-                className="px-4 py-1.5 bg-[#05080d]/80 border border-[#475569]/70 text-[10px] tracking-[0.22em] text-[#94a3b8] uppercase"
-                style={{ animation: 'err803Flicker 0.9s ease-in-out infinite' }}
-              >
-                ERR 803 // FALLBACK PAD ACTIVE // AWAITING GEOMETRY RESOLUTION...
-              </div>
-            </div>
-          )}
-
-          {sector00Boot === 'REBUILD' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-              <div className="px-6 py-3.5 bg-[#06101c]/90 border border-[#38bdf8]/80 shadow-[0_0_32px_rgba(56,189,248,0.35)]">
-                <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.26em] text-[#7dd3fc]">
-                  GEOMETRY TABLE RESOLVED // MATERIALIZING SECTOR 00
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <Error803Boot game={game} />
 
       {/* Megastructure Animated Blast-Door Sector Transition Shutter */}
-      {floorTransition && (
-        <div
-          className="absolute inset-0 z-50 pointer-events-auto overflow-hidden font-mono select-none"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          {/* Top heavy armored door leaf */}
-          <div
-            className="absolute inset-x-0 top-0 h-1/2 bg-[#0b1016] border-b-4 border-[#1e293b] transition-transform duration-[440ms] ease-in-out flex flex-col justify-end items-center pb-3"
-            style={{
-              transform:
-                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING'
-                  ? 'translateY(-102%)'
-                  : 'translateY(0%)',
-              backgroundImage:
-                'repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 36px)',
-            }}
-          >
-            <div className="w-40 h-1.5 bg-[#334155]" />
-          </div>
+      <SectorShutter game={game} />
 
-          {/* Bottom heavy armored door leaf */}
-          <div
-            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#0b1016] border-t-4 border-[#1e293b] transition-transform duration-[440ms] ease-in-out flex flex-col justify-start items-center pt-3"
-            style={{
-              transform:
-                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING'
-                  ? 'translateY(102%)'
-                  : 'translateY(0%)',
-              backgroundImage:
-                'repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 36px)',
-            }}
-          >
-            <div className="w-40 h-1.5 bg-[#334155]" />
-          </div>
-
-          {/* Center seam telemetry readout during hold/seal */}
-          <div
-            className="absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-200"
-            style={{
-              opacity:
-                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING' ? 0 : 1,
-            }}
-          >
-            <div className="px-5 py-2.5 bg-[#06090d]/95 border border-[#475569] border-l-2 border-l-[#dc2626] text-center shadow-[0_0_24px_rgba(0,0,0,0.9)]">
-              <div className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#94a3b8]">
-                {floorTransition.direction === 'ASCEND'
-                  ? '▲ LIFT INTERLOCK // ASCENDING'
-                  : floorTransition.direction === 'DESCEND'
-                    ? '▼ DROP SHAFT // DESCENDING'
-                    : '▲ SURFACE BULKHEAD // DECOMPRESSING'}
-              </div>
-              <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-[#e2e8f0] mt-1">
-                {floorTransition.label}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isMega && layout.id === 'megastructure-07' && s07HudState && (
-        <>
-          <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 font-mono select-none w-[min(92vw,520px)]">
-            <div
-              className={`w-full px-3 py-1 bg-[#06090f]/90 border flex items-center justify-between text-[9px] uppercase tracking-[0.15em] ${
-                s07HudState.status === 'BULKHEAD 07-B UNSEALED'
-                  ? 'border-[#38bdf8]/75 text-[#bae6fd]'
-                  : 'border-[#7f1d1d]/80 text-[#fca5a5]'
-              }`}
-            >
-              <span>{s07HudState.status}</span>
-              <span>
-                OUTBOUND HANDSHAKE:{' '}
-                <strong
-                  className={
-                    s07HudState.status === 'BULKHEAD 07-B UNSEALED'
-                      ? 'text-[#38bdf8]'
-                      : 'text-[#ef4444]'
-                  }
-                >
-                  {s07HudState.handshakePct.toFixed(1)}%
-                </strong>
-              </span>
-            </div>
-          </div>
-          {s07ErrPopups.map((p) => {
-            const sizeCls =
-              p.size === 'lg'
-                ? 'w-[260px] sm:w-[340px] px-3.5 py-2 text-[10px] sm:text-[12px]'
-                : p.size === 'md'
-                  ? 'w-[205px] sm:w-[260px] px-2.5 py-1.5 text-[9px] sm:text-[10px]'
-                  : 'w-[155px] sm:w-[195px] px-2 py-1 text-[8px] sm:text-[9px]';
-            return (
-              <div
-                key={p.id}
-                style={{ left: `${p.leftPct.toFixed(1)}%`, top: `${p.topPct.toFixed(1)}%` }}
-                className={`pointer-events-none absolute z-30 font-mono select-none bg-[#230508]/92 border border-[#ef4444]/90 shadow-[0_0_18px_rgba(239,68,68,0.35)] uppercase tracking-[0.14em] ${sizeCls}`}
-              >
-                <div className="font-bold text-[#fecaca] leading-tight">{p.code}</div>
-                {p.size !== 'sm' && (
-                  <div className="mt-0.5 text-[0.82em] text-[#f87171]/90 tracking-[0.12em]">
-                    {p.detail}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </>
-      )}
-
-      {isMega && layout.id === 'megastructure-08' && s08Breached && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col gap-1 font-mono select-none w-[min(92vw,560px)]">
-          <div
-            className={`w-full px-3 py-1.5 bg-[#06090f]/92 border flex items-center justify-between gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.14em] ${
-              s08AnchorKilled
-                ? 'border-[#38bdf8]/85 text-[#bae6fd]'
-                : s08HudState.surveyorActive
-                  ? 'border-[#ef4444] text-[#fecaca] shadow-[0_0_18px_rgba(239,68,68,0.35)]'
-                  : 'border-[#ef4444]/80 text-[#fecaca]'
-            }`}
-          >
-            <span className="font-bold">
-              {s08AnchorKilled
-                ? 'LOOPBACK DEAD // ADVANCE NORTH TO BULKHEAD 08-B'
-                : s08HudState.surveyorActive
-                  ? 'SURVEYOR IN VAULT // BREAK FINAL ANCHOR'
-                  : `LOOPBACK CAGE // ANCHORS SEVERED: ${s08HudState.killedCount}/3`}
-            </span>
-            <div className="flex items-center gap-1.5 text-[9px] font-bold">
-              {([
-                ['W', s08HudState.killedW],
-                ['E', s08HudState.killedE],
-                ['S', s08HudState.killedS],
-              ] as const).map(([label, done]) => (
-                <span
-                  key={label}
-                  className={`px-1.5 py-0.5 border ${
-                    done
-                      ? 'border-[#38bdf8] bg-[#082f49]/80 text-[#7dd3fc]'
-                      : s08HudState.activeWing === label
-                        ? 'border-[#f59e0b] bg-[#451a03]/90 text-[#fde68a] animate-pulse'
-                        : 'border-[#7f1d1d] bg-[#2a0608]/80 text-[#fca5a5]'
-                  }`}
-                >
-                  {label}
-                </span>
-              ))}
-            </div>
-          </div>
-          {s08HudState.activeWing && (
-            <div className="w-full px-3 py-1 bg-[#140a04]/92 border border-[#f59e0b]/90 text-[9px] uppercase tracking-[0.14em] text-[#fde68a]">
-              <div className="flex items-center justify-between mb-1">
-                <span>
-                  {s08HudState.overloadPaused
-                    ? `RETURN TO ${s08HudState.activeWing === 'W' ? 'WEST' : s08HudState.activeWing === 'E' ? 'EAST' : 'SOUTH'} BAY — OVERLOAD PAUSED`
-                    : `OVERLOADING ${s08HudState.activeWing === 'W' ? 'WEST' : s08HudState.activeWing === 'E' ? 'EAST' : 'SOUTH'} ANCHOR — HOLD BAY`}
-                </span>
-                <span className="font-bold">
-                  {s08HudState.overloadPct}% ({s08HudState.overloadRemSec}s)
-                </span>
-              </div>
-              <div className="w-full h-1.5 bg-[#2a1506] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-100 ${
-                    s08HudState.overloadPaused ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
-                  }`}
-                  style={{ width: `${s08HudState.overloadPct}%` }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {isMega && layout.id === 'megastructure-09' && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 font-mono select-none w-[min(92vw,580px)]">
-          <div
-            className={`w-full px-3 py-1.5 bg-[#05080d]/88 border flex items-center justify-between gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.14em] ${
-              megaStory.megaEnding === 'COMPLIANCE'
-                ? 'border-[#38bdf8]/85 text-[#bae6fd]'
-                : megaStory.megaEnding === 'SEVERANCE'
-                  ? 'border-[#ef4444]/75 text-[#fecaca]'
-                  : megaStory.megaEnding === 'THIRD_PATH'
-                    ? 'border-[#f59e0b]/85 text-[#fde68a]'
-                    : 'border-[#38bdf8]/45 text-[#cbd5e1]'
-            }`}
-          >
-            <span className="font-bold">
-              {megaStory.megaEnding === 'COMPLIANCE'
-                ? 'COMPLIANCE // BGP/DNS PROPAGATING — BULKHEAD 09-B OPEN'
-                : megaStory.megaEnding === 'SEVERANCE'
-                  ? 'SEVERANCE // OPTICAL SPIRE DARK — BULKHEAD 09-B RELEASED'
-                  : megaStory.megaEnding === 'THIRD_PATH'
-                    ? 'HIJACK PROTOCOL // VISOR LEASH ACTIVE — BULKHEAD 09-B OPEN'
-                    : s09BreakerTripped
-                        ? `BREAKER TRIPPED // DESTROY FIREWALL CORES [${s09RelaysAlive}/4]`
-                        : `TCP/443 OPEN // FIREWALL SHIELDS ACTIVE [${s09RelaysAlive}/4]`}
-            </span>
-            <span className="opacity-85 shrink-0">{s09LocalClock}</span>
-          </div>
-        </div>
-      )}
-
-      {isMega &&
-        layout.id === 'megastructure-05' &&
-        s05HudState &&
-        s05HudState.tone === 'LOCKDOWN' &&
-        (s05HudState.destroying || s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) <= 0.34) && (
-          <div
-            className="pointer-events-none absolute inset-0 z-20 select-none"
-            style={{
-              background:
-                'radial-gradient(circle at center, transparent 48%, rgba(220,38,38,0.28) 100%), repeating-linear-gradient(0deg, rgba(239,68,68,0.05) 0px, rgba(239,68,68,0.05) 2px, transparent 2px, transparent 6px)',
-              animation: 'err803Flicker 0.85s ease-in-out infinite',
-            }}
-          >
-            <div className="absolute inset-x-0 top-0 h-1 bg-[#ef4444]/80 shadow-[0_0_16px_rgba(239,68,68,0.9)]" />
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-[#ef4444]/80 shadow-[0_0_16px_rgba(239,68,68,0.9)]" />
-          </div>
-        )}
-
-      {isMega && layout.id === 'megastructure-05' && s05HudState && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 font-mono select-none w-[min(92vw,540px)]">
-          <div
-            className={`w-full px-3.5 py-1.5 border text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] shadow-[0_0_20px_rgba(0,0,0,0.85)] ${
-              s05HudState.tone === 'BREACH'
-                ? 'bg-[#042f2e]/95 border-[#2dd4bf] text-[#99f6e4]'
-                : 'bg-[#2a090d]/95 border-[#f87171] text-[#fecaca]'
-            }`}
-          >
-            {s05HudState.banner}
-          </div>
-          {s05HudState.tone === 'LOCKDOWN' && (
-            <div className="w-full px-3 py-1.5 bg-[#060b12]/90 border border-[#334155]">
-              <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.16em] mb-1">
-                <span className={s05HudState.destroying ? 'text-[#f87171]' : s05HudState.shielded || s05HudState.invulnerable ? 'text-[#38bdf8]' : 'text-[#e2e8f0]'}>
-                  {s05HudState.destroying
-                    ? 'SUPRA FIREWALL // CONTAINMENT COLLAPSE'
-                    : s05HudState.shielded
-                      ? 'SUPRA FIREWALL // HARD SHIELD LOCKED'
-                      : s05HudState.invulnerable
-                        ? 'SUPRA FIREWALL // ARMOR LOCKED -- INITIALIZING'
-                        : 'SUPRA FIREWALL CORE // INTEGRITY'}
-                </span>
-                <span className="flex items-center gap-2 text-[#94a3b8]">
-                  {/* Thirds of the core still standing */}
-                  <span className="flex gap-1" aria-hidden="true">
-                    {[0, 1 / 3, 2 / 3].map((from) => (
-                      <span
-                        key={from}
-                        className={`w-2 h-2 border ${
-                          s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) > from
-                            ? 'bg-[#f87171] border-[#fecaca]'
-                            : 'bg-transparent border-[#475569]'
-                        }`}
-                      />
-                    ))}
-                  </span>
-                  {Math.round((s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp)) * 100)}%
-                </span>
-              </div>
-              <div className="relative h-2 w-full bg-[#0f172a] border border-[#1e293b] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-150 ${
-                    s05HudState.shielded
-                      ? 'bg-[#38bdf8]'
-                      : s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) > 0.66
-                        ? 'bg-[#22d3ee]'
-                        : s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) > 0.33
-                          ? 'bg-[#f59e0b]'
-                          : 'bg-[#ef4444]'
-                  }`}
-                  style={{ width: `${Math.max(0, Math.min(100, (s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp)) * 100))}%` }}
-                />
-                <div className="absolute top-0 bottom-0 left-[33.3%] w-px bg-black/80" />
-                <div className="absolute top-0 bottom-0 left-[66.6%] w-px bg-black/80" />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <SectorObjectives game={game} />
       {stealthMode && (
         <div className="fixed inset-0 z-[9999]">
           <Jobs4BlueStealthOverlay onExit={() => setStealthMode(false)} />
