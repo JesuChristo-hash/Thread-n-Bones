@@ -122,6 +122,13 @@ export const wellRim = (n: number) => {
 /** A baked pile's height by its cards, and how far its top card has come up the screen for it */
 export const PILE_CARDS = [1, 3, 6, 10] as const;
 export const pileLift = (cards: number) => (2.8 * cards + 0.6) * FLAT;
+/** A pile is drawn as thick as one of `PILE_CARDS` */
+export const pileCards = (count: number) => PILE_CARDS[count <= 1 ? 0 : count <= 4 ? 1 : count <= 9 ? 2 : 3];
+/** A pile's letter, w x h, lying over its top card: `up` above it */
+export const letterOver = (n: number, count: number, up: number, w: number, h: number) => {
+  const c = ground([world.piles[n], world.deck.at[1]]);
+  return layFlat(c.x, c.y, 2.8 * pileCards(count) + 0.6 + up, w, h, 1 / DOWN);
+};
 
 /** The poppets' coffins: their outline on the stage */
 export const COFFINS = world.coffin.at;

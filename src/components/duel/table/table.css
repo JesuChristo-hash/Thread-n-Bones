@@ -13,15 +13,23 @@
 .tbl-press { cursor: pointer; }
 .tbl-press:focus-visible, .tbl-plate:has(:focus-visible) { box-shadow: 0 0 0 2px rgba(214, 90, 70, 0.7); }
 .tbl-smoulder { opacity: 0; transition: opacity 0.4s; }
-.tbl-plinth[data-state="ready"] .tbl-dish .tbl-smoulder { opacity: 0.42; }
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 0.85; }
+.tbl-plinth[data-state="ready"] .tbl-dish .tbl-smoulder { opacity: 0.34; }
+/* Under the pointer it wakes: the cuts burn, the eye heats, and the stone round it takes the light and gives it back in beats */
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 1; }
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-dish .tbl-smoulder { filter: saturate(2.1) brightness(1.5); }
+.tbl-wake { opacity: 0; transition: opacity 0.3s; mix-blend-mode: screen; filter: blur(4px) saturate(3) brightness(1.7); }
+.tbl-plinth[data-state="ready"]:not([data-down]):has(.tbl-press:hover:enabled) .tbl-wake { opacity: 1; animation: tbl-wake 1.15s ease-in-out infinite; }
+@keyframes tbl-wake { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-eye-hot { opacity: 0.9; }
 /* The light the lit dish throws on the stone round it, and the heat over its cuts */
 .tbl-bloom { opacity: 0; transition: opacity 0.45s; background: radial-gradient(closest-side, rgba(255, 60, 24, 0.95) 0%, rgba(230, 36, 14, 0.85) 56%, rgba(170, 16, 8, 0.4) 74%, transparent 100%); mix-blend-mode: screen; }
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-bloom { opacity: 0.35; }
+.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-bloom { opacity: 0.85; }
 .tbl-plinth[data-down] .tbl-bloom { opacity: 0.6; }
 .tbl-plinth[data-state="lit"] .tbl-bloom { opacity: 1; }
 .tbl-plinth[data-down] .tbl-run { filter: saturate(1.9) brightness(1.12); }
 .tbl-plinth[data-down] .tbl-blaze { filter: blur(3.5px) saturate(3) brightness(1.15); mix-blend-mode: screen; opacity: 0.6; }
+/* The word's light keeps to its plate */
+.tbl-plinth[data-down] .tbl-commit .tbl-blaze { filter: blur(1.2px) saturate(2.4); opacity: 0.4; }
 .tbl-run { clip-path: circle(0% at 50% 47%); }
 .tbl-plinth[data-down] .tbl-run { clip-path: circle(16% at 50% 47%); transition: clip-path 0.16s ease-out; }
 .tbl-plinth[data-state="lit"] .tbl-run { clip-path: circle(80% at 50% 47%); transition: clip-path 0.62s cubic-bezier(0.3, 0.1, 0.4, 1); }
@@ -53,6 +61,15 @@
 .tbl-pile[data-ready] .tbl-pile-glow { opacity: 1; animation: tbl-smoulder 1.9s ease-in-out infinite; }
 .tbl-pile[data-ready]:hover .tbl-pile-lift { transform: translateY(-5px); }
 .tbl-pile[data-ready]:active .tbl-pile-lift { transform: translateY(0); }
+
+/* The pile's letter floats a little over its top card and stays there when that is drawn away from under it */
+.tbl-letter { transition: filter 0.25s; filter: brightness(0.86); }
+[data-new-table]:has([data-draw-pile="S"][data-ready]) .tbl-letter[data-pile-letter="S"], [data-new-table]:has([data-draw-pile="C"][data-ready]) .tbl-letter[data-pile-letter="C"] { filter: brightness(1.12); }
+[data-new-table]:has([data-draw-pile="S"][data-debt]) .tbl-letter[data-pile-letter="S"] { filter: brightness(0.6) sepia(0.85) hue-rotate(-48deg) saturate(3.4); }
+.tbl-letter-floats { animation: tbl-float 3.8s ease-in-out infinite; }
+@keyframes tbl-float { 0%, 100% { transform: translateY(0.8px); } 50% { transform: translateY(-1.6px); } }
+/* A card on its way out of a pile passes over the table's pieces, not under them */
+.tbl-field:has([data-flight="pile"]) { z-index: 14; }
 
 @keyframes tbl-smoulder { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .tbl-pulse { animation: tbl-smoulder 1.7s ease-in-out infinite; }
@@ -90,7 +107,7 @@
 html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .tbl-boss { transition: none; }
-  .tbl-hang, .tbl-pulse, .tbl-pile-glow, .tbl-plinth .tbl-dish, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
+  .tbl-hang, .tbl-letter-floats, .tbl-plinth .tbl-wake.tbl-wake, .tbl-pulse, .tbl-pile-glow, .tbl-plinth .tbl-dish, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
   .tbl-ring { opacity: 0; }
 }
 

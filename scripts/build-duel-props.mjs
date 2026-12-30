@@ -58,7 +58,7 @@ for (const [n, letter] of ['s', 'c'].entries())
   for (const count of [1, 3, 6, 10]) {
     const [bx, by, bw, bh] = world.deck.box;
     const at = ground([world.piles[n], world.deck.at[1]]);
-    jobs.push({ piece: 'deck', name: `deck_${letter}_${count}`, box: [bx + world.piles[n] - world.deck.at[0], by, bw, bh], looks: [{ as: '', all: { at, size: world.deck.size, word: letter, count, from: [0.744, 0, 0] } }] });
+    jobs.push({ piece: 'deck', name: `deck_${letter}_${count}`, box: [bx + world.piles[n] - world.deck.at[0], by, bw, bh], looks: [{ as: '', all: { at, size: world.deck.size, count } }] });
   }
 for (const [n, side] of ['left', 'right'].entries()) {
   const [bx, by, bw, bh] = world.lid.box;
@@ -78,8 +78,6 @@ const art = {
   bone: picture(join(root, 'docs/duel-redesign/art/bone_surface.jpg')),
   back: picture(join(root, 'public/assets/cardbases/cardbacks.png')),
   star: picture(join(root, 'public/assets/text/plinth.png')),
-  s: picture(join(out, 'letter_s.webp')),
-  c: picture(join(out, 'letter_c.webp')),
   stones: ['public/assets/props/fullbg1.jpeg', 'public/assets/duel/slab2_stone.webp', 'public/assets/props/fullbg23.jpeg', 'public/assets/props/fullbg4.jpeg'].map((f, i) => mine(`duel_slab${i + 1}.png`, f)),
 };
 /** COMMIT and COMMITTED in the blocks the game has always written them in */
@@ -184,10 +182,6 @@ try {
           if (part) f.fillRect(x0 + (x + part[0]) * cell - 0.4, y0 + (y + part[1]) * line - 0.4, part[2] * cell + 0.8, part[3] * line + 0.8);
         }));
       });
-    }
-    for (const name of ['s', 'c']) {
-      const m = await load(art[name]);
-      words[name] = () => raised(720, 968, (f, w, h) => { const wide = (m.width / m.height) * h; f.drawImage(m, (w - wide) / 2, 0, wide, h); });
     }
     const stones = await Promise.all(art.stones.map(load));
 

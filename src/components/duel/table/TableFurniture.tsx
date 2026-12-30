@@ -4,6 +4,7 @@ import { RiteDrop } from '../../LineageGiftFx';
 import './table.css';
 import { duelArt, TableHands } from './TableBackdrop';
 import { CARD_W, COFFINS, coffinOutline, FOE_TALL, LID, PILE_AT, PILES_X, placeOf, QUEUE_TOP, queueSpot, type Row, SLAB, slotMatrix, slotSpot, wellRim } from './tableGeometry';
+import { PileLetter } from './TablePieces';
 import { TableJar } from './TableJar';
 import { TablePlinth } from './TablePlinth';
 import { RunnelWords, TableRunnel, vialSurface } from './TableRunnel';
@@ -43,6 +44,8 @@ interface Props {
   banner: React.ReactNode;
   bones: React.ReactNode;
   piles: [React.ReactNode, React.ReactNode];
+  /** How many cards each pile shows; the letter floats over the last of them */
+  pileCounts: [number, number];
   /** Which queued cards hang from the hands; null when someone stands behind the table instead */
   hangs: boolean[] | null;
 }
@@ -72,7 +75,7 @@ const Coffin: React.FC<{ n: 0 | 1; children: React.ReactNode }> = ({ n, children
 const PILE_DEEP = 6.5;
 
 /** Everything on the new table that is not a card in play. The solid pieces lie under the cards, the rest over them. */
-export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth, buttons, runnel, isRiteOpening, jar, banner, bones, piles, hangs }) => {
+export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth, buttons, runnel, isRiteOpening, jar, banner, bones, piles, pileCounts, hangs }) => {
   const [foe, own] = dolls;
   const blood = vialSurface(runnel.scale, runnel.winTarget);
   return (
@@ -83,6 +86,7 @@ export const TableFurniture: React.FC<Props> = ({ slab, act, boss, dolls, plinth
         <TableJar {...jar} lite={runnel.lite} />
         {isRiteOpening && <div className="absolute z-[3]" style={{ left: blood.x, top: blood.y - 190 }}><RiteDrop scale={runnel.scale} winTarget={runnel.winTarget} fall={190} /></div>}
       </div>
+      {piles.map((pile, i) => pile && <PileLetter key={i} n={i as 0 | 1} count={pileCounts[i]} />)}
       {hangs && <TableHands hangs={hangs} />}
       <div className="absolute inset-0 z-[11] pointer-events-none [&>*]:pointer-events-auto">
         <div className="!pointer-events-none"><RunnelWords {...runnel} /></div>

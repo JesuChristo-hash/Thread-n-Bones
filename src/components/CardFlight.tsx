@@ -19,7 +19,8 @@ const pileSpots: Record<string, { x: number; y: number; width: number }> = {};
 const findPile = (pile: 'S' | 'C') => {
   const el = document.querySelector<HTMLElement>(`[data-draw-pile="${pile}"]`);
   if (el) {
-    const r = el.getBoundingClientRect();
+    // On the new table a pile has height: the card leaves from its top
+    const r = (el.querySelector('[data-pile-top]') ?? el).getBoundingClientRect();
     pileSpots[pile] = { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width };
   }
   return { el, spot: pileSpots[pile] };
@@ -138,10 +139,12 @@ export const HandFlight: React.FC<HandFlightProps> = ({ card, fanAngle, held, on
     }
     const timing: KeyframeAnimationOptions = { duration: DRAW_MS, delay, fill: 'backwards' };
     const flight = el.animate(frames, timing);
-    el.dataset.flight = '1';
+    el.dataset.flight = fromPile ? 'pile' : '1';
     flight.onfinish = flight.oncancel = () => { delete el.dataset.flight; };
 
     if (fromPile) {
+      // The new table's letter floats over its pile: the card is drawn from under it
+      document.querySelector(`[data-pile-letter="${pile}"]`)?.animate([{ zIndex: 16 }, { zIndex: 16 }], { duration: DRAW_MS * 0.45, delay });
       back?.animate(
         [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 0, offset: 0.4501 }, { opacity: 0, offset: 1 }],
         timing

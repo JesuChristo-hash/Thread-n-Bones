@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { RitualCardDeckProps } from '../../BattleFlankUI';
 import { duelArt } from './TableBackdrop';
-import { fieldOf, ironOf, LEFT_LEAN, PILE_AT, PILE_CARDS, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
+import { fieldOf, ironOf, LEFT_LEAN, letterOver, PILE_AT, pileCards, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
 
 const FULL = 'absolute inset-0 w-full h-full max-w-none pointer-events-none select-none';
 const tray = placeOf('bones');
@@ -51,8 +51,7 @@ export const TableBones: React.FC<{ bones: number; isShaking: boolean }> = ({ bo
 
 /** A pile lying on the slab, as thick as it has cards. The states are the old deck's (`RitualCardDeck`), so is `data-draw-pile`. */
 export const TablePile: React.FC<RitualCardDeckProps> = ({ glyphAlt, alt, disabled, isDrawReady, onClick, title, cardCount, isSealed = false, isBloodExhausted = false }) => {
-  const level = cardCount <= 1 ? 0 : cardCount <= 4 ? 1 : cardCount <= 9 ? 2 : 3;
-  const cards = PILE_CARDS[level];
+  const cards = pileCards(cardCount);
   const k = sizeAt(PILE_AT[1]);
   const w = PILE_SIZE[0] * k;
   const h = PILE_SIZE[1] * k * 0.87;
@@ -60,6 +59,7 @@ export const TablePile: React.FC<RitualCardDeckProps> = ({ glyphAlt, alt, disabl
   return (
     <div data-draw-pile={glyphAlt} className="tbl-pile relative" data-ready={isReady || undefined} data-debt={isBloodExhausted || undefined} style={{ width: w, height: h }}>
       <span aria-hidden="true" className="tbl-pile-glow" style={{ top: -pileLift(cards) }} />
+      <span aria-hidden="true" data-pile-top className="absolute left-0 w-full h-full" style={{ top: -pileLift(cards) }} />
       <div className="tbl-pile-lift absolute inset-0">
         <img
           src={duelArt(`deck_${glyphAlt === 'S' ? 's' : 'c'}_${cards}`)}
@@ -76,6 +76,20 @@ export const TablePile: React.FC<RitualCardDeckProps> = ({ glyphAlt, alt, disabl
         <button type="button" disabled={disabled} onClick={onClick} title={title} aria-label={alt} className="absolute left-0 w-full border-0 bg-transparent p-0 outline-none" style={{ top: -pileLift(cards), height: h + pileLift(cards), cursor: isReady ? 'pointer' : 'not-allowed' }} />
       </div>
       {isBloodExhausted && !isSealed && <span className="pointer-events-none absolute left-1/2 top-full mt-[2px] -translate-x-1/2 whitespace-nowrap font-mono text-[12px] font-black uppercase tracking-[0.1em] text-[#f0a594] [text-shadow:0_1px_2px_#000,0_0_6px_#000]">-1 Blood</span>}
+    </div>
+  );
+};
+
+const LETTERS = [{ pile: 'S', art: 'letter_s', w: 50 }, { pile: 'C', art: 'letter_c', w: 43 }] as const;
+const LETTER_H = 68;
+/** The bone letter of a pile, by itself above it, with its shadow on whatever lies under it. `HandFlight` keeps it over the card drawn from there. */
+export const PileLetter: React.FC<{ n: 0 | 1; count: number }> = ({ n, count }) => {
+  const { pile: name, art, w } = LETTERS[n];
+  const lie = (up: number): React.CSSProperties => ({ width: w, height: LETTER_H, transformOrigin: '0 0', transform: letterOver(n, count, up, w, LETTER_H) });
+  return (
+    <div aria-hidden="true" data-pile-letter={name} className="tbl-letter pointer-events-none absolute inset-0 z-[12]">
+      <img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ ...lie(0), filter: 'brightness(0) blur(1.6px)', opacity: 0.6, translate: '4px 4px' }} />
+      <div className="tbl-letter-floats absolute inset-0" style={{ animationDelay: `${-1.7 * n}s` }}><img src={duelArt(art)} alt="" draggable={false} className="absolute left-0 top-0 max-w-none" style={lie(9)} /></div>
     </div>
   );
 };

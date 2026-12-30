@@ -65,7 +65,7 @@ const HANDS = [{ x: 523, flip: false }, { x: 757, flip: true }];
  * Stand-in threads: the real ones are to come from the title's rig (`title/titleRig`), not from a drawn curve.
  */
 export const TableHands: React.FC<{ hangs: boolean[] }> = ({ hangs }) => (
-  <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[12]">
+  <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15]">
     <svg viewBox="0 0 1280 720" style={FULL}>
       {hangs.map((hung, lane) => {
         const { x } = queueSpot(lane);

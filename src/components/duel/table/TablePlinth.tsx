@@ -77,6 +77,7 @@ export const TablePlinth: React.FC<Props> = ({ isPricked, isOurs, onPrick }) => 
         <img src={duelArt('plinth_shut')} alt="" draggable={false} className={FULL} style={{ opacity: lids === 'shut' && !isDown ? 1 : 0 }} />
         <img src={duelArt('plinth_down')} alt="" draggable={false} className={FULL} style={{ opacity: isDown ? 1 : 0 }} />
         <img src={duelArt('plinth_full')} alt="" draggable={false} className={`tbl-smoulder ${FULL}`} style={{ visibility: isDown || lids ? 'hidden' : undefined }} />
+        <img src={duelArt('plinth_full')} alt="" draggable={false} className={`tbl-wake ${FULL}`} style={{ visibility: isDown || lids ? 'hidden' : undefined }} />
         <img src={duelArt('plinth_down_full')} alt="" draggable={false} className={`tbl-run ${FULL}`} style={{ visibility: isDown ? undefined : 'hidden' }} />
         <img src={duelArt('plinth_down_full')} alt="" draggable={false} className={`tbl-run tbl-blaze ${FULL}`} style={{ visibility: isDown ? undefined : 'hidden' }} />
       </div>

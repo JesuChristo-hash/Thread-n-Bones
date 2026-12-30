@@ -333,6 +333,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     </div>
   );
   const Pile = isNewTable ? TablePile : RitualCardDeck;
+  const sacrificeCount = squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT ? 3 : Math.max(2, SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel);
   const sacrificePile = (
     <div data-duel-part="pile:sacrifice">
     <Pile
@@ -352,11 +353,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               ? 'BLOOD DEBT: Squirrel pile bled dry! Every Squirrel drawn costs -1 Blood on the Runnel (lethal at -5).'
               : `Draw Squirrel (${SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel} remaining before Blood Debt)`
       }
-      cardCount={
-        squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT
-          ? 3
-          : Math.max(2, SQUIRREL_FREE_LIMIT - squirrelsDrawnThisDuel)
-      }
+      cardCount={sacrificeCount}
       isSealed={Boolean(flockNoSquirrelTurns && flockSquirrelLockDraws > 0 && deck.length > 0)}
       isBloodExhausted={squirrelsDrawnThisDuel >= SQUIRREL_FREE_LIMIT}
     />
@@ -830,10 +827,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               banner={banner}
               bones={bonesPlaque}
               piles={[sacrificePile, creaturePile]}
+              pileCounts={[sacrificeCount, deck.length]}
               hangs={!isBossMatch || isOssifex ? (enemyBoard.some((c) => c?.isMassive) ? [] : enemyQueue.map((c, i) => Boolean(c) && !c?.isDying && !isEnemyRetracting && droppingQueueLane !== i && !bossState.activeDialogue)) : null}
             />
           )}
-          <div className={isNewTable ? 'absolute inset-0 z-10 pointer-events-none' : 'relative w-full flex-1 min-h-0 flex items-center justify-center z-10'}>
+          <div className={isNewTable ? 'tbl-field absolute inset-0 z-10 pointer-events-none' : 'relative w-full flex-1 min-h-0 flex items-center justify-center z-10'}>
             <div className={isNewTable ? 'absolute inset-0' : 'relative w-[860px] sm:w-[920px] h-[550px] shrink-0'}>
 
               {/* FIXED LEFT FLANK: Wraps BOTH Upper Tier AND Lower Tier in a single column */}

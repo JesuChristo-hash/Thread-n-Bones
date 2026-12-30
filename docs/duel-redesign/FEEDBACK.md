@@ -154,3 +154,15 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R5.3: each plate is baked at its own place, all as wide as COMMIT's, and its word is laid on the iron by the table's camera (`fieldOf`), the ounces too. The bones' number leans along.
 - R5.4: the Runnel reaches from the top of the foe's slots to the bottom of ours; jar and ounces moved up with it.
 - R5.5: the piles end level with the bone dish.
+
+## Round 6, 2026-12-30, while Round 5 was being finished ("this is all great we're SOOO close now")
+
+- [ ] R6.1 "the glow effect on commit bleeds"
+- [ ] R6.2 "the glow effect on hover over the plinth is not drastic enough"
+- [ ] R6.3 "cards pulled from the deck come from under the top card, instead of the top card being removed keeping the S & C markers as if they're floating ever so slightly over the decks"
+
+### What was built for Round 6 (ticks are the owner's to give)
+
+- R6.1: the word's light is baked close round the letters and never reaches the plate's rim.
+- R6.2: under the pointer the cuts burn, the eye heats and the stone round the plinth takes the light, in slow beats.
+- R6.3: the piles are baked without a letter. The letter floats over its pile by itself (`PileLetter`), and a drawn card leaves from the top card's place, out from under it (`HandFlight`).

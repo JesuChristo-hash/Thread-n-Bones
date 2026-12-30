@@ -161,15 +161,14 @@ vec2 scene(vec3 p){vec2 b=uSize*.5;float R=b.y;float o=length(vec2(max(abs(p.x)-
  res=U(res,vec2(length(vec2(o+1.2,p.z-8.5))-1.6,2.));res=U(res,vec2(length(vec2(in0-.4,p.z-10.8))-1.1,2.));return res;}
 #endif
 #if PIECE==8
-// a pile of cards: each a little askew, the top one with its letter in bone
+// a pile of cards: each a little askew; its letter floats over it in the game
 float high(){return 2.8*uCount+.6;}
 vec2 at(vec3 p){float i=clamp(floor(p.z/2.8),0.,uCount-1.);float top=step(uCount-1.5,i);float w=(1.-top);vec2 o=(vec2(hash(vec2(i,3.)),hash(vec2(i,8.)))-.5)*vec2(3.4,3.)*w;float a=((hash(vec2(i,5.))-.5)*.05)*w-.012;float s=sin(a),c=cos(a);return mat2(c,-s,s,c)*(p.xy-o);}
-vec2 letter(vec2 q){float hh=uSize.y*.5;vec2 u=vec2(.5+q.x/(hh*uFrom.x),.5-q.y/hh);if(min(u.x,u.y)<.01||max(u.x,u.y)>.99)return vec2(0.);return texture(uText,u).rg;}
 vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 bb=max(abs(p.xy)-b-3.,0.);float far=length(vec3(bb,max(p.z-high()-8.,0.)));if(far>14.)return vec2(far-4.,0.);
  vec2 q=at(p);float rag=.9*(ns(vec2(q.x+q.y,floor(p.z/2.8)*3.)*.24)-.5);float e=box(vec3(q,0.),vec3(b+rag,9.),2.2);
  float ly=abs(fract(p.z/2.8)-.5);e+=ly>.36?.55:0.;
  vec2 res=vec2(max(e*.6,(p.z-high())*.8),p.z>high()-.5&&e<-.6?13.:12.);
- vec2 w=letter(q);float t=high()+w.g*4.*ss(.2,.5,w.r);if(w.r>.12)res=U(res,vec2(max((p.z-t)*.35,.6*(high()-1.-p.z))+(w.r<.25?1.:0.),11.));return res;}
+ return res;}
 #endif
 #if PIECE==10
 const vec4 BED=vec4(${[...coffin.half, coffin.shoulder].map((n) => n.toFixed(1)).join(',')});
@@ -232,7 +231,7 @@ vec3 lit(vec3 p,inout vec3 n,vec3 rd,float m,out float shade,out float wear){
  if(uLit>.5&&m>1.5&&m<2.5)c+=vec3(.42,.018,.010)*(r<60.?ss(44.,12.,r)*.55:.5)*(.4+.6*max(-n.x*sign(p.x)-n.y*sign(p.y),0.)+.3*c.r);
 #endif
 #if PIECE==6
- if(uLit>.5){if(m>10.5)c=vec3(.40,.016,.010)*(.45+1.1*k+.35*a)*(.6+dot(al,vec3(1.)));else c+=vec3(.20,.006,.004)*ss(.0,.5,word(p.xy+vec2(0,0)).r+textureLod(uText,vec2(.5+p.x/uSize.x,.5-p.y/uSize.y),0.).b*1.3)*.7;}
+ if(uLit>.5){if(m>10.5)c=vec3(.40,.016,.010)*(.45+1.1*k+.35*a)*(.6+dot(al,vec3(1.)));else c+=vec3(.20,.006,.004)*ss(.0,.5,word(p.xy+vec2(0,2.6)).r+textureLod(uText,vec2(.5+p.x/uSize.x,.5-(p.y+2.6)/uSize.y),0.).b*1.3)*.7*ss(1.,11.,min(uSize.x*.5+7.6-abs(p.x),uSize.y*.5+5.6-abs(p.y)))*ss(7.,0.,length(max(abs(p.xy+vec2(0,2.6))-uSize*.5+3.,0.)))*ss(5.5,4.5,p.z);}
 #endif
  vec3 h=normalize(L-rd);float nh=max(dot(n,h),0.);c+=vec3(1.,.88,.68)*tint*(sp*pow(nh,gl)+wide*.35*pow(nh,8.)*(.2+al*4.))*s;
  float fr=pow(1.-max(dot(n,-rd),0.),3.);c+=env(reflect(rd,n))*tint*(rf*(.22+.78*fr))*a*mix(.55,1.,s);
