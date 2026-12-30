@@ -6,7 +6,7 @@ const chip = (isOn: boolean) =>
   `px-1.5 py-0.5 border rounded-[2px] cursor-pointer ${isOn ? 'border-[#b0523f] bg-[#3a0f0c] text-[#f6dcc0]' : 'border-[#3a2b20] bg-[#120d0a] text-[#b79f80] hover:border-[#7a5832]'}`;
 
 /** Only on the test address: which duel to lay on the new table, and the old look to hold it against */
-export const TableTestPanel: React.FC<{ isNewTable: boolean; onLook: (isNew: boolean) => void }> = ({ isNewTable, onLook }) => {
+export const TableTestPanel: React.FC<{ isNewTable: boolean; onLook: (isNew: boolean) => void; onPour: (oz: number) => void }> = ({ isNewTable, onLook, onPour }) => {
   const [isOpen, setIsOpen] = useState(false);
   const now = TABLE_TEST.duel;
   const [pick, setPick] = useState({
@@ -39,6 +39,10 @@ export const TableTestPanel: React.FC<{ isNewTable: boolean; onLook: (isNew: boo
           {row('Poppets', 'dolls', [[0, 'None'], [1, 'Yours'], [2, 'Both']])}
           {row('Jar', 'oz', [[0, 'Empty'], [9, '9'], [34, '34'], [96, '96']])}
           {row('Runnel', 'laps', [[0, '+5'], [1, '+10'], [2, '+15']])}
+          <div className={ROW}>
+            <span className="w-14 text-[#8f7a60]">Pour in</span>
+            {[1, 5, 15].map((oz) => <button key={oz} type="button" className={chip(false)} onClick={() => onPour(oz)}>+{oz} oz</button>)}
+          </div>
           <button type="button" className={`${chip(true)} self-stretch py-1`} onClick={lay}>Lay this table</button>
           <span className="text-[#8f7a60]">Your saved run is not touched.</span>
         </div>

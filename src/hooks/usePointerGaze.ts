@@ -22,7 +22,7 @@ export function usePointerGaze(ref: React.RefObject<Element | null>, look: (x: n
       to = { x, y };
       if (!frame) frame = requestAnimationFrame(step);
     };
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const box = ref.current?.getBoundingClientRect();
       if (!box) return;
       const dx = e.clientX - (box.left + box.width / 2);
@@ -34,10 +34,12 @@ export function usePointerGaze(ref: React.RefObject<Element | null>, look: (x: n
       turn(Math.cos(angle) * pull, Math.sin(angle) * pull);
     };
     const onLeave = () => turn(0, 0);
-    window.addEventListener('mousemove', onMove, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onMove, { passive: true });
     document.addEventListener('mouseleave', onLeave);
     return () => {
-      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onMove);
       document.removeEventListener('mouseleave', onLeave);
       cancelAnimationFrame(frame);
     };

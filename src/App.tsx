@@ -4765,7 +4765,7 @@ export default function App() {
       )}
       </div>
 
-      {TABLE_TEST.isOn && <TableTestPanel isNewTable={isNewTable} onLook={setIsNewTable} />}
+      {TABLE_TEST.isOn && <TableTestPanel isNewTable={isNewTable} onLook={setIsNewTable} onPour={(oz) => setTotalOverkillDamage((prev) => prev + oz)} />}
 
       {isTutorialGlitching && (
         <GlitchCut

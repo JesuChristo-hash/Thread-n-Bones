@@ -18,6 +18,7 @@ import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
 import { DuelLesson } from './duel/DuelLesson';
 import { EffigyDoll } from './duel/EffigyDoll';
+import { TableBones, TableButton, TablePile } from './duel/table/TablePieces';
 import { duelArt, TableBackdrop } from './duel/table/TableBackdrop';
 import { slotPlace, TableFurniture } from './duel/table/TableFurniture';
 import { FirstDuelEnd } from './duel/FirstDuelEnd';
@@ -285,7 +286,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
         : isOssifex ? 'The Ossifex' : 'The Weaver';
   const hasOwnDoll = Boolean(activeTotem?.head && activeTotem?.body);
   const hasFoeDoll = Boolean(bossTotem && (!isBossMatch || isWeaver));
-  const dollHeight = isNewTable ? (isBossMatch ? 'h-[76px]' : 'h-[110px]') : hasOwnDoll && hasFoeDoll ? 'h-[100px]' : 'h-[106px]';
+  const dollHeight = isNewTable ? 'h-[74px]' : hasOwnDoll && hasFoeDoll ? 'h-[100px]' : 'h-[106px]';
   const foeDoll = hasFoeDoll && bossTotem ? (
     <EffigyDoll
       uid="enemy"
@@ -318,22 +319,24 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
       isStocking={isTaught}
       plaqueSide={isNewTable ? 'left' : 'right'}
+      isWide={isNewTable}
       phase={phase}
       itemTargetSourceSlot={itemTargetSourceSlot}
       onUseItem={handleUseItem}
     />
   );
   const bonesPlaque = (
-    <div data-duel-part="bones" className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
+    <div data-duel-part="bones" className={`relative ${isNewTable ? '' : 'w-[88px] sm:w-[94px]'} ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
       {giftOpening === 'ossuary' && <MarrowFall />}
-      <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
+      {isNewTable ? <TableBones bones={bones} isShaking={boneShaking} /> : <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />}
     </div>
   );
+  const Pile = isNewTable ? TablePile : RitualCardDeck;
   const sacrificePile = (
     <div data-duel-part="pile:sacrifice">
-    <RitualCardDeck
+    <Pile
       cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
-      glyphSrc={isNewTable ? duelArt('letter_s') : `${BASE}/assets/cardbases/S.png`}
+      glyphSrc={`${BASE}/assets/cardbases/S.png`}
       alt="Squirrel Deck"
       glyphAlt="S"
       disabled={phase !== 'DRAW' || isLossSequenceActive}
@@ -360,9 +363,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
   );
   const creaturePile = deck.length > 0 && (
     <div data-duel-part="pile:main">
-    <RitualCardDeck
+    <Pile
       cardBackSrc={`${BASE}/assets/cardbases/cardbacks.png`}
-      glyphSrc={isNewTable ? duelArt('letter_c') : `${BASE}/assets/cardbases/C.png`}
+      glyphSrc={`${BASE}/assets/cardbases/C.png`}
       alt="Creature Deck"
       glyphAlt="C"
       disabled={phase !== 'DRAW' || isLossSequenceActive}
@@ -545,7 +548,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
           {/* Animated Boss Phase-Reactive Atmosphere (separate from Act Weather, mobile-lightweight & clear center) */}
           {isNewTable ? (
-            <TableBackdrop act={tableAct} boss={isBossMatch ? bossState.type : null} isCommitted={isTalismanPricked}>{bossAtmosphere}</TableBackdrop>
+            <TableBackdrop act={tableAct} boss={isBossMatch ? bossState.type : null}>{bossAtmosphere}</TableBackdrop>
           ) : bossAtmosphere}
 
           {/* Pre-Fight Boss Ritual Intro Banner */}
@@ -815,13 +818,13 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               dolls={[foeDoll, ownDoll]}
               plinth={{ isPricked: isTalismanPricked, isOurs: phase === 'PLAY', onPrick: handleTalismanPrick }}
               buttons={<>
-                <RitualSlateButton onClick={openViewDeck} icon={<Layers className="w-3.5 h-3.5" />} label="VIEW DECK" compact />
-                <RitualSlateButton onClick={() => setShowPauseMenu(true)} icon={<Menu className="w-3.5 h-3.5" />} label="SANCTUARY" compact />
-                {showDevTools && <RitualSlateButton onClick={openDevMenu} label="DEV TOOLS" title="Development Tools" variant="dev" compact />}
+                <TableButton onClick={openViewDeck} label="View Deck" />
+                <TableButton onClick={() => setShowPauseMenu(true)} label="Sanctuary" />
+                {showDevTools && <TableButton onClick={openDevMenu} label="Dev Tools" title="Development Tools" />}
               </>}
               runnel={{ scale, winTarget, isOverkill, isScaleHeavySlam, scaleRumble, isAmpouleCracked, turnNumber, shuntPulseId, shuntVentedOz, bleedNext, bleedPulse, lite: liteMode }}
               isRiteOpening={giftOpening === 'eldritch'}
-              jar={{ oz: totalOverkillDamage || 0, tier: jarTier, winTarget, isOverkill }}
+              jar={{ oz: totalOverkillDamage || 0, tier: jarTier, winTarget }}
               banner={banner}
               bones={bonesPlaque}
               piles={[sacrificePile, creaturePile]}

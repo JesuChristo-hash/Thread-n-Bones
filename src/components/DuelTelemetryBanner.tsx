@@ -38,6 +38,8 @@ interface DuelTelemetryBannerProps {
   isStocking?: boolean;
   /** Which side of the banner a Relic's words open to */
   plaqueSide?: 'left' | 'right';
+  /** Broad and short, the Relics side by side (the new table) */
+  isWide?: boolean;
 }
 
 export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
@@ -50,6 +52,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   onUseItem,
   isStocking = false,
   plaqueSide = 'right',
+  isWide = false,
 }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
@@ -70,7 +73,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   const waveDur = stage === 3 ? '2.1s' : stage === 2 ? '3.2s' : '5.8s';
 
   return (
-    <div className="relative w-[84px] sm:w-[90px] flex flex-col items-center select-none shrink-0">
+    <div className={`relative ${isWide ? 'w-[158px]' : 'w-[84px] sm:w-[90px]'} flex flex-col items-center select-none shrink-0`}>
       {/* Ornate Carved Timber & Corded Brass Banner Rod */}
       <div className="relative z-20 w-[calc(100%+18px)] h-4 flex items-center shrink-0">
         <div
@@ -152,7 +155,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             : 'drop-shadow(0 10px 14px rgba(0,0,0,0.72))',
         }}
       >
-        <div className="relative w-full mx-auto px-2.5 pt-4 pb-7 flex flex-col items-center">
+        <div className={`relative w-full mx-auto px-2.5 ${isWide ? 'pt-3 pb-4' : 'pt-4 pb-7'} flex flex-col items-center`}>
           {/* Wavy Displaced Cloth Backdrop */}
           <div
             className={`lite-plain pointer-events-none absolute inset-0 overflow-hidden shadow-[inset_0_8px_18px_rgba(0,0,0,0.62)] transition-colors duration-300 ${
@@ -242,12 +245,12 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             </>
           )}
 
-        <div className="relative z-10 flex flex-col items-center gap-2.5">
+        <div className={`relative z-10 flex flex-col items-center ${isWide ? 'w-full gap-1.5' : 'gap-2.5'}`}>
           {/* 1. STYLIZED TURN HEADER (ROMAN NUMERALS) */}
-          <div className="w-full flex flex-col items-center pb-2 border-b border-[#7c2620]/80">
+          <div className={`w-full flex flex-col items-center ${isWide ? 'pb-1.5' : 'pb-2'} border-b border-[#7c2620]/80`}>
             <div className="flex items-center justify-center gap-1.5 w-full">
               <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#c49a5c]/70" />
-              <span className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.28em] text-[#d8b482] leading-none">
+              <span className={`font-['Cinzel',_serif] ${isWide ? 'text-[13px]' : 'text-[10.5px]'} font-bold uppercase tracking-[0.28em] text-[#d8b482] leading-none`}>
                 Turn
               </span>
               <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#c49a5c]/70" />
@@ -261,10 +264,10 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
           </div>
 
           {/* 2. RELICS (3-SLOT STACK) */}
-          <div data-duel-part="relics" className="w-full flex flex-col items-center gap-2 pb-3">
-            <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
+          <div data-duel-part="relics" className={isWide ? 'flex items-center justify-center gap-1.5 pb-1.5' : 'w-full flex flex-col items-center gap-2 pb-3'}>
+            {!isWide && <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
               Relics
-            </span>
+            </span>}
             {items.map((item, idx) => {
               const isTargetingThis = itemTargetSourceSlot === idx;
               const artUrl = item ? getItemArtUrl(item) : undefined;

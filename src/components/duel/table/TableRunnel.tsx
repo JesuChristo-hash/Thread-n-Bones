@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BloodRunnelGaugeProps } from '../../BloodRunnelGauge';
+import { bubbleAt, bubbles, heart, swell, useBloodLife } from './bloodLife';
 import { duelArt } from './TableBackdrop';
-import { levelEdge, levelY, placeOf, project, VIAL } from './tableGeometry';
+import { EDGE, levelEdge, levelY, placeOf, project, VIAL } from './tableGeometry';
 
 const place = placeOf('runnel');
 const FALL_MS = 520;
+const BUBBLES = bubbles(10, 4);
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 const at = (x: number, y: number, z: number) => {
   const p = project(x, y, z);
@@ -20,9 +22,9 @@ export const vialSurface = (level: number, target: number) => project(VIAL.x, le
 
 const Callout: React.FC<{ head: string; line: React.ReactNode; style: React.CSSProperties }> = ({ head, line, style }) => (
   <div className="animate-shunt-callout pointer-events-none absolute right-full mr-2 z-40 flex flex-col items-end whitespace-nowrap leading-none font-mono uppercase" style={style}>
-    <span className="text-[10.5px] font-bold tracking-[0.22em] text-[#e5c185] [text-shadow:0_1px_4px_#000]">{head}</span>
+    <span className="text-[12px] font-bold tracking-[0.22em] text-[#e5c185] [text-shadow:0_1px_4px_#000]">{head}</span>
     <span className="my-[2.5px] h-px w-full bg-gradient-to-l from-[#ef4444] to-transparent" />
-    <span className="text-[11.5px] font-black tracking-[0.12em] text-[#fecaca] [text-shadow:0_1px_5px_#000,0_0_10px_rgba(220,38,38,.95)]">{line}</span>
+    <span className="text-[12.5px] font-black tracking-[0.12em] text-[#fecaca] [text-shadow:0_1px_5px_#000,0_0_10px_rgba(220,38,38,.95)]">{line}</span>
   </div>
 );
 
@@ -32,7 +34,7 @@ const Wax: React.FC<{ children: React.ReactNode; title: string; x: number; y: nu
       <path d="M4 10C3 5 7 2 13 2.5C18 1 24 1 29 2.5C35 2 39 5 38 10C39 15 35 18 29 17.5C24 19 18 19 13 17.5C7 18 3 15 4 10Z" fill={hot ? '#7c1014' : '#4c090c'} stroke="#160304" strokeWidth="1.6" />
       <path d="M8 6.5C13 4 26 3.6 33 6" fill="none" stroke="#c9584a" strokeWidth="1.1" opacity=".6" />
     </svg>
-    <span className="relative font-mono text-[11.5px] font-black leading-none text-[#fcd9a0] [text-shadow:0_1px_2px_#000]">{children}</span>
+    <span className="relative font-mono text-[12.5px] font-black leading-none text-[#fcd9a0] [text-shadow:0_1px_2px_#000]">{children}</span>
   </div>
 );
 
@@ -63,41 +65,67 @@ export const TableRunnel: React.FC<BloodRunnelGaugeProps & { lite: boolean }> = 
 
   // The clamp bursts in the middle of a blow: its picture must be there already
   useEffect(() => {
-    for (const next of ['open', 'burst']) for (const end of ['', '_full']) new Image().src = duelArt(`runnel_${target}_${next}${end}`);
+    for (const next of ['open', 'burst']) for (const end of ['', '_full', '_front']) new Image().src = duelArt(`runnel_${target}_${next}${end}`);
   }, [target]);
 
-  // The blood runs to its new height and slops once against the glass
+  // The blood runs to its new height and slops once against the glass; between that it swells, bubbles and glows by itself
   const bloodRef = useRef<HTMLImageElement>(null);
   const edgeRef = useRef<SVGPathElement>(null);
-  const shownRef = useRef(level);
-  useLayoutEffect(() => {
-    const show = (now: number, lean: number) => {
-      const edge = levelEdge(now, target).map((p, i) => ({ x: p.x - place.x, y: p.y - place.y + lean * (i - 4) }));
-      const down = [{ x: place.w, y: edge[8].y }, { x: place.w, y: place.h }, { x: 0, y: place.h }, { x: 0, y: edge[0].y }];
-      if (bloodRef.current) bloodRef.current.style.clipPath = `polygon(${[...edge, ...down].map((p) => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(',')})`;
-      edgeRef.current?.setAttribute('d', `M${edge.slice(1, 8).map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}`);
-    };
-    const from = shownRef.current;
-    if (from === level || lite) {
-      shownRef.current = level;
-      show(level, 0);
-      return;
-    }
-    const began = performance.now();
-    let frame = 0;
-    const step = (t: number) => {
-      const ms = Math.max(0, t - began);
-      const now = from + (level - from) * easeInOut(Math.min(1, ms / FALL_MS));
-      const slop = Math.max(0, ms - FALL_MS * 0.7);
-      shownRef.current = now;
-      show(now, slop ? 0.55 * Math.exp(-slop / 260) * Math.sin(slop / 62) : 0);
-      if (ms < FALL_MS + 1100) frame = requestAnimationFrame(step);
-      else { shownRef.current = level; show(level, 0); }
-    };
-    show(from, 0);
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [level, target, lite, file]);
+  const rimRef = useRef<SVGPathElement>(null);
+  const bubblesRef = useRef<SVGGElement>(null);
+  const emberRefs = useRef<(SVGEllipseElement | null)[]>([]);
+  const hazeRef = useRef<SVGEllipseElement>(null);
+  const flow = useRef({ from: level, to: level, began: -1e9 });
+  if (flow.current.to !== level) {
+    const { from, to, began } = flow.current;
+    const at = Math.min(1, (performance.now() - began) / FALL_MS);
+    flow.current = { from: from + (to - from) * easeInOut(at), to: level, began: performance.now() };
+  }
+  const draw = (seconds: number, isStill = false) => {
+    const { from, to, began } = flow.current;
+    const ms = isStill ? 1e9 : Math.max(0, performance.now() - began);
+    const now = from + (to - from) * easeInOut(Math.min(1, ms / FALL_MS));
+    const slop = Math.max(0, ms - FALL_MS * 0.7);
+    const lean = slop && slop < 1600 ? 0.4 * Math.exp(-slop / 260) * Math.sin(slop / 62) : 0;
+    const wave = isStill ? 0 : 1.25 + 1.6 * Math.exp(-slop / 420);
+    const edge = levelEdge(now, target).map((p, i) => ({ x: p.x - place.x, y: p.y - place.y + lean * (i - EDGE / 2) + wave * swell(i / EDGE, seconds) * Math.sin((Math.PI * i) / EDGE) }));
+    const down = [{ x: place.w, y: edge[EDGE].y }, { x: place.w, y: place.h }, { x: 0, y: place.h }, { x: 0, y: edge[0].y }];
+    if (bloodRef.current) bloodRef.current.style.clipPath = `polygon(${[...edge, ...down].map((p) => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(',')})`;
+    const line = (dy: number) => `M${edge.slice(1, EDGE).map((p) => `${p.x.toFixed(1)} ${(p.y + dy).toFixed(1)}`).join('L')}`;
+    edgeRef.current?.setAttribute('d', line(1.6));
+    rimRef.current?.setAttribute('d', line(-0.3));
+    // Everything below lives between the foot of the vial and the surface
+    const foot = VIAL.foot + 27;
+    const long = Math.max(4, levelY(now, target) - foot - 3);
+    // The nearer the blood is to its mark, the livelier it boils
+    const heat = Math.max(0, Math.min(1, (now + 5) / (target + 5)));
+    BUBBLES.forEach((b, i) => {
+      const el = bubblesRef.current?.children[i];
+      if (!el) return;
+      const path = isStill ? b.from : bubbleAt(b, seconds, 0.7 + heat * 0.9);
+      const has = i < 3 + heat * BUBBLES.length;
+      const up = Math.min(1, path);
+      const q = at(VIAL.x + b.across * 8.5 + Math.sin(seconds * 2.1 + i * 2) * 1.3, foot + long * up, VIAL.z + 9);
+      const burst = Math.max(0, (path - 1) / 0.12);
+      el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) scale(${(b.size * (0.55 + 0.6 * up) * (1 + burst * 0.9)).toFixed(2)})`);
+      el.setAttribute('opacity', (has ? Math.min(1, up * 8) * (1 - burst) : 0).toFixed(2));
+    });
+    const beat = isStill ? 0.3 : heart(seconds);
+    emberRefs.current.forEach((el, i) => {
+      if (!el) return;
+      const rise = isStill ? 0.3 + i * 0.3 : (seconds * (0.055 + i * 0.017) + i * 0.37) % 1;
+      const q = at(VIAL.x + Math.sin(seconds * 0.7 + i * 2.2) * 3.5, foot + long * rise, VIAL.z + 6);
+      el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
+      el.setAttribute('ry', Math.min(30, long * 0.3).toFixed(1));
+      el.setAttribute('opacity', (Math.sin(Math.PI * rise) * (0.42 + 0.3 * heat + 0.28 * beat)).toFixed(2));
+    });
+    const mid = at(VIAL.x, foot + long / 2, VIAL.z);
+    hazeRef.current?.setAttribute('transform', `translate(${mid.x.toFixed(1)} ${mid.y.toFixed(1)})`);
+    hazeRef.current?.setAttribute('ry', (long * 0.62 + 16).toFixed(1));
+    hazeRef.current?.setAttribute('opacity', (0.2 + 0.2 * heat + 0.2 * beat * (0.4 + heat)).toFixed(2));
+  };
+  useLayoutEffect(() => draw(0, window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  useBloodLife(draw, () => performance.now() - flow.current.began < FALL_MS + 1100, lite);
 
   const seal = sealAt(target);
   const ticks = Array.from({ length: target + 6 }, (_, i) => i - 5).filter((n) => n !== 0 && (n === level || (n > 0 ? n < level : n > level)));
@@ -115,14 +143,26 @@ export const TableRunnel: React.FC<BloodRunnelGaugeProps & { lite: boolean }> = 
         <img ref={bloodRef} src={duelArt(`${file}_full`)} alt="" draggable={false} className="tbl-blood absolute inset-0 w-full h-full max-w-none" />
         <svg viewBox={`0 0 ${place.w} ${place.h}`} className="absolute inset-0 w-full h-full overflow-visible">
           <defs>
+            <radialGradient id={`life-${id}`}><stop offset="0" stopColor="#ff4a26" stopOpacity=".85" /><stop offset=".45" stopColor="#c4170d" stopOpacity=".5" /><stop offset="1" stopColor="#7a0806" stopOpacity="0" /></radialGradient>
+          </defs>
+          <ellipse ref={hazeRef} rx="44" fill={`url(#life-${id})`} style={{ mixBlendMode: 'screen' }} />
+          {[0, 1, 2].map((i) => <ellipse key={i} ref={(el) => { emberRefs.current[i] = el; }} rx="12" fill={`url(#life-${id})`} style={{ mixBlendMode: 'screen' }} />)}
+          <g ref={bubblesRef}>
+            {BUBBLES.map((b) => <g key={b.from}><circle r="3.1" fill="#3a0606" fillOpacity=".55" stroke="#e0503a" strokeWidth=".9" /><path d="M-1.7 -.7A1.9 1.9 0 0 1 -.2 -1.9" fill="none" stroke="#ffd9c2" strokeWidth=".8" strokeLinecap="round" /></g>)}
+          </g>
+          <path ref={edgeRef} fill="none" stroke="#1a0203" strokeWidth="3.4" strokeLinecap="round" />
+          <path ref={rimRef} fill="none" stroke="#d2482f" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+        <img src={duelArt(`${file}_front`)} alt="" draggable={false} className="absolute inset-0 w-full h-full max-w-none" />
+        <svg viewBox={`0 0 ${place.w} ${place.h}`} className="absolute inset-0 w-full h-full overflow-visible">
+          <defs>
             <radialGradient id={`ember-${id}`}><stop offset="0" stopColor="#ff3a28" stopOpacity=".95" /><stop offset=".45" stopColor="#c0150f" stopOpacity=".5" /><stop offset="1" stopColor="#7a0806" stopOpacity="0" /></radialGradient>
           </defs>
-          <path ref={edgeRef} fill="none" stroke="#e8705f" strokeWidth="1.5" strokeLinecap="round" opacity=".85" />
           {ticks.map((n) => [-1, 1].map((side) => {
             const y = levelY(n, target);
-            const a = at(VIAL.x + side * 19.5, y, 13);
+            const a = at(VIAL.x + side * 24, y, 13);
             const b = at(VIAL.x + side * 31, y, 13);
-            return <path key={`${n}${side}`} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke={n === level ? '#ff4a38' : '#8a1a15'} strokeWidth={n === level ? 2.4 : 1.7} opacity={n === level ? 1 : 0.75} />;
+            return <path key={`${n}${side}`} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke={n === level ? '#d8392a' : '#6d1410'} strokeWidth={n === level ? 2.4 : 1.7} opacity={n === level ? 1 : 0.75} />;
           }))}
           {strains && <ellipse className="tbl-pulse" cx={seal.x} cy={seal.y} rx="26" ry="19" fill={`url(#ember-${id})`} style={{ mixBlendMode: 'screen' }} />}
           {isWon && <ellipse className="tbl-pulse" cx={HEAD_GRATE.x} cy={HEAD_GRATE.y} rx="38" ry="20" fill={`url(#ember-${id})`} style={{ mixBlendMode: 'screen' }} />}

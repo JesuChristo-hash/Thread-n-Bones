@@ -2,7 +2,7 @@
 
 Tick a line only once the owner has seen it and agrees. "Asked" is the owner's own wording; "Found" is what the code or a test showed; "Plan" is only a proposal.
 
-## Round 1, 2026-12-30, after playing the first playable table. Nothing here is fixed yet.
+## Round 1, 2026-12-30, after playing the first playable table. All of it is built and on the test page; no line is ticked until the owner has seen it there.
 
 ### Broken
 
@@ -57,6 +57,20 @@ Tick a line only once the owner has seen it and agrees. "Asked" is the owner's o
 - [ ] **19. Stage/depth element** (together with 10)
   Found for 14 to 19: these are the old flat pieces laid on top, with their own light, outlines and shadows.
   Plan: each becomes a thing on the table, in the same materials and light as the solid pieces. The poppets lie on the stone with weight and shadow; their picture itself is not repainted or stretched.
+
+### Said while Round 1 was being built (built too, not yet agreed)
+
+- [ ] **20. Asked: if the decks are 3D/angled they should have angled slots in the board.** The piles' wells are cut in the solid world (`wells` in `duel-props/slab.mjs`), so they lean and narrow with the piles.
+- [ ] **21. Asked: animation for the blood runnel; it had bubbles and a wavy surface; blood can glow or bubble and still be blood.** `bloodLife.ts`: swell, bubbles, rising embers and a slow heartbeat, livelier the nearer the blood is to its mark. The jar has the same.
+- [ ] **22. Asked: likes the text on the 3D buttons, but its legibility is low; COMMIT has a weird dark box below it.** The plates' fields are nearly black and the words pale bone; the box was the bake's shadow filling the picture and is gone.
+- [ ] **23. Asked: the poppets' coffins are neat; the poppets should sit in them better, be re-angled so they nestle inside, and bosses be accounted for.** Deeper coffins with the rim's shadow over the doll; each doll is turned along its coffin (`LEAN`). The Weaver's lies there like any foe's; the other bosses bring none, and a coffin with nobody in it has its lid nailed on.
+
+- [ ] **24. Asked: the words on the plate above the poppets may be too small to read.** The plate is larger and its words went from about 11 to 13.5-18 pixels; the buttons, the poppets' names, the jar's "oz" and the banner's "Turn" grew too. Nothing written on the new table is under 12 pixels on the 1280 wide stage.
+
+### Decided on the way, for the owner to overrule
+
+- The camera is `down` .87 in `tableWorld.json` (was .775). Another angle is one number there and a new bake.
+- The banner hangs from above, over the table's far right corner, broad and short, with the Relics side by side.
 
 ## Order of work
 
