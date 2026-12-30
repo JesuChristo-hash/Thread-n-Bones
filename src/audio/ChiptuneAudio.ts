@@ -77,7 +77,7 @@ export interface ChiptuneAudioType {
   playSurveyorHum?: (pan?: number, proximity?: number) => void;
   playDirectiveCarrier?: (depth?: number) => void;
   playAmbient: (fadeTime?: number) => void;
-  playCabin: (fadeTime?: number) => void;
+  playCabin: (fadeTime?: number, act?: number) => void;
   playParlor: (fadeTime?: number) => void;
   playDungeon: (fadeTime?: number) => void;
   playDungeonPostBoss: (fadeTime?: number) => void;
@@ -3711,9 +3711,11 @@ export const ChiptuneAudio: any = {
     );
   },
 
-  playCabin(fadeTime = 1.8) {
+  /** The map and its events: one tune, played by what each act's land has (scripts/build-map-music.mjs) */
+  playCabin(fadeTime = 1.8, act = 1) {
     void this.loadSampleBuffer('assets/audio/duel_theme.ogg');
-    this.transitionToSample('cabin', 'assets/audio/map_theme.ogg', (inst: TrackInstance) => {
+    const [track, file] = act > 1 && act <= 4 ? [`cabin-${act}`, `assets/audio/map_theme_${act}.ogg`] : ['cabin', 'assets/audio/map_theme.ogg'];
+    this.transitionToSample(track, file, (inst: TrackInstance) => {
       if (!this.ctx) return;
 
       // Breathing low bowed chamber drone (D1 + detuned D2 + hollow A2)

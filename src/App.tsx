@@ -2266,6 +2266,7 @@ export default function App() {
   }, [turnNumber]);
 
   // Sync ChiptuneAudio BGM with screen state and mute status
+  const mapAct = actMap?.act ?? 1;
   useEffect(() => {
     if (!audioEnabled) {
       ChiptuneAudio.stop();
@@ -2363,11 +2364,9 @@ export default function App() {
     } else if (screen === 'SPLASH') {
       playTitleMusic();
     } else {
-      if (ChiptuneAudio.currentTrack !== 'cabin') {
-        ChiptuneAudio.playCabin();
-      }
+      ChiptuneAudio.playCabin(1.8, mapAct); // stays with the tune already playing
     }
-  }, [screen, audioEnabled, playTitleMusic, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, isLossSequenceActive, dungeonSession?.mode]);
+  }, [screen, audioEnabled, playTitleMusic, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, isScreenCovered, isLossSequenceActive, dungeonSession?.mode, mapAct]);
 
   // Every duel deals its opening hand afresh; the Seeker's search is only a pause within one
   useEffect(() => {
