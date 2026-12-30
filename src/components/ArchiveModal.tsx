@@ -82,7 +82,10 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
     const rawBase = import.meta.env.BASE_URL || './'; const base = rawBase.endsWith('/') ? rawBase : rawBase + '/';
     return [
       { id: 'title', icon: 'bonelord', title: 'The Flooded Tomb', subtitle: 'Main Menu', src: `${base}assets/audio/tomb_ambient.ogg` },
-      { id: 'map', icon: 'map', title: 'Ink & Mire', subtitle: 'Overworld Map', src: `${base}assets/audio/map_theme.ogg` },
+      { id: 'map', icon: 'map', title: 'Ink & Mire', subtitle: 'The Veiled Approach', src: `${base}assets/audio/map_theme.ogg` },
+      { id: 'map_2', icon: 'map', title: 'Rainwater & Marrow', subtitle: 'The Weeping Ossuary', src: `${base}assets/audio/map_theme_2.ogg` },
+      { id: 'map_3', icon: 'map', title: 'Pipes & Thunder', subtitle: 'The Storm Wracked Chapel', src: `${base}assets/audio/map_theme_3.ogg` },
+      { id: 'map_4', icon: 'map', title: 'Ash & Clockwork', subtitle: 'The End of the World', src: `${base}assets/audio/map_theme_4.ogg` },
       { id: 'duel', icon: 'duel', title: 'Scales of Blood', subtitle: 'Ritual Duel', src: `${base}assets/audio/duel_theme.ogg` },
       { id: 'zealot', icon: 'zealot', title: 'Pyre of the Faithful', subtitle: 'The Zealot', src: `${base}assets/audio/boss_zealot.ogg` },
       { id: 'begotten', icon: 'begotten', title: 'Cradle of Hollows', subtitle: 'The Begotten', src: `${base}assets/audio/boss_begotten.ogg` },
