@@ -1,6 +1,6 @@
 import React from 'react';
 import { BASE } from '../../../data/gameData';
-import { laneMiddle, QUEUE, SLAB, TABLE_TOP, tableEdge } from './tableGeometry';
+import { QUEUE_TOP, queueSpot, SLAB, TABLE_TOP, tableEdge } from './tableGeometry';
 
 export const duelArt = (name: string) => `${BASE}/assets/duel/${name}.webp`;
 
@@ -22,15 +22,22 @@ const Slab: React.FC<{ act: number }> = React.memo(({ act }) => (
   </>
 ));
 
-/** Who stands behind the table, on the right above the Runnel, clear of both banners; the Ossifex is only his hands */
-const FIGURES: Record<string, { art: string; high: number; left: number; top: number }> = {
-  Zealot: { art: 'zealot', high: 560, left: 1000, top: -34 },
-  'The Weaver': { art: 'weaver', high: 560, left: 1000, top: -26 },
-  'The Begotten': { art: 'begotten', high: 560, left: 1000, top: -30 },
+/** Who sits across the table, `face` being where the face is in the picture's width; the Ossifex is only his hands */
+const FIGURES: Record<string, { art: string; high: number; top: number; face: number }> = {
+  Zealot: { art: 'zealot', high: 670, top: -30, face: 0.535 },
+  'The Weaver': { art: 'weaver', high: 770, top: -98, face: 0.42 },
+  'The Begotten': { art: 'begotten', high: 690, top: -46, face: 0.62 },
+};
+/** Where a face can be, in lanes from the left, best first, and the lanes whose waiting card would hide it there */
+const SEATS: [number, number[]][] = [[2, [1, 2]], [1.5, [1]], [2.5, [2]], [0.5, [0]], [3.5, [3]]];
+/** They sit in the middle, and lean to where no waiting card hangs before their face */
+const seatOf = (waiting: boolean[]) => {
+  const [seat] = SEATS.find(([, lanes]) => !lanes.some((lane) => waiting[lane])) ?? SEATS[0];
+  return 640 + (seat - 2) * (queueSpot(1).x - queueSpot(0).x);
 };
 
 /** The land, whoever stands behind the table, and the table itself. Nothing on it takes a click. */
-export const TableBackdrop: React.FC<{ act: number; boss: string | null; children?: React.ReactNode }> = ({ act, boss, children }) => {
+export const TableBackdrop: React.FC<{ act: number; boss: string | null; waiting: boolean[]; children?: React.ReactNode }> = ({ act, boss, waiting, children }) => {
   const at = Math.max(1, Math.min(4, act));
   const figure = boss ? FIGURES[boss] : undefined;
   return (
@@ -41,8 +48,8 @@ export const TableBackdrop: React.FC<{ act: number; boss: string | null; childre
         <img
           src={`${BASE}/assets/bosses/${figure.art}.webp`}
           alt=""
-          className="absolute max-w-none"
-          style={{ height: figure.high, left: figure.left, top: figure.top, transform: 'translateX(-50%)', filter: 'brightness(.86) drop-shadow(0 0 22px rgba(0,0,0,.9))' }}
+          className="tbl-boss absolute max-w-none"
+          style={{ height: figure.high, left: 0, top: figure.top, transform: `translateX(${seatOf(waiting).toFixed(1)}px) translateX(${-figure.face * 100}%)`, filter: 'brightness(.95) drop-shadow(0 0 22px rgba(0,0,0,.9))' }}
         />
       )}
       <Slab act={at} />
@@ -50,14 +57,8 @@ export const TableBackdrop: React.FC<{ act: number; boss: string | null; childre
   );
 };
 
-/** Which finger of which hand each hanging card is tied to: two threads a card, to its upper corners */
-const HANDS = [{ x: 498, flip: false }, { x: 775, flip: true }];
-const FINGERS: Record<number, [Point, Point]> = {
-  0: [[462, 34], [497, 43]],
-  1: [[497, 43], [530, 32]],
-  2: [[741, 32], [776, 43]],
-  3: [[776, 43], [809, 34]],
-};
+/** Each hand is over the middle of its two lanes; a card's two threads run up from its corners, past the fingers and out of sight */
+const HANDS = [{ x: 523, flip: false }, { x: 757, flip: true }];
 
 /**
  * The Ossifex's hands over an ordinary duel and his own: every card still waiting hangs from them.
@@ -67,19 +68,19 @@ export const TableHands: React.FC<{ hangs: boolean[] }> = ({ hangs }) => (
   <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[12]">
     <svg viewBox="0 0 1280 720" style={FULL}>
       {hangs.map((hung, lane) => {
-        const x = laneMiddle(lane, QUEUE.at);
+        const { x } = queueSpot(lane);
         return (
           <g key={lane} className="tbl-threads" style={{ opacity: hung ? 1 : 0 }}>
-            {FINGERS[lane].map(([fx, fy], i) => {
-              const d = `M${fx} ${fy} L${x + (i ? 36 : -36)} 48`;
-              return <g key={i}><path d={d} stroke="#140304" strokeWidth="3" /><path d={d} stroke="#6d1110" strokeWidth="1.6" /></g>;
+            {[-1, 1].map((side) => {
+              const d = `M${x + side * 33} -6 L${x + side * 41} ${QUEUE_TOP + 9}`;
+              return <g key={side}><path d={d} stroke="#140304" strokeWidth="3" /><path d={d} stroke="#7d1512" strokeWidth="1.7" /></g>;
             })}
           </g>
         );
       })}
     </svg>
     {HANDS.map(({ x, flip }) => (
-      <img key={x} src={`${BASE}/assets/road/hand.webp`} alt="" className="absolute max-w-none" style={{ height: 350, top: -306, left: x, transform: `translateX(-50%)${flip ? ' scaleX(-1)' : ''}`, filter: 'brightness(.9) drop-shadow(0 10px 10px rgba(0,0,0,.8))' }} />
+      <img key={x} src={`${BASE}/assets/road/hand.webp`} alt="" className="absolute max-w-none" style={{ height: 350, top: -320, left: x, transform: `translateX(-50%)${flip ? ' scaleX(-1)' : ''}`, filter: 'brightness(.9) drop-shadow(0 10px 10px rgba(0,0,0,.8))' }} />
     ))}
   </div>
 );

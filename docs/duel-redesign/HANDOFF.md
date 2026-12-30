@@ -56,7 +56,7 @@ Points 9 and 10 have not been confirmed by the owner on the newest stills. Ask w
 | Runnel | x about 946, y 208 to 556 |
 | Jar, bones under it | foot (1058, 512), bones (1058, 551) |
 | Decks | centres (953, 640) and (1069, 640) |
-| Banners | on threads: place or boss at x 81, turn and Relics at x 1212 (`TableBanners.tsx`) |
+| Banners | on threads: place or boss and the turn at x 96, Relics at x 1184 (`TableBanners.tsx`) |
 
 Blood runs through the hose from the Runnel into the jar. (The line across the table from the plinth is gone: the owner did not want it.)
 
@@ -140,7 +140,7 @@ Only for whoever may open the Dev Menu (`hasDevAccess`: a local copy, or a brows
 - `?table`: the whole game, every duel on the new table.
 - `?table=3&boss=weaver&dolls=2&oz=34&laps=1`: straight into one duel (act 1-4; `zealot`, `weaver`, `begotten`, `ossifex`; poppets 0-2; ounces; Runnel to +5, +10, +15). The small **Table** panel at the bottom left sets the same, and **Old look** swaps the looks in the middle of a duel. Such a duel has its own save, so a real run is not touched; lifetime records count as in any Dev Menu duel.
 
-It is the same `DuelScreen` with `isNewTable` on: rules, hooks, lessons and cards are shared, and only the drawing differs. `src/components/duel/table/` holds the look: `tableGeometry.ts` (every number, pure), `TableBackdrop` (land, boss, slab, hands), `TableFurniture` (everything on the table but the cards), `TableRunnel`, `TableJar`, `TablePlinth`, `TablePieces` (buttons, bones, piles), `TableTitle`, `bloodLife.ts` (how blood moves by itself), `table.css`. A new state of the Runnel, the jar or the plinth has to be drawn in both looks until the old one goes.
+It is the same `DuelScreen` with `isNewTable` on: rules, hooks, lessons and cards are shared, and only the drawing differs. `src/components/duel/table/` holds the look: `tableGeometry.ts` (every number, pure), `TableBackdrop` (land, boss, slab, hands), `TableFurniture` (everything on the table but the cards), `TableRunnel`, `TableJar`, `TablePlinth`, `TablePieces` (buttons, bones, piles), `TableBanners`, `bloodLife.ts` (how blood moves by itself), `table.css`. A new state of the Runnel, the jar or the plinth has to be drawn in both looks until the old one goes.
 
 Blood is a second picture of the same piece, full (`_full`), uncovered to where the blood stands; a third (`_front`) is the near side of the glass and lies over both. So a new height or animation never needs a new bake.
 

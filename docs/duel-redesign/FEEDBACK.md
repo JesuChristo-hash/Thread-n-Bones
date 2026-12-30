@@ -123,3 +123,18 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R3.1: the plates are larger with one clear sunken field, and every word is laid out from that field (`fieldOf`), so it cannot reach the rim.
 - R3.2, R3.3: the stage plate is gone. `PlaceBanner` hangs on the left (place, stage, depth; or a boss's name, phase and seals), the relic banner on the right. The bosses stand on the right above the Runnel. The poppets and the plinth moved up into the freed room.
 - R3.4: the pole is gone. Both banners hang on two threads and swing from above the stage (`.tbl-hang`), harder in the storm of Act III; they hold still under the pointer. In Lite Mode they still swing, only the cloth's own ripple stops.
+
+## Round 4, 2026-12-30, after the third rebuild (the owner's words)
+
+- [ ] R4.1 "maybe swap the turn count to the other banner with the stage text and such so they're more an even length"
+- [ ] R4.2 "they should still clear the board mostly but i think they can both move in a little bit"
+- [ ] R4.3 "The floating enemy cards should be lined up perfectly with the slots"
+- [ ] R4.4 "the weaver still feels out of place i'm not sure where the boss visual should go"
+- [ ] R4.5 "The big thing i'm noticing the the card slots are too vertically squished, the cards are very warped on the field"
+
+### What was built for Round 4 (ticks are the owner's to give)
+
+- R4.1, R4.2: the turn stands on the left banner under stage and depth, the right one holds the Relics alone, larger. Both are cut from the same cloth (`CLOTH`) and hang nearer the board.
+- R4.3: a waiting card hangs right over its slot, as wide as the slot's far end (`queueSpot`).
+- R4.4: the bosses sit across the table, in the middle, larger, their waiting cards hanging before them. They lean to a free lane so that no card hides the face (`seatOf`).
+- R4.5: a slot is cut longer in the stone than a card is, by what the camera takes away, so a card in play keeps its shape (`lanes.card`, `slotMatrix`). The draw piles likewise. The slab's far edge moved up for it.

@@ -16,8 +16,6 @@ export const laneMiddle = (lane: number, y: number) => (laneLine(lane, y) + lane
 export const tableEdge = (y: number): [number, number] => [640 - 476 * sizeAt(y) - 44, 640 + 476 * sizeAt(y) + 44];
 
 export const CARD_W = 112;
-/** The cards still waiting hang before the table, flat to the eye */
-export const QUEUE = { top: 40, scale: 0.82, at: 120 };
 export type Row = 'queue' | 'foe' | 'own';
 
 const DOWN = world.down; // how much a circle on the table is squashed
@@ -37,7 +35,9 @@ const ground = ([sx, sy]: number[]) => {
 export const SQUASH = DOWN;
 
 // --- The cards in play: they lie on the table, each in its slot, seen by the table's own camera ---
+// A slot is cut longer than a card, by as much as the camera shortens it: so a card in play keeps its shape on the screen
 const [CARD_LONG_W, CARD_LONG_H] = world.lanes.card;
+const CARD_H = 160;
 /** How deep a card lies in its slot */
 const SLOT_DEEP = -2;
 const slotMiddle = (row: 'foe' | 'own', lane: number) => ({ x: (lane - 1.5) * world.lanes.pitch, y: ground([640, world.lanes[row]]).y });
@@ -54,11 +54,23 @@ export const slotMatrix = (row: 'foe' | 'own', lane: number) => {
   // With w = 1/k: w = w0 - v * FLAT / FAR, x = x0 + u, y = y0 - v
   const w0 = (FAR + FLAT * y0 - DOWN * SLOT_DEEP) / FAR;
   const wv = -FLAT / FAR;
-  const cells = [1, 0, 0, 0, 640 * wv, 516 * wv + DOWN, 0, wv, 0, 0, 1, 0, 640 * w0 + x0, 516 * w0 - DOWN * y0 - FLAT * SLOT_DEEP, 0, w0];
+  const long = CARD_LONG_H / CARD_H;
+  const cells = [1, 0, 0, 0, 640 * wv * long, (516 * wv + DOWN) * long, 0, wv * long, 0, 0, 1, 0, 640 * w0 + x0, 516 * w0 - DOWN * y0 - FLAT * SLOT_DEEP, 0, w0];
   return `matrix3d(${cells.map((c) => +c.toFixed(7)).join(',')})`;
 };
-/** How far a card lying down leans back from us, in degrees */
-export const LIE = (Math.acos(DOWN) * 180) / Math.PI;
+/** How tall a card in the foe's row looks for its width there, against one that is flat to the eye */
+export const FOE_TALL = (() => {
+  const { y } = slotMiddle('foe', 0);
+  const at = (dy: number) => project(0, y + dy, SLOT_DEEP);
+  return (at(-CARD_LONG_H / 2).y - at(CARD_LONG_H / 2).y) / (at(0).k * CARD_H);
+})();
+/** A card still waiting hangs before the table, flat to the eye, over its slot and exactly as wide as the slot's far end */
+export const QUEUE_TOP = 22;
+export const queueSpot = (lane: number) => {
+  const { x, y } = slotMiddle('foe', lane);
+  const far = project(x, y + CARD_LONG_H / 2, SLOT_DEEP);
+  return { x: far.x, scale: far.k };
+};
 
 export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | 'button' | 'oz' | 'bones' | 'deck' | 'eye';
 /** The baked picture's place on the stage */
@@ -76,7 +88,7 @@ export const fieldOf = (piece: 'button' | 'oz') => {
   return { left: a.x - box[0], top: a.y - box[1], width: b.x - a.x, height: b.y - a.y };
 };
 /** The slab's picture covers this much of the stage */
-export const SLAB = { x: 60, y: 160, w: 1160, h: 560 };
+export const SLAB = { x: 60, y: 140, w: 1160, h: 580 };
 
 export const PLINTH = { ...ground(world.plinth.at), r: world.plinth.r, sink: world.plinth.sink, eyeZ: 6 };
 export const PILES_X = world.piles;

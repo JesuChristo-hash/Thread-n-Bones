@@ -8,7 +8,7 @@ export interface ResolvedRelic {
   emoji: string;
 }
 
-const toRoman = (num: number): string => {
+export const toRoman = (num: number): string => {
   if (!Number.isFinite(num) || num <= 0) return 'I';
   const pairs: [number, string][] = [
     [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
@@ -38,10 +38,12 @@ interface DuelTelemetryBannerProps {
   isStocking?: boolean;
   /** Which side of the banner a Relic's words open to */
   plaqueSide?: 'left' | 'right';
+  /** On the new table the turn stands on the other banner: this one holds the Relics alone, larger, on a cloth cut to match */
+  cloth?: { width: string; high: number };
 }
 
 /** A crimson cloth on a corded rod, stirred by the act's own wind; what is written on it stays crisp */
-export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?: string; children: React.ReactNode }> = ({ stage, isAlarmed = false, width = 'w-[84px] sm:w-[90px]', children }) => {
+export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?: string; high?: number; children: React.ReactNode }> = ({ stage, isAlarmed = false, width = 'w-[84px] sm:w-[90px]', high, children }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   const isAct4Burned = stage >= 4;
   const swayAnimation =
@@ -143,7 +145,7 @@ export const ClothBanner: React.FC<{ stage: number; isAlarmed?: boolean; width?:
             : 'drop-shadow(0 10px 14px rgba(0,0,0,0.72))',
         }}
       >
-        <div className="relative w-full mx-auto px-2.5 pt-4 pb-7 flex flex-col items-center">
+        <div className={`relative w-full mx-auto px-2.5 pt-4 pb-7 flex flex-col items-center ${high ? 'justify-center' : ''}`} style={{ minHeight: high }}>
           {/* Wavy Displaced Cloth Backdrop */}
           <div
             className={`lite-plain pointer-events-none absolute inset-0 overflow-hidden shadow-[inset_0_8px_18px_rgba(0,0,0,0.62)] transition-colors duration-300 ${
@@ -250,13 +252,14 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
   onUseItem,
   isStocking = false,
   plaqueSide = 'right',
+  cloth,
 }) => {
   const baseUrl = import.meta.env.BASE_URL || './';
   return (
-    <ClothBanner stage={stage} isAlarmed={isTurnOneDanger}>
+    <ClothBanner stage={stage} isAlarmed={isTurnOneDanger && !cloth} {...cloth}>
         <div className="relative z-10 flex flex-col items-center gap-2.5">
           {/* 1. STYLIZED TURN HEADER (ROMAN NUMERALS) */}
-          <div className="w-full flex flex-col items-center pb-2 border-b border-[#7c2620]/80">
+          {!cloth && <div className="w-full flex flex-col items-center pb-2 border-b border-[#7c2620]/80">
             <div className="flex items-center justify-center gap-1.5 w-full">
               <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#c49a5c]/70" />
               <span className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.28em] text-[#d8b482] leading-none">
@@ -270,11 +273,11 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             >
               {toRoman(turnNumber)}
             </span>
-          </div>
+          </div>}
 
           {/* 2. RELICS (3-SLOT STACK) */}
-          <div data-duel-part="relics" className="w-full flex flex-col items-center gap-2 pb-3">
-            <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
+          <div data-duel-part="relics" className={`w-full flex flex-col items-center ${cloth ? 'gap-3' : 'gap-2 pb-3'}`}>
+            <span className={`${cloth ? 'text-[14px] tracking-[0.14em] pl-[0.14em]' : 'text-[10.5px] tracking-[0.24em]'} font-['Cinzel',_serif] font-bold uppercase text-[#e6cca8]/90 leading-none`}>
               Relics
             </span>
             {items.map((item, idx) => {
@@ -291,7 +294,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                     onClick={() => onUseItem(idx)}
                     disabled={phase !== 'PLAY' || !item}
                     aria-label={item ? item.name : 'Empty Relic Slot'}
-                    className={`relative z-10 w-10 h-10 flex items-center justify-center text-2xl bg-transparent border-0 outline-none transition-transform duration-150 ${
+                    className={`relative z-10 ${cloth ? 'w-14 h-14' : 'w-10 h-10'} flex items-center justify-center text-2xl bg-transparent border-0 outline-none transition-transform duration-150 ${
                       item
                         ? isTargetingThis
                           ? 'scale-115 animate-pulse cursor-pointer'
@@ -304,7 +307,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                         <img
                           src={artUrl}
                           alt={item.name}
-                          className={`w-8 h-8 object-contain select-none pointer-events-none transition-[filter] duration-150 ${isStocking ? 'relic-arrive' : ''}`}
+                          className={`${cloth ? 'w-12 h-12' : 'w-8 h-8'} object-contain select-none pointer-events-none transition-[filter] duration-150 ${isStocking ? 'relic-arrive' : ''}`}
                           style={{
                             filter: isTargetingThis
                               ? 'brightness(1.12) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.95))'
@@ -332,7 +335,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                   {item && (
                     <div
                       data-relic-tooltip="true"
-                      className={`pointer-events-none opacity-0 ${plaqueSide === 'left' ? 'translate-x-1.5 right-full mr-7' : '-translate-x-1.5 left-full ml-7'} group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute top-1/2 -translate-y-1/2 z-[95] w-[184px] text-left`}
+                      className={`pointer-events-none opacity-0 ${plaqueSide === 'left' ? 'translate-x-1.5 right-full mr-[42px]' : '-translate-x-1.5 left-full ml-7'} group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute top-1/2 -translate-y-1/2 z-[95] w-[184px] text-left`}
                       style={{
                         filter: 'drop-shadow(0 0 14px rgba(180,126,56,0.28)) drop-shadow(0 16px 28px rgba(0,0,0,0.96))',
                       }}

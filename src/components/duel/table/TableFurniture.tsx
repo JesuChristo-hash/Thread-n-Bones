@@ -4,7 +4,7 @@ import { RiteDrop } from '../../LineageGiftFx';
 import './table.css';
 import { PLATE } from './TablePieces';
 import { duelArt, TableHands } from './TableBackdrop';
-import { CARD_W, COFFINS, coffinOutline, laneMiddle, LID, LIE, PILE_AT, PILES_X, placeOf, QUEUE, type Row, SLAB, slotMatrix, slotSpot, wellRim } from './tableGeometry';
+import { CARD_W, COFFINS, coffinOutline, FOE_TALL, LID, PILE_AT, PILES_X, placeOf, QUEUE_TOP, queueSpot, type Row, SLAB, slotMatrix, slotSpot, wellRim } from './tableGeometry';
 import { TableJar } from './TableJar';
 import { TablePlinth } from './TablePlinth';
 import { RunnelWords, TableRunnel, vialSurface } from './TableRunnel';
@@ -17,26 +17,25 @@ const BONES = placeOf('bones');
 /** Where a lane's slot lies: in the stone for the two rows in play, hanging before the table for the cards still waiting */
 export const slotPlace = (row: Row, lane: number): React.CSSProperties => {
   if (row !== 'queue') return { position: 'absolute', left: 0, top: 0, transform: slotMatrix(row, lane), transformOrigin: '0 0' };
-  const { top, scale, at } = QUEUE;
-  // A card that comes down lies back and lands exactly in the slot before it
+  const { x, scale } = queueSpot(lane);
+  // A card that comes down lands exactly in the slot before it
   const to = slotSpot('foe', lane);
   return {
     position: 'absolute',
-    left: laneMiddle(lane, at) - CARD_W / 2,
-    top,
+    left: x - CARD_W / 2,
+    top: QUEUE_TOP,
     transform: `scale(${scale})`,
     transformOrigin: '50% 0',
-    '--drop-x': `${((to.x - laneMiddle(lane, at)) / scale).toFixed(1)}px`,
-    '--drop-y': `${((to.y - (top + 80 * scale)) / scale).toFixed(1)}px`,
-    '--drop-size': to.k / scale,
-    '--drop-lie': `${LIE.toFixed(1)}deg`,
+    '--drop-x': `${((to.x - x) / scale).toFixed(1)}px`,
+    '--drop-y': `${((to.y - (QUEUE_TOP + 80 * scale)) / scale).toFixed(1)}px`,
+    '--drop-size': `${to.k / scale} ${(to.k * FOE_TALL) / scale}`,
   } as React.CSSProperties;
 };
 
 interface Props {
   /** Whose stone the table is cut from, 1 to 4 */
   slab: number;
-  act: { name: string; stage: number; depth: number };
+  act: { name: string; stage: number; depth: number; turn: number; isAlarmed: boolean };
   boss: { phase: number; phases: 2 | 3; breaking: number | null } | null;
   dolls: [React.ReactNode, React.ReactNode];
   plinth: { isPricked: boolean; isOurs: boolean; onPrick: () => void };

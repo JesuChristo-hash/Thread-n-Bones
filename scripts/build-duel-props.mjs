@@ -24,7 +24,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const DRAW = 4;
 const KEEP = 2;
 /** The slab covers this much of the stage */
-const SLAB = [60, 160, 1160, 560];
+const SLAB = [60, 140, 1160, 580];
 
 const flat = Math.sqrt(1 - world.down ** 2);
 /** The point of the table under a point of the stage */

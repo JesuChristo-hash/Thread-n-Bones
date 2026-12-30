@@ -1,21 +1,22 @@
 import React from 'react';
-import { ClothBanner } from '../../DuelTelemetryBanner';
+import { ClothBanner, toRoman } from '../../DuelTelemetryBanner';
 
-/** Where the middle of each banner hangs, how far down its rod is, and how large its cloth is drawn */
-const HANGS = { left: { x: 81, size: 1 }, right: { x: 1212, size: 1.12 } };
-const ROD_Y = 58;
+/** Where the middle of each banner hangs, and how far down its rod is */
+const HANGS = { left: 96, right: 1184 };
+const ROD_Y = 46;
+/** Both cloths are cut alike */
+export const CLOTH = { width: 'w-[118px]', high: 296 };
 /** From the middle of a rod to the thread at each end, and how far apart the two are at the top, out of sight */
-const THREADS = { left: [58, 40], right: [50, 34] };
+const THREADS = [58, 40];
 
 /**
  * A banner on two threads that come down from above the stage: it swings from up there, in the act's own wind.
  * Stand-in threads, as in `TableHands`: the real ones are to come from the title's rig.
  */
 export const HangingBanner: React.FC<{ side: 'left' | 'right'; act: number; children: React.ReactNode }> = ({ side, act, children }) => {
-  const { x, size } = HANGS[side];
-  const [low, high] = THREADS[side];
+  const [low, high] = THREADS;
   return (
-    <div className="tbl-hang absolute hover:z-[80]" data-side={side} data-wind={act} style={{ left: x, top: 0, width: 0, transformOrigin: '0 -40px' }}>
+    <div className="tbl-hang absolute hover:z-[80]" data-side={side} data-wind={act} style={{ left: HANGS[side], top: 0, width: 0, transformOrigin: '0 -40px' }}>
       <svg aria-hidden="true" className="pointer-events-none absolute overflow-visible" style={{ left: 0, top: 0 }} width="1" height="1">
         {[-1, 1].map((end) => {
           const d = `M${end * high} -44 L${end * low} ${ROD_Y + 7}`;
@@ -28,7 +29,7 @@ export const HangingBanner: React.FC<{ side: 'left' | 'right'; act: number; chil
           );
         })}
       </svg>
-      <div className="absolute" style={{ left: 0, top: ROD_Y, transform: `translateX(-50%) scale(${size})`, transformOrigin: '50% 0' }}>{children}</div>
+      <div className="absolute" style={{ left: 0, top: ROD_Y, transform: 'translateX(-50%)' }}>{children}</div>
     </div>
   );
 };
@@ -61,11 +62,13 @@ interface Props {
   name: string;
   stage: number;
   depth: number;
+  turn: number;
+  isAlarmed: boolean;
   boss: { phase: number; phases: 2 | 3; breaking: number | null } | null;
 }
 
-/** The place and how deep it lies, or a boss's name with a seal for each phase: one word to a line, so none runs off the cloth */
-export const PlaceBanner: React.FC<Props> = ({ act, name, stage, depth, boss }) => {
+/** The place and how deep it lies, or a boss's name with a seal for each phase, and the turn: one word to a line, so none runs off the cloth */
+export const PlaceBanner: React.FC<Props> = ({ act, name, stage, depth, turn, isAlarmed, boss }) => {
   // Small words share a line with the one after them
   const lines = name.split(' ').reduce<string[]>((all, word) => {
     const last = all[all.length - 1];
@@ -74,7 +77,7 @@ export const PlaceBanner: React.FC<Props> = ({ act, name, stage, depth, boss }) 
     return all;
   }, []);
   return (
-    <ClothBanner stage={act} width="w-[118px]">
+    <ClothBanner stage={act} isAlarmed={isAlarmed} width={CLOTH.width} high={CLOTH.high}>
       <div className="relative z-10 w-[108px] flex flex-col items-center font-['Cinzel',_serif]">
         <h2 className="w-full flex flex-col items-center gap-[5px] pb-3 border-b border-[#8f3027]/80 font-black uppercase">
           {lines.map((line, i) => <span key={i} className={`whitespace-nowrap leading-none tracking-[0.03em] ${GOLD}`} style={{ fontSize: Math.min(20, 142 / line.length) }}>{line}</span>)}
@@ -96,6 +99,7 @@ export const PlaceBanner: React.FC<Props> = ({ act, name, stage, depth, boss }) 
             <div className="flex flex-col items-center"><Label>Depth</Label><Count>{depth}</Count></div>
           </div>
         )}
+        <div className="w-full flex flex-col items-center pt-3 border-t border-[#8f3027]/80" title={`Turn ${turn}`}><Label>Turn</Label><Count>{toRoman(turn)}</Count></div>
       </div>
     </ClothBanner>
   );

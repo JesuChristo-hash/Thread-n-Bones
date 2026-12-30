@@ -33,7 +33,7 @@ float slot(vec2 s,out vec2 q,out float w){vec2 p=onTable(s);float u=clamp(floor(
 // the brass let into the stone round each slot, with a cap over every corner
 float brass(vec2 q,float d){float strip=abs(d-2.3)-.75;vec2 a=abs(q)-SLOT;float c=max(max(-a.x-13.,-a.y-13.),max(d-4.1,-d+.5));c=max(c,-(a.x+a.y+15.));return min(strip,c);}
 // what is cut into the bottom: a fine border, a ring, and a point toward whom the row strikes
-float carving(vec2 q,float d,float w){float l=abs(d+8.)-.55;float r=length(q);l=min(l,abs(r-31.)-.7);l=min(l,abs(r-35.)-.35);vec2 v=vec2(abs(q.x),w>.5?-q.y:q.y);l=min(l,max(abs(v.x*.866+v.y*.5-13.)-.6,max(-v.y-13.6,v.x-23.)));l=min(l,max(abs(v.y+13.)-.6,v.x-22.6));l=min(l,max(v.x-.6,max(v.y-62.,35.-v.y)));l=min(l,max(v.x-.6,max(-v.y-62.,35.+v.y)));l=min(l,abs(length(v-vec2(0,-1.))-5.)-.6);l=min(l,length(vec2(v.x-44.,abs(v.y)-68.))-1.5);return l;}
+float carving(vec2 q,float d,float w){float l=abs(d+8.)-.55;float r=length(q);l=min(l,abs(r-31.)-.7);l=min(l,abs(r-35.)-.35);vec2 v=vec2(abs(q.x),w>.5?-q.y:q.y);l=min(l,max(abs(v.x*.866+v.y*.5-13.)-.6,max(-v.y-13.6,v.x-23.)));l=min(l,max(abs(v.y+13.)-.6,v.x-22.6));l=min(l,max(v.x-.6,max(v.y-76.,35.-v.y)));l=min(l,max(v.x-.6,max(-v.y-76.,35.+v.y)));l=min(l,abs(length(v-vec2(0,-1.))-5.)-.6);l=min(l,length(vec2(v.x-44.,abs(v.y)-83.))-1.5);return l;}
 float beds(vec2 s){vec2 q;float w;return min(slot(s,q,w),wells(s));}
 float height(vec2 s){vec2 e2=edge(s);float e=e2.x;float h=13.*clamp(e/13.,0.,1.)+1.6*ss(12.,15.,e);h+=(ns(s*.11)-.5)*3.4*ss(15.,9.,e);
  h-=2.6*ss(2.,.5,abs(e2.y-19.));h-=1.2*ss(1.2,.3,abs(e2.y-24.));

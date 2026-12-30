@@ -5,7 +5,7 @@
 [data-new-table] [data-battle-drop-lane][data-slot="rest"]:hover { background: radial-gradient(ellipse at center, rgba(127, 29, 29, 0.22), transparent 72%); }
 
 [data-new-table] [data-queued="waits"] { opacity: 1; scale: 1; filter: brightness(0.78) saturate(0.88); }
-[data-new-table] [data-queued="drops"] { translate: var(--drop-x) var(--drop-y); scale: var(--drop-size); rotate: x var(--drop-lie); }
+[data-new-table] [data-queued="drops"] { translate: var(--drop-x) var(--drop-y); scale: var(--drop-size); }
 /* A card in play lies below the rim of its slot, in the shadow of the side the light comes from */
 [data-new-table] [data-slot]:not([data-duel-part^="queue"]):not(.z-50)::after { content: ''; position: absolute; inset: -2px; z-index: 25; pointer-events: none; border-radius: 3px; box-shadow: inset 3px 4px 4px -1px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(0, 0, 0, 0.55); }
 .tbl-threads { transition: opacity 0.35s; }
@@ -58,6 +58,8 @@
 .tbl-pulse { animation: tbl-smoulder 1.7s ease-in-out infinite; }
 .tbl-hose-blood { opacity: 0.55; transition: opacity 0.3s; }
 [data-pouring] .tbl-hose-blood { opacity: 1; }
+/* Whoever sits across the table leans over to see past their own cards */
+.tbl-boss { transition: transform 1.1s cubic-bezier(.45, 0, .2, 1); }
 /* The banners swing from above the stage: a slow lean, a gust, and the way back, each act with its own wind */
 .tbl-hang { --gust: 1deg; will-change: transform; animation: tbl-hang 9s ease-in-out infinite; }
 .tbl-hang[data-side="right"] { animation-delay: -3.7s; }
@@ -87,6 +89,7 @@
 
 html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream { animation: none; }
 @media (prefers-reduced-motion: reduce) {
+  .tbl-boss { transition: none; }
   .tbl-hang, .tbl-pulse, .tbl-pile-glow, .tbl-plinth .tbl-dish, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
   .tbl-ring { opacity: 0; }
 }

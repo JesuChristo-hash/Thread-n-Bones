@@ -21,6 +21,7 @@ import { EffigyDoll } from './duel/EffigyDoll';
 import { TableBones, TableButton, TablePile } from './duel/table/TablePieces';
 import { duelArt, TableBackdrop } from './duel/table/TableBackdrop';
 import { slotPlace, TableFurniture } from './duel/table/TableFurniture';
+import { CLOTH } from './duel/table/TableBanners';
 import { FirstDuelEnd } from './duel/FirstDuelEnd';
 import type { DuelLessons } from '../hooks/useDuelLessons';
 import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getArenaBackground, SIGIL_DESCRIPTIONS, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
@@ -319,6 +320,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       items={items.map((id, slot) => (id && slot < relicsShown && ALL_ITEMS[id] ? ALL_ITEMS[id] : null))}
       isStocking={isTaught}
       plaqueSide={isNewTable ? 'left' : 'right'}
+      cloth={isNewTable ? CLOTH : undefined}
       phase={phase}
       itemTargetSourceSlot={itemTargetSourceSlot}
       onUseItem={handleUseItem}
@@ -547,7 +549,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
           {/* Animated Boss Phase-Reactive Atmosphere (separate from Act Weather, mobile-lightweight & clear center) */}
           {isNewTable ? (
-            <TableBackdrop act={tableAct} boss={isBossMatch ? bossState.type : null}>{bossAtmosphere}</TableBackdrop>
+            <TableBackdrop act={tableAct} boss={isBossMatch ? bossState.type : null} waiting={enemyQueue.map((c, i) => Boolean(c) && droppingQueueLane !== i)}>{bossAtmosphere}</TableBackdrop>
           ) : bossAtmosphere}
 
           {/* Pre-Fight Boss Ritual Intro Banner */}
@@ -813,7 +815,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           {isNewTable && (
             <TableFurniture
               slab={tableAct}
-              act={{ name: title, stage, depth: level }}
+              act={{ name: title, stage, depth: level, turn: turnNumber, isAlarmed: turnNumber === 1 && scale >= 4 }}
               boss={isBossMatch ? { phase: bossPhase, phases: isOssifex ? 3 : 2, breaking: bossPhaseBreaking } : null}
               dolls={[foeDoll, ownDoll]}
               plinth={{ isPricked: isTalismanPricked, isOurs: phase === 'PLAY', onPrick: handleTalismanPrick }}
