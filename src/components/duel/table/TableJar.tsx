@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { bubbleAt, breath, bubbles, useBloodLife, useRisen } from './bloodLife';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 import { JAR, JAR_FULL, fieldOf, JAR_TOP, jarFilled, jarRadius, jarSurface, levelY, placeOf, project, VIAL, type JarTier } from './tableGeometry';
 
 const jar = placeOf('jar');

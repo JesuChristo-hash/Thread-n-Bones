@@ -1,8 +1,7 @@
 import React from 'react';
 import { BASE } from '../../../data/gameData';
 import { QUEUE_TOP, queueSpot, SLAB, TABLE_TOP, tableEdge } from './tableGeometry';
-
-export const duelArt = (name: string) => `${BASE}/assets/duel/${name}.webp`;
+import { duelArt } from './tableArt';
 
 type Point = [number, number];
 const points = (q: Point[]) => q.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');

@@ -2,11 +2,9 @@
 
 Written 2026-12-30 for a fresh session on another machine. Branch `duel-redesign`, cut from `main` at `57873279`.
 
-**Where it stands:** the new table can be played on a test address, over the game's real duel; players still get the old one. The solid pieces are baked in every state. None of the owner's new pictures is in yet, so stand-ins fill in (see "The test address").
+**Where it stands:** shipped. Since 2026-12-30 every player's duel is on the new table; the old look is reached only from the test address. The owner is happy with it and leaves small changes for another time. None of the owner's own pictures (`DUEL_TO_MAKE.md`) is in, so stand-ins fill in (see "The test address").
 
 **Read `FEEDBACK.md` next:** the owner has played it and most of the look is to change. Where that list and this file disagree, the list wins.
-
-**Wait for the owner to say they are ready before starting.** Until then: read, look at the pictures, ask nothing that is answered here.
 
 ## Look at these first
 
@@ -131,16 +129,16 @@ node docs/duel-redesign/tools/states.cjs                # films today's pieces
 2. Done: the slab and the 3D pieces in all their states, by `node scripts/build-duel-props.mjs [slab|plinth|runnel|jar|hose|commit|plate|bones|deck|lid|eye|exact name ...]` into `public/assets/duel/`. Camera, places and boxes are `src/components/duel/table/tableWorld.json`, read by the script and by `tableGeometry.ts`: change them only there and bake again. The shapes are `scripts/duel-props/shader.mjs` and `slab.mjs`. It uses the slate until `art/duel_iron.png` exists, and the act's stone until `art/duel_slab<n>.png` does.
 3. Put each picture in as it arrives. `duel_slab1.png` first: it sets the drawing style for the rest.
 4. Weather and moving threads, then Lite Mode and phones.
-5. Only when the owner is happy: replace the duel in the game.
+5. Done: the new table is the game's duel. Left over: take the old look out of `DuelScreen.tsx`, with the switch in the test panel.
 
 ## The test address
 
 Only for whoever may open the Dev Menu (`hasDevAccess`: a local copy, or a browser unlocked with `?dev=1`).
 
-- `?table`: the whole game, every duel on the new table.
+- `?table`: the whole game with the test panel.
 - `?table=3&boss=weaver&dolls=2&oz=34&laps=1`: straight into one duel (act 1-4; `zealot`, `weaver`, `begotten`, `ossifex`; poppets 0-2; ounces; Runnel to +5, +10, +15). The small **Table** panel at the bottom left sets the same, and **Old look** swaps the looks in the middle of a duel. Such a duel has its own save, so a real run is not touched; lifetime records count as in any Dev Menu duel.
 
-It is the same `DuelScreen` with `isNewTable` on: rules, hooks, lessons and cards are shared, and only the drawing differs. `src/components/duel/table/` holds the look: `tableGeometry.ts` (every number, pure), `TableBackdrop` (land, boss, slab, hands), `TableFurniture` (everything on the table but the cards), `TableRunnel`, `TableJar`, `TablePlinth`, `TablePieces` (buttons, bones, piles), `TableBanners`, `bloodLife.ts` (how blood moves by itself), `table.css`. A new state of the Runnel, the jar or the plinth has to be drawn in both looks until the old one goes.
+It is the same `DuelScreen` with `isNewTable` on: rules, hooks, lessons and cards are shared, and only the drawing differs. `src/components/duel/table/` holds the look: `tableGeometry.ts` (every number, pure), `TableBackdrop` (land, boss, slab, hands), `TableFurniture` (everything on the table but the cards), `TableRunnel`, `TableJar`, `TablePlinth`, `TablePieces` (buttons, bones, piles), `TableBanners`, `bloodLife.ts` (how blood moves by itself), `table.css`.
 
 Blood is a second picture of the same piece, full (`_full`), uncovered to where the blood stands; a third (`_front`) is the near side of the glass and lies over both. So a new height or animation never needs a new bake.
 
@@ -148,15 +146,14 @@ Still missing or a stand-in:
 
 - All the owner's pictures: slabs, iron, banner. The slab is the act's stone carved by the bake; the banners are cut from today's cloth (`ClothBanner`).
 - The threads to the queued cards and both banners' threads are drawn lines. They are to come from the title's rig.
-- Lite Mode wears the new look with the blood alive at 20 frames a second and the other loops still. Phones have not been tried.
-- `duel_warmup.html` still holds the old look, on purpose, until this one is final.
+- Lite Mode wears the new look with the blood alive at 15 frames a second and all else still: 58 to 60 frames without a graphics card, as the old look had. Phones and a tablet have been tried in a browser's emulation only.
 - The owner has not yet confirmed points 9 and 10 above on a playable table.
 
 ## Rules that hold for this work
 
 - `CLAUDE.md` in the root holds; read its parts on card art, the first duel, Lite Mode, the title's warm-up and the bosses.
 - **Before every commit:** `npx tsc --noEmit && npm run build`, both clean. Source and `dist/` never in one commit. After touching the duel also `npx tsx scripts/check-first-duel.ts` and `scripts/check-first-battle.ts`.
-- **No push to `main` and no deploy without the owner's yes** for that batch. Work stays on this branch.
+- **No push to `main` and no deploy without the owner's yes** for that batch.
 - Never repaint card frames or card backs, never stretch the owner's art. Cards in hand never tilt; those in play and the two piles lie at the table's angle in slots and wells cut to match.
 - Threads and cords come from `src/components/title/titleRig.ts` and its shader, never a drawn curve. They are a dark, deep red. Motion is small and heavy and settles fast.
 - Glowing titles smoulder in dark red, never bright.

@@ -58,10 +58,11 @@
 .tbl-pile[data-ready]:hover .tbl-pile-lift { transform: translateY(-5px); }
 .tbl-pile[data-ready]:active .tbl-pile-lift { transform: translateY(0); }
 
-/* The pile's letter floats a little over its top card and stays there when that is drawn away from under it */
-.tbl-letter { transition: filter 0.25s; filter: brightness(0.86); }
-[data-new-table]:has([data-draw-pile="S"][data-ready]) .tbl-letter[data-pile-letter="S"], [data-new-table]:has([data-draw-pile="C"][data-ready]) .tbl-letter[data-pile-letter="C"] { filter: brightness(1.12); }
-[data-new-table]:has([data-draw-pile="S"][data-debt]) .tbl-letter[data-pile-letter="S"] { filter: brightness(0.6) sepia(0.85) hue-rotate(-48deg) saturate(3.4); }
+/* The pile's letter floats a little over its top card and stays there when that is drawn away from under it.
+   Its light is changed on the picture, never on `.tbl-letter`: that is as large as the stage, and a filter that large is slow */
+.tbl-letter-floats img { transition: filter 0.25s; filter: brightness(0.86); }
+[data-new-table]:has([data-draw-pile="S"][data-ready]) .tbl-letter[data-pile-letter="S"] img, [data-new-table]:has([data-draw-pile="C"][data-ready]) .tbl-letter[data-pile-letter="C"] img { filter: brightness(1.12); }
+[data-new-table]:has([data-draw-pile="S"][data-debt]) .tbl-letter[data-pile-letter="S"] img { filter: brightness(0.6) sepia(0.85) hue-rotate(-48deg) saturate(3.4); }
 .tbl-letter-floats { animation: tbl-float 3.8s ease-in-out infinite; }
 @keyframes tbl-float { 0%, 100% { transform: translateY(0.8px); } 50% { transform: translateY(-1.6px); } }
 /* A card on its way out of a pile passes over the table's pieces, not under them */
@@ -107,6 +108,8 @@
 @keyframes tbl-way-lit { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tbl-way { 0%, 45%, 100% { opacity: 0.5; } 14% { opacity: 1; } }
 
+/* On a weak machine whatever sways makes all that lies under it be drawn again: only the blood stays alive */
+html[data-lite] .tbl-hang, html[data-lite] .tbl-letter-floats { animation: none; will-change: auto; }
 html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .tbl-boss, .tbl-word { transition: none; }

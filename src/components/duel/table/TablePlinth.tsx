@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePointerGaze } from '../../../hooks/usePointerGaze';
 import { CursedLight } from './CursedLight';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 import { placeOf, PLINTH, project, SQUASH } from './tableGeometry';
 
 const place = placeOf('plinth');
@@ -9,6 +9,7 @@ const word = placeOf('commit');
 const FULL = 'absolute inset-0 w-full h-full max-w-none';
 const top = project(PLINTH.x, PLINTH.y, 16);
 const DISH = { w: PLINTH.r * 2 * top.k, h: PLINTH.r * 2 * top.k * SQUASH };
+const LIT = { left: word.x + 22, top: top.y - DISH.h / 2, width: word.w - 44, height: word.y + word.h - 20 - (top.y - DISH.h / 2) };
 const eye = project(PLINTH.x, PLINTH.y, PLINTH.eyeZ);
 /** How far the pressed dish has gone down the screen */
 const SUNK = project(PLINTH.x, PLINTH.y, PLINTH.eyeZ - PLINTH.sink).y - eye.y;
@@ -119,11 +120,11 @@ export const TablePlinth: React.FC<Props> = ({ isPricked, isOurs, onPrick }) => 
         <img src={duelArt('plinth_full')} alt="" draggable={false} className={`tbl-wake ${FULL}`} style={{ visibility: lids ? 'hidden' : undefined }} />
         <CursedLight dark="plinth_down" lit="plinth_down_full" from={EYE_AT} reach={isPricked ? 1 : isDown ? 0.2 : 0} wait={isPricked ? 0.12 : 0} runs={1.7} onGlow={throwLight} />
       </div>
+      {/* What a lesson lights: the dish and its word together */}
+      <span data-duel-part="commit" aria-hidden="true" className="absolute" style={LIT} />
       <button
         ref={ref}
         type="button"
-        data-duel-part="commit"
-        data-part-below={74}
         onPointerDown={() => setIsHeld(true)}
         onPointerUp={letGo}
         onPointerLeave={letGo}

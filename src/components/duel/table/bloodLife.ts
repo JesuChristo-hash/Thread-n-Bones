@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 /**
  * The blood on the table is never quite still. `draw` gets the seconds it has lived and writes to the DOM itself; `isBusy`
  * says something larger is moving (a rise, a pour), which is always drawn at full rate. Between those it is drawn 30 times
- * a second, 20 in Lite Mode, and once only for whoever asked for less motion.
+ * a second, 15 in Lite Mode, and once only for whoever asked for less motion.
  */
 export function useBloodLife(draw: (seconds: number) => void, isBusy: () => boolean, lite: boolean) {
   const drawRef = useRef(draw);
@@ -12,7 +12,7 @@ export function useBloodLife(draw: (seconds: number) => void, isBusy: () => bool
   busyRef.current = isBusy;
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const wait = lite ? 48 : 31;
+    const wait = lite ? 65 : 31;
     let frame = 0;
     let last = 0;
     const step = (now: number) => {

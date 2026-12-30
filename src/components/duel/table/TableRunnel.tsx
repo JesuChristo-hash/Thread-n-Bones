@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BloodRunnelGaugeProps } from '../../BloodRunnelGauge';
 import { bubbleAt, breath, bubbles, swell, useBloodLife, useRisen } from './bloodLife';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 import { EDGE, levelEdge, levelY, placeOf, project, VIAL } from './tableGeometry';
 
 const place = placeOf('runnel');

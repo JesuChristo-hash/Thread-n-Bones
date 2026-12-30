@@ -182,3 +182,7 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 - R7.3: the press is a movement through six baked depths (`plinth_sink1` to `4` between up and down), and it rises again slowly. The light is `CursedLight`: blood pumped along the cuts, hot where new, dark where it has stood, each stretch glowing in its own time.
 - R7.4: thread wound five times round each end of the rod, with a knot and its cut ends.
 - R7.6: on a win the seals in the foe's slots turn over to point down the road and light runs up every lane (`TableSeals`), gold for a boss. `?table=1&lead=4` begins one blow from winning.
+
+## Shipped
+
+"enough edits, we can do small changes another time, i want this done and out there." The new table is what every player gets. On the way out: the lesson's light takes in the whole of COMMIT, the table's pictures are fetched before the first duel, and Lite Mode is as fast as it was on the old table (banners and the piles' letters hold still there).

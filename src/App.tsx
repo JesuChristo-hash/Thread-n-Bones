@@ -58,6 +58,7 @@ import EventScreens from './components/EventScreens';
 import DuelScreen from './components/DuelScreen';
 import { TABLE_TEST } from './components/duel/table/tableTest';
 import { TableTestPanel } from './components/duel/table/TableTestPanel';
+import { getTableArtUrls } from './components/duel/table/tableArt';
 import { useTableTest } from './components/duel/table/useTableTest';
 import { StageOverlays, ViewportPreFpsOverlays, ViewportPostFpsOverlays } from './components/GlobalOverlays';
 import { useEventHandlers } from './hooks/useEventHandlers';
@@ -2037,11 +2038,11 @@ export default function App() {
 
       // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
+        ...getTableArtUrls(1, 5),
         ...getCutsceneUrls(1, liteMode),
         ...getRoadUrls(1),
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/draft.jpg`,
-        `${BASE}/assets/backgrounds/battlebg1.jpg`,
         `${BASE}/assets/props/fullbg1.jpeg`,
         `${BASE}/assets/text/plinth.png`,
         `${BASE}/assets/text/symbols.png`,
@@ -2135,12 +2136,13 @@ export default function App() {
   // Once a run has a map, stream that act's own art; the other acts' stays on the server
   const preloadAct = actMap?.act;
   const preloadBoss = actMap?.bossType;
+  const tableTarget = getWinTargetForLap(runStats.finalBossesDefeated);
   useEffect(() => {
     if (!preloadAct || !isRitualReady) return;
     // ...and what the next act's cutscene and map are made of
     const nextAct = preloadAct + 1;
-    return preloadActAssets(preloadAct, preloadBoss, [...getRoadUrls(preloadAct, preloadBoss), ...getCutsceneUrls(nextAct, liteMode), ...(nextAct <= 4 ? getRoadUrls(nextAct) : [])]);
-  }, [preloadAct, preloadBoss, isRitualReady, liteMode]);
+    return preloadActAssets(preloadAct, preloadBoss, [...getTableArtUrls(preloadAct, tableTarget), ...getRoadUrls(preloadAct, preloadBoss), ...getCutsceneUrls(nextAct, liteMode), ...(nextAct <= 4 ? getRoadUrls(nextAct) : [])]);
+  }, [preloadAct, preloadBoss, tableTarget, isRitualReady, liteMode]);
   const [devInspectCard, setDevInspectCard] = useState<CardDef | null>(null);
   const [devAlterCard, setDevAlterCard] = useState<CardDef | null>(null);
 

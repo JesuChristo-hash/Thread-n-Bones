@@ -4,7 +4,7 @@
  * What may glow is read from two baked pictures, unlit and lit.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 
 const BEAT_S = 2.1;
 const TAU = Math.PI * 2;

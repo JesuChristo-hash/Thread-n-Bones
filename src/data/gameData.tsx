@@ -763,7 +763,6 @@ const getActMapPlate = (act: number): string =>
 export const getActAssetUrls = (act: number, bossType?: string): string[] => {
   const a = Math.max(1, Math.min(4, act));
   const urls = [
-    getArenaBackground(a, false),
     `${BASE}/assets/props/${getActMapPlate(a)}`,
     ...EVENT_BACKGROUND_FILES.map(f => `${BASE}/assets/backgrounds/${getEventBackgroundFile(f, a)}`),
     getArenaBackground(a, true, bossType),

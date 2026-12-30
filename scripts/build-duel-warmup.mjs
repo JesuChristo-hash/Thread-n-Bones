@@ -19,7 +19,11 @@ await server.listen();
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.addInitScript(() => localStorage.setItem('thread_bones_lite_mode', 'false'));
+  await page.addInitScript(() => {
+    // Anything saved makes a copy count as played before, and only a new player is shown the tutorial duel (lessonFlags.ts)
+    localStorage.setItem('sacrificial_scales_lessons_asked', 'true');
+    localStorage.setItem('thread_bones_lite_mode', 'false');
+  });
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector('.title-screen[data-phase="title"]', { timeout: 60000 });
   await page.keyboard.press('Space');
@@ -50,7 +54,7 @@ try {
     }
     return text;
   });
-  if (html.length < 60000 || !/cardart\//.test(html)) throw new Error('That was not a duel');
+  if (html.length < 40000 || !/data-new-table/.test(html) || !/cardart\//.test(html)) throw new Error('That was not a duel');
   writeFileSync(join(root, 'public/assets/duel_warmup.html'), html);
   console.log('duel_warmup.html', `${Math.round(html.length / 1024)} KB`);
 } finally {

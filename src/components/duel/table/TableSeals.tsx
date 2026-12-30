@@ -4,7 +4,7 @@
  * of its waiting row.) A turning seal is the slab's own picture, so it is the same stone.
  */
 import React from 'react';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 import { sealIn, SLAB, SQUASH } from './tableGeometry';
 
 /** Round the outer ring of the carving, in the table's units */

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { RitualCardDeckProps } from '../../BattleFlankUI';
-import { duelArt } from './TableBackdrop';
+import { duelArt } from './tableArt';
 import { fieldOf, ironOf, LEFT_LEAN, letterOver, PILE_AT, pileCards, PILE_SIZE, pileLift, placeOf, sizeAt } from './tableGeometry';
 
 const FULL = 'absolute inset-0 w-full h-full max-w-none pointer-events-none select-none';

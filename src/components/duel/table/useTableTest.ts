@@ -19,10 +19,10 @@ interface Game {
   startNextDuel: (boss?: any, deck?: CardDef[], totem?: Totem | null, more?: any) => void;
 }
 
-/** `?table=<act>`: straight into that duel. The new table is worn for as long as `isNewTable` says. */
+/** Every duel is on the new table (the test panel can still put the old one beside it); `?table=<act>` goes straight into one. */
 export function useTableTest(game: Game) {
-  const { isOn, duel } = TABLE_TEST;
-  const [isNewTable, setIsNewTable] = useState(isOn);
+  const { duel } = TABLE_TEST;
+  const [isNewTable, setIsNewTable] = useState(true);
   const [isLaid, setIsLaid] = useState(false);
   const hasBegun = useRef(false);
 
