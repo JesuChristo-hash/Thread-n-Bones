@@ -4,7 +4,7 @@
  */
 import { CONDUIT_REAP_FACTOR } from '../tobStealth';
 import { hasTileLineOfSight } from '../tobFactions';
-import { type GuardianBlow, getGuardianBlow } from '../tobGuardians';
+import { type GuardianBlow, MARKED_BLOW_AV, getGuardianBlow } from '../tobGuardians';
 import type { DeathKind } from '../tobProps';
 import type { BossId, TobActor, TobGameState } from './model';
 import { MAP_H, MAP_W, getActorAt, idxOf, inBounds, isSightBlocked, pushLog, randInt } from './core';
@@ -14,12 +14,14 @@ import { handleEnemyDeath } from './combat';
 import { killPlayer } from './domination';
 import { soakWard } from './vows';
 
-/** Raw damage of the Gilded Reaping, before the victim's AV: telegraphed, so it may hit as hard as the old spike. */
+/** Enough to raise the halberd four times or so: at 195 it fell in eight turns, and nobody had to learn to step off. */
+export const CHERUB_HP = 360;
+/** Raw damage of the Gilded Reaping, before a share of the victim's AV (MARKED_BLOW_AV): telegraphed, so it may hit as hard as the old spike. */
 export const CHERUB_REAP_DAMAGE: readonly [number, number] = [40, 60];
 /** Extra raw damage once the Cherub's carapace has cracked (phase II). */
 export const CHERUB_REAP_PHASE2_BONUS = 10;
 /** Cherub turns between one Reaping and the next wind-up. */
-export const CHERUB_REAP_COOLDOWN = 4;
+export const CHERUB_REAP_COOLDOWN = 3;
 
 /**
  * The Chrome Cherub of Act I: its Reaping, its names, its conduit and its death breaking Act I. Never ask
@@ -162,7 +164,7 @@ function landMarkedBlow(state: TobGameState, npc: TobActor, tiles: ReadonlySet<n
       state.recentPopups.push({ x: v.x, y: v.y, text: 'BUBBLE', color: '#22d3ee' });
       continue;
     }
-    const dmg = Math.max(blow.least, randInt(state, blow.damage[0], blow.damage[1]) + (blow.bonus ?? 0) - getActorAV(v));
+    const dmg = Math.max(blow.least, randInt(state, blow.damage[0], blow.damage[1]) + (blow.bonus ?? 0) - Math.floor(getActorAV(v) / MARKED_BLOW_AV));
     v.hp -= soakWard(state, v, dmg);
     v.hitFlash = 1;
     state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} ${blow.tag}`, color: blow.color });
@@ -341,8 +343,8 @@ export function spawnSultanVaultBoss(
     bodyParts: buildBodyParts(false),
     x: spot.x,
     y: spot.y,
-    hp: 195,
-    maxHp: 195,
+    hp: CHERUB_HP,
+    maxHp: CHERUB_HP,
     attrs: { str: 24, agi: 20, tou: 24, int: 18, wil: 20, ego: 20 },
     baseAV: 11,
     baseDV: 8,

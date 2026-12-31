@@ -200,7 +200,7 @@ spireSanctum.tiles[sAt] = { ...spireSanctum.tiles[sAt], kind: 'stairs_down' };
 spireSanctum = E.performStairs(spireSanctum, 'down');
 const cherub = spireSanctum.enemies.find((e) => e.isBoss);
 // Its everyday halberd is PV 9: the burst is the telegraphed Gilded Reaping (check-tob-questline.ts).
-check('Spindle Spire Stratum -5 spawns toughened Chrome Cherub (195 HP, 11 AV, 9 PV)', Boolean(cherub && cherub.maxHp === 195 && cherub.baseAV === 11 && cherub.naturalWeapon?.basePV === 9));
+check('Spindle Spire Stratum -5 spawns toughened Chrome Cherub (CHERUB_HP, 11 AV, 9 PV)', Boolean(cherub && cherub.maxHp === E.CHERUB_HP && cherub.baseAV === 11 && cherub.naturalWeapon?.basePV === 9));
 check('Elemental weapon mods are more accessible (2/2/3 bits)', WEAPON_MOD_DEFS.flaming.bitsCost === 2 && WEAPON_MOD_DEFS.freezing.bitsCost === 2 && WEAPON_MOD_DEFS.electrified.bitsCost === 3);
 
 // ── Act II: The Souring Tide full pipeline ───────────────────────────────────

@@ -16,7 +16,7 @@ export interface GuardianBlow {
   within: number;
   /** Turns of the pilgrim's between the warning and the blow. */
   warning: number;
-  /** Raw damage, less the victim's AV, and never under `least`. */
+  /** Raw damage, less a share of the victim's AV (MARKED_BLOW_AV), and never under `least`. */
   damage: readonly [number, number];
   least: number;
   /** Its own turns before it can begin again. */
@@ -39,6 +39,11 @@ export interface GuardianBlow {
   hpBonus: number;
 }
 
+/** A marked blow lands with its whole weight: worn or grown, only one point of AV in this many counts against it. */
+export const MARKED_BLOW_AV = 3;
+/** What the Look card says of whoever deals one. */
+export const MARKED_BLOW_NOTE = 'the ground before its worst blow. Armour counts for only a third against that one: step off';
+
 export const GUARDIAN_BLOWS: Record<string, GuardianBlow> = {
   'guardian-act2-regulator': {
     tag: 'TIDE',
@@ -47,9 +52,9 @@ export const GUARDIAN_BLOWS: Record<string, GuardianBlow> = {
     from: 1,
     within: 2,
     warning: 2,
-    damage: [26, 38],
+    damage: [30, 39],
     least: 8,
-    cooldown: 4,
+    cooldown: 3,
     rust: 0.5,
     bleed: 0,
     warnLine: 'Oxblood heaps itself up like a wave about to break: the ground two steps around it is marked. Get clear!',
@@ -59,7 +64,7 @@ export const GUARDIAN_BLOWS: Record<string, GuardianBlow> = {
     death: 'acid',
     teeth: 1,
     hpFactor: 3.2,
-    hpBonus: 60,
+    hpBonus: 150,
   },
   'guardian-act2-filter-heart': {
     tag: 'POUNCE',
@@ -68,9 +73,9 @@ export const GUARDIAN_BLOWS: Record<string, GuardianBlow> = {
     from: 2,
     within: 5,
     warning: 2,
-    damage: [22, 32],
+    damage: [27, 37],
     least: 7,
-    cooldown: 4,
+    cooldown: 3,
     rust: 0,
     bleed: 3,
     warnLine: 'Marrowgrin flattens to the floor and fixes on a patch of ground: it is marked. Get clear!',

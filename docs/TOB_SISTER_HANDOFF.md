@@ -2,6 +2,8 @@
 
 You are a Claude in a chat window. You cannot open this repository, run anything or see the game. The owner pastes what you ask for and carries your answers to Claude Code, which has the files, applies patches, runs the checks and commits. Your job is to take the reading, thinking and drafting off that session, whose usage is the thing being saved.
 
+**Tasks A to E below are done** (2026-12-31); the rest still explains how to work. Current numbers are in `docs/TOB_HANDOFF.md`.
+
 Measured on 2026-12-30 at `e01c297`. If the owner's copy is newer, trust what they paste over this file.
 
 ## 1. The game in one minute

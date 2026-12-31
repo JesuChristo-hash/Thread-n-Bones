@@ -3,10 +3,10 @@
  */
 import { getCreatureLore, getItemLore, getItemProvenance } from '../../utils/tob/tobLore';
 import {
-  CYBERNETIC_DEFS, type DominationStatus, LIQUID_DEFS, MUTATION_DEFS, type TileCell, type TobActor,
+  CYBERNETIC_DEFS, type DominationStatus, LIQUID_DEFS, MARKED_BLOW_NOTE, MUTATION_DEFS, type TileCell, type TobActor,
   type TobGameState, type TobItem, bearsSeal, describePersonalGrudge, describeTile, getActorAV, getActorDV, getActorWeapons,
   getFactionDisplayName, getLiftOdds, getLiftRefusal, getMentalArmor, getPersonalGrudgeDays, getRoutineOf, getStrikeTurn,
-  GAS_DEFS, GAS_LOOK, getGasKind, getThreatRating, getVentNotice, getWoundNote, isAtWork, isHostileToPlayer, isOpenDoorway,
+  GAS_DEFS, GAS_LOOK, getGasKind, getThreatRating, getVentNotice, getWoundNote, isAtWork, isCherub, isHostileToPlayer, isOpenDoorway,
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
 import { ActorPortrait, ItemSprite, LIQUID_COLORS, ModalPixelIcon, renderGearComparison } from './tobScreenShared';
@@ -170,6 +170,7 @@ export function TobInspectCard({ inspectCardSide, dominationStatus, inspectCardD
               {featureRow('Wields', swings.join(' · ') || a.naturalWeapon.name, '#e4f1f3')}
               {(a.rangedRange ?? 0) > 0 && featureRow('Shoots', `${a.bolt?.name ?? 'bolts'} to ${a.rangedRange} tiles`, '#fdba74')}
               {featureRow('Beware', getWoundNote(a.name), '#fca5a5')}
+              {(a.isGuardian || isCherub(a)) && featureRow('Marks', MARKED_BLOW_NOTE, '#fca5a5')}
               {featureRow('Grudge', describePersonalGrudge(getPersonalGrudgeDays(game, a)), '#fdba74')}
               {featureRow('Wears', wornText, '#cbd5e1')}
               {featureRow('Mutations', mutations.join(', '), '#e879f9')}

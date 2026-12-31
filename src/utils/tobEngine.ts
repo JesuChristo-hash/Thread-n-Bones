@@ -369,9 +369,10 @@ export {
   performDismissVerdictPrompt,
   performResolveVerdict,
 } from './tob/engine/sump';
-export { GUARDIAN_BLOWS, getGuardianBlow } from './tob/tobGuardians';
+export { GUARDIAN_BLOWS, MARKED_BLOW_AV, MARKED_BLOW_NOTE, getGuardianBlow } from './tob/tobGuardians';
 export {
   CHERUB_REAP_COOLDOWN,
+  CHERUB_HP,
   CHERUB_REAP_DAMAGE,
   CHERUB_REAP_PHASE2_BONUS,
   PYRAMID_DISTORTION,

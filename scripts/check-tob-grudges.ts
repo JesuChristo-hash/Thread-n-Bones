@@ -1,5 +1,5 @@
 /**
- * Personal grudges cool, the Daily world is one world, and an axe is an axe.
+ * Personal grudges cool, marked blows go through most of the plate, the Daily world is one world, and an axe is an axe.
  * Run: npx tsx scripts/check-tob-grudges.ts
  */
 import * as E from '../src/utils/tobEngine';
@@ -85,5 +85,8 @@ for (const [name, cls, weight, sprite] of [
   const it = E.createItemFromTemplate({ nextId: 1 } as S, E.ITEM_TEMPLATES.find((t) => t.name === name)!);
   check(`${name} fights, weighs and looks like what it is`, E.inferWeaponClass(it) === cls && E.getItemWeight(it) === weight && resolveItemSpriteKey(it) === sprite, `${cls}, ${E.getItemWeight(it)}, ${resolveItemSpriteKey(it)}`);
 }
+
+// ── 4. What the Look card says of a marked blow ──────────────────────────────
+check('"Only a third" is the rule', E.MARKED_BLOW_AV === 3 && /only a third/.test(E.MARKED_BLOW_NOTE));
 
 console.log(`\nGrudges: ${passed} checks passed.`);
