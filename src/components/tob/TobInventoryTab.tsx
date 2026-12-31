@@ -29,7 +29,7 @@ import {
 } from '../../utils/tobEngine';
 import { formatDice } from '../TobActionBar';
 import {
-  type InvPart, ItemSprite, KeyHint, LIQUID_COLORS, type PackRow, PilgrimPortrait, type PopAction, renderGearComparison,
+  ItemSprite, KeyHint, LIQUID_COLORS, type PackRow, PilgrimPortrait, type PopAction, renderGearComparison,
 } from './tobScreenShared';
 
 interface TobInventoryTabProps {
@@ -208,8 +208,6 @@ export function TobInventoryTab({
     );
   };
 
-  const fitsCount = (part: InvPart) =>
-    p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
   const tinkerRow = (
     key: string,
     label: string,

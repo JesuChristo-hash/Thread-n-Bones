@@ -20,7 +20,6 @@ import type {
   Morphotype,
   MutationId,
   PlayMode,
-  SkillId,
   StartingVillageId,
   TobActor,
   TobGameState,

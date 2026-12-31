@@ -825,10 +825,6 @@ export function getFloorLootProfile(ctx: FloorLootContext): FloorLootProfile {
   return 'standard';
 }
 
-export function getFloorLootBudget(ctx: FloorLootContext): FloorLootBudget {
-  return FLOOR_LOOT_BUDGETS[getFloorLootProfile(ctx)];
-}
-
 /** Items one container spills: 1 (30%), 2 (45%), 3 (25%). */
 export function rollContainerSpillCount(randFn: () => number): number {
   const r = randFn();

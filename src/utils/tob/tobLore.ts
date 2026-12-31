@@ -128,31 +128,6 @@ export function getCreatureLore(name: string, faction?: string, isMerchant?: boo
   return pool[hashText(name) % pool.length];
 }
 
-const TILE_RULES: Array<[RegExp, string]> = [
-  [/stone floor/i, "Flagstones worn concave by ten generations of sandals, cartwheels, and quietly leaked prophecies."],
-  [/water|cistern|pool/i, "Cool sapphire brine cupped in carved basin-stone. Worth more than iron and cleaner than most oaths."],
-  [/oil/i, "Iridescent pitch pools quietly, dreaming of a careless spark."],
-  [/acid/i, "Fizzes softly against the grout in sour green syllables."],
-  [/blood/i, "A dark glistening tally of someone’s recently concluded argument."],
-  [/vault door/i, "Interlocking blast-leaves thick enough to survive a minor heresy."],
-  [/pillar|column/i, "Ribbed load-bearing stone carved with saints whose names rubbed off centuries ago."],
-  [/wall|masonry/i, "Stacked ashlar blocks weeping hairline mineral crusts. Older than anyone living inside them."],
-  [/becoming nook/i, "A cradling sarcophagus of scrubbed chrome and surgical pity, waiting to improve upon your ancestry."],
-  [/ridge|stairs up|surface/i, "Wind-scoured steps climbing back toward the blistering white sky and the wide salt."],
-  [/stairs down|descent|shaft/i, "Cold air breathes up from the dark below, carrying the rattle of tin and wet stone."],
-  [/banana grove/i, "Wax-yellow fronds rattle overhead like wooden windchimes while sap drips onto warm loam."],
-  [/salt dunes|dune|sand/i, "Blinding alkaline powder shifting in lazy ridges that bury caravans by lunchtime."],
-  [/fungal|marsh|moss/i, "Spongy carpet that sighs under bootweight and puffs timid clouds of violet dust."],
-  [/camp/i, "Charred stones cradling embers that keep the shadows negotiating at arm’s length."],
-];
-
-export function getTileLore(label: string): string {
-  for (const [re, desc] of TILE_RULES) {
-    if (re.test(label)) return desc;
-  }
-  return "Sun-bleached stone and mineral grit, silent witness to the drift of ages.";
-}
-
 const MUTATION_RULES: Array<[RegExp, string]> = [
   [/burrowing claws/i, "Your nails thickened, then met. Doors are difficult now; walls have become a matter of patience."],
   [/carapace/i, "Your torso wears interlocking plates of horn-dark keratin. Knuckles bounce off; compliments slide straight down."],

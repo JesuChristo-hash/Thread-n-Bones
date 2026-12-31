@@ -319,32 +319,32 @@ const ODD: Record<string, () => Pilgrim> = {
     }
     must(bot.s.domination && bot.s.player.id === mark!.id, `no takeover: ${said(bot)}`);
     const guild = bot.s.factionRep.merchants;
+    // Step the trader off their post before dropping so they do not walk back onto the loot once calmed.
+    const post = { x: bot.s.player.x, y: bot.s.player.y };
+    const dropAt = openBeside(bot, post.x, post.y);
+    if (dropAt) bot.act((s) => E.performMoveOrAttack(s, dropAt.x - s.player.x, dropAt.y - s.player.y));
     bot.act((s) => E.performDropItem(s, purse.id));
     must(bot.s.groundItems.find((i) => i.id === purse.id)?.stolenFrom === "merchants", "their goods are not marked as stolen");
+    const stepOff = !bot.s.enemies.some((e) => e.x === post.x && e.y === post.y) ? post : openBeside(bot, bot.s.player.x, bot.s.player.y);
+    if (stepOff) bot.act((s) => E.performMoveOrAttack(s, stepOff.x - s.player.x, stepOff.y - s.player.y));
     bot.act(E.performReleaseDomination);
     must(!bot.s.domination, "never came home");
     must(bot.s.factionRep.merchants === guild - 25, `Water Guild ${guild} -> ${bot.s.factionRep.merchants}, not 25 less`);
     const robbed = bot.s.enemies.find((e) => e.id === mark!.id);
     must(robbed && !E.canTradeWith(bot.s, robbed), "they would still trade");
-    must(bot.fetchHere((it) => it.id === purse.id, "the goods"), "the goods could not be picked up");
+    // Talk down the robbed trader before walking over to the loot so we do not escalate into murder and wake the Warden.
+    if (E.canTalkDown(bot.s, robbed!)) {
+      bot.act((s) => E.performTalkDown(s, mark!.id));
+      const afterTalk = bot.s.enemies.find((e) => e.id === mark!.id);
+      must(afterTalk?.talkDownTried, "performTalkDown did not mark talkDownTried");
+      bot.mark(`talk-down tried on ${mark!.name}: provoked=${Boolean(afterTalk?.provoked)}`);
+    }
+    const loot = bot.s.groundItems.find((it) => it.id === purse.id);
+    must(loot && bot.walkTo(loot.x!, loot.y!), "could not walk to the goods");
+    for (let k = 0; k < 8 && !bot.s.player.inventory.some((i) => i.id === purse.id); k++) bot.act(E.performPickup);
+    must(bot.s.player.inventory.some((i) => i.id === purse.id), "the goods could not be picked up");
     must(bot.s.player.inventory.some((i) => i.id === purse.id && i.stolenFrom), "the goods came clean");
     bot.mark(`staged: Domination given; ${mark!.name} robbed themself of a ${purse.name}; Water Guild ${guild} -> ${bot.s.factionRep.merchants}; grudge ${E.getTownGrudgeDays(bot.s)} days`);
-    // Talk down a provoked townsperson via performTalkDown.
-    const provokedTarget = bot.s.enemies.find((e) => !e.isFollower && e.id !== mark!.id && !E.isTownElder(bot.s, e) && e.hp > 0);
-    if (provokedTarget) {
-      bot.s = {
-        ...bot.s,
-        enemies: bot.s.enemies.map((e) => (e.id === provokedTarget.id ? { ...e, provoked: true, talkDownTried: false } : e)),
-        player: { ...bot.s.player, attrs: { ...bot.s.player.attrs, ego: 30 } },
-      };
-      const beforeProv = bot.s.enemies.find((e) => e.id === provokedTarget.id)!;
-      if (E.canTalkDown(bot.s, beforeProv)) {
-        bot.act((s) => E.performTalkDown(s, provokedTarget.id));
-        const afterProv = bot.s.enemies.find((e) => e.id === provokedTarget.id);
-        must(afterProv?.talkDownTried, "performTalkDown did not mark talkDownTried");
-        bot.mark(`talk-down tried on ${provokedTarget.name}: provoked=${Boolean(afterProv?.provoked)}`);
-      }
-    }
     // Sell the stolen purse to a town fence in another town via performFenceStolenGoods.
     const homeTown = { x: bot.s.owX, y: bot.s.owY };
     const otherTown = bot.s.overworld

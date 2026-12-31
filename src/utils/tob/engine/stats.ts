@@ -223,7 +223,7 @@ export interface MentalContestResult {
 export function resolveMentalContest(
   attacker: TobActor,
   defender: TobActor,
-  rng: () => number = Math.random,
+  rng: () => number,
   opts?: { bonus?: number; defenseBonus?: number }
 ): MentalContestResult {
   const roll = Math.floor(rng() * 8) + 1;
@@ -247,7 +247,7 @@ export interface StatSaveResult {
 export function rollWillpowerSave(
   actor: TobActor,
   dc: number,
-  rng: () => number = Math.random
+  rng: () => number
 ): StatSaveResult {
   const roll = Math.floor(rng() * 20) + 1;
   const total = roll + attrMod(getActorEffectiveWil(actor));
@@ -257,7 +257,7 @@ export function rollWillpowerSave(
 export function rollToughnessSave(
   actor: TobActor,
   dc: number,
-  rng: () => number = Math.random
+  rng: () => number
 ): StatSaveResult {
   const roll = Math.floor(rng() * 20) + 1;
   const total = roll + attrMod(getActorEffectiveTou(actor));
@@ -407,7 +407,7 @@ export function scanIntPassiveDetection(state: TobGameState): number {
 export function rollStrengthKnockbackResist(
   defender: TobActor,
   attacker: TobActor,
-  rng: () => number = Math.random,
+  rng: () => number,
   attackerBonus = 0
 ): { resisted: boolean; defScore: number; atkScore: number } {
   const treadBrace = hasCybernetic(defender, 'hydraulic_treads') ? 4 : 0;
@@ -1093,10 +1093,6 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   }
 
   return weapons;
-}
-
-export function getActorWeapon(actor: TobActor): WeaponProfile {
-  return getActorWeapons(actor)[0];
 }
 
 // ============================================================================

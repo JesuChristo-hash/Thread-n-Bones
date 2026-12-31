@@ -91,16 +91,6 @@ import { feedGolem, markGolemBlow, recastGolem } from './golem';
 // ============================================================================
 // Combat & Dismemberment
 // ============================================================================
-function rollExplodingD10Minus2(state: { rngState: number }): number {
-  let total = 0;
-  for (let guard = 0; guard < 8; guard++) {
-    const r = randInt(state, 1, 10) - 2;
-    total += r;
-    if (r < 8) break;
-  }
-  return total;
-}
-
 function rollPenetrations(
   state: { rngState: number },
   pv: number,
