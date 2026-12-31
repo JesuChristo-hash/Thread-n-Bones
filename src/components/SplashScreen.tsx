@@ -117,6 +117,9 @@ export default function SplashScreen({
   /** The threads' tune is in the key and the time of the music under it */
   const isVelvet = isAscended && ascendedMusic;
   const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
+  /** Asked whether the saved run may really end */
+  const [isSevering, setIsSevering] = React.useState(false);
+  const isPanelOpen = isOptionsOpen || isSevering;
   const [appVersion, setAppVersion] = React.useState<string | null>(null);
   React.useEffect(() => {
     let here = true;
@@ -128,6 +131,7 @@ export default function SplashScreen({
     };
   }, []);
   const optionsRef = React.useRef<HTMLDivElement>(null);
+  const severRef = React.useRef<HTMLDivElement>(null);
   /** The threads are cut and the next screen is on its way */
   const [isLeaving, setIsLeaving] = React.useState(false);
   // Once he has risen the painting covers everything, and there is time to spare the first duel its freeze
@@ -420,7 +424,7 @@ export default function SplashScreen({
             handleContinueRun();
           },
         },
-        { id: 'sever', label: 'Sever Thread (New Game)', dire: true, hint: 'Your saved expedition ends here, for good', open: begin },
+        { id: 'sever', label: 'Sever Thread (New Game)', dire: true, hint: 'End your saved expedition and begin another', open: () => setIsSevering(true) },
       );
     } else {
       doors.push({ id: 'begin', label: 'Begin Ritual', hint: 'Set out on a new expedition', open: begin });
@@ -476,7 +480,7 @@ export default function SplashScreen({
   const menuRef = React.useRef<HTMLDivElement>(null);
   const rowButtons = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
 
-  const optionParts = () => Array.from(optionsRef.current?.querySelectorAll<HTMLElement>('input, button') ?? []);
+  const panelParts = () => Array.from((isSevering ? severRef : optionsRef).current?.querySelectorAll<HTMLElement>('input, button') ?? []);
 
   const moveFocusTo = (el: HTMLElement | undefined) => {
     if (!el || el === document.activeElement) return;
@@ -493,7 +497,7 @@ export default function SplashScreen({
   };
   const stepLine = (key: string) => {
     const buttons = rowButtons();
-    if (phase !== 'menu' || isLeaving || isOptionsOpen || showDiscordPrompt || !buttons.length || isArchiveOpen()) return letGo();
+    if (phase !== 'menu' || isLeaving || isPanelOpen || showDiscordPrompt || !buttons.length || isArchiveOpen()) return letGo();
     moveFocusTo(buttons[(pick + (key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]);
   };
   const stepLineRef = React.useRef(stepLine);
@@ -538,7 +542,7 @@ export default function SplashScreen({
         return;
       }
 
-      if (e.key === 'Tab' || isOptionsOpen) {
+      if (e.key === 'Tab' || isPanelOpen) {
         if (e.repeat && ['Tab', 'ArrowUp', 'ArrowDown'].includes(e.key) && performance.now() - lastStepRef.current < noteMs(isVelvet)) {
           e.preventDefault();
           return;
@@ -547,16 +551,18 @@ export default function SplashScreen({
       }
 
       const active = document.activeElement as HTMLElement | null;
-      if (isOptionsOpen) {
+      if (isPanelOpen) {
         if (e.key === 'Escape') {
           e.preventDefault();
           setIsOptionsOpen(false);
+          setIsSevering(false);
           return;
         }
-        const back = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey);
-        if (!back && e.key !== 'ArrowDown' && e.key !== 'Tab') return; // left and right move a slider by themselves
+        const isRow = isSevering && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+        const back = e.key === 'ArrowUp' || (isRow && e.key === 'ArrowLeft') || (e.key === 'Tab' && e.shiftKey);
+        if (!back && !isRow && e.key !== 'ArrowDown' && e.key !== 'Tab') return; // left and right move a slider by themselves
         e.preventDefault();
-        const parts = optionParts();
+        const parts = panelParts();
         const at = parts.indexOf(active as HTMLElement);
         moveFocusTo(parts[at < 0 ? 0 : (at + (back ? -1 : 1) + parts.length) % parts.length]);
         return;
@@ -584,11 +590,12 @@ export default function SplashScreen({
 
   // Arriving by keyboard, or closing the options, leaves the keyboard somewhere
   React.useEffect(() => {
-    if (isOptionsOpen && usingKeysRef.current) optionParts()[0]?.focus({ preventScroll: true });
-    if (phase !== 'menu' || !isRitualReady || isOptionsOpen || !usingKeysRef.current) return;
+    // The question about the saved run stands on its safe answer, however it was asked
+    if (isSevering || (isOptionsOpen && usingKeysRef.current)) panelParts()[0]?.focus({ preventScroll: true });
+    if (phase !== 'menu' || !isRitualReady || isPanelOpen || !usingKeysRef.current) return;
     rowButtons()[pick]?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, isRitualReady, isOptionsOpen]);
+  }, [phase, isRitualReady, isOptionsOpen, isSevering]);
 
   // Taking up the mouse again puts the keyboard's mark away
   const onPointerMove = (e: React.PointerEvent) => {
@@ -830,6 +837,49 @@ export default function SplashScreen({
                Back
              </button>
              {appVersion && <div className="-mt-1.5 text-[11px] font-mono text-[#9d8b74] leading-tight">Version {appVersion}</div>}
+           </div>
+         </RitualReliquaryShell>
+       </div>
+     </div>
+   )}</MenuFade>
+
+   {/* A saved run ends only on a second, deliberate press */}
+   <MenuFade>{isSevering && (
+     <div
+       onClick={(e) => {
+         e.stopPropagation();
+         setIsSevering(false);
+       }}
+       role="alertdialog"
+       aria-modal="true"
+       aria-labelledby="sever-title"
+       aria-describedby="sever-text"
+       className="title-options absolute inset-0 z-[900] flex items-center justify-center bg-black/70 select-none"
+     >
+       <div ref={severRef} onClick={(e) => e.stopPropagation()} className="w-[440px]">
+         <RitualReliquaryShell variant="crimson" className="animate-sigil-modal-in w-full text-center">
+           <div className="px-9 pt-8 pb-7 flex flex-col gap-4">
+             <h2 id="sever-title" className="text-[25px] font-bold text-[#f3dfb8] leading-tight" style={{ textShadow: '0 2px 6px #000' }}>Sever the thread?</h2>
+             <p id="sever-text" className="text-[16px] leading-[1.45] text-[#e3d9c6]">
+               Your saved expedition ends for good, and a new one begins. Your Compendium and Ledger stay.
+             </p>
+             <div className="mt-1 flex items-center justify-center gap-5">
+               <button type="button" data-sever="keep" onClick={() => setIsSevering(false)} className="px-4 py-1.5 text-[17px] font-bold text-[#ded2bb] hover:text-[#fff6e2]">
+                 Keep it
+               </button>
+               <button
+                 type="button"
+                 data-sever="cut"
+                 onClick={() => {
+                   setIsSevering(false);
+                   wakeAudio();
+                   setOut();
+                 }}
+                 className="px-4 py-1.5 text-[17px] font-bold text-[#e35a4c] hover:text-[#ff8372]"
+               >
+                 Sever Thread
+               </button>
+             </div>
            </div>
          </RitualReliquaryShell>
        </div>
