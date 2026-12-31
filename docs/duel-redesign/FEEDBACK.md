@@ -186,3 +186,15 @@ Everything under "What the real pieces do today" in `HANDOFF.md` must survive, a
 ## Shipped
 
 "enough edits, we can do small changes another time, i want this done and out there." The new table is what every player gets. On the way out: the lesson's light takes in the whole of COMMIT, the table's pictures are fetched before the first duel, and Lite Mode is as fast as it was on the old table (banners and the piles' letters hold still there).
+
+## Round 8, 2026-12-30, after going live
+
+- [ ] R8.1 "remove only the commit/committed stone button and text and neatly respace the left side elements, both boss and regular duels."
+- [ ] R8.2 "the plinth hover lightup stops when the eye blinks"
+- [ ] R8.3 "plinth lightup animation when pressed is too long and takes forever to finish, but the lightup on hover should be gradual as the player gets closer to the center of the plinth, till its at full hover glow (not as much as when its pressed)"
+
+### What was built for Round 8 (ticks are the owner's to give)
+
+- R8.1: the stone, its pictures and its word are gone, and what is left stands with even gaps of about 22 pixels from the plinth to the bones. The slabs were baked again for the plinth's new bed. The lessons say "the iron eye" where they said COMMIT. This overrules every earlier note about COMMIT.
+- R8.2: the lit picture exists for the half and the shut lid too.
+- R8.3: half the cuts are alight 0.2 s after the press and all of them within 0.4 s (it was over 2 s). The hover light grows from one and a half radii out to the eye, and at its fullest is weaker than the pressed one.

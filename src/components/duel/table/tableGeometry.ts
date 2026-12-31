@@ -81,7 +81,7 @@ export const queueSpot = (lane: number) => {
   return { x: far.x, scale: far.k };
 };
 
-export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | 'commit' | Plate | 'bones' | 'deck' | 'eye';
+export type Piece = 'plinth' | 'runnel' | 'jar' | 'hose' | Plate | 'bones' | 'deck' | 'eye';
 /** The baked picture's place on the stage */
 export const placeOf = (piece: Piece) => {
   const [x, y, w, h] = world[piece].box;

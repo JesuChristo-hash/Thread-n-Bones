@@ -193,7 +193,7 @@ export const getBattleLesson = (view: BattleView, press: string, name: (code: st
       at: 'top',
     },
     strike: {
-      lines: ['The way is open.', 'COMMIT, and watch where the runnel stops.'],
+      lines: ['The way is open.', `${press} the iron eye, and watch where the runnel stops.`],
       show: ['runnel', ...laneParts(lanesWith(view, view.lead))],
       press: ['commit'],
       at: 'top',
@@ -215,7 +215,7 @@ export const getBattleLesson = (view: BattleView, press: string, name: (code: st
       at: 'middle',
     },
     finish: {
-      lines: [`The runnel needs 1 more. Your ${lead} has ${view.leadPower} Power.`, 'COMMIT, and watch the jar.'],
+      lines: [`The runnel needs 1 more. Your ${lead} has ${view.leadPower} Power.`, `${press} the iron eye, and watch the jar.`],
       show: ['runnel', 'jar'],
       press: ['commit'],
       at: 'top',

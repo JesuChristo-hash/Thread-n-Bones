@@ -143,7 +143,7 @@ export const getLesson = (view: TableView, press: string, name: (code: string) =
     strike: {
       lines: [
         'The number on the left of a card is Power, the harm it does. On the right is Health, the harm it can take.',
-        `${press} COMMIT to end your turn. Your side strikes first.`,
+        `${press} the iron eye to end your turn. Your side strikes first.`,
       ],
       show: [`foe:${FOE_LANE}`, `lane:${FOE_LANE}`],
       press: ['commit'],
@@ -178,7 +178,7 @@ export const getLesson = (view: TableView, press: string, name: (code: string) =
       at: 'foes',
     },
     open: {
-      lines: [`Nothing stands across from your ${ermine} now.`, 'COMMIT, and watch the runnel.'],
+      lines: [`Nothing stands across from your ${ermine} now.`, `${press} the iron eye, and watch the runnel.`],
       show: [`lane:${FOE_LANE}`, `foe:${FOE_LANE}`, 'runnel'],
       press: ['commit'],
       at: 'top',
@@ -211,7 +211,7 @@ export const getLesson = (view: TableView, press: string, name: (code: string) =
     bear: {
       lines: [
         `The ${next} has nothing in its way now, so it will strike you for 1. You can bear it.`,
-        'COMMIT.',
+        `${press} the iron eye.`,
       ],
       show: [`foe:${NEXT_LANE}`, `lane:${NEXT_LANE}`],
       press: ['commit'],
@@ -246,7 +246,7 @@ export const getLesson = (view: TableView, press: string, name: (code: string) =
       at: 'top',
     },
     finish: {
-      lines: ['Three creatures with 1 Power each, and nothing to stop them. The runnel needs 3 more.', 'COMMIT.'],
+      lines: ['Three creatures with 1 Power each, and nothing to stop them. The runnel needs 3 more.', `${press} the iron eye.`],
       show: ['runnel'],
       press: ['commit'],
       at: 'top',

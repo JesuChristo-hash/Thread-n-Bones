@@ -12,30 +12,21 @@
 
 .tbl-press { cursor: pointer; }
 .tbl-press:focus-visible, .tbl-plate:has(:focus-visible) { box-shadow: 0 0 0 2px rgba(214, 90, 70, 0.7); }
-.tbl-smoulder { opacity: 0; transition: opacity 0.4s; }
-.tbl-plinth[data-state="ready"] .tbl-dish .tbl-smoulder { opacity: 0.34; }
-/* Under the pointer it wakes: the cuts burn, the eye heats, and the stone round it takes the light and gives it back in beats */
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-smoulder { opacity: 1; }
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-dish .tbl-smoulder { filter: saturate(2.1) brightness(1.5); }
-.tbl-wake { opacity: 0; transition: opacity 0.3s; mix-blend-mode: screen; filter: blur(4px) saturate(3) brightness(1.7); }
-.tbl-plinth[data-state="ready"]:not([data-down]):has(.tbl-press:hover:enabled) .tbl-wake { opacity: 1; animation: tbl-wake 1.15s ease-in-out infinite; }
-@keyframes tbl-wake { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-eye-hot { opacity: 0.9; }
-/* The light the lit dish throws on the stone round it, and the heat over its cuts */
-.tbl-bloom { opacity: 0; transition: opacity 0.45s; background: radial-gradient(closest-side, rgba(255, 60, 24, 0.95) 0%, rgba(230, 36, 14, 0.85) 56%, rgba(170, 16, 8, 0.4) 74%, transparent 100%); mix-blend-mode: screen; }
-.tbl-plinth[data-state="ready"]:has(.tbl-press:hover:enabled) .tbl-bloom { opacity: 0.85; }
-.tbl-plinth[data-down] .tbl-dish .tbl-smoulder, .tbl-plinth[data-state="lit"] .tbl-commit .tbl-smoulder { opacity: 0; transition: opacity 0.3s; }
-/* Once pressed the light is the blood's own (`CursedLight`), and the stone gets only what that gives off */
-.tbl-plinth[data-down] .tbl-bloom { opacity: var(--glow, 0); transition: none; }
+/* The light under the pointer grows as it nears the middle (`useWarmth` writes --lit and --warm, 0 to 1): the cuts burn, the eye heats,
+   and the stone round it takes the light. At its fullest it is still less than the light of a pressed dish */
+.tbl-smoulder { opacity: calc(var(--lit, 0) * (0.34 + 0.44 * var(--warm, 0))); filter: saturate(calc(1 + 0.8 * var(--warm, 0))) brightness(calc(1 + 0.12 * var(--warm, 0))); }
+.tbl-wake { opacity: calc(0.36 * var(--warm, 0)); mix-blend-mode: screen; filter: blur(4px) saturate(2.6) brightness(1.5); }
+.tbl-wake-beat { animation: tbl-wake 1.6s ease-in-out infinite; }
+@keyframes tbl-wake { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+/* Once pressed the light is the blood's own (`CursedLight`); the cuts under it and the stone round it take what it gives off (--glow) */
+.tbl-ember { opacity: calc(0.95 * var(--glow, 0)); filter: saturate(1.9) brightness(1.3); }
+.tbl-bloom { opacity: max(var(--glow, 0), calc(0.3 * var(--warm, 0))); background: radial-gradient(closest-side, rgba(255, 60, 24, 0.95) 0%, rgba(230, 36, 14, 0.85) 56%, rgba(170, 16, 8, 0.4) 74%, transparent 100%); mix-blend-mode: screen; }
 .tbl-halo { mix-blend-mode: screen; opacity: 0.95; filter: brightness(1.7) saturate(1.3); }
-/* The word's light keeps to its plate */
-.tbl-commit .tbl-halo { opacity: 0.35; clip-path: inset(24% 9% 24% 9%); }
-.tbl-word { transition: opacity 0.55s; }
-.tbl-eye-hot { opacity: 0; transition: opacity 0.7s; }
+.tbl-eye-hot { opacity: calc(0.6 * var(--warm, 0)); transition: opacity 0.18s; }
 .tbl-plinth[data-down] .tbl-eye-hot { opacity: 1; }
-.tbl-plinth[data-state="off"] .tbl-dish, .tbl-plinth[data-state="off"] .tbl-commit { filter: brightness(0.62) saturate(0.75); }
+.tbl-plinth[data-state="off"] .tbl-dish { filter: brightness(0.62) saturate(0.75); }
 .tbl-plinth[data-state="off"] .tbl-press { cursor: not-allowed; }
-.tbl-dish, .tbl-commit { transition: filter 0.5s; }
+.tbl-dish { transition: filter 0.5s; }
 
 /* A word on an iron plate: raised bone, lit from above, with one hard edge under it instead of a blur round it */
 .tbl-punched { color: transparent; background: linear-gradient(180deg, #fffaf0 18%, #f1ddb4 52%, var(--punch-low, #c2a06a) 88%); background-clip: text; -webkit-background-clip: text; filter: drop-shadow(0 1px 0 #0a0503) drop-shadow(1px 1px 0 #0a0503) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.8)); }
@@ -112,8 +103,8 @@
 html[data-lite] .tbl-hang, html[data-lite] .tbl-letter-floats { animation: none; will-change: auto; }
 html[data-lite] .tbl-pulse, html[data-lite] .tbl-pile-glow, html[data-lite] .tbl-ring, html[data-lite] .tbl-stream { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .tbl-boss, .tbl-word { transition: none; }
-  .tbl-hang, .tbl-letter-floats, .tbl-plinth .tbl-wake.tbl-wake, .tbl-pulse, .tbl-pile-glow, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
+  .tbl-boss { transition: none; }
+  .tbl-hang, .tbl-letter-floats, .tbl-wake-beat, .tbl-pulse, .tbl-pile-glow, .tbl-ring, .tbl-stream, .tbl-gain, .tbl-breaking { animation: none; }
   .tbl-ring { opacity: 0; }
   .tbl-way { animation: none; }
   .tbl-seal { animation: none; transform: scaleY(-1); }

@@ -2,7 +2,7 @@
  * The solid pieces of the duel table as signed distances, one program to a piece. World: x right, y away from us, z up,
  * one unit one stage pixel at y 516. `uPiece`-dependent code is chosen with #if, so each program stays small.
  */
-export const PIECES = { plinth: 1, runnel: 2, jar: 3, hose: 4, plate: 5, commit: 6, bones: 7, deck: 8, eye: 9, lid: 10 };
+export const PIECES = { plinth: 1, runnel: 2, jar: 3, hose: 4, plate: 5, bones: 7, deck: 8, eye: 9, lid: 10 };
 
 export const VERTEX = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
@@ -12,7 +12,7 @@ precision highp float;
 #define PIECE ${PIECES[piece]}
 layout(location=0) out vec4 O; layout(location=1) out vec4 N;
 uniform vec2 uR,uOff,uAt,uSize,uBox; uniform vec3 uFrom,uTo;
-uniform sampler2D uIron,uBrass,uCut,uBone,uBack,uText,uLetter;
+uniform sampler2D uIron,uBrass,uCut,uBone,uBack;
 uniform float uTier,uFill,uT,uLit,uSeal,uDown,uFront,uBlink,uCount,uTop,uLong,uR0,uFullZ;
 const float D=${far.toFixed(1)},SE=${down.toFixed(5)},CE=${Math.sqrt(1 - down * down).toFixed(5)};
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.99,78.2)))*43758.5);}
@@ -143,15 +143,6 @@ vec2 scene(vec3 p){vec2 b=uSize*.5;vec2 a=abs(p.xy);float c=4.;float o=max(max(a
  vec2 res=vec2(max(o-1.2,(p.z-h)*.45),1.);
  float cr=min(b.y*.3,4.6);vec3 q=vec3(a.x-b.x+(b.y>20.?7.:10.),p.y,p.z-6.);float n=box(q,vec3(cr*.72,cr*.72,3.2),1.);n=max(n,(abs(q.x)+abs(q.y)+q.z*1.4-cr-2.6)*.6);res=U(res,vec2(n,2.));return res;}
 #endif
-#if PIECE==6
-vec2 word(vec2 p){vec2 u=vec2(.5+p.x/uSize.x,.5-p.y/uSize.y);if(min(u.x,u.y)<0.||max(u.x,u.y)>1.)return vec2(0.);return texture(uText,u).rg;}
-vec2 scene(vec3 p){vec2 b=uSize*.5+vec2(14.,12.);vec2 a=abs(p.xy);float c=8.;float o=max(max(a.x-b.x,a.y-b.y),(a.x+a.y-b.x-b.y+c)*.7071);if(o>30.)return vec2(o-10.,0.);
- o+=.8*(ns(p.xy*.3)-.5)+1.*(ns(p.xy*.09+4.)-.5);
- float h=9.*ss(1.4,-2.6,o)+1.;h=mix(h,3.,ss(-4.,-6.4,o));h+=(fbm(p.xy*.13+3.)-.5);
- vec2 res=vec2(max(o-1.4,(p.z-h)*.45),1.);
- vec2 w=word(p.xy+vec2(0,2.6));float t=3.+w.g*7.*ss(.18,.5,w.r);if(w.r>.1)res=U(res,vec2((p.z-t)*.3+(w.r<.22?1.2:0.),11.));
- vec3 q=vec3(a-b+5.,p.z-9.);res=U(res,vec2(length(q)-2.6,2.));return res;}
-#endif
 #if PIECE==7
 // a long wooden dish: a round dark hollow for the bone's mark and a dark field for the number, both rimmed in brass
 vec2 scene(vec3 p){vec2 b=uSize*.5;float R=b.y;float o=length(vec2(max(abs(p.x)-b.x+R,0.),p.y))-R;if(o>30.)return vec2(o-10.,0.);o+=.9*(ns(p.xy*.12)-.5);
@@ -207,7 +198,7 @@ vec3 env(vec3 r){vec3 w=normalize(vec3(-.62,.30,.74)),u=normalize(cross(w,vec3(0
 vec3 lit(vec3 p,inout vec3 n,vec3 rd,float m,out float shade,out float wear){
  vec3 al,tint=vec3(1);float sp=.25,gl=18.,rf=0.,wide=.2,dirt=.6;wear=0.;K=slack(p,n);float a=ao(p,n);
  if(m<1.5||(m>6.5&&m<7.5)){vec3 t=tri(uIron,p+uAt.xyx,n,.0052);float g=dot(t,vec3(.4));vec2 q=p.xy+p.z*.4;vec2 bm=vec2(ns(q*.34+.7)-ns(q*.34),ns(q*.34+vec2(3.7,.7))-ns(q*.34+vec2(3.7,0.)))+.16*vec2(ns(q*1.1+.7)-ns(q*1.1),ns(q*1.1+vec2(5.,.7))-ns(q*1.1+vec2(5.,0.)));n=normalize(n+vec3(bm*.17,0.));
-  al=mix(vec3(.021,.022,.026),vec3(.042,.042,.046),ss(.05,.7,g))*(.7+.6*fbm(p.xy*.05+p.z*.03));al=mix(al,vec3(.13,.050,.022),.5*ss(.56,.78,fbm(p.xy*.045+4.))*(1.2-a*.5));sp=.55;gl=34.;wide=.30;rf=.55;if((PIECE==5||PIECE==6)&&n.z>.9){al*=.22;sp=.12;wide=.05;rf=.07;}tint=vec3(.86,.93,1.);wear=1.;if(m>6.5){al*=.1;sp=0.;rf=0.;wear=0.;}}
+  al=mix(vec3(.021,.022,.026),vec3(.042,.042,.046),ss(.05,.7,g))*(.7+.6*fbm(p.xy*.05+p.z*.03));al=mix(al,vec3(.13,.050,.022),.5*ss(.56,.78,fbm(p.xy*.045+4.))*(1.2-a*.5));sp=.55;gl=34.;wide=.30;rf=.55;if(PIECE==5&&n.z>.9){al*=.22;sp=.12;wide=.05;rf=.07;}tint=vec3(.86,.93,1.);wear=1.;if(m>6.5){al*=.1;sp=0.;rf=0.;wear=0.;}}
  else if(m<2.5){vec3 t=mix(tri(uBrass,p+uAt.xyx,n,.0085),vec3(.55),.72);al=t*vec3(.90,.55,.24)*.40;float pat=ss(.45,.72,fbm(p.xy*.09+p.z*.05+9.));al=mix(al,vec3(.10,.115,.075),.45*pat);al*=mix(.35,1.,ss(.35,.95,a));sp=1.25*(1.-.6*pat);gl=54.;wide=.42;rf=1.05*(1.-.5*pat);tint=vec3(1.,.70,.34);wear=1.;}
  else if(m<4.5){al=vec3(.36,.022,.020)*(.75+.5*ns(p.xy*.4));sp=.9;gl=46.;rf=.35;wide=.25;tint=vec3(1.,.75,.7);}
  else if(m<9.5&&m>8.5){
@@ -229,9 +220,6 @@ vec3 lit(vec3 p,inout vec3 n,vec3 rd,float m,out float shade,out float wear){
 #if PIECE==1
  float r=length(p.xy);if(m<1.5&&r<76.){float e=ss(.12,.6,cut(p.xy));if(uLit>.5){float g=0.;for(int i=0;i<16;i++){float b=float(i)*2.4,R=float(i)*1.05;g+=cut(p.xy+R*vec2(cos(b),sin(b)));}c=c*.6+vec3(.20,.006,.004)*g/16.*1.6;}else c*=.86-.62*e;}
  if(uLit>.5&&m>1.5&&m<2.5)c+=vec3(.42,.018,.010)*(r<60.?ss(44.,12.,r)*.55:.5)*(.4+.6*max(-n.x*sign(p.x)-n.y*sign(p.y),0.)+.3*c.r);
-#endif
-#if PIECE==6
- if(uLit>.5){if(m>10.5)c=vec3(.40,.016,.010)*(.45+1.1*k+.35*a)*(.6+dot(al,vec3(1.)));else c+=vec3(.20,.006,.004)*ss(.0,.5,word(p.xy+vec2(0,2.6)).r+textureLod(uText,vec2(.5+p.x/uSize.x,.5-(p.y+2.6)/uSize.y),0.).b*1.3)*.7*ss(1.,11.,min(uSize.x*.5+7.6-abs(p.x),uSize.y*.5+5.6-abs(p.y)))*ss(7.,0.,length(max(abs(p.xy+vec2(0,2.6))-uSize*.5+3.,0.)))*ss(5.5,4.5,p.z);}
 #endif
  vec3 h=normalize(L-rd);float nh=max(dot(n,h),0.);c+=vec3(1.,.88,.68)*tint*(sp*pow(nh,gl)+wide*.35*pow(nh,8.)*(.2+al*4.))*s;
  float fr=pow(1.-max(dot(n,-rd),0.),3.);c+=env(reflect(rd,n))*tint*(rf*(.22+.78*fr))*a*mix(.55,1.,s);

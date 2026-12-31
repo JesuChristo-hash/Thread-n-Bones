@@ -126,7 +126,7 @@ node docs/duel-redesign/tools/states.cjs                # films today's pieces
 ## What to build next
 
 1. Done: a playable test page (see "The test address").
-2. Done: the slab and the 3D pieces in all their states, by `node scripts/build-duel-props.mjs [slab|plinth|runnel|jar|hose|commit|plate|bones|deck|lid|eye|exact name ...]` into `public/assets/duel/`. Camera, places and boxes are `src/components/duel/table/tableWorld.json`, read by the script and by `tableGeometry.ts`: change them only there and bake again. The shapes are `scripts/duel-props/shader.mjs` and `slab.mjs`. It uses the slate until `art/duel_iron.png` exists, and the act's stone until `art/duel_slab<n>.png` does.
+2. Done: the slab and the 3D pieces in all their states, by `node scripts/build-duel-props.mjs [slab|plinth|runnel|jar|hose|plate|bones|deck|lid|eye|exact name ...]` into `public/assets/duel/`. Camera, places and boxes are `src/components/duel/table/tableWorld.json`, read by the script and by `tableGeometry.ts`: change them only there and bake again. The shapes are `scripts/duel-props/shader.mjs` and `slab.mjs`. It uses the slate until `art/duel_iron.png` exists, and the act's stone until `art/duel_slab<n>.png` does.
 3. Put each picture in as it arrives. `duel_slab1.png` first: it sets the drawing style for the rest.
 4. Weather and moving threads, then Lite Mode and phones.
 5. Done: the new table is the game's duel. Left over: take the old look out of `DuelScreen.tsx`, with the switch in the test panel.

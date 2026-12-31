@@ -1,5 +1,5 @@
 /**
- * The blood that lights a cursed thing. It is pumped in beats along the cuts it finds, hot where it is new and dark where it has
+ * The blood that lights a cursed thing. One hard beat drives it along the cuts it finds, hot where it is new and dark where it has
  * stood; afterwards every stretch of it glows and fades in its own time, and each heartbeat runs out through it from the start.
  * What may glow is read from two baked pictures, unlit and lit.
  */
@@ -7,6 +7,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { duelArt } from './tableArt';
 
 const BEAT_S = 2.1;
+/** The least it glows once it has stood */
+const LEAST = 0.27;
 const TAU = Math.PI * 2;
 const SINE = Float32Array.from({ length: 1024 }, (_, i) => 0.5 + 0.5 * Math.sin((i / 1024) * TAU));
 /** One heartbeat, two knocks and a rest */
@@ -101,16 +103,13 @@ interface Props {
   from: [number, number];
   /** How far it runs: 0 none, 1 all of it */
   reach: number;
-  /** Seconds before it sets out, and how long it takes when nothing holds it */
-  wait?: number;
+  /** About how many seconds it takes over all of it */
   runs?: number;
-  /** The least it glows once it has stood: words have to stay legible */
-  least?: number;
   /** Its strength from 0 to about 1, as it changes, for the light it throws on other things */
   onGlow?: (glow: number) => void;
 }
 
-export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0, runs = 1.5, least = 0.27, onGlow }) => {
+export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, runs = 0.4, onGlow }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const haloRef = useRef<HTMLCanvasElement>(null);
   const front = useRef(0);
@@ -139,10 +138,8 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
       }
       const image = g.createImageData(cuts.w, cuts.h);
       const goal = reach > 0 ? reach * 1.2 : 0;
-      const began = performance.now();
-      let before = began;
+      let before = performance.now();
       const paint = (s: number) => {
-        const calm = least > 0.4 ? 0.5 : 1;
         const f = front.current;
         const { at, cover, shade, far, phase, pace } = cuts;
         for (let n = 0; n < at.length; n++) {
@@ -151,7 +148,7 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
           if (age <= 0) { image.data[p + 3] = 0; continue; }
           const own = SINE[((phase[n] + s * pace[n]) * 1024) & 1023];
           const flicker = SINE[((phase[n] * 2.7 - s * pace[n] * 2.3) * 1024) & 1023];
-          const heat = least + calm * (0.36 * own * own + 0.16 * flicker) + calm * 0.34 * beatAt(s - far[n] * 0.55) * (0.35 + 0.65 * own) + 0.75 * Math.exp(-age * 17);
+          const heat = LEAST + 0.36 * own * own + 0.16 * flicker + 0.34 * beatAt(s - far[n] * 0.55) * (0.35 + 0.65 * own) + 0.75 * Math.exp(-age * 17);
           const c = RAMP[Math.max(0, Math.min(255, (heat * 255) | 0))];
           image.data[p] = c[0] * shade[n]; image.data[p + 1] = c[1] * shade[n]; image.data[p + 2] = c[2] * shade[n];
           image.data[p + 3] = 255 * cover[n] * Math.min(1, age * 22);
@@ -166,14 +163,13 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
       const step = (now: number) => {
         frame = requestAnimationFrame(step);
         const settled = front.current === goal;
-        if (now - before < (settled && document.documentElement.hasAttribute('data-lite') ? 80 : 30)) return;
+        if (now - before < (!settled ? 14 : document.documentElement.hasAttribute('data-lite') ? 80 : 30)) return;
         const dt = Math.min(0.1, (now - before) / 1000);
         before = now;
         const s = now / 1000;
-        if (front.current < goal && now - began > wait * 1000) {
-          // It comes in surges, one to a beat of a heart that has just quickened
-          const surge = 0.45 + 1.5 * beatAt(((now - began) / 1000 - wait) * 3.2);
-          front.current = Math.min(goal, front.current + (dt / runs) * surge * 1.2);
+        if (front.current < goal) {
+          // One hard beat drives it out: fast from the eye, slower toward the rim
+          front.current = Math.min(goal, front.current + (dt / runs) * (1.75 - 0.9 * front.current));
         } else if (front.current > goal) front.current = Math.max(goal, front.current - dt * 1.9);
         paint(s);
         if (front.current === 0 && goal === 0) cancelAnimationFrame(frame);
@@ -181,7 +177,7 @@ export const CursedLight: React.FC<Props> = ({ dark, lit, from, reach, wait = 0,
       frame = requestAnimationFrame(step);
     }).catch(() => { if (!isGone) { setIsPlain(true); glowRef.current?.(reach * 0.6); } });
     return () => { isGone = true; cancelAnimationFrame(frame); };
-  }, [dark, lit, fx, fy, reach, wait, runs, least]);
+  }, [dark, lit, fx, fy, reach, runs]);
 
   if (isPlain) return <img src={duelArt(lit)} alt="" draggable={false} className="absolute inset-0 w-full h-full max-w-none" style={{ opacity: reach, transition: `opacity ${runs}s` }} />;
   return (

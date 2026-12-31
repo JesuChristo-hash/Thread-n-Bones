@@ -4,7 +4,7 @@
  *   <piece>          as it stands, without blood or light
  *   <piece>_full     only what blood or light changes, laid over it and uncovered as far as wanted
  *   <piece>_front    what lies before the blood: reflections, marks and metal on the near side of the glass
- *   node scripts/build-duel-props.mjs [slab|plinth|runnel|jar|hose|commit|deck ... or one name]      (no names: all)
+ *   node scripts/build-duel-props.mjs [slab|plinth|runnel|jar|hose|deck ... or one name]      (no names: all)
  * Where everything stands is `src/components/duel/table/tableWorld.json`, read by the game too: change it only there.
  * The shapes are `duel-props/shader.mjs` and `duel-props/slab.mjs`. A picture of the owner's in docs/duel-redesign/art
  * (`duel_iron.png`, `duel_slab1..4.png`) takes the place of the stand-in. ANGLE=gl with a graphics card, else software.
@@ -42,8 +42,9 @@ const add = (piece, name, shared, looks) => jobs.push({ piece, name, box: (world
 for (const down of [0, 1]) add('plinth', down ? 'plinth_down' : 'plinth', { at: ground(world.plinth.at), down }, { '': {}, _full: { lit: 1 } });
 // On its way down, so that a press is a movement
 for (const n of [1, 2, 3, 4]) add('plinth', `plinth_sink${n}`, { at: ground(world.plinth.at), down: n / 5 }, { '': {} });
-add('plinth', 'plinth_half', { at: ground(world.plinth.at), blink: 0.4 }, { '': {} });
-add('plinth', 'plinth_shut', { at: ground(world.plinth.at), blink: 0.02 }, { '': {} });
+// Lit too, so that the light under the pointer does not go out when it blinks
+add('plinth', 'plinth_half', { at: ground(world.plinth.at), blink: 0.4 }, { '': {}, _full: { lit: 1 } });
+add('plinth', 'plinth_shut', { at: ground(world.plinth.at), blink: 0.02 }, { '': {}, _full: { lit: 1 } });
 for (const target of [5, 10, 15])
   for (const [seal, clamp] of ['open', 'shut', 'burst'].entries())
     add('runnel', `runnel_${target}_${clamp}`, { at: runnelAt, target, seal, long: world.runnel.long }, { '': {}, _full: { fill: 1 }, _front: { front: 1 } });
@@ -53,7 +54,6 @@ for (const tier of [1, 2, 3]) {
   for (const target of [5, 10, 15])
     add('hose', `hose_${target}_${tier}`, { from: [runnelAt[0] + 62, runnelAt[1] + clampY(target), 15], to: [...jarAt, tall + 14] }, { '': {}, _full: { fill: 1 } });
 }
-for (const word of ['commit', 'committed']) add('commit', word, { at: ground(world.commit.at), size: world.commit.size, word }, { '': {}, _full: { lit: 1 } });
 for (const plate of ['button', 'button_low', 'oz']) jobs.push({ piece: 'plate', name: `plate_${plate}`, box: world[plate].box, looks: [{ as: '', all: { at: ground(world[plate].at), size: world[plate].size } }] });
 add('bones', 'bones', { at: ground(world.bones.at), size: world.bones.size }, { '': {} });
 for (const [n, letter] of ['s', 'c'].entries())
@@ -82,32 +82,13 @@ const art = {
   star: picture(join(root, 'public/assets/text/plinth.png')),
   stones: ['public/assets/props/fullbg1.jpeg', 'public/assets/duel/slab2_stone.webp', 'public/assets/props/fullbg23.jpeg', 'public/assets/props/fullbg4.jpeg'].map((f, i) => mine(`duel_slab${i + 1}.png`, f)),
 };
-/** COMMIT and COMMITTED in the blocks the game has always written them in */
-const WORDS = {
-  committed: ` ▄████████  ▄██████▄    ▄▄▄▄███▄▄▄▄     ▄▄▄▄███▄▄▄▄    ▄█     ███         ███        ▄████████ ████████▄  
-███    ███ ███    ███ ▄██▀▀▀███▀▀▀██▄ ▄██▀▀▀███▀▀▀██▄ ███  ▀█████████▄ ▀█████████▄  ███    ███ ███   ▀███ 
-███    █▀  ███    ███ ███   ███   ███ ███   ███   ███ ███▌   ▀███▀▀██    ▀███▀▀██   ███    █▀  ███    ███ 
-███        ███    ███ ███   ███   ███ ███   ███   ███ ███▌    ███   ▀     ███   ▀  ▄███▄▄▄     ███    ███ 
-███        ███    ███ ███   ███   ███ ███   ███   ███ ███▌    ███         ███     ▀▀███▀▀▀     ███    ███ 
-███    █▄  ███    ███ ███   ███   ███ ███   ███   ███ ███     ███         ███       ███    █▄  ███    ███ 
-███    ███ ███    ███ ███   ███   ███ ███   ███   ███ ███     ███         ███       ███    ███ ███   ▄███ 
-████████▀   ▀██████▀   ▀█   ███   █▀   ▀█   ███   █▀  █▀    ▄████▀      ▄████▀      ██████████ ████████▀  `,
-  commit: ` ▄████████  ▄██████▄    ▄▄▄▄███▄▄▄▄     ▄▄▄▄███▄▄▄▄    ▄█     ███     
- ███    ███ ███    ███ ▄██▀▀▀███▀▀▀██▄ ▄██▀▀▀███▀▀▀██▄ ███  ▀█████████▄ 
-███    █▀  ███    ███ ███   ███   ███ ███   ███   ███ ███▌   ▀███▀▀██ 
-███        ███    ███ ███   ███   ███ ███   ███   ███ ███▌    ███   ▀ 
-███        ███    ███ ███   ███   ███ ███   ███   ███ ███▌    ███     
-███    █▄  ███    ███ ███   ███   ███ ███   ███   ███ ███     ███     
-███    ███ ███    ███ ███   ███   ███ ███   ███   ███ ███     ███     
-████████▀   ▀██████▀   ▀█   ███   █▀   ▀█   ███   █▀  █▀    ▄████▀    `,
-};
 
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: [`--use-angle=${process.env.ANGLE || 'swiftshader'}`, '--enable-gpu', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log(String(e)));
-  await page.evaluate(async ({ VERTEX, INK, art, WORDS, DRAW, KEEP, camera }) => {
+  await page.evaluate(async ({ VERTEX, INK, art, DRAW, KEEP, camera }) => {
     const c = document.createElement('canvas');
     const g = c.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, alpha: true });
     g.getExtension('EXT_color_buffer_float');
@@ -159,32 +140,6 @@ try {
     x.strokeStyle = '#d8d8d8'; x.lineWidth = 1; x.lineJoin = x.lineCap = 'round'; x.scale(1.72, 1.72); x.translate(-50, -50);
     for (const d of ['M8 24L14 27L13 33L21 36L24 43L31 45', 'M13 33L6 37', 'M21 36L24 30L22 25', 'M91 74L85 72L84 66L77 64L74 57', 'M84 66L90 63', 'M77 64L79 70L76 76', 'M26 92L29 86L27 80L33 76L32 70', 'M29 86L36 88', 'M76 9L72 14L75 19L70 23L71 29', 'M98 48L92 50L90 55', 'M2 55L8 57L10 62']) x.stroke(new Path2D(d));
     texture(4, cut);
-    // Letters stand up from their ground: red where they are, green how high (rounded at the rim), blue the light they throw
-    const raised = (w, h, paint) => {
-      const flat = document.createElement('canvas');
-      flat.width = w; flat.height = h;
-      const f = flat.getContext('2d');
-      paint(f, w, h);
-      const soft = (px) => { const s = document.createElement('canvas'); s.width = w; s.height = h; const q = s.getContext('2d'); q.filter = `blur(${px}px)`; q.drawImage(flat, 0, 0); return q.getImageData(0, 0, w, h).data; };
-      const [a, b, l] = [soft(1), soft(h * 0.03), soft(h * 0.09)];
-      const to = new ImageData(w, h);
-      for (let i = 0; i < a.length; i += 4) { to.data[i] = a[i + 3]; to.data[i + 1] = Math.max(0, Math.min(255, (b[i + 3] - 118) * 1.95)); to.data[i + 2] = l[i + 3]; to.data[i + 3] = 255; }
-      return to;
-    };
-    const words = {};
-    for (const [name, text] of Object.entries(WORDS)) {
-      const rows = text.split('\n').map((r) => [...r]);
-      const wide = Math.max(...rows.map((r) => r.length));
-      words[name] = (ratio) => raised(1424, Math.round(1424 / ratio), (f, w, h) => {
-        const cell = Math.min((w * 0.98) / wide, ((h * 0.98) / rows.length) * 0.468);
-        const line = cell / 0.468, x0 = (w - wide * cell) / 2, y0 = (h - rows.length * line) / 2;
-        f.fillStyle = '#fff';
-        rows.forEach((r, y) => r.forEach((ch, x) => {
-          const part = { '\u2588': [0, 0, 1, 1], '\u2580': [0, 0, 1, 0.5], '\u2584': [0, 0.5, 1, 0.5], '\u258c': [0, 0, 0.5, 1], '\u2590': [0.5, 0, 0.5, 1] }[ch];
-          if (part) f.fillRect(x0 + (x + part[0]) * cell - 0.4, y0 + (y + part[1]) * line - 0.4, part[2] * cell + 0.8, part[3] * line + 0.8);
-        }));
-      });
-    }
     const stones = await Promise.all(art.stones.map(load));
 
     const use = (P, values) => {
@@ -195,7 +150,7 @@ try {
         const at = g.getUniformLocation(P, n);
         if (at) Array.isArray(v) ? g[`uniform${v.length}f`](at, ...v) : g.uniform1f(at, v);
       }
-      for (const [n, unit] of Object.entries({ uIron: 0, uBrass: 1, uC: 2, uN: 3, uCut: 4, uBone: 5, uBack: 6, uText: 7, uStone: 8 })) { const at = g.getUniformLocation(P, n); if (at) g.uniform1i(at, unit); }
+      for (const [n, unit] of Object.entries({ uIron: 0, uBrass: 1, uC: 2, uN: 3, uCut: 4, uBone: 5, uBack: 6, uStone: 8 })) { const at = g.getUniformLocation(P, n); if (at) g.uniform1i(at, unit); }
     };
     const inTiles = (W, H) => {
       g.viewport(0, 0, W, H); g.enable(g.SCISSOR_TEST);
@@ -212,7 +167,6 @@ try {
     const draw = (piece, glsl, [bx, by, bw, bh], u) => {
       const W = bw * DRAW, H = bh * DRAW;
       c.width = W; c.height = H;
-      if (u.word) texture(7, words[u.word](u.size[0] / u.size[1]), g.CLAMP_TO_EDGE);
       const fb = g.createFramebuffer();
       g.bindFramebuffer(g.FRAMEBUFFER, fb);
       const made = [2, 3].map((unit, i) => {
@@ -266,7 +220,7 @@ try {
       inTiles(w * S, h * S);
       return [['', save(read(w * S, h * S), 2 / S, 0.82)]];
     };
-  }, { VERTEX, INK: ink, art, WORDS, DRAW, KEEP, camera: [world.down, flat, world.far] });
+  }, { VERTEX, INK: ink, art, DRAW, KEEP, camera: [world.down, flat, world.far] });
 
   for (const job of todo) {
     const t0 = Date.now();
