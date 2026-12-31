@@ -102,7 +102,16 @@ export function fbmTileNoise(x: number, y: number, baseScale: number, seed: numb
   return f1 * 0.56 + f2 * 0.29 + f3 * 0.15;
 }
 
+const HEX_CACHE = new Map<string, [number, number, number]>();
+
+/** Drawing asks for the same few theme colours all the time, so each is read once. Never write to the result. */
 export function parseHexRgb(hex: string): [number, number, number] {
+  let rgb = HEX_CACHE.get(hex);
+  if (!rgb) HEX_CACHE.set(hex, (rgb = readHexRgb(hex)));
+  return rgb;
+}
+
+function readHexRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   if (clean.length === 3) {
     return [
@@ -1731,7 +1740,12 @@ function buildGenericSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
-export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false): BiomeTextureSet {
+export function buildMegastructureTextures(
+  style: MegaStyle = 'SUMP',
+  corrupted = false,
+  /** The number stencilled on the walls, where a style is shared by several sectors. */
+  stencilCode?: string
+): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
@@ -2833,9 +2847,13 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
     '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
     '4': ['10010', '10010', '10010', '11111', '00010', '00010', '00010'],
     '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    '6': ['01110', '10000', '10000', '11110', '10001', '10001', '01110'],
+    '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+    '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+    '9': ['01110', '10001', '10001', '01111', '00001', '00001', '01110'],
   };
   const codeStr =
-    style === 'SUMP'
+    stencilCode ? stencilCode : style === 'SUMP'
       ? '00'
       : style === 'TRENCH'
         ? '01'
@@ -3121,7 +3139,11 @@ export function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   if (existing) return existing;
   let built: BiomeTextureSet;
   if (theme.megastructure) {
-    built = buildMegastructureTextures(theme.megaStyle ?? 'SUMP', theme.id === 'biome-megastructure-07');
+    built = buildMegastructureTextures(
+      theme.megaStyle ?? 'SUMP',
+      theme.id === 'biome-megastructure-07',
+      /^biome-megastructure-(0\d)/.exec(theme.id)?.[1]
+    );
   } else if (theme.isBossSanctum || theme.biome === 'SANCTUM') {
     built = buildSanctumTextures(theme);
   } else if (theme.biome === 'FOREST') {

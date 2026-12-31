@@ -1,3 +1,4 @@
+import { dressMegaSector } from './megaLooks';
 import { createSeededRng } from '../utils/seededRng';
 import type { ActBossType } from './mapGenerator';
 import type { PortalPlaneSpec } from '../utils/portalMath';
@@ -50,7 +51,144 @@ export interface DungeonSceneryProp {
     | 'PERK_RELOAD'
     | 'PERK_OVERDRIVE'
     | 'PAP_MACHINE'
-    | 'NACHT_RADIO';
+    | 'NACHT_RADIO'
+    | MegaDecorKind;
+  /** Decor only: height of its foot (or, hung from above, of its top) in place of the floor or ceiling. */
+  z?: number;
+  /** Decor only: size against the kind's own, 1 if left out. */
+  scale?: number;
+  /** Decor only: colour of its light, 0 to 1 a channel. */
+  tint?: [number, number, number];
+}
+
+/** Dressing for the campaign sectors: drawn by src/utils/fpsMegaDecor.ts, never solid, never interactive. */
+export type MegaDecorKind =
+  | 'LIGHT_SHAFT'
+  | 'VOID_SHARD'
+  | 'CABLE_DROP'
+  | 'HANG_LAMP'
+  | 'DECK_LAMP'
+  | 'STEAM_PLUME'
+  | 'DATA_RACK'
+  | 'CARGO_STACK'
+  | 'BIO_TANK'
+  | 'GURNEY'
+  | 'WARD_CURTAIN'
+  | 'COLOSSUS'
+  | 'VOTIVE_RACK'
+  | 'SIGIL_BANNER';
+
+export type MegaPattern =
+  | 'SOLID'
+  | 'TUBE_X'
+  | 'TUBE_Y'
+  | 'LINE_X'
+  | 'LINE_Y'
+  | 'GRID'
+  | 'DISC'
+  | 'RING'
+  | 'HAZARD'
+  | 'TILE'
+  | 'GRATE'
+  | 'RIB'
+  | 'CHEVRON'
+  | 'CROSS'
+  | 'SIGIL';
+
+/** A lamp's own temper: steady, breathing with the layer's alarm, or on a failing circuit. */
+export type MegaLampMode = 'PULSE' | 'FLICKER';
+
+export interface MegaLight {
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  radius: number;
+  intensity: number;
+  mode?: MegaLampMode;
+}
+
+/** A band on the walls: glowing (`em` > 0) or painted (`em` 0). */
+export interface MegaTrim {
+  z0: number;
+  z1: number;
+  /** What z0 and z1 are measured from; the sector's own zero if left out. */
+  from?: 'FLOOR' | 'CEIL';
+  rgb: [number, number, number];
+  em: number;
+  pattern?: MegaPattern;
+  mix?: number;
+  u0?: number;
+  u1?: number;
+  /** Only every n-th tile along the wall. */
+  every?: number;
+  phase?: number;
+  halo?: number;
+  haloGain?: number;
+  /** Lit slits: columns a tile, rows a metre, share of them lit. */
+  windows?: [number, number, number];
+  cells?: number[];
+  box?: [number, number, number, number];
+  facing?: 'X' | 'Y';
+  skipFeatures?: boolean;
+  overFeatures?: boolean;
+  mode?: MegaLampMode;
+}
+
+/** A tile-sized fitting in the ceiling or the floor. */
+export interface MegaPanel {
+  on: 'CEIL' | 'FLOOR';
+  pattern: MegaPattern;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  every?: [number, number];
+  rgb: [number, number, number];
+  em: number;
+  /** The light it throws: radius and strength. */
+  glow?: [number, number];
+  mode?: MegaLampMode;
+}
+
+/** How a dressed layer is lit and finished (src/data/megaLooks.ts). A layer without one draws the plain way. */
+export interface MegaLook {
+  ambient: [number, number, number];
+  fog: [number, number, number];
+  fogDensity: number;
+  /** How far one sees against the plain renderer: 2 is twice as far. */
+  view?: number;
+  lantern?: [number, number, number, number];
+  /** Haze up high: where it starts, over how many metres, and at most how thick. */
+  haze?: [number, number, number];
+  /** A stairwell without end: metres a turn. Bands repeat with it, and haze is measured from the eye. */
+  shaft?: number;
+  pitHaze?: number;
+  /** Up to where lamps light a wall in full, over how many metres they fade, what is left at the end. */
+  lampReach?: [number, number, number];
+  /** How much far surfaces lose their texture, 1 as in the plain renderer. */
+  flat?: number;
+  wallTint?: [number, number, number];
+  floorTint?: [number, number, number];
+  ceilTint?: [number, number, number];
+  trims?: MegaTrim[];
+  panels?: MegaPanel[];
+  /** Polish of the floor: how clearly the ceiling's lamps show in it. */
+  sheen?: number;
+  /** A light under the nose of every step: colour and strength. */
+  stepLight?: [number, number, number, number];
+  beamGlow?: [number, number, number, number];
+  pulseHz?: number;
+  pulseMin?: number;
+  /** Corruption growing over walls and floor, 0 to 1. */
+  veins?: number;
+  /** Warning lamps that sweep round where they stand. */
+  beacons?: Array<{ x: number; y: number; rgb: [number, number, number]; radius: number; intensity: number; hz: number }>;
+  strip?: [number, number, number, number];
+  sky?: { ceilTop: string; ceilBottom: string };
+  skyWindows?: number;
+  pit?: { depth: number; rgb: [number, number, number]; lamps: number; lampRgb: [number, number, number] };
 }
 
 export interface MegaTerminal {
@@ -161,15 +299,8 @@ export interface MegaLayerVariant {
   turnBackZones?: MegaTurnBackZone[];
   wallHeightScaleOverride?: number;
   elevLabelOverride?: string;
-  customLights?: Array<{
-    x: number;
-    y: number;
-    r: number;
-    g: number;
-    b: number;
-    radius: number;
-    intensity: number;
-  }>;
+  customLights?: MegaLight[];
+  look?: MegaLook;
 }
 
 export function isSolidDungeonTile(code: number): boolean {
@@ -232,7 +363,14 @@ export function getBiomeForAct(act: number): DungeonBiome {
 
 export const MEGASTRUCTURE_SECTOR_COUNT = 10;
 
+/** A campaign sector, built and dressed (src/data/megaLooks.ts). */
 export function getMegastructureSector(depth = 0): DungeonLayout {
+  const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
+  return dressMegaSector(buildMegastructureSector(clamped), clamped);
+}
+
+/** The bare sector: where one can walk, before any light or decor. Checks compare the dressed one with it. */
+export function buildMegastructureSector(depth = 0): DungeonLayout {
   const S = 32;
   const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
   const wrap = (n: number) => ((n % S) + S) % S;
@@ -1151,7 +1289,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-01',
       title: 'SECTOR 01 // SPATIAL LOOP',
-      subtitle: 'ELEV -02 // LOOPBACK HUB',
+      subtitle: 'LOOPBACK HUB',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -1690,7 +1828,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-02',
       title: 'SECTOR 02 // UPLINK RELAY DECK',
-      subtitle: 'ELEV -03 // COMPUTER CORE',
+      subtitle: 'COMPUTER CORE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -1973,7 +2111,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-03',
       title: 'SECTOR 03 // RECURSION CONDUIT',
-      subtitle: 'ELEV -04 // INFINITE STAIRWELL',
+      subtitle: 'INFINITE STAIRWELL',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -2452,7 +2590,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       turnBackZones: buildNorthTurnBack('04-R0-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R0'),
-      elevLabelOverride: 'ELEV -05 // CORE ACCESS LOCKED (0/3)',
+      elevLabelOverride: 'ELEV -05.0 // CORE ACCESS LOCKED (0/3)',
       customLights: lightsR0,
     };
 
@@ -2468,7 +2606,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: '04-R1',
       turnBackZones: buildNorthTurnBack('04-R1-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R1'),
-      elevLabelOverride: 'ELEV -05 // POWER DEGRADED (1/3)',
+      elevLabelOverride: 'ELEV -05.0 // POWER DEGRADED (1/3)',
       customLights: lightsR1,
     };
 
@@ -2484,7 +2622,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: '04-R2',
       turnBackZones: buildNorthTurnBack('04-R2-FREE'),
       portalSwaps: buildNorthLoopPortals('04-R2'),
-      elevLabelOverride: 'ELEV -05 // BROWNOUT (2/3)',
+      elevLabelOverride: 'ELEV -05.0 // BROWNOUT (2/3)',
       customLights: lightsR2,
     };
 
@@ -2509,7 +2647,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       turnBackZones: [],
       portalSwaps: [gantryEnterPortal],
-      elevLabelOverride: 'ELEV -05 // EMERGENCY RED — CORE BREACH OPEN',
+      elevLabelOverride: 'ELEV -05.0 // EMERGENCY RED — CORE BREACH OPEN',
       customLights: lightsOpen,
     };
 
@@ -2528,14 +2666,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [bh04B],
       turnBackZones: [],
       portalSwaps: [gantryExitPortal],
-      elevLabelOverride: 'ELEV -05 // ABYSSAL GANTRY CHAMBER',
+      elevLabelOverride: 'ELEV -05.0 // ABYSSAL GANTRY CHAMBER',
       customLights: lightsAbyss,
     };
 
     return {
       id: 'megastructure-04',
       title: 'SECTOR 04 // CORE ACCESS CONDUIT',
-      subtitle: 'ELEV -05 // RECURSION PERIMETER',
+      subtitle: 'RECURSION PERIMETER',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -2897,7 +3035,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-06',
       title: 'SECTOR 06 // COLD-STORAGE DATA TRENCH',
-      subtitle: 'ELEV -07 // COLD-STORAGE ARCHIVE',
+      subtitle: 'COLD-STORAGE ARCHIVE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3160,7 +3298,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-07',
       title: 'SECTOR 07 // ABYSS GANTRY',
-      subtitle: 'ELEV -08 // VOID CROSSING',
+      subtitle: 'VOID CROSSING',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3564,7 +3702,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-08',
       title: 'SECTOR 08 // LOOPBACK CHAMBER',
-      subtitle: 'ELEV -09 // HONEYPOT SANDBOX',
+      subtitle: 'HONEYPOT SANDBOX',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3789,7 +3927,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     ];
 
     const inscriptions9: DungeonInscription[] = [
-      { x: 22, y: 36, text: 'ELEV -10 // INJECTION CORE — FACILITY SPENT. NO ACTIVE ALARMS.' },
+      { x: 22, y: 36, text: 'ELEV -10.0 // INJECTION CORE — FACILITY SPENT. NO ACTIVE ALARMS.' },
       { x: 22, y: 26, kind: 'CRITICAL', text: 'OUTBOUND OPTICAL SPIRE AHEAD // ROOT KEY CONSOLE ACTIVE' },
     ];
 
@@ -3898,7 +4036,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       scenery: sceneryIntro,
       terminals: [],
       inscriptions: [
-        { x: 22, y: 38, text: 'ELEV -10 // PROCESSIONAL APPROACH — PROCEED NORTH TO INJECTION CORE' },
+        { x: 22, y: 38, text: 'ELEV -10.0 // PROCESSIONAL APPROACH — PROCEED NORTH TO INJECTION CORE' },
       ],
       exit: { x: 22, y: 7, label: 'CATHEDRAL THRESHOLD' },
       bulkheads: [],
@@ -3941,7 +4079,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     return {
       id: 'megastructure-09',
       title: 'SECTOR 09 // INJECTION CORE',
-      subtitle: 'ELEV -10 // OUTBOUND OPTICAL SPIRE',
+      subtitle: 'OUTBOUND OPTICAL SPIRE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -4122,7 +4260,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         terminals: [],
         inscriptions: [
           { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
-          { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
+          { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% // CLEAR CONTAINMENT BAYS' },
         ],
         exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
         bulkheads: [],
@@ -4140,7 +4278,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
     inscriptions: [
       { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
-      { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
+      { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% // CLEAR CONTAINMENT BAYS' },
     ],
     entitySlots: [],
     shrines: [],
