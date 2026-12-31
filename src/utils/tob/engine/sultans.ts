@@ -19,7 +19,6 @@ import {
 } from '../tobQuests';
 import {
   type BodyLike,
-  type BodyMark,
   canDecodeSlateAnywhere,
   getBodyRemark,
   getBodyStanding,
@@ -405,11 +404,6 @@ function getPilgrimBodyLike(state: TobGameState): BodyLike {
     disguised: (p.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.disguiseFaction)),
     trueKin: p.genotype === 'truekin',
   };
-}
-
-/** What strangers see of the pilgrim's body. Render-safe. */
-export function getPilgrimMarks(state: TobGameState): BodyMark[] {
-  return getVisibleMarks(getPilgrimBodyLike(state));
 }
 
 /** How a faction's standing bends for the body in front of them, where they choose how to deal with you. Render-safe. */

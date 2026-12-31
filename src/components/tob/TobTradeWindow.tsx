@@ -5,11 +5,10 @@ import React from 'react';
 import { Droplets } from 'lucide-react';
 import { isKnownStolen } from '../../utils/tob/tobCollisions';
 import { getItemLore, getItemProvenance } from '../../utils/tob/tobLore';
-import { MAX_OPEN_CONTRACTS } from '../../utils/tob/tobQuests';
 import {
   type BarterQuote, FACTION_LABELS, FACTION_RITUAL_PROTOCOLS, type FactionId, type TobActor, type TobGameState,
-  type TobItem, canBarterWith, getContractOffer, getContractWith, getItemWeight, getMerchantRestockIn,
-  getNpcProfile, getOpenContracts, getRitualRecruitCost, getTownAdvice, getTownFence, getTradeBuyPrice,
+  type TobItem, canBarterWith, getItemWeight, getMerchantRestockIn,
+  getNpcProfile, getRitualRecruitCost, getTownFence, getTradeBuyPrice,
   getTradeSellPrice, getTradeTerms, isOverburdened, isPlayerOathbreaker, performLeaveTrade,
   performRitualBuySecret, performRitualRecruit, performRitualShareLore, performWaterRitual,
 } from '../../utils/tobEngine';
@@ -50,10 +49,6 @@ export function TobTradeWindow({
   const knownStolen = (it: TobItem) => isKnownStolen(it, tradeNpc.faction);
   const refusedCount = p.inventory.filter((it) => !it.questId && knownStolen(it)).length;
   const fenceName = refusedCount > 0 ? getTownFence(game)?.name ?? null : null;
-  const workOpen = getContractWith(game, tradeNpc);
-  const workOffer = getContractOffer(game, tradeNpc);
-  const advice = getTownAdvice(game, tradeNpc);
-  const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
   const oathbroken = isPlayerOathbreaker(game);
   const recruitCost = getRitualRecruitCost(p, tradeNpc);
   const traderDrams = tradeNpc.waterDrams ?? 0;

@@ -5,17 +5,8 @@
 rule getTelegraphs -- OK: one contract for telegraphs, asked by the bot and the checks
 rule getSprayRefusal -- OK: asked by the checks; the verb gives the same line itself
 verb performExitGolem -- OK: the R key leaves through performReleaseDomination; the playtests use this one
-rule getActorVessels -- OK: an old helper with nothing left that needs it
 rule isInPrecognition -- OK: asked by the checks
-rule getActorWeapon -- OK: an old helper with nothing left that needs it
-rule getPilgrimMarks -- OK: an old helper with nothing left that needs it
 verb performSetTargetLock -- OK: the screen cycles targets with performCycleTargetLock; checks set one by hand
-rule clearActorSpriteCache -- OK: an old helper with nothing left that needs it
-rule isFlammableMaterial -- OK: an old helper with nothing left that needs it
-rule getLiquidColor -- OK: an old helper with nothing left that needs it
-rule clearLocalTileCache -- OK: an old helper with nothing left that needs it
-rule getFloorLootBudget -- OK: an old helper with nothing left that needs it
-rule getTileLore -- OK: an old helper with nothing left that needs it
 rule resolveScreenEdgeStep -- OK: kept for the checks of old sub-screens
 
 untested performReportAutoExploreStop -- OK: on screen since before this check; no script plays it yet

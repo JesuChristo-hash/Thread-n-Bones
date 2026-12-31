@@ -93,10 +93,6 @@ export function makeVesselItem(
   return fillVessel(base, liquid, drams).item;
 }
 
-export function getActorVessels(actor: TobActor): TobItem[] {
-  return actor.inventory.filter((it) => isVesselItem(it));
-}
-
 /** Drams of `liquid` carried in vessels plus any un-migrated legacy flask pool (water ledger excluded). */
 export function getCarriedLiquidDrams(actor: TobActor, liquid: LiquidKind): number {
   let total = actor.flasks?.[liquid] ?? 0;

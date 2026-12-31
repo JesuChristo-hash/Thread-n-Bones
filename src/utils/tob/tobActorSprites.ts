@@ -2758,10 +2758,6 @@ export function buildActorPortraitRects(visual: ResolvedActorVisual): PortraitRe
 const rasterCache = new Map<string, HTMLCanvasElement>();
 const MAX_RASTER_CACHE = 512;
 
-export function clearActorSpriteCache(): void {
-  rasterCache.clear();
-}
-
 function getOrRasterizeActorCanvas(visual: ResolvedActorVisual): HTMLCanvasElement | null {
   const existing = rasterCache.get(visual.cacheKey);
   if (existing) return existing;

@@ -124,11 +124,6 @@ export function getAnimateRule(tile: AnimateTile, edge: boolean, townWall: boole
   return KIND_ANIMATION[tile.kind];
 }
 
-/** Wood, growth and the like catch fire; a woken torch sets alight what it walks off. */
-export function isFlammableMaterial(m: AnimateMaterial): boolean {
-  return m === 'wood' || m === 'growth' || m === 'flesh';
-}
-
 export interface AnimatedWeapon {
   name: string;
   diceCount: number;

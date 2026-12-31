@@ -2535,11 +2535,6 @@ const MAX_TILE_CACHE = 2048;
 const tileCanvasCache = new Map<string, HTMLCanvasElement>();
 const itemCanvasCache = new Map<string, HTMLCanvasElement>();
 
-export function clearLocalTileCache(): void {
-  tileCanvasCache.clear();
-  itemCanvasCache.clear();
-}
-
 export interface DrawLocalTileParams {
   tiles: readonly LocalTileLike[];
   x: number;
