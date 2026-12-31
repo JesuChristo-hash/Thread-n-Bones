@@ -205,6 +205,8 @@ export default function RoadMap({ mapData, deckSize, overkillBlood, activeTotem,
         await frame();
       }
       T.y = AWAY;
+      // Out of sight at once: nothing moves it until the map runs, and a cutscene fades away over the map before that
+      if (tagRef.current) tagRef.current.style.visibility = 'hidden';
       if (gone) return;
       setIsWaiting(how.current === 'arrive');
       lay(made, how.current);
