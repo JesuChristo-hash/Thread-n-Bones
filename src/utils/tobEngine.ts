@@ -397,6 +397,7 @@ export {
 } from './tob/engine/endings';
 export {
   canStepPast,
+  canGrudgeCool,
   canTradeWith,
   getCrimeRecord,
   getNpcProfile,
@@ -410,6 +411,7 @@ export {
   performNpcService,
   performOpenTrade,
   performStepPast,
+  getPersonalGrudgeDays,
 } from './tob/engine/towns';
 export type { NpcProfile } from './tob/engine/towns';
 export {
@@ -738,6 +740,7 @@ export {
   WOUND_TAINT,
   getWoundNote,
 } from './tob/tobFoulAir';
+export { PERSONAL_GRUDGE_DAYS, describePersonalGrudge } from './tob/tobCrime';
 export { getVentNotice } from './tob/engine/sump';
 export { EXOTIC_INGREDIENTS, EXOTIC_KINDS, NECTAR_CAP, NECTAR_LEAF_ID, RECIPE_SOURCES, getButcherPart } from './tob/tobRecipes';
 export {

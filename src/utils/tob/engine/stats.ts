@@ -16,7 +16,7 @@ import {
 import { BOUGHT_RANK_MAX, getSurgeRankLimit, hasCondition } from '../tobBody';
 import { getStatDrain } from '../tobWildcards';
 import { buildAnatomyParts, computeEffectiveEgo, computeUncappedMentalRank } from '../tobBuilds';
-import { computeEffectiveMoveSpeed, computeEffectiveQuickness, computeMoveEnergyCost } from '../tobCombat';
+import { computeEffectiveMoveSpeed, computeEffectiveQuickness, computeMoveEnergyCost, inferWeaponClass } from '../tobCombat';
 import { VESSEL_DEFS, getVesselDrams, isVesselItem } from '../tobLiquids';
 import {
   getClawsProfile,
@@ -581,16 +581,7 @@ export function announceClockPhase(state: TobGameState, biome: string | undefine
   pushLog(state, `${t.icon} ${formatClockReadout(t)} — ${describePhaseArrival(t.phase, biome, placeName)}`, 'system');
 }
 
-export function inferWeaponClass(item: Pick<TobItem, 'name' | 'weaponClass'>): WeaponClass {
-  if (item.weaponClass) return item.weaponClass;
-  const n = item.name.toLowerCase();
-  if (n.includes('dagger') || n.includes('short sword') || n.includes('knife')) return 'short_blade';
-  if (n.includes('axe') || n.includes('cleaver')) return 'axe';
-  if (n.includes('cudgel') || n.includes('hammer') || n.includes('maul') || n.includes('mace') || n.includes('club') || n.includes('staff')) {
-    return 'cudgel';
-  }
-  return 'long_blade';
-}
+export { inferWeaponClass };
 
 export function getMissileAmmoKind(missile: TobItem | null): AmmoKind {
   if (!missile) return 'arrow';
@@ -1198,8 +1189,9 @@ export function getItemWeight(item: TobItem): number {
   if (item.kind === 'weapon') {
     if (item.isPickaxe) return 8;
     if (item.slot === 'missile') return 6;
-    if (item.weaponClass === 'axe' || item.weaponClass === 'cudgel') return 7;
-    if (item.weaponClass === 'short_blade') return 2;
+    const cls = inferWeaponClass(item);
+    if (cls === 'axe' || cls === 'cudgel') return 7;
+    if (cls === 'short_blade') return 2;
     return 5;
   }
   if (item.grenadeKind) return 1;

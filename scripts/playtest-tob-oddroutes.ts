@@ -9,6 +9,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
+import { TURNS_PER_DAY } from "../src/utils/tob/tobTime";
 import { ACT2_STEP } from "../src/utils/tob/tobQuests";
 import { ACT3_STEP } from "../src/utils/tob/tobSump";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
@@ -294,6 +295,9 @@ const ODD: Record<string, () => Pilgrim> = {
   /** A trader robbed by their own hands, then the whole quest from a town that knows a name to blame. */
   heist: () => {
     const bot = fresh();
+    // A thief learns the way out first.
+    bot.explore(() => bot.findTile((t, i) => t.kind === "stairs_down" && bot.s.explored[i] === 1) >= 0, 800);
+    must(bot.findTile((t, i) => t.kind === "stairs_down" && bot.s.explored[i] === 1) >= 0, "never saw the stairs");
     const mark = bot.s.enemies.find((e) => e.isMerchant && !E.isTownElder(bot.s, e) && E.canTradeWith(bot.s, e) && e.inventory.length + (e.shopStock?.length ?? 0) > 0);
     must(mark, "no trader in the first town");
     must(bot.bump(mark!.id), "could not get near the trader");
@@ -338,6 +342,34 @@ const ODD: Record<string, () => Pilgrim> = {
       const afterTalk = bot.s.enemies.find((e) => e.id === mark!.id);
       must(afterTalk?.talkDownTried, "performTalkDown did not mark talkDownTried");
       bot.mark(`talk-down tried on ${mark!.name}: provoked=${Boolean(afterTalk?.provoked)}`);
+      if (afterTalk?.provoked) {
+        // Not a fight worth having: down the stairs at the same pace as they come, and out of town until it cools.
+        const began = bot.s.turn;
+        const seen = () => bot.s.enemies.find((e) => e.id === mark!.id);
+        for (let i = 0; i < 80 && bot.local && bot.s.depth === 0 && !bot.s.gameOver; i++) {
+          const { w } = E.getMapDims(bot.s);
+          const down = bot.s.tiles.findIndex((t) => t.kind === "stairs_down");
+          const at = bot.s.player;
+          if (at.y * w + at.x === down) bot.act((s) => E.performStairs(s, "down"));
+          else {
+            const next = E.getClickWalkPath(bot.s, down % w, Math.floor(down / w)).find((c) => c.x !== at.x || c.y !== at.y);
+            bot.act((s) => (next ? E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y) : E.performWait(s)));
+          }
+        }
+        must(!bot.s.gameOver && bot.s.depth === 1, "could not walk away from an angry trader");
+        for (let i = 0; i < 400 && bot.s.turn - began < (E.PERSONAL_GRUDGE_DAYS + (E.getTownGrudgeDays(bot.s) ?? 0)) * TURNS_PER_DAY; i++) {
+          bot.fight();
+          bot.keepWatered();
+          bot.keepFed();
+          const before = bot.s.turn;
+          bot.act((s) => E.performRest(s, { kind: "turns", turns: 200 }));
+          if (bot.s.turn === before) bot.act(E.performWait);
+        }
+        bot.stairs("up");
+        must(seen(), "the trader is gone");
+        bot.mark(`${Math.round(bot.s.turn - began)} turns away: provoked=${Boolean(seen()?.provoked)}`);
+        must(!seen()!.provoked, "the grudge never cooled");
+      }
     }
     const loot = bot.s.groundItems.find((it) => it.id === purse.id);
     must(loot && bot.walkTo(loot.x!, loot.y!), "could not walk to the goods");

@@ -59,7 +59,7 @@ import { getActorEffectiveEgo, getActorEffectiveInt, getActorEffectiveWil } from
 import { getReachableFloor } from './joinery';
 import { checkQuestProgress, getMainQuest, getSultanTombDepth, isItemInWorld, isTownElder } from './quests';
 import { isCherub } from './bosses';
-import { isInSettlementTown, provokeActor } from './towns';
+import { getPersonalGrudgeDays, isInSettlementTown, provokeActor } from './towns';
 import { getPilotBody } from './domination';
 import { advanceScheduler } from './scheduler';
 import { findShrineWrit } from './wildcards';
@@ -451,6 +451,11 @@ export function getTalkDownOdds(state: TobGameState, npc: TobActor): number {
   return getTalkDownChance(getActorEffectiveEgo(state.player), getActorEffectiveWil(npc), state.player.level, npc.level ?? 1);
 }
 
+function describeCooling(state: TobGameState, npc: TobActor): string {
+  const days = getPersonalGrudgeDays(state, npc);
+  return days ? `Leave town for ${days === 1 ? 'a day' : `${days} days`} and it may cool.` : '';
+}
+
 export function performTalkDown(prev: TobGameState, npcId: string): TobGameState {
   const before = prev.enemies.find((e) => e.id === npcId);
   if (prev.gameOver || !before || !canTalkDown(prev, before)) return prev;
@@ -468,7 +473,7 @@ export function performTalkDown(prev: TobGameState, npcId: string): TobGameState
     state.recentPopups.push({ x: npc.x, y: npc.y, text: 'TALKED DOWN', color: '#fde68a' });
   } else {
     state.activeTalkNpcId = null;
-    pushLog(state, `${npc.name} will not hear a word of it (Ego, ${pct}%).`, 'damage');
+    pushLog(state, `${npc.name} will not hear a word of it (Ego, ${pct}%). ${describeCooling(state, npc)}`.trimEnd(), 'damage');
     state.recentPopups.push({ x: npc.x, y: npc.y, text: 'UNMOVED', color: '#f87171' });
   }
   state.player.energy -= 100;

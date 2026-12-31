@@ -372,11 +372,12 @@ export function getMutationSpend(mutations: MutationId[], unstableGenome: number
   return mCost + Math.max(0, unstableGenome) * 3;
 }
 
+/** One world a day for everyone everywhere: the date is UTC, never the player's own. */
 export function getDailyTobSeed(): string {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
   return `TOB-DAILY-${y}-${m}-${d}`;
 }
 

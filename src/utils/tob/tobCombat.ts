@@ -147,6 +147,20 @@ export function findChargeLandingTile(
 const NATURAL_BODY_WEAPON_RE =
   /claw|fang|bite|tooth|teeth|sting|horn|tusk|pseudopod|tendril|fist|unarmed|slam|tail|beak|mandible|acid|spit|slime|spore|maw|hoof|talon|pincer|lash|tentacle/i;
 
+type WeaponClass = 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
+
+/** A melee weapon's class: its own, or read from its name. The oldest templates carry none, so ask this and never the field. */
+export function inferWeaponClass(item: { name?: string; weaponClass?: WeaponClass }): WeaponClass {
+  if (item.weaponClass) return item.weaponClass;
+  const n = (item.name ?? '').toLowerCase();
+  if (n.includes('dagger') || n.includes('short sword') || n.includes('knife')) return 'short_blade';
+  if (n.includes('axe') || n.includes('cleaver')) return 'axe';
+  if (n.includes('cudgel') || n.includes('hammer') || n.includes('maul') || n.includes('mace') || n.includes('club') || n.includes('staff')) {
+    return 'cudgel';
+  }
+  return 'long_blade';
+}
+
 export function isManufacturedWeaponName(name: string): boolean {
   return !NATURAL_BODY_WEAPON_RE.test(name);
 }

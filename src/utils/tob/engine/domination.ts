@@ -139,6 +139,7 @@ export function snapBackFromDomination(state: TobGameState, reason: string): boo
     if (host.isMerchant) {
       host.tradeRefused = true;
       host.provoked = true;
+      host.provokedAt = state.turn;
       state.factionRep.merchants = (state.factionRep.merchants ?? 0) - 25;
       pushLog(
         state,

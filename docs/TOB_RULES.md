@@ -251,6 +251,7 @@ Per-system rules extracted from `CLAUDE.md`. Read the heading for the system you
 ### Roads & Standing (Phase 17, `tobCrime.ts`)
 - Any forced stop on the overworld sets `roadCalm`; `roadOffer` is an optional sighting that only `performEnterHere` opens and `performPassBy` or the next step clears. UI code calls `performEnterHere`, never `performEnterZone`.
 - Ordinary kills go through `getKillRepCost`; `easeGrudges` must run wherever `turn` advances.
+- **Personal grudges:** a townsperson's own `provoked` cools on arrival (`coolTownGrudges`, from `settleOnArrival`) `PERSONAL_GRUDGE_DAYS` after `provokedAt`, only while their people bear no grudge (`canGrudgeCool`): never for an Oathbreaker, a bounty warden, a boss or a guardian. Provoke through `provokeActor`, or set `provokedAt` beside `provoked`. `tradeRefused` never cools. `getPersonalGrudgeDays` is render-safe (Look card, failed talk-down). `scripts/check-tob-grudges.ts` guards it.
 
 ---
 

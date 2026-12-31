@@ -56,6 +56,14 @@ export function getKillRepCost(standing: number, isLegendary: boolean): number {
 
 /** Days of clean living before the wardens' ledger stops sending anyone after old crimes. */
 export const CRIME_FADE_DAYS = 10;
+/** Days after which a townsperson you wronged lets it go, if their people bear you no grudge. */
+export const PERSONAL_GRUDGE_DAYS = 3;
+
+/** The Look card's line for a grudge time will mend, or '' (null) when it will not. */
+export function describePersonalGrudge(days: number | null): string {
+  if (days === null) return '';
+  return days === 0 ? 'yours to outlast: they will have let it go when you next arrive' : `their own. Leave town, and in ${days === 1 ? 'a day' : `${days} days`} they will let it go`;
+}
 
 /** How much an old crime still weighs on the road: 1 on the day, 0 once it has faded. */
 export function getCrimeHeat(daysSinceLastCrime: number): number {

@@ -2,7 +2,8 @@
  * Caverns of Tob engine: townsfolk: provocation, talking, routines and services.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { type CrimeRecord, emptyCrimeRecord } from '../tobCrime';
+import { type CrimeRecord, PERSONAL_GRUDGE_DAYS, emptyCrimeRecord, isTownsfolk } from '../tobCrime';
+import { TURNS_PER_DAY } from '../tobTime';
 import { PURGE_HEARD } from '../tobFugitive';
 import { type Routine, dealSleepSpots, getRoutine, hashText } from '../tobStealth';
 import { ROOM_PROP_RULES, buildTombstoneEpitaph, pickRoomPropFeature } from '../tobProps';
@@ -62,11 +63,47 @@ export function isPlayerOathbreaker(state: TobGameState): boolean {
 /** Personally hostile to the player from now on; also slams the trade window shut on them. */
 export function provokeActor(state: TobGameState, a: TobActor): void {
   a.provoked = true;
+  a.provokedAt = state.turn;
   a.calmTurns = 0;
   a.aiState = 'hunting';
   a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
   if (state.activeTradeNpcId === a.id) state.activeTradeNpcId = null;
   if (state.activeTalkNpcId === a.id) state.activeTalkNpcId = null;
+}
+
+/**
+ * Whether this grudge is one that time mends: a townsperson's own, in their town, when nothing but the wrong itself
+ * sets them against the pilgrim. Never an Oathbreaker's, and never a warden riding a bounty. Render-safe.
+ */
+export function canGrudgeCool(state: TobGameState, a: TobActor): boolean {
+  if (!a.provoked || a.hp <= 0 || a.isFollower || a.isBoss || a.isGuardian || a.auditTruce || a.animated) return false;
+  if (!isInSettlementTown(state) || !isTownsfolk(a) || a.id.startsWith('bounty-') || isPlayerOathbreaker(state)) return false;
+  return !isHostileToPlayer(state, { ...a, provoked: false });
+}
+
+/** Whole days until they let it go; 0 once they would, on the pilgrim's next arrival. Null when time will not mend it. */
+export function getPersonalGrudgeDays(state: TobGameState, a: TobActor): number | null {
+  if (!canGrudgeCool(state, a)) return null;
+  const left = (a.provokedAt ?? state.turn) + PERSONAL_GRUDGE_DAYS * TURNS_PER_DAY - state.turn;
+  return Math.max(0, Math.ceil(left / TURNS_PER_DAY));
+}
+
+/** On arrival: those wronged long enough ago let it go. Trade refused for good (tradeRefused) stays refused. */
+function coolTownGrudges(state: TobGameState): void {
+  for (const a of state.enemies) {
+    const days = getPersonalGrudgeDays(state, a);
+    if (days === null) continue;
+    // Wronged before grudges were dated (an older save): the days count from now.
+    if (a.provokedAt === undefined) a.provokedAt = state.turn;
+    else if (days === 0) {
+      a.provoked = false;
+      a.provokedAt = undefined;
+      a.talkDownTried = undefined;
+      a.aiState = 'idle';
+      a.lastSeenPlayer = null;
+      pushLog(state, `${a.name} has let it go. ${a.tradeRefused ? 'They will still not trade with you.' : 'Mostly.'}`, 'water');
+    }
+  }
 }
 
 /** Phase 23: only those who keep goods to sell will barter. Everyone else just talks. */
@@ -400,6 +437,7 @@ export function settleRoomProps(state: TobGameState): void {
 
 /** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
 export function settleOnArrival(state: TobGameState): void {
+  coolTownGrudges(state);
   settleTally(state);
   settleSideQuests(state);
   settleHoardItems(state);

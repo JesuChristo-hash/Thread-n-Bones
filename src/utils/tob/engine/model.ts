@@ -762,6 +762,8 @@ export interface TobActor {
   beguiled?: { fromFaction: FactionId; sinceTurn: number; bonusHp: number };
   /** Phase 12.3: personally wronged by the player; hostile to the player side whatever its faction thinks. */
   provoked?: boolean;
+  /** The turn they were last wronged: townsfolk let it go after PERSONAL_GRUDGE_DAYS (coolTownGrudges). */
+  provokedAt?: number;
   /** Struck by the pilgrim's own hand: a foe companions were sparing is fair game from then on (isMindSpared). */
   struck?: boolean;
   /** Phase 12.3: crime tally, kept on the pilot body (see getPilotBody). Deep-copied in cloneForMutation. */

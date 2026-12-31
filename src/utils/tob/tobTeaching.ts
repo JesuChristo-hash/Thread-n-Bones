@@ -7,6 +7,7 @@
  * Which schematics a teacher knows is a hash of the seed and their id, so the same person always knows the
  * same ones. Lessons are paid for in standing, so a feud won or lore shared becomes a skill.
  */
+import { inferWeaponClass } from './tobCombat';
 import type { NonPlayerFactionId } from './tobFactions';
 import type { BitTier } from './tobArtifacts';
 import type { SkillTree } from './tobSkills';
@@ -25,7 +26,7 @@ export interface TeachSchematic {
   name: string;
   kind: 'weapon' | 'armor';
   slot?: string;
-  weaponClass?: string;
+  weaponClass?: 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
   isRanged?: boolean;
   tier: BitTier;
 }
@@ -41,7 +42,7 @@ export interface Teacher {
 }
 
 type Taste = (s: TeachSchematic) => boolean;
-const weaponOf = (...classes: string[]): Taste => (s) => s.kind === 'weapon' && !s.isRanged && classes.includes(s.weaponClass ?? '');
+const weaponOf = (...classes: string[]): Taste => (s) => s.kind === 'weapon' && !s.isRanged && classes.includes(inferWeaponClass(s));
 const ranged: Taste = (s) => s.kind === 'weapon' && Boolean(s.isRanged);
 const armourOn = (...slots: string[]): Taste => (s) => s.kind === 'armor' && slots.includes(s.slot ?? '');
 const anyOf = (...t: Taste[]): Taste => (s) => t.some((f) => f(s));

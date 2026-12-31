@@ -9,6 +9,7 @@
  *   '3' bright highlight (#f8fafc)
  *   '4' warm brass/accent (#fde047)
  */
+import { inferWeaponClass } from './tobCombat';
 
 export type ItemSpriteKey =
   | 'weapon'
@@ -496,9 +497,10 @@ export const ITEM_SPRITE_GRIDS: Record<ItemSpriteKey, readonly string[]> = {
 
 export interface ItemSpriteInput {
   kind: string;
+  name?: string;
   color: string;
   slot?: string;
-  weaponClass?: string;
+  weaponClass?: 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
   unidentified?: boolean;
   recoilerKind?: string;
   reprogrammable?: boolean;
@@ -544,9 +546,10 @@ export function resolveItemSpriteKey(item: ItemSpriteInput): ItemSpriteKey | nul
   if (item.isPickaxe) return 'pickaxe';
   if (item.isRanged || item.slot === 'missile') return 'ranged';
   if (item.kind === 'weapon') {
-    if (item.weaponClass === 'axe') return 'axe';
-    if (item.weaponClass === 'short_blade') return 'dagger';
-    if (item.weaponClass === 'cudgel') return 'cudgel';
+    const cls = inferWeaponClass(item);
+    if (cls === 'axe') return 'axe';
+    if (cls === 'short_blade') return 'dagger';
+    if (cls === 'cudgel') return 'cudgel';
     return 'weapon';
   }
   if (item.kind === 'armor') {
