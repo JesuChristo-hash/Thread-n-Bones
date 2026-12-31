@@ -113,8 +113,9 @@ export function makeSoundKit(ctx: BaseAudioContext, out: AudioNode, volume: numb
     s.start(t0 + at);
     sources.push(s);
   };
-  /** A plucked string, as on the menu */
-  const string = (hz: number, seconds: number, bright: number) => {
+  /** A plucked string, as on the menu. `soft`: seconds it takes to speak, for one stroked rather than plucked */
+  const string = (hz: number, seconds: number, bright: number, soft = 0) => {
+    const rise = Math.max(40, soft * rate);
     const n = Math.round(rate / hz);
     const line = new Float32Array(n);
     let last = 0;
@@ -128,7 +129,7 @@ export function makeSoundKit(ctx: BaseAudioContext, out: AudioNode, volume: numb
       const v = line[p];
       line[p] = (line[p] * 0.5 + line[next] * 0.5) * 0.9965;
       p = next;
-      d[i] = v * Math.min(1, i / 40) * Math.pow(1 - i / all, 0.6);
+      d[i] = v * Math.min(1, i / rise) * Math.pow(1 - i / all, 0.6);
     });
   };
   /** Something stiff that sticks and slips: `speed` slips a second, ringing in `body` */
