@@ -23,8 +23,6 @@
 
 .road-where { position: absolute; left: 24px; bottom: 20px; width: 262px; }
 .road-where > div:first-child { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; letter-spacing: 0.2em; color: #b5a68f; text-transform: uppercase; text-shadow: 0 1px 4px #000, 0 0 14px #000; }
-.road-seed { padding: 2px 0; border: 0; background: none; font: 400 12px 'Cinzel', serif; letter-spacing: 0.06em; color: #a3937c; text-shadow: inherit; cursor: pointer; }
-.road-seed:hover, .road-seed:focus-visible { color: #f0dfc0; outline: 0; }
 .road-where > strong { display: block; margin: 1px 0 9px; font-weight: 600; font-size: 20px; letter-spacing: 0.05em; white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 14px #000; }
 .road-ledger { position: relative; left: 9px; width: 240px; }
 

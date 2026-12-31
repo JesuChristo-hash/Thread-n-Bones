@@ -72,7 +72,6 @@ export default function RoadMap({ mapData, deckSize, overkillBlood, activeTotem,
   const [isWhole, setIsWhole] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
   const [title, setTitle] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [isDim, setIsDim] = useState(false);
   const [half, setHalf] = useState(640);
 
@@ -398,12 +397,6 @@ export default function RoadMap({ mapData, deckSize, overkillBlood, activeTotem,
     return () => { window.removeEventListener('keydown', onKey); root?.removeEventListener('wheel', onWheel); };
   }, [road]);
 
-  const copySeed = () => {
-    void navigator.clipboard?.writeText(seed).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  };
-
   const vars = useMemo(() => ({ '--road-cloth': texture('cloth.jpg'), '--road-wood': texture('wood.jpg') }) as React.CSSProperties, []);
   useLayoutEffect(() => { for (const id of names.current.keys()) if (!open.includes(id)) names.current.delete(id); }, [open]);
   const toldNode = told ? mapData.nodes.find((n) => n.id === told) : undefined;
@@ -447,7 +440,6 @@ export default function RoadMap({ mapData, deckSize, overkillBlood, activeTotem,
       <div className="road-where">
         <div>
           <span>{lapName ? `${lapName} · ${actName}` : actName}</span>
-          {seed && <button type="button" data-road-button className="road-seed" onClick={copySeed} title="Copy this run's seed">{copied ? 'Copied' : `Seed ${seed}`}</button>}
         </div>
         <strong>{mapData.actTitle}</strong>
         <div className="road-ledger"><Ledger act={act} cards={deckSize} blood={overkillBlood} totem={activeTotem} /></div>
